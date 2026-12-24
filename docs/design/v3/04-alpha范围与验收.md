@@ -9,7 +9,7 @@
 3. monorepo 目录边界、阶段说明与客户端原型门禁。
 4. 研发规范、代码规范、架构规范、ADR/RFC 与评审流程。
 
-## 2. Phase 1：工程骨架（后续阶段）
+## 2. Phase 1：工程骨架（已完成基础版，2026-12-24）
 
 在原型评审前可推进 Core/协议工程骨架，但不得提前实现客户端页面：
 
@@ -18,6 +18,8 @@
 3. `oc-agent` 纯状态机与确定性测试。
 4. `oc-core` SQLite 存储、控制器租约基础与健康 RPC。
 5. 统一检查、依赖边界检查与 CI 骨架。
+
+已落地：`oc-protocol`、`oc-agent`、`oc-plugin-api`、`oc-core`、`oc-client`、`oc-cli`、`xtask` 与 `oc-plugin-code`；协议 JSON Schema 已生成；本地 IPC、SQLite 单写者存储、controller 租约、事件游标、CLI 与统一检查均有测试覆盖。客户端代码保持未实现。
 
 ## 3. Phase 2：首个 Code Alpha（原型评审后）
 
@@ -36,6 +38,8 @@
 - `cargo xtask check` 通过；CI 在 Windows、macOS、Linux 执行构建与测试。
 - TypeScript 协议生成物与 Rust schema 完全一致。
 - Electron Renderer 无 Node 访问；preload 只暴露白名单方法。
+- Web UI 全部基于 shadcn/ui；新增组合有组件检索记录，无替代 UI 框架或自造基础件。
+- 首期关键页面与状态在 Light/Dark 与 `zh-CN`/`en-US` 下均通过验证。
 - Core 可按需启动、附着、健康检查与正常退出；重启后 SQLite 状态可恢复。
 - 控制器冲突、事件游标、非法 JSON-RPC 与协议版本不匹配有确定性测试。
 - 任何新增公共接口、依赖方向或持久化不变量都有文档/ADR 依据。

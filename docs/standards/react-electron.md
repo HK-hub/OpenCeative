@@ -11,11 +11,15 @@
 
 ## UI 结构
 
+- 所有 Web UI 必须基于 shadcn/ui 体系；完整强制规则见 `docs/standards/shadcn-ui.md`，禁止引入其他 UI 框架或自造基础组件。
+- 新增页面前先检索 shadcn 官方 Blocks/Registry、可信 shadcn 兼容 registry（如 AI Elements）与 `packages/ui`，优先复用 Chat、Prompt Input、AI Message、File、Model Select、Session List 等组合。
 - 基础组件放在 `packages/ui`，使用 shadcn/ui 的源码归项目所有模式与 Tailwind CSS token。
 - 页面/业务组件放在 `apps/desktop`，按功能域组织，不按“组件/容器”机械分层。
 - 服务端/协议状态使用 TanStack Query 的缓存语义；仅影响本地 UI 的瞬态状态使用 Zustand。
 - 运行时状态使用判别联合表达，不复制协议状态为多份互相矛盾的布尔值。
-- 所有用户可见文案通过 i18n key 组织，默认 locale 为 `zh-CN`；不在组件中拼接未本地化的句子。
+- 首期必须支持 Light/Dark 主题与 `zh-CN` / `en-US` 切换；默认语言 `zh-CN`，主题与语言选择持久化。
+- 所有用户可见文案、错误、Toast、工具状态与 aria-label 通过 i18n key 组织；不在组件中拼接未本地化的句子。
+- 主题只使用 shadcn 语义 token（`:root` / `.dark`），禁止页面散落十六进制色值或只适配单一主题的样式。
 
 ## 渲染与性能
 

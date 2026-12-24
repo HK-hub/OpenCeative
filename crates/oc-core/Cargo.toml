@@ -1,0 +1,27 @@
+[package]
+name = "oc-core"
+description = "OpenCreative local runtime, storage, RPC and IPC service"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+oc-agent = { path = "../oc-agent" }
+oc-plugin-api = { path = "../oc-plugin-api" }
+oc-protocol = { path = "../oc-protocol" }
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+oc-client = { path = "../oc-client" }
+
+[lints]
+workspace = true

@@ -1,0 +1,19 @@
+[package]
+name = "oc-client"
+description = "OpenCreative local IPC client over named pipes and Unix sockets"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+oc-protocol = { path = "../oc-protocol" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,1235 @@
+{
+  "$defs": {
+    "AgentRunStep": {
+      "description": "纯 `AgentRun` 状态机输出的决策步骤。",
+      "oneOf": [
+        {
+          "description": "Driver 应执行指定序号的模型调用。",
+          "properties": {
+            "step": {
+              "description": "本次 run 内从 1 开始的模型调用序号。",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "call_model",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "step"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Driver 应执行这一批精确授权的工具调用。",
+          "properties": {
+            "tickets": {
+              "description": "本批工具调用对应的 ticket。",
+              "items": {
+                "$ref": "#/$defs/ToolTicket"
+              },
+              "type": "array"
+            },
+            "type": {
+              "const": "call_tools",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "tickets"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "运行完成，不再允许新的模型或工具调用。",
+          "properties": {
+            "final_response": {
+              "description": "返回给用户的最终助手回复。",
+              "type": "string"
+            },
+            "type": {
+              "const": "done",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "final_response"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ApprovalDecision": {
+      "description": "Active controller 对审批请求给出的决定。",
+      "oneOf": [
+        {
+          "const": "allow",
+          "description": "允许这一精确调用继续执行。",
+          "type": "string"
+        },
+        {
+          "const": "deny",
+          "description": "拒绝调用，模型将收到拒绝结果。",
+          "type": "string"
+        }
+      ]
+    },
+    "ApprovalRequest": {
+      "description": "执行高风险工具前向人发起的审批请求。",
+      "properties": {
+        "decision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ApprovalDecision"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "已处理时的决定；待处理时为 `None`。"
+        },
+        "expires_at_ms": {
+          "description": "可选过期时间，UTC Unix 毫秒。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "稳定审批请求标识。",
+          "type": "string"
+        },
+        "risk": {
+          "$ref": "#/$defs/ApprovalRisk",
+          "description": "用于展示与策略判断的风险分类。"
+        },
+        "summary": {
+          "description": "对即将审批动作的简明中文摘要。",
+          "type": "string"
+        },
+        "tool_call_id": {
+          "description": "本审批覆盖的工具调用。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "tool_call_id",
+        "risk",
+        "summary"
+      ],
+      "type": "object"
+    },
+    "ApprovalRisk": {
+      "description": "人工审批工具调用时展示的风险级别。",
+      "oneOf": [
+        {
+          "const": "low",
+          "description": "只读或非破坏性操作。",
+          "type": "string"
+        },
+        {
+          "const": "medium",
+          "description": "可能修改文件或访问外部服务的操作。",
+          "type": "string"
+        },
+        {
+          "const": "high",
+          "description": "破坏性操作或任意命令执行。",
+          "type": "string"
+        }
+      ]
+    },
+    "ClientInfo": {
+      "description": "附着到 Core 的客户端身份与版本信息。",
+      "properties": {
+        "name": {
+          "description": "稳定客户端标识，例如 `opencreative-desktop`。",
+          "type": "string"
+        },
+        "version": {
+          "description": "客户端发布版本。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "type": "object"
+    },
+    "Compaction": {
+      "description": "只追加的上下文压缩记录。\n\n原始历史不会被删除。重建上下文时使用 `summary` 替换被压缩片段，\n并从保留边界开始保留后续消息。",
+      "properties": {
+        "first_kept_message_id": {
+          "description": "第一条保留的消息标识；不保留旧消息时为 `None`。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "summary": {
+          "description": "对被压缩历史片段的模型摘要。",
+          "type": "string"
+        },
+        "system_snapshot": {
+          "description": "压缩边界处冻结的 system prompt 与工具声明快照。"
+        },
+        "tokens_before": {
+          "description": "压缩前估算的 token 数。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "summary",
+        "tokens_before"
+      ],
+      "type": "object"
+    },
+    "ControllerClaimParams": {
+      "description": "申请 active controller 租约的参数。",
+      "properties": {
+        "client_id": {
+          "description": "申请控制权的客户端。",
+          "type": "string"
+        },
+        "session_id": {
+          "description": "目标会话标识。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "client_id"
+      ],
+      "type": "object"
+    },
+    "ControllerClaimResult": {
+      "description": "申请 controller 租约的结果。",
+      "properties": {
+        "controller": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SessionController"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "申请结束后的当前持有者；幂等重入或冲突时返回。"
+        },
+        "leased": {
+          "description": "请求方当前是否持有有效租约。",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "leased"
+      ],
+      "type": "object"
+    },
+    "ControllerMutationResult": {
+      "description": "释放或移交 controller 租约的结果。",
+      "properties": {
+        "applied": {
+          "description": "请求是否与当前租约匹配并生效。",
+          "type": "boolean"
+        },
+        "controller": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SessionController"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "变更后的 controller；成功释放后为 `None`。"
+        }
+      },
+      "required": [
+        "applied"
+      ],
+      "type": "object"
+    },
+    "ControllerReleaseParams": {
+      "description": "释放 controller 租约的参数。",
+      "properties": {
+        "client_id": {
+          "description": "当前持有租约的客户端。",
+          "type": "string"
+        },
+        "lease_epoch": {
+          "description": "客户端观察到的租约 epoch。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "session_id": {
+          "description": "目标会话标识。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "client_id",
+        "lease_epoch"
+      ],
+      "type": "object"
+    },
+    "ControllerTransferParams": {
+      "description": "移交 controller 租约的参数。",
+      "properties": {
+        "from_client_id": {
+          "description": "当前持有 controller 的客户端。",
+          "type": "string"
+        },
+        "lease_epoch": {
+          "description": "当前 controller 观察到的租约 epoch。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "session_id": {
+          "description": "目标会话标识。",
+          "type": "string"
+        },
+        "to_client_id": {
+          "description": "应获得下一 epoch 的客户端。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "from_client_id",
+        "to_client_id",
+        "lease_epoch"
+      ],
+      "type": "object"
+    },
+    "CreateSessionParams": {
+      "description": "在已注册项目中创建会话的参数。",
+      "properties": {
+        "cwd": {
+          "description": "未提供 worktree 时可选覆盖的工作目录。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "project_id": {
+          "description": "会话所属项目。",
+          "type": "string"
+        },
+        "title": {
+          "description": "会话展示标题。",
+          "type": "string"
+        },
+        "worktree": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorktreeRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "可选 Git worktree 绑定；存在时优先于 `cwd`。"
+        }
+      },
+      "required": [
+        "project_id",
+        "title"
+      ],
+      "type": "object"
+    },
+    "Event": {
+      "description": "会话事件流中的只追加事件。",
+      "properties": {
+        "created_at_ms": {
+          "description": "创建时间，UTC Unix 毫秒。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/EventKind",
+          "description": "客户端用于类型化投影的事件类型。"
+        },
+        "payload": {
+          "description": "事件类型相关的 JSON 载荷。"
+        },
+        "seq": {
+          "description": "会话内从 1 开始严格递增的序号。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "session_id": {
+          "description": "事件所属会话。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "seq",
+        "session_id",
+        "kind",
+        "payload",
+        "created_at_ms"
+      ],
+      "type": "object"
+    },
+    "EventKind": {
+      "description": "Core 发出的只追加会话事件类型。",
+      "oneOf": [
+        {
+          "const": "session_created",
+          "description": "会话元数据与工作目录已创建。",
+          "type": "string"
+        },
+        {
+          "const": "controller_claimed",
+          "description": "客户端已取得 active controller 租约。",
+          "type": "string"
+        },
+        {
+          "const": "controller_released",
+          "description": "Active controller 已释放租约。",
+          "type": "string"
+        },
+        {
+          "const": "controller_transferred",
+          "description": "Active controller 已将租约移交给另一客户端。",
+          "type": "string"
+        }
+      ]
+    },
+    "HealthResult": {
+      "description": "`runtime.health` 返回的健康快照。",
+      "properties": {
+        "database_ready": {
+          "description": "SQLite 存储是否完成初始化并可查询。",
+          "type": "boolean"
+        },
+        "sandboxed": {
+          "description": "命令是否运行在 OS 沙箱中；v1 固定为 `false`。",
+          "type": "boolean"
+        },
+        "session_count": {
+          "description": "已持久化的会话数量。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status": {
+          "$ref": "#/$defs/RuntimeStatus",
+          "description": "当前运行状态。"
+        }
+      },
+      "required": [
+        "status",
+        "database_ready",
+        "session_count",
+        "sandboxed"
+      ],
+      "type": "object"
+    },
+    "InitializeParams": {
+      "description": "`initialize` 握手请求参数。",
+      "properties": {
+        "auth_token": {
+          "description": "每次启动生成的本地 IPC Token，不得写入日志或事件。",
+          "type": "string"
+        },
+        "capabilities": {
+          "default": [],
+          "description": "客户端声明或请求的能力列表。",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "client": {
+          "$ref": "#/$defs/ClientInfo",
+          "description": "客户端名称与版本。"
+        },
+        "protocol_version": {
+          "description": "客户端期望使用的协议版本。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "protocol_version",
+        "client",
+        "auth_token"
+      ],
+      "type": "object"
+    },
+    "InitializeResult": {
+      "description": "`initialize` 成功后的结果。",
+      "properties": {
+        "capabilities": {
+          "description": "Core 支持的能力名称列表。",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "protocol_version": {
+          "description": "Core 接受的协议版本。",
+          "type": "string"
+        },
+        "server_time_ms": {
+          "description": "Core 当前 UTC Unix 毫秒时间。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "server_version": {
+          "description": "本地 Core 二进制版本。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "protocol_version",
+        "server_version",
+        "capabilities",
+        "server_time_ms"
+      ],
+      "type": "object"
+    },
+    "ListEventsParams": {
+      "description": "读取游标后会话事件的参数。",
+      "properties": {
+        "after_seq": {
+          "default": 0,
+          "description": "只返回 `seq` 严格大于该值的事件。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "limit": {
+          "description": "可选分页大小，Core 会应用自身上限。",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "session_id": {
+          "description": "请求的事件流所属会话。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id"
+      ],
+      "type": "object"
+    },
+    "ListEventsResult": {
+      "description": "一页会话事件及下次读取游标。",
+      "properties": {
+        "events": {
+          "description": "按序号升序排列的事件。",
+          "items": {
+            "$ref": "#/$defs/Event"
+          },
+          "type": "array"
+        },
+        "next_after_seq": {
+          "description": "下次请求应传入的 `after_seq`。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "requires_snapshot": {
+          "description": "为 true 时客户端必须重新拉取完整快照，而非继续增量回放。",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "events",
+        "next_after_seq",
+        "requires_snapshot"
+      ],
+      "type": "object"
+    },
+    "ModeCapabilityPack": {
+      "description": "编译期插件提供的声明式能力包。",
+      "properties": {
+        "description": {
+          "description": "支持工作流的可读说明。",
+          "type": "string"
+        },
+        "id": {
+          "description": "稳定能力包标识，例如 `code`。",
+          "type": "string"
+        },
+        "tool_names": {
+          "description": "该能力包暴露的内置或插件工具名称。",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "ui_surface": {
+          "description": "客户端可选的 UI surface 标识。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "version": {
+          "description": "能力包版本。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "description",
+        "tool_names"
+      ],
+      "type": "object"
+    },
+    "PluginDescriptor": {
+      "description": "编译期插件的身份与版本元数据。",
+      "properties": {
+        "description": {
+          "description": "插件用途说明。",
+          "type": "string"
+        },
+        "id": {
+          "description": "唯一插件标识。",
+          "type": "string"
+        },
+        "version": {
+          "description": "插件版本。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "description"
+      ],
+      "type": "object"
+    },
+    "Project": {
+      "description": "已注册的本地项目。",
+      "properties": {
+        "created_at_ms": {
+          "description": "创建时间，UTC Unix 毫秒。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "description": "稳定项目标识。",
+          "type": "string"
+        },
+        "name": {
+          "description": "在客户端展示的项目名称。",
+          "type": "string"
+        },
+        "path": {
+          "description": "规范化后的项目绝对目录路径。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "path",
+        "name",
+        "created_at_ms"
+      ],
+      "type": "object"
+    },
+    "ProjectAddParams": {
+      "description": "注册已存在本地项目目录的参数。",
+      "properties": {
+        "name": {
+          "description": "在客户端展示的项目名称。",
+          "type": "string"
+        },
+        "path": {
+          "description": "指向项目目录的绝对或相对文件系统路径。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "name"
+      ],
+      "type": "object"
+    },
+    "ProjectListResult": {
+      "description": "列出项目的结果。",
+      "properties": {
+        "projects": {
+          "description": "按创建顺序排列的项目列表。",
+          "items": {
+            "$ref": "#/$defs/Project"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "projects"
+      ],
+      "type": "object"
+    },
+    "RequestId": {
+      "anyOf": [
+        {
+          "description": "字符串类型请求标识。",
+          "type": "string"
+        },
+        {
+          "description": "整数类型请求标识。",
+          "format": "int64",
+          "type": "integer"
+        },
+        {
+          "description": "请求标识未知时用于解析错误的空标识。",
+          "type": "null"
+        }
+      ],
+      "description": "用于关联请求与响应的标识。"
+    },
+    "RpcError": {
+      "description": "失败响应携带的 JSON-RPC 错误对象。",
+      "properties": {
+        "code": {
+          "description": "稳定的 JSON-RPC 或应用错误码。",
+          "format": "int32",
+          "type": "integer"
+        },
+        "data": {
+          "description": "可选择返回给客户端的结构化安全错误详情。"
+        },
+        "message": {
+          "description": "面向人的诊断信息，不得包含密钥等敏感数据。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "type": "object"
+    },
+    "RpcNotification": {
+      "description": "不需要响应的 JSON-RPC 通知。",
+      "properties": {
+        "jsonrpc": {
+          "description": "协议信封版本，必须等于 [`JSON_RPC_VERSION`]。",
+          "type": "string"
+        },
+        "method": {
+          "description": "协议方法名或事件名。",
+          "type": "string"
+        },
+        "params": {
+          "description": "以 JSON 编码的通知载荷。"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "method"
+      ],
+      "type": "object"
+    },
+    "RpcRequest": {
+      "description": "客户端发送给 Core 的 JSON-RPC 请求。",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/RequestId",
+          "description": "客户端提供的请求标识，Core 在响应中原样返回。"
+        },
+        "jsonrpc": {
+          "description": "协议信封版本，必须等于 [`JSON_RPC_VERSION`]。",
+          "type": "string"
+        },
+        "method": {
+          "description": "协议方法名。",
+          "type": "string"
+        },
+        "params": {
+          "description": "以 JSON 编码的方法参数。"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "type": "object"
+    },
+    "RpcResponse": {
+      "description": "JSON-RPC 响应，`result` 与 `error` 必须且只能出现一个。",
+      "properties": {
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RpcError"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "失败载荷；成功响应中省略。"
+        },
+        "id": {
+          "$ref": "#/$defs/RequestId",
+          "description": "与原始请求匹配的标识；解析错误时为空标识。"
+        },
+        "jsonrpc": {
+          "description": "协议信封版本，必须等于 [`JSON_RPC_VERSION`]。",
+          "type": "string"
+        },
+        "result": {
+          "description": "成功结果载荷；错误响应中省略。"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id"
+      ],
+      "type": "object"
+    },
+    "RuntimeStatus": {
+      "description": "`runtime.health` 暴露的粗粒度运行状态。",
+      "oneOf": [
+        {
+          "const": "ready",
+          "description": "Core 已完成启动，可以处理请求。",
+          "type": "string"
+        }
+      ]
+    },
+    "Session": {
+      "description": "持久化的会话状态。",
+      "properties": {
+        "controller": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SessionController"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "当前 controller 租约；未认领时为 `None`。"
+        },
+        "created_at_ms": {
+          "description": "创建时间，UTC Unix 毫秒。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cwd": {
+          "description": "会话内工具使用的固定工作目录。",
+          "type": "string"
+        },
+        "id": {
+          "description": "稳定会话标识。",
+          "type": "string"
+        },
+        "project_id": {
+          "description": "会话所属项目。",
+          "type": "string"
+        },
+        "title": {
+          "description": "会话展示标题。",
+          "type": "string"
+        },
+        "updated_at_ms": {
+          "description": "最近一次状态变更时间，UTC Unix 毫秒。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "worktree": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorktreeRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "创建会话时可选绑定的 worktree 信息。"
+        }
+      },
+      "required": [
+        "id",
+        "project_id",
+        "title",
+        "cwd",
+        "created_at_ms",
+        "updated_at_ms"
+      ],
+      "type": "object"
+    },
+    "SessionController": {
+      "description": "标识会话唯一 active controller 的租约。",
+      "properties": {
+        "client_id": {
+          "description": "当前允许修改会话的客户端。",
+          "type": "string"
+        },
+        "lease_epoch": {
+          "description": "单调递增的租约 epoch，过期 epoch 的请求会被拒绝。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "client_id",
+        "lease_epoch"
+      ],
+      "type": "object"
+    },
+    "SessionCreateResult": {
+      "description": "创建会话的结果。",
+      "properties": {
+        "session": {
+          "$ref": "#/$defs/Session",
+          "description": "新建的会话。"
+        }
+      },
+      "required": [
+        "session"
+      ],
+      "type": "object"
+    },
+    "SessionIdParams": {
+      "description": "只包含会话标识的参数。",
+      "properties": {
+        "session_id": {
+          "description": "目标会话标识。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id"
+      ],
+      "type": "object"
+    },
+    "SessionListResult": {
+      "description": "列出会话的结果。",
+      "properties": {
+        "sessions": {
+          "description": "按创建顺序排列的会话列表。",
+          "items": {
+            "$ref": "#/$defs/Session"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "sessions"
+      ],
+      "type": "object"
+    },
+    "ToolCall": {
+      "description": "已记录的模型工具调用请求。",
+      "properties": {
+        "arguments": {
+          "description": "传给工具、已通过校验的 JSON 参数。"
+        },
+        "id": {
+          "description": "稳定工具调用标识。",
+          "type": "string"
+        },
+        "name": {
+          "description": "已注册的工具名称。",
+          "type": "string"
+        },
+        "run_id": {
+          "description": "提出该调用的 Agent run。",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/ToolStatus",
+          "description": "当前执行状态。"
+        },
+        "ticket_id": {
+          "description": "已签发的单次执行 ticket 标识。",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "run_id",
+        "name",
+        "arguments",
+        "status"
+      ],
+      "type": "object"
+    },
+    "ToolStatus": {
+      "description": "已记录工具调用的生命周期状态。",
+      "oneOf": [
+        {
+          "const": "pending",
+          "description": "模型已提出该工具调用。",
+          "type": "string"
+        },
+        {
+          "const": "running",
+          "description": "已批准的调用正在执行。",
+          "type": "string"
+        },
+        {
+          "const": "succeeded",
+          "description": "工具执行完成且没有工具级错误。",
+          "type": "string"
+        },
+        {
+          "const": "failed",
+          "description": "工具失败或返回执行错误。",
+          "type": "string"
+        },
+        {
+          "const": "rejected",
+          "description": "人工或策略拒绝了该调用。",
+          "type": "string"
+        }
+      ]
+    },
+    "ToolTicket": {
+      "description": "将工具调用绑定到所属 run 与参数摘要的单次授权。",
+      "properties": {
+        "arguments_digest": {
+          "description": "规范化参数的摘要，用于防止审批后被替换参数。",
+          "type": "string"
+        },
+        "call_index": {
+          "description": "该调用在本轮中的零基提案序号。",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "description": "只能消费一次的唯一 ticket 标识。",
+          "type": "string"
+        },
+        "issued_at_ms": {
+          "description": "签发时间，UTC Unix 毫秒。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "run_id": {
+          "description": "拥有该调用的 Agent run。",
+          "type": "string"
+        },
+        "tool_name": {
+          "description": "本 ticket 授权的工具名。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "run_id",
+        "call_index",
+        "tool_name",
+        "arguments_digest",
+        "issued_at_ms"
+      ],
+      "type": "object"
+    },
+    "WorktreeRef": {
+      "description": "创建会话时可选绑定的 Git worktree 信息。",
+      "properties": {
+        "base_branch": {
+          "description": "创建新分支所基于的基础分支。",
+          "type": "string"
+        },
+        "branch": {
+          "description": "worktree 检出的新分支。",
+          "type": "string"
+        },
+        "path": {
+          "description": "作为会话工作目录的文件系统路径。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "branch",
+        "base_branch",
+        "path"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "包含全部公开协议 DTO 的聚合 Schema 根。\n\n只生成一个聚合根可以保持 JSON Schema 输出确定，\n并让客户端从单一产物生成 TypeScript 类型。",
+  "properties": {
+    "agent_run_step": {
+      "$ref": "#/$defs/AgentRunStep",
+      "description": "纯 AgentRun 状态机输出的下一步动作。"
+    },
+    "approval_request": {
+      "$ref": "#/$defs/ApprovalRequest",
+      "description": "待处理或已处理的审批请求。"
+    },
+    "compaction": {
+      "$ref": "#/$defs/Compaction",
+      "description": "上下文压缩记录。"
+    },
+    "controller_claim_params": {
+      "$ref": "#/$defs/ControllerClaimParams",
+      "description": "申请 controller 租约的参数。"
+    },
+    "controller_claim_result": {
+      "$ref": "#/$defs/ControllerClaimResult",
+      "description": "申请 controller 租约的结果。"
+    },
+    "controller_mutation_result": {
+      "$ref": "#/$defs/ControllerMutationResult",
+      "description": "释放或移交 controller 租约的结果。"
+    },
+    "controller_release_params": {
+      "$ref": "#/$defs/ControllerReleaseParams",
+      "description": "释放 controller 租约的参数。"
+    },
+    "controller_transfer_params": {
+      "$ref": "#/$defs/ControllerTransferParams",
+      "description": "移交 controller 租约的参数。"
+    },
+    "create_session_params": {
+      "$ref": "#/$defs/CreateSessionParams",
+      "description": "`session.create` 请求参数。"
+    },
+    "event": {
+      "$ref": "#/$defs/Event",
+      "description": "只追加的会话事件。"
+    },
+    "health_result": {
+      "$ref": "#/$defs/HealthResult",
+      "description": "`runtime.health` 返回结果。"
+    },
+    "initialize_params": {
+      "$ref": "#/$defs/InitializeParams",
+      "description": "`initialize` 请求参数。"
+    },
+    "initialize_result": {
+      "$ref": "#/$defs/InitializeResult",
+      "description": "`initialize` 返回结果。"
+    },
+    "list_events_params": {
+      "$ref": "#/$defs/ListEventsParams",
+      "description": "`event.list` 请求参数。"
+    },
+    "list_events_result": {
+      "$ref": "#/$defs/ListEventsResult",
+      "description": "`event.list` 返回结果。"
+    },
+    "mode_capability_pack": {
+      "$ref": "#/$defs/ModeCapabilityPack",
+      "description": "插件注册的模式能力包声明。"
+    },
+    "plugin_descriptor": {
+      "$ref": "#/$defs/PluginDescriptor",
+      "description": "插件身份与版本元数据。"
+    },
+    "project": {
+      "$ref": "#/$defs/Project",
+      "description": "已注册的本地项目。"
+    },
+    "project_add_params": {
+      "$ref": "#/$defs/ProjectAddParams",
+      "description": "`project.add` 请求参数。"
+    },
+    "project_list_result": {
+      "$ref": "#/$defs/ProjectListResult",
+      "description": "`project.list` 返回结果。"
+    },
+    "rpc_notification": {
+      "$ref": "#/$defs/RpcNotification",
+      "description": "JSON-RPC 通知信封。"
+    },
+    "rpc_request": {
+      "$ref": "#/$defs/RpcRequest",
+      "description": "JSON-RPC 请求信封。"
+    },
+    "rpc_response": {
+      "$ref": "#/$defs/RpcResponse",
+      "description": "JSON-RPC 响应信封。"
+    },
+    "session": {
+      "$ref": "#/$defs/Session",
+      "description": "Core 持久化的会话状态。"
+    },
+    "session_create_result": {
+      "$ref": "#/$defs/SessionCreateResult",
+      "description": "`session.create` 返回结果。"
+    },
+    "session_id_params": {
+      "$ref": "#/$defs/SessionIdParams",
+      "description": "只引用会话标识的请求参数。"
+    },
+    "session_list_result": {
+      "$ref": "#/$defs/SessionListResult",
+      "description": "`session.list` 返回结果。"
+    },
+    "tool_call": {
+      "$ref": "#/$defs/ToolCall",
+      "description": "已记录的工具调用。"
+    },
+    "tool_ticket": {
+      "$ref": "#/$defs/ToolTicket",
+      "description": "单次使用的工具执行 ticket。"
+    }
+  },
+  "required": [
+    "rpc_request",
+    "rpc_notification",
+    "rpc_response",
+    "initialize_params",
+    "initialize_result",
+    "health_result",
+    "project_add_params",
+    "project",
+    "project_list_result",
+    "create_session_params",
+    "session",
+    "session_create_result",
+    "session_id_params",
+    "session_list_result",
+    "controller_claim_params",
+    "controller_claim_result",
+    "controller_release_params",
+    "controller_transfer_params",
+    "controller_mutation_result",
+    "event",
+    "list_events_params",
+    "list_events_result",
+    "tool_call",
+    "approval_request",
+    "compaction",
+    "tool_ticket",
+    "agent_run_step",
+    "mode_capability_pack",
+    "plugin_descriptor"
+  ],
+  "title": "ProtocolSchema",
+  "type": "object"
+}

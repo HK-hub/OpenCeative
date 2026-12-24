@@ -20,11 +20,19 @@
 - 日志不输出 Token、密钥、Authorization header、完整环境变量或私密用户内容。
 - 用户可见错误使用中文文案与稳定错误码；开发者诊断信息保持英文标识符。
 
+## 注释与文档
+
+- 非平凡模块在文件顶部使用中文说明职责与边界；复杂状态机、副作用、缓存、并发与协议映射必须说明意图与不变量。
+- 导出的类型、接口、类与函数使用 JSDoc 说明契约；组件 props 需说明关键语义、主题与无障碍约束。
+- 不写逐行复述代码的注释，不保留注释掉的旧实现；修改行为时同步更新注释。
+- 详细规则见 `docs/standards/comments.md`。
+
 ## 依赖与模块
 
 - `packages/protocol` 只依赖 Node/协议所需的最小包，不依赖 React、Electron 或 UI。
 - `packages/ui` 不依赖业务协议与应用状态。
 - `apps/desktop` 的 Renderer 不导入 Node 内置模块；Node 能力集中在 Electron main。
+- Web UI 只能使用 shadcn/ui 体系及其允许的 Radix/Tailwind 配套；禁止引入其他替代 UI 框架。
 - 用 dependency-cruiser 强制依赖方向；不得通过相对路径穿透其他 package 的 `src`。
 
 ## 测试

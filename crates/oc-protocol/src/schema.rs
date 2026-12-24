@@ -1,0 +1,84 @@
+//! 用于生成版本化 JSON Schema 产物的根聚合定义。
+
+use schemars::{JsonSchema, schema_for};
+use serde_json::Value;
+
+use crate::{
+    AgentRunStep, ApprovalRequest, Compaction, ControllerClaimParams, ControllerClaimResult,
+    ControllerMutationResult, ControllerReleaseParams, ControllerTransferParams,
+    CreateSessionParams, Event, HealthResult, InitializeParams, InitializeResult, ListEventsParams,
+    ListEventsResult, ModeCapabilityPack, PluginDescriptor, Project, ProjectAddParams,
+    ProjectListResult, RpcNotification, RpcRequest, RpcResponse, Session, SessionCreateResult,
+    SessionIdParams, SessionListResult, ToolCall, ToolTicket,
+};
+
+/// 包含全部公开协议 DTO 的聚合 Schema 根。
+///
+/// 只生成一个聚合根可以保持 JSON Schema 输出确定，
+/// 并让客户端从单一产物生成 TypeScript 类型。
+#[derive(JsonSchema)]
+pub struct ProtocolSchema {
+    /// JSON-RPC 请求信封。
+    pub rpc_request: RpcRequest,
+    /// JSON-RPC 通知信封。
+    pub rpc_notification: RpcNotification,
+    /// JSON-RPC 响应信封。
+    pub rpc_response: RpcResponse,
+    /// `initialize` 请求参数。
+    pub initialize_params: InitializeParams,
+    /// `initialize` 返回结果。
+    pub initialize_result: InitializeResult,
+    /// `runtime.health` 返回结果。
+    pub health_result: HealthResult,
+    /// `project.add` 请求参数。
+    pub project_add_params: ProjectAddParams,
+    /// 已注册的本地项目。
+    pub project: Project,
+    /// `project.list` 返回结果。
+    pub project_list_result: ProjectListResult,
+    /// `session.create` 请求参数。
+    pub create_session_params: CreateSessionParams,
+    /// Core 持久化的会话状态。
+    pub session: Session,
+    /// `session.create` 返回结果。
+    pub session_create_result: SessionCreateResult,
+    /// 只引用会话标识的请求参数。
+    pub session_id_params: SessionIdParams,
+    /// `session.list` 返回结果。
+    pub session_list_result: SessionListResult,
+    /// 申请 controller 租约的参数。
+    pub controller_claim_params: ControllerClaimParams,
+    /// 申请 controller 租约的结果。
+    pub controller_claim_result: ControllerClaimResult,
+    /// 释放 controller 租约的参数。
+    pub controller_release_params: ControllerReleaseParams,
+    /// 移交 controller 租约的参数。
+    pub controller_transfer_params: ControllerTransferParams,
+    /// 释放或移交 controller 租约的结果。
+    pub controller_mutation_result: ControllerMutationResult,
+    /// 只追加的会话事件。
+    pub event: Event,
+    /// `event.list` 请求参数。
+    pub list_events_params: ListEventsParams,
+    /// `event.list` 返回结果。
+    pub list_events_result: ListEventsResult,
+    /// 已记录的工具调用。
+    pub tool_call: ToolCall,
+    /// 待处理或已处理的审批请求。
+    pub approval_request: ApprovalRequest,
+    /// 上下文压缩记录。
+    pub compaction: Compaction,
+    /// 单次使用的工具执行 ticket。
+    pub tool_ticket: ToolTicket,
+    /// 纯 AgentRun 状态机输出的下一步动作。
+    pub agent_run_step: AgentRunStep,
+    /// 插件注册的模式能力包声明。
+    pub mode_capability_pack: ModeCapabilityPack,
+    /// 插件身份与版本元数据。
+    pub plugin_descriptor: PluginDescriptor,
+}
+
+/// 生成聚合后的协议 JSON Schema。
+pub fn schema_bundle() -> Result<Value, serde_json::Error> {
+    serde_json::to_value(schema_for!(ProtocolSchema))
+}

@@ -1,0 +1,86 @@
+[
+  {
+    "name": "codex",
+    "repository": "openai/codex",
+    "branch": "main",
+    "focus": "app-server 协议、Agent 循环、sandbox/execpolicy、会话恢复、SDK"
+  },
+  {
+    "name": "opencode",
+    "repository": "anomalyco/opencode",
+    "branch": "dev",
+    "focus": "本地服务与事件流、会话/压缩、worktree、TUI/桌面、权限"
+  },
+  {
+    "name": "openclaude",
+    "repository": "Twigpine/openclaude",
+    "branch": "main",
+    "focus": "终端 Agent 交互、Provider/插件/会话设计"
+  },
+  {
+    "name": "deepseek-harness",
+    "repository": "deepseek-ai/deepseek-harness",
+    "branch": "master",
+    "focus": "Harness 架构、插件、上下文与 Agent 循环"
+  },
+  {
+    "name": "rig",
+    "repository": "0xPlaygrounds/rig",
+    "branch": "main",
+    "focus": "AgentRun 状态机、Provider 目录、ticket、插件与回放"
+  },
+  {
+    "name": "pi",
+    "repository": "earendil-works/pi",
+    "branch": "main",
+    "focus": "最小 Harness、TUI、RPC、扩展、会话树与压缩"
+  },
+  {
+    "name": "goose",
+    "repository": "aaif-goose/goose",
+    "branch": "main",
+    "focus": "Rust 核心、MCP/ACP、权限、桌面端协作"
+  },
+  {
+    "name": "gemini-cli",
+    "repository": "google-gemini/gemini-cli",
+    "branch": "main",
+    "focus": "CLI/TUI、扩展、MCP、配置与认证"
+  },
+  {
+    "name": "aider",
+    "repository": "Aider-AI/aider",
+    "branch": "main",
+    "focus": "Repo map、编辑格式、Git 集成与终端体验"
+  },
+  {
+    "name": "cline",
+    "repository": "cline/cline",
+    "branch": "main",
+    "focus": "IDE Agent、工具审批、任务状态、检查点"
+  },
+  {
+    "name": "openhands",
+    "repository": "All-Hands-AI/OpenHands",
+    "branch": "main",
+    "focus": "运行时/沙箱、事件流、多 Agent、工作区"
+  },
+  {
+    "name": "claude-code",
+    "repository": "anthropics/claude-code",
+    "branch": "main",
+    "focus": "官方插件/Hook/Skill/交互与诊断模式"
+  },
+  {
+    "name": "qwen-code",
+    "repository": "QwenLM/qwen-code",
+    "branch": "main",
+    "focus": "CLI/TUI、Provider、扩展与中文用户场景"
+  },
+  {
+    "name": "crush",
+    "repository": "charmbracelet/crush",
+    "branch": "main",
+    "focus": "Go TUI 架构、会话、Provider、工具与 LSP 集成"
+  }
+]

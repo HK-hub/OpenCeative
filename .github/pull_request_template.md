@@ -14,6 +14,8 @@
 - [ ] 新增或修改行为有测试
 - [ ] 协议生成物无漂移
 - [ ] 日志、错误与测试数据不含密钥
+- [ ] 模块/公开 API/复杂逻辑注释已按 `docs/standards/comments.md` 编写或更新
+- [ ] 领域标识已常量化/类型化，可调参数已进入配置或 Agent Settings（无魔法值）
 
 ## 架构与风险
 
@@ -25,3 +27,6 @@
 
 - [ ] 本 PR 不涉及客户端 UI
 - [ ] 对应原型已评审，路径为：
+- [ ] 已检索 shadcn 官网 Blocks/Registry、兼容 registry 与 `packages/ui`，并记录组件来源
+- [ ] 未新增替代 UI 框架，未自造 shadcn 已有基础件
+- [ ] Light / Dark 与 `zh-CN` / `en-US` 均已验证

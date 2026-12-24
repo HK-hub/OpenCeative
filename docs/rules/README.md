@@ -15,12 +15,16 @@
 | 架构边界与依赖方向 | `docs/standards/architecture.md` | Cargo 依赖图、dependency-cruiser、评审 |
 | Rust 编码规范 | `docs/standards/rust.md` | rustfmt、clippy、workspace lint |
 | TypeScript 编码规范 | `docs/standards/typescript.md` | tsc strict、ESLint、Prettier |
+| 代码注释与文档规范 | `docs/standards/comments.md` | `missing_docs`、clippy `-D warnings`、评审 |
+| 常量与配置规范 | `docs/standards/constants-and-config.md` | 评审、类型检查、配置校验测试 |
 | React 与 Electron 规范 | `docs/standards/react-electron.md` | ESLint、类型检查、安全清单 |
+| shadcn/ui 前端规范 | `docs/rules/frontend-ui.md`、`docs/standards/shadcn-ui.md` | 依赖检查、组件检索记录、主题/语言矩阵测试 |
 | SQLite 与迁移规范 | `docs/standards/sqlite.md` | 迁移文件评审、存储测试 |
 | 协议与兼容规范 | `docs/standards/protocol.md` | schema 生成与漂移检查 |
 | 测试规范 | `docs/standards/testing.md` | Vitest、Playwright、Cargo test |
 | 安全与凭据规范 | `docs/standards/security.md` | 密钥扫描、安全评审 |
 | Git 与评审规范 | `docs/standards/git.md` | PR 模板、CI 必过项 |
+| 参考项目调研前置 | `docs/rules/reference-research.md`、`docs/standards/research.md` | 调研记录、对比表、选项式确认 |
 | 完成定义 | `docs/rules/definition-of-done.md` | 评审清单 |
 
 ## 基线规则
@@ -33,3 +37,9 @@
 6. **MUST NOT** 在日志、错误、测试快照或提交中写入密钥与凭据。
 7. **MUST NOT** 在 Renderer 启用 Node 集成或暴露未白名单的 IPC。
 8. **SHOULD** 优先删除重复抽象；新增通用层必须有至少两个真实调用方。
+9. **MUST** 在设计关键细节、关键组件或技术方案前，先探索 `references/` 中相关主流项目，输出对比表与建议，再用选项式提问确认决策。
+10. **MUST NOT** 修改 `references/` 中的第三方克隆，也不得复制其源码到产品；调研记录必须引用仓库与提交号。
+11. **MUST** Web 前端全部使用 shadcn/ui 体系：先找官网/registry 组合，再找兼容包，最后用 shadcn 原子组件组合；禁止引入其他 UI 框架和自造基础件。
+12. **MUST** 首期支持 Light/Dark 主题与 `zh-CN` / `en-US` 切换，并覆盖全部用户可见文案与状态。
+13. **MUST** 为模块、公开 API、复杂状态/并发/事务/安全逻辑编写中文注释，说明意图、不变量、失败语义与边界；禁止逐行复述代码、过时注释与注释掉的旧代码。
+14. **MUST** 将领域标识、协议方法/能力名、插件/模式/工具 ID 抽为常量或枚举，将预算、超时、分页、重试等可调参数抽为带类型和校验的配置/Agent Settings；禁止在生产逻辑中散落魔法字符串和魔法数字。
