@@ -50,3 +50,11 @@ apps/desktop -> packages/protocol / packages/ui
 ## 变更治理
 
 以下变更必须先有 ADR：依赖方向调整、公共协议破坏性修改、持久化不变量变化、权限/沙箱模型变化、引入新的运行时或跨进程边界。跨多个 crate/package 的演进方案先写 RFC。
+
+## 模块与目录粒度
+
+- 每个组件、工具、算法与适配器必须独立成文件或目录，单一职责；禁止“上帝文件”与 `misc`/`utils` 大杂烩。
+- 单文件与函数规模遵守 `docs/standards/rust.md`：生产 `.rs` ≤ 400 行、函数体 ≤ 50 行、嵌套 ≤ 4 层、参数 ≤ 5 个；超限必须拆分目录模块或抽取配置/请求结构体。
+- `mod.rs` 只做模块说明、模块声明与 re-export；实现按职责放入独立子文件；目录模块化优先于单文件堆叠。
+- 内置工具按“一工具一目录”组织（`harness/tools/<tool>/`）；Harness 组件按领域目录组织（`provider/`、`policy/`、`driver/`、`execution/`、`compaction/`、`mcp/`、`search/`、`tool_executor/`）。
+- 所有跨组件依赖与可替换算法必须通过 trait/port/strategy 注入；组合根只负责装配，领域/应用层不得直接依赖具体适配器。

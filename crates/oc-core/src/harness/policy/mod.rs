@@ -1,0 +1,25 @@
+//! 策略评估组件：声明式规则、作用域匹配、护栏与责任链管道。
+//!
+//! 规则支持按工具名、路径前缀与命令前缀匹配，可按 project/mode/
+//! agent_profile/session 作用域覆盖；冲突时遵循“显式 deny 优先、更具体
+//! 规则优先、同级取更严格”，并返回命中规则与义务供 UI/审计解释。
+
+mod engine;
+mod guardrails;
+mod pipeline;
+mod ports;
+mod risk;
+mod rules;
+mod scope;
+mod subject;
+mod types;
+
+pub use engine::PolicyEngine;
+pub use guardrails::{DangerousCommandGuardrail, PathEscapeGuardrail};
+pub use pipeline::PolicyPipeline;
+pub use ports::{Guardrail, PolicyEvaluator};
+pub use risk::risk_label;
+pub use rules::{PolicyRule, RulePolicyEvaluator, default_risk_decision};
+pub use scope::PolicyRuleScope;
+pub use subject::PolicySubject;
+pub use types::{PolicyAction, PolicyDecision, PolicyInput, PolicyObligations, PolicyScope};

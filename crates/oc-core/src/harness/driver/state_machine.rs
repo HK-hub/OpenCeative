@@ -1,0 +1,57 @@
+//! 基于 `AgentRun` 状态机的 Agent Loop 实现声明。
+
+use std::sync::Arc;
+
+use oc_protocol::TurnStartResult;
+use tokio::sync::watch;
+
+use crate::domain::repositories::{
+    CompactionRepository, EventRepository, MessageRepository, RunSnapshotRepository,
+    SessionRepository,
+};
+use crate::harness::compaction::CompactionEngine;
+use crate::harness::context::ContextAssembler;
+use crate::harness::error::HarnessError;
+use crate::harness::provider::ChatProvider;
+use crate::harness::settings::HarnessSettings;
+use crate::harness::telemetry::TelemetrySink;
+use crate::harness::tool_executor::ToolExecutor;
+use crate::harness::tools::ToolRegistry;
+
+use super::ports::AgentLoop;
+use super::types::{AgentLoopFuture, LoopRequest};
+
+/// 基于 `AgentRun` 状态机的 Agent Loop 实现。
+#[derive(Clone)]
+pub struct StateMachineAgentLoop {
+    pub(super) sessions: Arc<dyn SessionRepository>,
+    pub(super) messages: Arc<dyn MessageRepository>,
+    pub(super) events: Arc<dyn EventRepository>,
+    pub(super) compactions: Arc<dyn CompactionRepository>,
+    pub(super) run_snapshots: Arc<dyn RunSnapshotRepository>,
+    pub(super) provider: Arc<dyn ChatProvider>,
+    pub(super) context: Arc<dyn ContextAssembler>,
+    pub(super) compaction: Arc<dyn CompactionEngine>,
+    pub(super) tools: Arc<dyn ToolRegistry>,
+    pub(super) executor: Arc<dyn ToolExecutor>,
+    pub(super) settings: Arc<HarnessSettings>,
+    pub(super) clock: Arc<dyn crate::harness::clock::Clock>,
+    pub(super) ids: Arc<dyn crate::harness::clock::IdGenerator>,
+    pub(super) telemetry: Arc<dyn TelemetrySink>,
+}
+
+/// 兼容旧类型的别名。
+pub type AgentDriver = StateMachineAgentLoop;
+
+impl AgentLoop for StateMachineAgentLoop {
+    fn run(
+        &self,
+        request: LoopRequest,
+        cancel: watch::Receiver<bool>,
+    ) -> AgentLoopFuture<'_, Result<TurnStartResult, HarnessError>> {
+        Box::pin(async move {
+            self.run_turn(&request.session_id, request.prompt, cancel)
+                .await
+        })
+    }
+}

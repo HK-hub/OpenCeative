@@ -1,0 +1,123 @@
+//! 每会话单活 turn 注册表、取消令牌与 RAII 守卫。
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use tokio::sync::watch;
+
+use crate::domain::repositories::{EventRepository, RunSnapshotRepository};
+use crate::harness::clock::{Clock, SystemClock};
+use crate::harness::error::HarnessError;
+
+use super::error::TurnError;
+use super::ports::TurnCoordinator;
+use super::recovery::recover_incomplete;
+use super::types::{AgentLoopFuture, RecoveryReport};
+
+/// 管理每个会话至多一个运行中 turn 的注册表，并负责快照恢复。
+pub struct TurnRegistry {
+    pub(super) active: Mutex<HashMap<String, watch::Sender<bool>>>,
+    pub(super) snapshots: Option<Arc<dyn RunSnapshotRepository>>,
+    pub(super) events: Option<Arc<dyn EventRepository>>,
+    pub(super) clock: Arc<dyn Clock>,
+}
+
+impl Default for TurnRegistry {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl TurnRegistry {
+    /// 创建仅内存登记的 turn 注册表。
+    pub fn new() -> Self {
+        Self {
+            active: Mutex::new(HashMap::new()),
+            snapshots: None,
+            events: None,
+            clock: Arc::new(SystemClock),
+        }
+    }
+
+    /// 创建支持崩溃恢复的 turn 注册表。
+    pub fn with_recovery(
+        snapshots: Arc<dyn RunSnapshotRepository>,
+        events: Arc<dyn EventRepository>,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
+        Self {
+            active: Mutex::new(HashMap::new()),
+            snapshots: Some(snapshots),
+            events: Some(events),
+            clock,
+        }
+    }
+
+    /// 尝试为会话登记一个 turn；已有运行中 turn 时返回 `ActiveTurnExists`。
+    pub fn try_start(
+        self: &Arc<Self>,
+        session_id: &str,
+    ) -> Result<(watch::Receiver<bool>, TurnGuard), HarnessError> {
+        let mut active = self.lock_active();
+        if active.contains_key(session_id) {
+            return Err(HarnessError::ActiveTurnExists);
+        }
+        let (cancel_tx, cancel_rx) = watch::channel(false);
+        active.insert(session_id.to_owned(), cancel_tx);
+        drop(active);
+        Ok((
+            cancel_rx,
+            TurnGuard {
+                registry: Arc::clone(self),
+                session_id: session_id.to_owned(),
+            },
+        ))
+    }
+
+    /// 向运行中的 turn 发送取消信号；没有运行中 turn 时返回 `false`。
+    pub fn cancel(&self, session_id: &str) -> bool {
+        let active = self.lock_active();
+        match active.get(session_id) {
+            Some(cancel_tx) => {
+                let _ = cancel_tx.send(true);
+                true
+            }
+            None => false,
+        }
+    }
+
+    fn lock_active(&self) -> std::sync::MutexGuard<'_, HashMap<String, watch::Sender<bool>>> {
+        self.active
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
+impl TurnCoordinator for TurnRegistry {
+    fn cancel_turn(&self, session_id: &str) -> bool {
+        self.cancel(session_id)
+    }
+
+    fn recover_turns(&self) -> AgentLoopFuture<'_, Result<RecoveryReport, TurnError>> {
+        Box::pin(async move {
+            recover_incomplete(self.snapshots.as_ref(), self.events.as_ref(), &self.clock).await
+        })
+    }
+}
+
+/// 活动 turn 的 RAII 守卫；析构时从注册表移除会话条目。
+pub struct TurnGuard {
+    registry: Arc<TurnRegistry>,
+    session_id: String,
+}
+
+impl Drop for TurnGuard {
+    fn drop(&mut self) {
+        let mut active = self
+            .registry
+            .active
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        active.remove(&self.session_id);
+    }
+}

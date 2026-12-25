@@ -1,0 +1,237 @@
+//! 默认 MCP 会话工厂：rmcp stdio 子进程与 Streamable HTTP 传输。
+
+use std::collections::{BTreeMap, HashMap};
+use std::process::Stdio;
+use std::sync::Arc;
+
+use http::{HeaderName, HeaderValue};
+use rmcp::transport::TokioChildProcess;
+use rmcp::transport::streamable_http_client::{
+    StreamableHttpClientTransport, StreamableHttpClientTransportConfig,
+};
+use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::process::Command;
+
+use crate::harness::credentials::{CompositeCredentialProvider, CredentialProvider, ExposeSecret};
+use crate::harness::mcp::constants::{
+    DEFAULT_CREDENTIAL_HEADER, DEFAULT_CREDENTIAL_PREFIX, MCP_MAX_MESSAGE_BYTES,
+};
+use crate::harness::mcp::{McpError, McpFuture, McpServerConfig, McpTransportConfig};
+
+use super::ports::McpSession;
+use super::ports::McpSessionFactory;
+use super::session::RmcpSession;
+use super::types::McpSessionOptions;
+
+/// 默认会话工厂：创建 rmcp stdio 子进程或 Streamable HTTP 传输，并解析凭据引用。
+pub struct RmcpSessionFactory {
+    credentials: Arc<dyn CredentialProvider>,
+    client_name: String,
+    client_version: String,
+}
+
+impl RmcpSessionFactory {
+    /// 创建会话工厂。
+    pub fn new(
+        credentials: Arc<dyn CredentialProvider>,
+        client_name: impl Into<String>,
+        client_version: impl Into<String>,
+    ) -> Self {
+        Self {
+            credentials,
+            client_name: client_name.into(),
+            client_version: client_version.into(),
+        }
+    }
+
+    /// 使用内置 env/file 凭据提供者创建工厂。
+    pub fn builtin(client_name: impl Into<String>, client_version: impl Into<String>) -> Self {
+        Self::new(
+            Arc::new(CompositeCredentialProvider::builtin()),
+            client_name,
+            client_version,
+        )
+    }
+
+    fn options(&self, config: &McpServerConfig) -> McpSessionOptions {
+        McpSessionOptions {
+            handshake: config.handshake,
+            client_name: self.client_name.clone(),
+            client_version: self.client_version.clone(),
+            timeout_ms: config.request_timeout_ms,
+        }
+    }
+
+    async fn connect_stdio(
+        &self,
+        command: &str,
+        args: &[String],
+        env: &BTreeMap<String, String>,
+        cwd: Option<&str>,
+        options: McpSessionOptions,
+    ) -> Result<Arc<dyn McpSession>, McpError> {
+        let mut process = Command::new(command);
+        process.args(args);
+        for (key, value) in env {
+            process.env(key, value);
+        }
+        if let Some(cwd) = cwd {
+            process.current_dir(cwd);
+        }
+        let (transport, stderr) = TokioChildProcess::builder(process)
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|error| {
+                McpError::Transport(format!("启动 MCP 服务器 {command} 失败：{error}"))
+            })?;
+        spawn_stderr_logger(stderr);
+        let session = RmcpSession::connect_transport(transport, options).await?;
+        Ok(Arc::new(session))
+    }
+
+    async fn connect_streamable_http(
+        &self,
+        url: &str,
+        headers: &BTreeMap<String, String>,
+        credential_ref: Option<&str>,
+        credential_header: Option<&str>,
+        credential_prefix: Option<&str>,
+        options: McpSessionOptions,
+    ) -> Result<Arc<dyn McpSession>, McpError> {
+        let custom_headers = build_custom_headers(headers)?;
+        let transport_config = http_transport_config(
+            url,
+            custom_headers,
+            self.credentials.as_ref(),
+            credential_ref,
+            credential_header,
+            credential_prefix,
+        )?;
+        let transport = StreamableHttpClientTransport::from_config(transport_config);
+        let session = RmcpSession::connect_transport(transport, options).await?;
+        Ok(Arc::new(session))
+    }
+}
+
+impl McpSessionFactory for RmcpSessionFactory {
+    fn connect(
+        &self,
+        config: &McpServerConfig,
+    ) -> McpFuture<'_, Result<Arc<dyn McpSession>, McpError>> {
+        let config = config.clone();
+        Box::pin(async move {
+            config.validate()?;
+            let options = self.options(&config);
+            match &config.transport {
+                McpTransportConfig::Stdio {
+                    command,
+                    args,
+                    env,
+                    cwd,
+                } => {
+                    self.connect_stdio(command, args, env, cwd.as_deref(), options)
+                        .await
+                }
+                McpTransportConfig::StreamableHttp {
+                    url,
+                    headers,
+                    credential_ref,
+                    credential_header,
+                    credential_prefix,
+                } => {
+                    self.connect_streamable_http(
+                        url,
+                        headers,
+                        credential_ref.as_deref(),
+                        credential_header.as_deref(),
+                        credential_prefix.as_deref(),
+                        options,
+                    )
+                    .await
+                }
+            }
+        })
+    }
+}
+
+fn spawn_stderr_logger(stderr: Option<tokio::process::ChildStderr>) {
+    if let Some(stderr) = stderr {
+        tokio::spawn(async move {
+            let mut lines = BufReader::new(stderr).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                tracing::debug!(target: "opencreative::mcp", %line, "MCP 服务器 stderr");
+            }
+        });
+    }
+}
+
+fn build_custom_headers(
+    headers: &BTreeMap<String, String>,
+) -> Result<HashMap<HeaderName, HeaderValue>, McpError> {
+    let mut custom_headers = HashMap::new();
+    for (name, value) in headers {
+        let header_name = HeaderName::from_bytes(name.as_bytes()).map_err(|error| {
+            McpError::InvalidConfig(format!("非法 MCP HTTP 请求头 {name}：{error}"))
+        })?;
+        let header_value = HeaderValue::from_str(value).map_err(|error| {
+            McpError::InvalidConfig(format!("非法 MCP HTTP 请求头值 {name}：{error}"))
+        })?;
+        custom_headers.insert(header_name, header_value);
+    }
+    Ok(custom_headers)
+}
+
+fn http_transport_config(
+    url: &str,
+    mut custom_headers: HashMap<HeaderName, HeaderValue>,
+    credentials: &dyn CredentialProvider,
+    credential_ref: Option<&str>,
+    credential_header: Option<&str>,
+    credential_prefix: Option<&str>,
+) -> Result<StreamableHttpClientTransportConfig, McpError> {
+    let mut transport_config = StreamableHttpClientTransportConfig::with_uri(url.to_owned())
+        .max_sse_event_size(MCP_MAX_MESSAGE_BYTES)
+        .max_json_response_size(MCP_MAX_MESSAGE_BYTES);
+    if let Some(reference) = credential_ref {
+        apply_credential(
+            &mut transport_config,
+            &mut custom_headers,
+            credentials,
+            reference,
+            credential_header,
+            credential_prefix,
+        )?;
+    }
+    if !custom_headers.is_empty() {
+        transport_config = transport_config.custom_headers(custom_headers);
+    }
+    Ok(transport_config)
+}
+
+fn apply_credential(
+    transport_config: &mut StreamableHttpClientTransportConfig,
+    custom_headers: &mut HashMap<HeaderName, HeaderValue>,
+    credentials: &dyn CredentialProvider,
+    reference: &str,
+    credential_header: Option<&str>,
+    credential_prefix: Option<&str>,
+) -> Result<(), McpError> {
+    let secret = credentials
+        .resolve(reference)
+        .map_err(|error| McpError::Auth(error.to_string()))?;
+    let header = credential_header.unwrap_or(DEFAULT_CREDENTIAL_HEADER);
+    let prefix = credential_prefix.unwrap_or(DEFAULT_CREDENTIAL_PREFIX);
+    if header.eq_ignore_ascii_case("authorization") && prefix == DEFAULT_CREDENTIAL_PREFIX {
+        *transport_config = transport_config
+            .clone()
+            .auth_header(secret.expose_secret().to_owned());
+        return Ok(());
+    }
+    let header_name = HeaderName::from_bytes(header.as_bytes())
+        .map_err(|error| McpError::InvalidConfig(format!("非法凭据头名称 {header}：{error}")))?;
+    let value = format!("{prefix}{}", secret.expose_secret());
+    let header_value = HeaderValue::from_str(&value)
+        .map_err(|error| McpError::InvalidConfig(format!("非法凭据头内容：{error}")))?;
+    custom_headers.insert(header_name, header_value);
+    Ok(())
+}

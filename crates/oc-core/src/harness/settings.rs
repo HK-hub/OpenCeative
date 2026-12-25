@@ -153,13 +153,3 @@ pub enum HarnessSettingsError {
     #[error("max_compaction_input_chars 必须大于 0")]
     ZeroCompactionInputLimit,
 }
-
-#[cfg(test)]
-mod tests {
-    use super::HarnessSettings;
-
-    #[test]
-    fn default_harness_settings_are_valid() {
-        assert!(HarnessSettings::default().validate().is_ok());
-    }
-}

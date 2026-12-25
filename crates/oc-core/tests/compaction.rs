@@ -1,0 +1,202 @@
+//! 验证压缩切点、摘要生成、引擎元数据与 Token 估算。
+
+use std::sync::Arc;
+
+use oc_core::PersistenceError;
+use oc_core::domain::repositories::{CompactionRepository, MessageRepository, RepoFuture};
+use oc_core::harness::ChatResponse;
+use oc_core::harness::{
+    ApproxTokenEstimator, CompactionEngine, CompactionPolicy, CompactionRequest, CutPointSelector,
+    DefaultCompactionEngine, ManualClock, MockProvider, ProviderSummaryGenerator,
+    RecentTokenCutPointSelector, SummaryGenerator, SummaryInput, SummaryOutput, TokenEstimator,
+};
+use oc_protocol::{Compaction, MessageNode, MessageRole, ToolCallSpec};
+
+fn message(id: &str, role: MessageRole, content: &str) -> MessageNode {
+    MessageNode {
+        id: id.to_owned(),
+        session_id: "session".to_owned(),
+        parent_id: None,
+        role,
+        content: content.to_owned(),
+        tool_calls: Vec::new(),
+        tool_call_id: None,
+        created_at_ms: 0,
+    }
+}
+
+#[test]
+fn cut_point_keeps_recent_budget_and_never_splits_tool_pairs() {
+    let estimator = ApproxTokenEstimator::default();
+    let selector = RecentTokenCutPointSelector;
+    let messages = vec![
+        message("m1", MessageRole::User, &"旧".repeat(200)),
+        message("m2", MessageRole::Assistant, &"旧".repeat(200)),
+        message("m3", MessageRole::User, "新"),
+        message("m4", MessageRole::Assistant, "好"),
+    ];
+    assert_eq!(selector.select(&messages, 20, &estimator), 2);
+
+    let mut with_call = message("call", MessageRole::Assistant, "");
+    with_call.tool_calls.push(ToolCallSpec {
+        id: "t1".to_owned(),
+        name: "read_file".to_owned(),
+        arguments: "{}".to_owned(),
+    });
+    let mut tool_result = message("result", MessageRole::Tool, "内容");
+    tool_result.tool_call_id = Some("t1".to_owned());
+    let messages = vec![
+        message("u1", MessageRole::User, &"长".repeat(400)),
+        with_call,
+        tool_result,
+        message("u2", MessageRole::User, "短"),
+    ];
+    // keep_recent_tokens 只够 u2 时，若切在 Tool 上必须回退到 Assistant。
+    let cut = selector.select(&messages, 10, &estimator);
+    assert_eq!(cut, 1);
+}
+
+struct InMemoryHistory {
+    messages: Vec<MessageNode>,
+    compaction: Option<Compaction>,
+}
+
+impl MessageRepository for InMemoryHistory {
+    fn append_message(
+        &self,
+        _session_id: &str,
+        _role: MessageRole,
+        _content: String,
+        _tool_calls: Vec<ToolCallSpec>,
+        _tool_call_id: Option<String>,
+    ) -> RepoFuture<'_, Result<MessageNode, PersistenceError>> {
+        Box::pin(async { Err(PersistenceError::Unavailable("not used".to_owned())) })
+    }
+
+    fn list_messages(
+        &self,
+        _session_id: &str,
+    ) -> RepoFuture<'_, Result<Vec<MessageNode>, PersistenceError>> {
+        let messages = self.messages.clone();
+        Box::pin(async move { Ok(messages) })
+    }
+}
+
+impl CompactionRepository for InMemoryHistory {
+    fn append_compaction(
+        &self,
+        _session_id: &str,
+        _compaction: Compaction,
+    ) -> RepoFuture<'_, Result<(), PersistenceError>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn latest_compaction(
+        &self,
+        _session_id: &str,
+    ) -> RepoFuture<'_, Result<Option<Compaction>, PersistenceError>> {
+        let compaction = self.compaction.clone();
+        Box::pin(async move { Ok(compaction) })
+    }
+}
+
+struct FixedSummary;
+
+impl SummaryGenerator for FixedSummary {
+    fn summarize(
+        &self,
+        input: SummaryInput,
+        _cancel: oc_core::harness::CancelToken,
+    ) -> oc_core::harness::compaction::CompactionFuture<
+        '_,
+        Result<SummaryOutput, oc_core::harness::compaction::CompactionError>,
+    > {
+        Box::pin(async move {
+            assert!(input.transcript.contains("旧"));
+            Ok(SummaryOutput {
+                summary: "压缩摘要".to_owned(),
+                usage: Default::default(),
+                model: input.model,
+            })
+        })
+    }
+}
+
+#[tokio::test]
+async fn engine_appends_compaction_with_metadata_and_usage() {
+    let history = Arc::new(InMemoryHistory {
+        messages: vec![
+            message("m1", MessageRole::User, &"旧".repeat(200)),
+            message("m2", MessageRole::Assistant, &"旧".repeat(200)),
+            message("m3", MessageRole::User, "新"),
+        ],
+        compaction: None,
+    });
+    let engine = DefaultCompactionEngine::new(
+        Arc::clone(&history) as Arc<dyn MessageRepository>,
+        Arc::clone(&history) as Arc<dyn CompactionRepository>,
+        Arc::new(ApproxTokenEstimator::default()),
+        Arc::new(RecentTokenCutPointSelector),
+        Arc::new(FixedSummary),
+        Arc::new(ManualClock::new(123)),
+    );
+    let (_cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
+    let outcome = engine
+        .compact(
+            CompactionRequest {
+                session_id: "session".to_owned(),
+                instructions: Some("保留关键决策".to_owned()),
+                policy: CompactionPolicy {
+                    system_prompt: "系统".to_owned(),
+                    model: "mock".to_owned(),
+                    keep_recent_tokens: 20,
+                    max_input_chars: 64 * 1024,
+                    tools: Vec::new(),
+                },
+            },
+            cancel_rx,
+        )
+        .await
+        .expect("压缩成功")
+        .expect("存在压缩结果");
+    assert_eq!(outcome.compaction.summary, "压缩摘要");
+    assert_eq!(
+        outcome.compaction.first_kept_message_id.as_deref(),
+        Some("m3")
+    );
+    assert!(outcome.compaction.system_snapshot.is_some());
+}
+
+#[tokio::test]
+async fn provider_summary_generator_maps_empty_summary_to_error() {
+    let provider = Arc::new(MockProvider::new(vec![ChatResponse {
+        content: Some("   ".to_owned()),
+        tool_calls: Vec::new(),
+        usage: Default::default(),
+    }]));
+    let generator = ProviderSummaryGenerator::new(provider);
+    let (_cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
+    let error = generator
+        .summarize(
+            SummaryInput {
+                model: "mock".to_owned(),
+                transcript: "对话".to_owned(),
+                instructions: None,
+            },
+            cancel_rx,
+        )
+        .await
+        .expect_err("空摘要必须报错");
+    assert!(matches!(
+        error,
+        oc_core::harness::compaction::CompactionError::EmptySummary
+    ));
+}
+
+#[test]
+fn token_estimator_counts_messages_and_tools() {
+    let estimator = ApproxTokenEstimator::default();
+    assert_eq!(estimator.estimate_text("你好"), 1);
+    assert!(estimator.estimate_message(&message("m", MessageRole::User, "你好")) >= 5);
+    assert_eq!(estimator.estimate_tools(&[]), 0);
+}

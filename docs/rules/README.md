@@ -13,6 +13,7 @@
 | 规则 | 文档 | 执行方式 |
 |---|---|---|
 | 架构边界与依赖方向 | `docs/standards/architecture.md` | Cargo 依赖图、dependency-cruiser、评审 |
+| 模块粒度与目录结构 | `docs/standards/architecture.md`、`docs/standards/rust.md` | 评审、文件/函数行数检查 |
 | Rust 编码规范 | `docs/standards/rust.md` | rustfmt、clippy、workspace lint |
 | TypeScript 编码规范 | `docs/standards/typescript.md` | tsc strict、ESLint、Prettier |
 | 代码注释与文档规范 | `docs/standards/comments.md` | `missing_docs`、clippy `-D warnings`、评审 |
@@ -46,5 +47,9 @@
 13. **MUST** 为模块、公开 API、复杂状态/并发/事务/安全逻辑编写中文注释，说明意图、不变量、失败语义与边界；禁止逐行复述代码、过时注释与注释掉的旧代码。
 14. **MUST** 将领域标识、协议方法/能力名、插件/模式/工具 ID 抽为常量或枚举，将预算、超时、分页、重试等可调参数抽为带类型和校验的配置/Agent Settings；禁止在生产逻辑中散落魔法字符串和魔法数字。
 15. **MUST** 所有数据库操作采用 SeaORM + DDD：`domain::repositories` 定义接口，`infrastructure::persistence` 内严格区分 entities、mappers、repositories；禁止在仓储之外写 SQL 或引用 ORM/连接类型；迁移用 sea-query DDL Builder 向前追加。
-16. **MUST** 测试代码集中聚合：集成/契约测试放 `tests/<domain>.rs` 或独立测试 crate，白盒单元测试放 `src/testing/` 模块树，共享 fixture/fake 放 `tests/common/` 或 `oc-testkit`；禁止在每个生产文件中内嵌大段测试代码，详见 `docs/standards/testing.md`。
+16. **MUST** 测试代码集中聚合：集成/契约测试放 `tests/<domain>.rs` 或独立测试 crate，白盒单元测试放 `src/testing/` 模块树，共享 fixture/fake 放 `tests/common/` 或 `oc-testkit`；禁止在每个生产文件中内嵌大段测试代码；测试文件 ≤ 500 行，超长按子域或场景拆分，共享夹具拆到 `tests/common/<domain>/`。
 17. **MUST** 优先复用成熟开源组件：协议、SDK、传输、序列化、CLI/TUI、UI 等通用能力，先检索并评估官方或高 star、持续维护、许可证兼容的 crate/SDK/工具包；能复用则不自研（如 MCP 采用官方 `rmcp`），并在 `docs/research/` 或 ADR 记录候选对比、版本、许可证与选择理由；仅在无合适组件、许可证/安全不兼容或抽象严重错配时自研。
+18. **MUST** 组件、工具、算法、适配器单一职责并独立成文件或目录；单个生产 `.rs` 文件不得超过 400 行（目标 ≤ 300 行），测试文件不得超过 500 行，函数/方法体不得超过 50 行，控制流嵌套不得超过 4 层，参数不得超过 5 个；超限必须在继续修改前拆分目录或抽取辅助函数/配置结构体。
+19. **MUST** 内置工具按“一工具一目录”组织：`crates/oc-core/src/harness/tools/<tool>/mod.rs` 实现 `Tool`，共享辅助放 `tools/support/`，注册放 `tools/registry.rs`；Harness 组件按领域目录（`provider/`、`policy/`、`driver/`、`execution/`、`compaction/`、`mcp/`、`search/`、`tool_executor/` 等）拆分；Core 非 Harness 模块同样目录化（`config_system/`、`runtime_config/`、`rpc/handlers/*`、`persistence/{entities,mappers,migrations,repositories,store}/`），`oc-protocol/src/types/` 按协议域拆分，`oc-agent` 按状态机职责拆分；`mod.rs` 只做模块说明、模块声明与 re-export；禁止把多个工具、Provider、处理器或算法堆进同一个文件。
+20. **MUST** 跨组件依赖与可替换算法必须使用 trait/port/strategy 并通过组合根构造器注入；文件工具注入 `WorkspaceFs`、搜索工具注入 `SearchBackend`、命令工具使用 `ExecutionEnvironment`；工具与领域层禁止直接调用 `std::fs`、`std::process`、全局单例或环境变量。
+21. **MUST** 规则位置保持同步：根目录与嵌套 `AGENTS.md`、`CLAUDE.md`、`.claude/rules/`、`docs/rules/`、`docs/standards/` 必须一致；代码改动必须同步更新受影响规则与文档，禁止只改实现不改规范。

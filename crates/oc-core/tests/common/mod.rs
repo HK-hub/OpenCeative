@@ -3,7 +3,11 @@
 //! 按 `docs/standards/testing.md`，跨测试文件复用的 mock、临时目录、会话初始化
 //! 与断言辅助统一收敛到 `tests/common/`，各领域测试文件通过 `mod common;` 引入。
 
+#![allow(dead_code)]
+
+pub mod config_support;
 pub mod mcp;
+pub mod mcp_handlers;
 
 use std::fs;
 use std::path::{Path, PathBuf};

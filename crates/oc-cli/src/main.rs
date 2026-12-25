@@ -15,8 +15,8 @@ use std::sync::Arc;
 use clap::{Args, Parser, Subcommand};
 use oc_core::harness::{
     ChatProvider, CompositeCredentialProvider, CredentialProvider, ExponentialBackoffRetry,
-    ProviderConfig, ProviderProtocol, ProviderRegistry, RetryingProvider, SecretString,
-    SystemClock, UnconfiguredProvider,
+    ExposeSecret, McpServerConfig, ProviderConfig, ProviderProtocol, ProviderRegistry,
+    RetryingProvider, SecretString, SystemClock, UnconfiguredProvider,
 };
 use oc_core::{
     ConfigService, CoreService, DefaultConfigValidator, EffectiveScope, RuntimeConfig, Store, serve,
@@ -116,6 +116,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 async fn run_serve(args: ServeArgs) -> Result<(), Box<dyn std::error::Error>> {
     let store = Store::open(&args.database).await?;
+    let runtime = resolve_runtime(&store, &args).await?;
+    let provider = build_provider(&runtime, args.base_url)?;
+    let service = Arc::new(CoreService::with_provider_and_settings(
+        store,
+        args.token,
+        SERVER_VERSION.to_owned(),
+        provider,
+        runtime.settings.clone(),
+    )?);
+    report_recovery(&service).await;
+    attach_mcp(&service, &runtime.mcp_servers).await;
+    run_server(service, args.endpoint).await
+}
+
+async fn resolve_runtime(
+    store: &Store,
+    args: &ServeArgs,
+) -> Result<RuntimeConfig, Box<dyn std::error::Error>> {
     let config_service =
         ConfigService::new(Arc::new(store.clone()), Arc::new(DefaultConfigValidator));
     let mut runtime = RuntimeConfig::resolve(&config_service, &EffectiveScope::default()).await?;
@@ -123,6 +141,13 @@ async fn run_serve(args: ServeArgs) -> Result<(), Box<dyn std::error::Error>> {
         runtime.settings.default_model = model;
         runtime.settings.validate()?;
     }
+    Ok(runtime)
+}
+
+fn build_provider(
+    runtime: &RuntimeConfig,
+    base_url_override: Option<String>,
+) -> Result<Arc<dyn ChatProvider>, Box<dyn std::error::Error>> {
     let credentials = CompositeCredentialProvider::builtin();
     let protocol = runtime.provider_protocol;
     let (base_url, credential_ref, env_key) = match protocol {
@@ -137,23 +162,15 @@ async fn run_serve(args: ServeArgs) -> Result<(), Box<dyn std::error::Error>> {
             ENV_ANTHROPIC_API_KEY,
         ),
     };
-    let base_url = args.base_url.clone().unwrap_or(base_url);
+    let base_url = base_url_override.unwrap_or(base_url);
     let api_key = match &credential_ref {
-        Some(reference) => Some(
-            credentials
-                .resolve(reference)
-                .map_err(|error| format!("凭据解析失败：{error}"))?
-                .expose_secret()
-                .to_owned(),
-        ),
-        None => std::env::var(env_key)
-            .ok()
-            .filter(|value| !value.trim().is_empty()),
+        Some(reference) => Some(resolve_secret(&credentials, reference)?),
+        None => env_secret(env_key),
     };
-    let provider: Arc<dyn ChatProvider> = match api_key {
+    Ok(match api_key {
         Some(api_key) => {
             let provider_config =
-                ProviderConfig::new(protocol, base_url, SecretString::new(api_key));
+                ProviderConfig::new(protocol, base_url, SecretString::from(api_key));
             let provider = ProviderRegistry::builtin().create(&provider_config)?;
             Arc::new(RetryingProvider::new(
                 provider,
@@ -165,33 +182,50 @@ async fn run_serve(args: ServeArgs) -> Result<(), Box<dyn std::error::Error>> {
             eprintln!("{UNCONFIGURED_PROVIDER_MESSAGE}");
             Arc::new(UnconfiguredProvider)
         }
-    };
-    let service = Arc::new(CoreService::with_provider_and_settings(
-        store,
-        args.token,
-        SERVER_VERSION.to_owned(),
-        provider,
-        runtime.settings.clone(),
-    )?);
+    })
+}
+
+fn resolve_secret(
+    credentials: &CompositeCredentialProvider,
+    reference: &str,
+) -> Result<String, Box<dyn std::error::Error>> {
+    Ok(credentials
+        .resolve(reference)
+        .map_err(|error| format!("凭据解析失败：{error}"))?
+        .expose_secret()
+        .to_owned())
+}
+
+fn env_secret(env_key: &str) -> Option<String> {
+    std::env::var(env_key)
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+}
+
+async fn report_recovery(service: &CoreService) {
     if let Ok(report) = service.recover_turns().await
         && !report.recovered.is_empty()
     {
         eprintln!("{RECOVERED_RUNS_MESSAGE}{}", report.recovered.len());
     }
-    match service
-        .attach_configured_mcp_tools(&runtime.mcp_servers)
-        .await
-    {
+}
+
+async fn attach_mcp(service: &CoreService, servers: &[McpServerConfig]) {
+    match service.attach_configured_mcp_tools(servers).await {
         Ok(registered) if !registered.is_empty() => {
             eprintln!("{MCP_TOOLS_REGISTERED_MESSAGE}{}", registered.len());
         }
         Ok(_) => {}
         Err(error) => eprintln!("{MCP_INIT_FAILED_PREFIX}{error}"),
     }
-    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
-    let endpoint = args.endpoint;
-    let server_task = tokio::spawn(async move { serve(endpoint, service, shutdown_rx).await });
+}
 
+async fn run_server(
+    service: Arc<CoreService>,
+    endpoint: String,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+    let server_task = tokio::spawn(async move { serve(endpoint, service, shutdown_rx).await });
     eprintln!("{SERVER_STARTED_MESSAGE}");
     // 保持关闭信号发送端存活；进程终止时由操作系统回收 IPC 端点。
     let _shutdown_guard = shutdown_tx;

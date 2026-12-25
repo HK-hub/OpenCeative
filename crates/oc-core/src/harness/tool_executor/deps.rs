@@ -1,0 +1,43 @@
+//! 默认工具执行器依赖集合。
+
+use std::sync::Arc;
+
+use crate::domain::repositories::{ApprovalRepository, EventRepository};
+use crate::harness::approval::ApprovalGateway;
+use crate::harness::clock::{Clock, IdGenerator};
+use crate::harness::execution::ExecutionEnvironmentResolver;
+use crate::harness::policy::PolicyEvaluator;
+use crate::harness::settings::HarnessSettings;
+use crate::harness::telemetry::TelemetrySink;
+use crate::harness::tool_schema::ToolSchemaValidator;
+use crate::harness::tools::ToolRegistry;
+
+use super::ports::ToolResultPolicy;
+
+/// 默认工具执行器依赖集合。
+pub struct ToolExecutorDeps {
+    /// 工具注册表。
+    pub tools: Arc<dyn ToolRegistry>,
+    /// 策略评估器（通常为 Pipeline）。
+    pub policy: Arc<dyn PolicyEvaluator>,
+    /// 审批网关。
+    pub approvals: Arc<dyn ApprovalGateway>,
+    /// 执行环境解析器。
+    pub executions: Arc<ExecutionEnvironmentResolver>,
+    /// Schema 校验器。
+    pub validator: Arc<dyn ToolSchemaValidator>,
+    /// 结果治理策略。
+    pub result_policy: Arc<dyn ToolResultPolicy>,
+    /// 事件仓储。
+    pub events: Arc<dyn EventRepository>,
+    /// 审批记录仓储（可选）。
+    pub approval_store: Option<Arc<dyn ApprovalRepository>>,
+    /// Harness 设置。
+    pub settings: Arc<HarnessSettings>,
+    /// 时钟。
+    pub clock: Arc<dyn Clock>,
+    /// 标识生成器。
+    pub ids: Arc<dyn IdGenerator>,
+    /// 遥测接收器。
+    pub telemetry: Arc<dyn TelemetrySink>,
+}

@@ -1,0 +1,49 @@
+//! 工具执行请求、记录与异步结果类型。
+
+use std::future::Future;
+use std::path::PathBuf;
+use std::pin::Pin;
+
+use crate::config_system::EffectiveScope;
+use crate::harness::policy::{PolicyDecision, PolicyScope};
+use crate::harness::provider::ProviderToolCall;
+use crate::harness::tools::ToolOutput;
+
+/// 工具执行管线异步结果类型。
+pub type ToolExecutionFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+/// 一次工具执行请求。
+#[derive(Debug, Clone)]
+pub struct ToolExecutionRequest {
+    /// 所属会话。
+    pub session_id: String,
+    /// 会话工作目录。
+    pub cwd: PathBuf,
+    /// 所属 run。
+    pub run_id: String,
+    /// 所属 turn。
+    pub turn_id: String,
+    /// 工具调用序号。
+    pub call_index: u32,
+    /// 模型发起的工具调用。
+    pub call: ProviderToolCall,
+    /// 策略作用域上下文。
+    pub policy_scope: PolicyScope,
+    /// 配置中心作用域上下文。
+    pub effective_scope: EffectiveScope,
+    /// 审批绑定的 controller 租约 epoch。
+    pub controller_epoch: Option<u64>,
+}
+
+/// 一次工具执行的完整记录。
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolExecutionRecord {
+    /// 返回给模型/会话的输出。
+    pub output: ToolOutput,
+    /// 命中的策略决策。
+    pub policy: PolicyDecision,
+    /// 关联审批请求标识。
+    pub approval_id: Option<String>,
+    /// 稳定状态文本。
+    pub status: String,
+}

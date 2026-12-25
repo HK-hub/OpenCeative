@@ -1,17 +1,22 @@
 //! SSE 增量解码器与统一事件流桥接。
 //!
-//! 三个协议适配器共用字节流解码、取消传播与流结束语义，只在
-//! [`SseParser`] 中处理各自的事件 JSON。
+//! SSE 帧解析复用 `sse-stream`（与官方 `rmcp` 同款实现），本项目只保留
+//! 事件大小上限保护、取消传播、协议事件适配与流结束语义；三个协议适配器
+//! 共用该桥接，只在 [`SseParser`] 中处理各自的事件 JSON。
 
 use std::collections::VecDeque;
 
-use futures_util::StreamExt;
+use bytes::Bytes;
+use futures_util::stream::BoxStream;
+use futures_util::{StreamExt, stream};
+use sse_stream::{Error as SseStreamError, Sse, SseStream};
 
 use crate::harness::execution::CancelToken;
 use crate::harness::provider::transport::ByteStream;
 use crate::harness::provider::{ProviderError, ProviderEvent, ProviderStream};
 
-const MAX_SSE_LINE_BYTES: usize = 1_048_576;
+/// 单个 SSE 事件允许保留的最大字节数（数据行拼接与换行合计）。
+const MAX_SSE_EVENT_BYTES: usize = 1_048_576;
 
 /// 解码后的单个 SSE 事件。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,89 +27,6 @@ pub(crate) struct SseEvent {
     pub data: String,
 }
 
-/// 按行累积并产出 SSE 事件的解码器。
-#[derive(Debug, Default)]
-pub(crate) struct SseDecoder {
-    buffer: Vec<u8>,
-    data_lines: Vec<String>,
-    event_name: Option<String>,
-}
-
-impl SseDecoder {
-    /// 喂入新字节并返回已完整解码的事件。
-    pub fn feed(&mut self, bytes: &[u8]) -> Result<Vec<SseEvent>, ProviderError> {
-        self.buffer.extend_from_slice(bytes);
-        if self.buffer.len() > MAX_SSE_LINE_BYTES {
-            return Err(ProviderError::Protocol("SSE 行超过最大缓冲上限".to_owned()));
-        }
-        let mut events = Vec::new();
-        while let Some(position) = self.buffer.iter().position(|byte| *byte == b'\n') {
-            let mut line: Vec<u8> = self.buffer.drain(..=position).collect();
-            line.pop();
-            if line.last() == Some(&b'\r') {
-                line.pop();
-            }
-            let line = std::str::from_utf8(&line).map_err(|error| {
-                ProviderError::Protocol(format!("SSE 行不是合法 UTF-8：{error}"))
-            })?;
-            if let Some(event) = self.process_line(line) {
-                events.push(event);
-            }
-        }
-        Ok(events)
-    }
-
-    /// 刷新缓冲区与最后一个未以空行结束的事件。
-    pub fn finish(&mut self) -> Result<Vec<SseEvent>, ProviderError> {
-        let mut events = Vec::new();
-        if !self.buffer.is_empty() {
-            let buffer = std::mem::take(&mut self.buffer);
-            let line = String::from_utf8(buffer).map_err(|error| {
-                ProviderError::Protocol(format!("SSE 行不是合法 UTF-8：{error}"))
-            })?;
-            if let Some(event) = self.process_line(line.trim_end_matches('\r')) {
-                events.push(event);
-            }
-        }
-        if let Some(event) = self.flush_event() {
-            events.push(event);
-        }
-        Ok(events)
-    }
-
-    fn process_line(&mut self, line: &str) -> Option<SseEvent> {
-        if line.is_empty() {
-            return self.flush_event();
-        }
-        if line.starts_with(':') {
-            return None;
-        }
-        let (field, value) = match line.split_once(':') {
-            Some((field, value)) => (field, value.strip_prefix(' ').unwrap_or(value)),
-            None => (line, ""),
-        };
-        match field {
-            "event" => self.event_name = Some(value.to_owned()),
-            "data" => self.data_lines.push(value.to_owned()),
-            _ => {}
-        }
-        None
-    }
-
-    fn flush_event(&mut self) -> Option<SseEvent> {
-        if self.data_lines.is_empty() {
-            self.event_name = None;
-            return None;
-        }
-        let data = self.data_lines.join("\n");
-        self.data_lines.clear();
-        Some(SseEvent {
-            event: self.event_name.take(),
-            data,
-        })
-    }
-}
-
 /// 各协议实现的事件解析器。
 pub(crate) trait SseParser: Send {
     /// 处理单个 SSE 事件并产出零个或多个统一 Provider 事件。
@@ -113,10 +35,218 @@ pub(crate) trait SseParser: Send {
     fn finish(&mut self) -> Result<Vec<ProviderEvent>, ProviderError>;
 }
 
+/// SSE 字节流包装层错误：底层传输失败或单事件超过上限。
+#[derive(Debug, thiserror::Error)]
+enum BoundedSseError {
+    /// 底层字节流错误。
+    #[error("SSE 传输错误：{0}")]
+    Transport(String),
+    /// 单个事件超过最大字节数。
+    #[error("SSE 事件超过最大字节上限 {0} 字节")]
+    EventTooLarge(usize),
+}
+
+/// 跟踪单个 SSE 事件保留字节数，防止对端用超长事件耗尽内存。
+///
+/// 空行结束当前事件并清零计数；注释行不计入保留字节；多行 `data` 之间的
+/// 换行按 1 字节计入，与 `sse-stream` 的拼接结果一致。
+struct SseEventSizeLimiter {
+    max_size: usize,
+    retained_size: usize,
+    line_size: usize,
+    line_is_comment: bool,
+    previous_was_cr: bool,
+}
+
+impl SseEventSizeLimiter {
+    fn new(max_size: usize) -> Self {
+        Self {
+            max_size,
+            retained_size: 0,
+            line_size: 0,
+            line_is_comment: false,
+            previous_was_cr: false,
+        }
+    }
+
+    fn observe(&mut self, chunk: &[u8]) -> Result<(), ()> {
+        for &byte in chunk {
+            if self.previous_was_cr {
+                self.previous_was_cr = false;
+                if byte == b'\n' {
+                    continue;
+                }
+            }
+            match byte {
+                b'\r' => {
+                    self.finish_line()?;
+                    self.previous_was_cr = true;
+                }
+                b'\n' => self.finish_line()?,
+                _ => {
+                    if self.line_size == 0 {
+                        self.line_is_comment = byte == b':';
+                    }
+                    self.line_size = self.line_size.saturating_add(1);
+                    self.check_limit()?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn finish_line(&mut self) -> Result<(), ()> {
+        if self.line_size == 0 {
+            self.retained_size = 0;
+        } else if !self.line_is_comment {
+            self.retained_size = self
+                .retained_size
+                .saturating_add(self.line_size)
+                .saturating_add(1);
+        }
+        self.line_size = 0;
+        self.line_is_comment = false;
+        self.check_limit()
+    }
+
+    fn check_limit(&self) -> Result<(), ()> {
+        if self.retained_size.saturating_add(self.line_size) > self.max_size {
+            Err(())
+        } else {
+            Ok(())
+        }
+    }
+}
+
+/// 将原始字节流包装为带上限校验的字节流。
+fn bounded_sse_bytes(
+    body: ByteStream,
+    max_event_bytes: usize,
+) -> impl stream::Stream<Item = Result<Bytes, BoundedSseError>> + Send {
+    let state = (body, SseEventSizeLimiter::new(max_event_bytes), false);
+    stream::unfold(state, |(mut body, mut limiter, failed)| async move {
+        if failed {
+            return None;
+        }
+        match body.next().await {
+            None => None,
+            Some(Ok(chunk)) => {
+                if limiter.observe(&chunk).is_err() {
+                    let error = BoundedSseError::EventTooLarge(limiter.max_size);
+                    Some((Err(error), (body, limiter, true)))
+                } else {
+                    Some((Ok(chunk), (body, limiter, false)))
+                }
+            }
+            Some(Err(error)) => Some((
+                Err(BoundedSseError::Transport(error.message().to_owned())),
+                (body, limiter, true),
+            )),
+        }
+    })
+}
+
 enum Step {
     Continue,
-    Cancelled,
-    Chunk(Option<Result<Vec<u8>, crate::harness::provider::TransportError>>),
+    ChannelClosed,
+    Event(Option<Result<Sse, SseStreamError>>),
+}
+
+struct SseBridge<P> {
+    events: BoxStream<'static, Result<Sse, SseStreamError>>,
+    parser: P,
+    cancel: CancelToken,
+    pending: VecDeque<Result<ProviderEvent, ProviderError>>,
+    finished: bool,
+    cancel_closed: bool,
+}
+
+impl<P: SseParser> SseBridge<P> {
+    fn new(
+        body: ByteStream,
+        parser: P,
+        cancel: CancelToken,
+        initial_events: Vec<ProviderEvent>,
+    ) -> Self {
+        let events: BoxStream<'static, Result<Sse, SseStreamError>> =
+            SseStream::from_bytes_stream(bounded_sse_bytes(body, MAX_SSE_EVENT_BYTES)).boxed();
+        Self {
+            events,
+            parser,
+            cancel,
+            pending: initial_events.into_iter().map(Ok).collect(),
+            finished: false,
+            cancel_closed: false,
+        }
+    }
+
+    async fn next_item(&mut self) -> Option<Result<ProviderEvent, ProviderError>> {
+        loop {
+            if let Some(item) = self.pending.pop_front() {
+                return Some(item);
+            }
+            if self.finished {
+                return None;
+            }
+            if *self.cancel.borrow() {
+                self.finish_cancelled();
+                continue;
+            }
+            match self.next_step().await {
+                Step::Continue => {}
+                Step::ChannelClosed => self.cancel_closed = true,
+                Step::Event(None) => self.finish_parser(),
+                Step::Event(Some(Err(error))) => {
+                    self.finished = true;
+                    self.pending.push_back(Err(map_sse_error(error)));
+                }
+                Step::Event(Some(Ok(event))) => self.handle_event(event),
+            }
+        }
+    }
+
+    async fn next_step(&mut self) -> Step {
+        let cancel_closed = self.cancel_closed;
+        let cancel = &mut self.cancel;
+        let events = &mut self.events;
+        tokio::select! {
+            result = cancel.changed(), if !cancel_closed => match result {
+                Ok(()) => Step::Continue,
+                Err(_) => Step::ChannelClosed,
+            },
+            event = events.next() => Step::Event(event),
+        }
+    }
+
+    fn finish_cancelled(&mut self) {
+        self.finished = true;
+        self.pending.push_back(Err(ProviderError::Cancelled));
+    }
+
+    fn finish_parser(&mut self) {
+        self.finished = true;
+        match self.parser.finish() {
+            Ok(output) => self.pending.extend(output.into_iter().map(Ok)),
+            Err(error) => self.pending.push_back(Err(error)),
+        }
+    }
+
+    fn handle_event(&mut self, sse: Sse) {
+        let Some(data) = sse.data else {
+            return;
+        };
+        let event = SseEvent {
+            event: sse.event,
+            data,
+        };
+        match self.parser.on_event(event) {
+            Ok(output) => self.pending.extend(output.into_iter().map(Ok)),
+            Err(error) => {
+                self.finished = true;
+                self.pending.push_back(Err(error));
+            }
+        }
+    }
 }
 
 /// 将字节流与协议解析器桥接为统一 [`ProviderStream`]。
@@ -126,113 +256,23 @@ pub(crate) fn sse_provider_stream<P: SseParser + 'static>(
     cancel: CancelToken,
     initial_events: Vec<ProviderEvent>,
 ) -> ProviderStream {
-    let pending: VecDeque<Result<ProviderEvent, ProviderError>> =
-        initial_events.into_iter().map(Ok).collect();
-    let initial_state = (body, SseDecoder::default(), parser, cancel, pending, false);
-    let stream = futures_util::stream::unfold(
-        initial_state,
-        |(mut body, mut decoder, mut parser, mut cancel, mut pending, mut finished)| async move {
-            let mut cancel_closed = false;
-            loop {
-                if let Some(item) = pending.pop_front() {
-                    return Some((item, (body, decoder, parser, cancel, pending, finished)));
-                }
-                if finished {
-                    return None;
-                }
-                if *cancel.borrow() {
-                    finished = true;
-                    pending.push_back(Err(ProviderError::Cancelled));
-                    continue;
-                }
-                let step = tokio::select! {
-                    result = cancel.changed(), if !cancel_closed => {
-                        match result {
-                            Ok(()) if *cancel.borrow() => Step::Cancelled,
-                            Ok(()) => Step::Continue,
-                            Err(_) => {
-                                cancel_closed = true;
-                                Step::Continue
-                            }
-                        }
-                    }
-                    chunk = body.next() => Step::Chunk(chunk),
-                };
-                match step {
-                    Step::Continue => continue,
-                    Step::Cancelled => {
-                        finished = true;
-                        pending.push_back(Err(ProviderError::Cancelled));
-                    }
-                    Step::Chunk(None) => {
-                        finished = true;
-                        let result = decoder
-                            .finish()
-                            .and_then(|events| process_events(&mut parser, events))
-                            .and_then(|_| parser.finish());
-                        match result {
-                            Ok(events) => pending.extend(events.into_iter().map(Ok)),
-                            Err(error) => pending.push_back(Err(error)),
-                        }
-                    }
-                    Step::Chunk(Some(Ok(bytes))) => {
-                        let result = decoder
-                            .feed(&bytes)
-                            .and_then(|events| process_events(&mut parser, events));
-                        match result {
-                            Ok(events) => pending.extend(events.into_iter().map(Ok)),
-                            Err(error) => {
-                                finished = true;
-                                pending.push_back(Err(error));
-                            }
-                        }
-                    }
-                    Step::Chunk(Some(Err(error))) => {
-                        finished = true;
-                        pending.push_back(Err(ProviderError::Http(error.message().to_owned())));
-                    }
-                }
-            }
-        },
-    );
+    let state = SseBridge::new(body, parser, cancel, initial_events);
+    let stream = stream::unfold(state, |mut state| async move {
+        let item = state.next_item().await?;
+        Some((item, state))
+    });
     Box::pin(stream)
 }
 
-fn process_events<P: SseParser>(
-    parser: &mut P,
-    events: Vec<SseEvent>,
-) -> Result<Vec<ProviderEvent>, ProviderError> {
-    let mut output = Vec::new();
-    for event in events {
-        output.extend(parser.on_event(event)?);
-    }
-    Ok(output)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{SseDecoder, SseEvent};
-
-    #[test]
-    fn decoder_handles_crlf_comments_multiline_and_split_chunks() {
-        let mut decoder = SseDecoder::default();
-        let first = decoder
-            .feed(b": keep-alive\r\nevent: delta\r\ndata: {\"a\":\n")
-            .expect("首块解码");
-        assert!(first.is_empty());
-        let second = decoder
-            .feed(b"data: 1}\r\n\r\ndata: tail\n")
-            .expect("次块解码");
-        assert_eq!(second.len(), 1);
-        assert_eq!(second[0].event.as_deref(), Some("delta"));
-        assert_eq!(second[0].data, "{\"a\":\n1}");
-        let tail = decoder.finish().expect("刷新尾块");
-        assert_eq!(
-            tail,
-            vec![SseEvent {
-                event: None,
-                data: "tail".to_owned()
-            }]
-        );
+fn map_sse_error(error: SseStreamError) -> ProviderError {
+    match error {
+        SseStreamError::Body(error) => match error.downcast_ref::<BoundedSseError>() {
+            Some(BoundedSseError::EventTooLarge(max_size)) => {
+                ProviderError::Protocol(format!("SSE 事件超过最大字节上限 {max_size} 字节"))
+            }
+            Some(BoundedSseError::Transport(message)) => ProviderError::Http(message.clone()),
+            None => ProviderError::Protocol(format!("SSE 解析失败：{error}")),
+        },
+        other => ProviderError::Protocol(format!("SSE 解析失败：{other}")),
     }
 }

@@ -6,13 +6,14 @@
 
 #![forbid(unsafe_code)]
 
+use futures_util::{SinkExt, StreamExt};
 use oc_protocol::{
-    ClientInfo, HealthResult, InitializeParams, InitializeResult, PROTOCOL_VERSION, RequestId,
-    RpcError, RpcRequest, RpcResponse, capabilities, methods,
+    ClientInfo, HealthResult, InitializeParams, InitializeResult, MAX_IPC_FRAME_BYTES,
+    PROTOCOL_VERSION, RequestId, RpcError, RpcRequest, RpcResponse, capabilities, methods,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio_util::codec::{Framed, LinesCodec, LinesCodecError};
 
 #[cfg(unix)]
 type PlatformStream = tokio::net::UnixStream;
@@ -29,7 +30,7 @@ const CLIENT_CAPABILITIES: [&str; 2] =
 
 /// 连接本地 Core 的顺序 JSON-RPC 客户端。
 pub struct LocalClient {
-    reader: BufReader<PlatformStream>,
+    framed: Framed<PlatformStream, LinesCodec>,
     next_id: i64,
 }
 
@@ -44,7 +45,7 @@ impl LocalClient {
         let stream = tokio::net::windows::named_pipe::ClientOptions::new().open(endpoint)?;
 
         Ok(Self {
-            reader: BufReader::new(stream),
+            framed: Framed::new(stream, LinesCodec::new_with_max_length(MAX_IPC_FRAME_BYTES)),
             next_id: INITIAL_REQUEST_ID,
         })
     }
@@ -90,18 +91,15 @@ impl LocalClient {
         self.next_id = self.next_id.saturating_add(1);
         let request = RpcRequest::from_params(request_id.clone(), method, params)?;
 
-        let mut frame = serde_json::to_vec(&request)?;
-        frame.push(b'\n');
-        self.reader.get_mut().write_all(&frame).await?;
-        self.reader.get_mut().flush().await?;
+        let line = serde_json::to_string(&request)?;
+        self.framed.send(line).await.map_err(map_codec_error)?;
 
         loop {
-            let mut line = String::new();
-            let bytes = self.reader.read_line(&mut line).await?;
-            if bytes == 0 {
+            let Some(line) = self.framed.next().await else {
                 return Err(ClientError::ConnectionClosed);
-            }
-            let response: RpcResponse = serde_json::from_str(line.trim_end())?;
+            };
+            let line = line.map_err(map_codec_error)?;
+            let response: RpcResponse = serde_json::from_str(&line)?;
             if response.id != request_id {
                 continue;
             }
@@ -113,6 +111,13 @@ impl LocalClient {
                 .ok_or(ClientError::UnexpectedResponse("响应缺少 result"))?;
             return Ok(serde_json::from_value(result)?);
         }
+    }
+}
+
+fn map_codec_error(error: LinesCodecError) -> ClientError {
+    match error {
+        LinesCodecError::Io(error) => ClientError::Io(error),
+        LinesCodecError::MaxLineLengthExceeded => ClientError::FrameTooLarge,
     }
 }
 
@@ -134,4 +139,7 @@ pub enum ClientError {
     /// 响应信封不符合协议不变量。
     #[error("协议响应无效：{0}")]
     UnexpectedResponse(&'static str),
+    /// 接收到的响应帧超过协议上限。
+    #[error("IPC 帧超过最大长度限制")]
+    FrameTooLarge,
 }

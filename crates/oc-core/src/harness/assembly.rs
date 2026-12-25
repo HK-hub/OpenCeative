@@ -1,0 +1,183 @@
+//! Harness 组合根：装配运行时端口、压缩/上下文/工具执行器与恢复注册表。
+
+use std::sync::Arc;
+
+use crate::Store;
+use crate::config_system::{ConfigResolver, ConfigService, DefaultConfigValidator};
+use crate::domain::repositories::Repositories;
+use crate::harness::approval::ApprovalGateway;
+use crate::harness::clock::{Clock, IdGenerator, SystemClock, UuidIdGenerator};
+use crate::harness::compaction::{
+    CompactionEngine, DefaultCompactionEngine, ProviderSummaryGenerator,
+    RecentTokenCutPointSelector,
+};
+use crate::harness::context::{
+    ApproxTokenEstimator, ContextAssembler, DefaultContextAssembler, TokenEstimator,
+};
+use crate::harness::driver::TurnRegistry;
+use crate::harness::execution::{ExecutionEnvironmentRegistry, ExecutionEnvironmentResolver};
+use crate::harness::policy::{PolicyEngine, PolicyEvaluator, PolicyPipeline};
+use crate::harness::provider::ChatProvider;
+use crate::harness::settings::{HarnessSettings, HarnessSettingsError};
+use crate::harness::telemetry::{InMemoryTelemetry, TelemetrySink};
+use crate::harness::tool_executor::{
+    DefaultToolExecutor, DefaultToolResultPolicy, ToolExecutor, ToolExecutorDeps,
+};
+use crate::harness::tool_schema::JsonSchemaValidator;
+use crate::harness::tools::{InMemoryToolRegistry, ToolRegistry};
+
+/// Core 持有的 Harness 运行时依赖集合。
+#[derive(Clone)]
+pub struct Harness {
+    /// 模型 Provider 端口。
+    pub provider: Arc<dyn ChatProvider>,
+    /// 工具注册表端口。
+    pub tools: Arc<dyn ToolRegistry>,
+    /// 策略评估器端口。
+    pub policy: Arc<dyn PolicyEvaluator>,
+    /// 工具执行器端口。
+    pub executor: Arc<dyn ToolExecutor>,
+    /// 上下文组装器端口。
+    pub context: Arc<dyn ContextAssembler>,
+    /// 压缩引擎端口。
+    pub compaction: Arc<dyn CompactionEngine>,
+    /// Harness 设置。
+    pub settings: Arc<HarnessSettings>,
+    /// 每会话至多一个运行中 turn 的协调器与恢复器。
+    pub turns: Arc<TurnRegistry>,
+    /// 遥测接收器。
+    pub telemetry: Arc<dyn TelemetrySink>,
+    /// 时钟端口。
+    pub clock: Arc<dyn Clock>,
+    /// 标识生成器端口。
+    pub ids: Arc<dyn IdGenerator>,
+    /// 已装配的仓储集合。
+    pub repositories: Repositories,
+    /// 执行环境解析器（读取数据库配置）。
+    pub environment_resolver: Arc<ExecutionEnvironmentResolver>,
+}
+
+struct RuntimeDefaults {
+    clock: Arc<dyn Clock>,
+    ids: Arc<dyn IdGenerator>,
+    telemetry: Arc<dyn TelemetrySink>,
+    context: Arc<dyn ContextAssembler>,
+    compaction: Arc<dyn CompactionEngine>,
+}
+
+impl RuntimeDefaults {
+    fn build(provider: &Arc<dyn ChatProvider>, repositories: &Repositories) -> Self {
+        let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+        let ids: Arc<dyn IdGenerator> = Arc::new(UuidIdGenerator);
+        let telemetry: Arc<dyn TelemetrySink> = Arc::new(InMemoryTelemetry::new());
+        let estimator: Arc<dyn TokenEstimator> = Arc::new(ApproxTokenEstimator::default());
+        let context: Arc<dyn ContextAssembler> =
+            Arc::new(DefaultContextAssembler::builtin(Arc::clone(&estimator)));
+        let compaction: Arc<dyn CompactionEngine> = Arc::new(DefaultCompactionEngine::new(
+            repositories.messages.clone(),
+            repositories.compactions.clone(),
+            estimator,
+            Arc::new(RecentTokenCutPointSelector),
+            Arc::new(ProviderSummaryGenerator::new(Arc::clone(provider))),
+            Arc::clone(&clock),
+        ));
+        Self {
+            clock,
+            ids,
+            telemetry,
+            context,
+            compaction,
+        }
+    }
+}
+
+struct ExecutorAssembly<'a> {
+    repositories: &'a Repositories,
+    tools: Arc<dyn ToolRegistry>,
+    policy: Arc<dyn PolicyEvaluator>,
+    approvals: Arc<dyn ApprovalGateway>,
+    settings: Arc<HarnessSettings>,
+    runtime: &'a RuntimeDefaults,
+    environment_resolver: Arc<ExecutionEnvironmentResolver>,
+}
+
+impl Harness {
+    /// 使用数据库仓储与默认适配器装配 Harness。
+    pub fn new(
+        store: &Store,
+        provider: Arc<dyn ChatProvider>,
+        settings: HarnessSettings,
+        approvals: Arc<dyn ApprovalGateway>,
+    ) -> Result<Self, HarnessSettingsError> {
+        settings.validate()?;
+        let settings = Arc::new(settings);
+        let repositories = store.repositories().clone();
+        let runtime = RuntimeDefaults::build(&provider, &repositories);
+        let environment_resolver = build_environment_resolver(store);
+        let tools: Arc<dyn ToolRegistry> = Arc::new(InMemoryToolRegistry::builtin_code());
+        let policy: Arc<dyn PolicyEvaluator> = Arc::new(PolicyPipeline::builtin(Arc::new(
+            PolicyEngine::default_code(),
+        )));
+        let executor = build_executor(ExecutorAssembly {
+            repositories: &repositories,
+            tools: Arc::clone(&tools),
+            policy: Arc::clone(&policy),
+            approvals,
+            settings: Arc::clone(&settings),
+            runtime: &runtime,
+            environment_resolver: Arc::clone(&environment_resolver),
+        });
+        let turns = Arc::new(TurnRegistry::with_recovery(
+            repositories.run_snapshots.clone(),
+            repositories.events.clone(),
+            Arc::clone(&runtime.clock),
+        ));
+        Ok(Self {
+            provider,
+            tools,
+            policy,
+            executor,
+            context: runtime.context,
+            compaction: runtime.compaction,
+            settings,
+            turns,
+            telemetry: runtime.telemetry,
+            clock: runtime.clock,
+            ids: runtime.ids,
+            repositories,
+            environment_resolver,
+        })
+    }
+}
+
+fn build_environment_resolver(store: &Store) -> Arc<ExecutionEnvironmentResolver> {
+    let config_resolver: Arc<dyn ConfigResolver> = Arc::new(ConfigService::new(
+        Arc::new(store.clone()),
+        Arc::new(DefaultConfigValidator),
+    ));
+    Arc::new(ExecutionEnvironmentResolver::new(
+        Arc::new(ExecutionEnvironmentRegistry::builtin()),
+        config_resolver,
+    ))
+}
+
+fn build_executor(parts: ExecutorAssembly<'_>) -> Arc<dyn ToolExecutor> {
+    let result_policy = Arc::new(DefaultToolResultPolicy::new(
+        parts.settings.max_tool_output_chars,
+        Some(parts.repositories.spills.clone()),
+    ));
+    Arc::new(DefaultToolExecutor::new(ToolExecutorDeps {
+        tools: parts.tools,
+        policy: parts.policy,
+        approvals: parts.approvals,
+        executions: parts.environment_resolver,
+        validator: Arc::new(JsonSchemaValidator),
+        result_policy,
+        events: parts.repositories.events.clone(),
+        approval_store: Some(parts.repositories.approvals.clone()),
+        settings: parts.settings,
+        clock: Arc::clone(&parts.runtime.clock),
+        ids: Arc::clone(&parts.runtime.ids),
+        telemetry: Arc::clone(&parts.runtime.telemetry),
+    }))
+}

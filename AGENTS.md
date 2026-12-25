@@ -1,58 +1,185 @@
-# OpenCreative Agent Rules
+# OpenCreative Agent 规则
 
-本文件是所有自动化编码 Agent 的入口。开始修改前必须阅读：
+本文件是 OpenCreative 仓库最高优先级、对全部目录生效的强制规则。Codex 读取从仓库根到当前目录的 `AGENTS.md`；Claude Code 读取 `CLAUDE.md`、`AGENTS.md` 与 `.claude/rules/`。更深目录的 `AGENTS.md` 在冲突时优先，但不得放宽本文件的安全、测试、注释与依赖底线。
 
-- `docs/rules/README.md`
-- `docs/rules/definition-of-done.md`
-- 与目标目录相关的 `docs/standards/` 文档
+## 1. 架构与依赖方向
 
-## 不可违反的规则
+1. 必须遵守模块化单体与端口适配器架构：协议边界、运行时边界、扩展边界不得被绕过。
+2. 依赖方向固定为 `oc-protocol <- oc-agent <- oc-core <- oc-cli`、`oc-protocol <- oc-plugin-api <- oc-core`、`oc-protocol <- oc-client`。禁止循环依赖，禁止用临时 re-export 掩盖错误方向。
+3. `oc-protocol` 只放协议、事件、DTO、JSON-RPC 与 schema 定义；禁止依赖 Core、Agent、Tokio、SQLite、UI。
+4. `oc-agent` 必须保持纯状态机、无 IO、可序列化、可恢复；禁止网络、文件、数据库、时钟读取、进程与随机源。
+5. `oc-plugin-api` 只定义插件、阶段、钩子、能力包契约；禁止依赖 `oc-core`。
+6. `oc-core` 是唯一组合根与唯一允许持有 IO 适配器的 crate；网络、文件、SQLite、Tokio IO、MCP、插件宿主只能在 `oc-core` 或显式基础设施适配层出现。
+7. `oc-client` 只能依赖 `oc-protocol`；禁止理解 SQLite、会话内部状态或 UI。
+8. 前端 `packages/protocol` 不依赖 UI；`packages/ui` 不依赖业务协议或应用代码；`apps/desktop` 是薄客户端，Renderer 禁止直接访问文件系统、进程、Core socket 或 Node 内置模块。
+9. 修改依赖方向、公共协议、持久化不变量、权限/沙箱模型、运行时或跨进程边界前，必须先写 ADR；跨多个 crate/package 的演进先写 RFC。
+10. 禁止引入 Bevy ECS；禁止复制 `rig` 或任何第三方源码；只吸收设计模式并用本项目类型重新实现。
 
-1. 规范与架构边界先于功能代码；不得绕过分层依赖。
-2. 文档、ADR、规则、代码注释与提交信息使用中文；代码标识符与公开 API 名称使用英文。
-3. `oc-protocol` 是协议类型唯一事实源；生成的 JSON Schema 与 TypeScript 文件禁止手改。
-4. `oc-agent` 必须保持无 IO、可序列化、可恢复；网络、文件、SQLite、Tokio IO 只能出现在 `oc-core` 或适配层。
-5. Electron Renderer 禁止 Node 集成；只能通过 preload 白名单 API 访问主进程能力。
-6. 不记录密钥、Token 或完整凭据；错误信息必须可诊断但不泄密。
-7. 不引入 Bevy ECS，不复制 rig 的源代码；只参考其设计模式并用本项目类型重新实现。
-8. 修改协议、公共 trait、依赖方向、目录结构或持久化不变量前，先补 ADR/RFC。
-9. 新代码必须附带对应层级的测试；无法自动验证的规则必须在评审中明确说明。
-10. 完成后运行 `cargo xtask check`；若因环境缺少工具无法运行，必须在交付说明中写明。
-11. 设计任何关键技术、关键组件或实现细节前，必须先按 `docs/rules/reference-research.md` 调研 `references/` 中的相关项目；先输出实现事实与对比表，再用选项式提问让用户决定方案。
-12. `references/` 是只读参考目录，已忽略 Git；不得从中复制代码、修改其工作树或把第三方源码带入产品。
-13. Web 前端必须全部使用 shadcn/ui 体系；开发前先检索 shadcn 官网 Blocks/Registry 与可信兼容包（如 AI Elements），优先复用 Chat、Prompt Input、AI Message、File、Model Select、Session List 等组合，缺失时只用 shadcn 原子组件组合，禁止自造基础件或其他 UI 框架。
-14. 首期 Web 前端必须支持 Light/Dark 主题与 `zh-CN` / `en-US` 切换；主题使用 shadcn CSS variables，语言控件使用 shadcn DropdownMenu/Select，所有可见文案走 i18n key。
-15. 代码注释与文档不是可选项：模块、公开 API、复杂状态/并发/事务/安全逻辑必须有中文注释说明意图与不变量；遵守 `docs/standards/comments.md`，并保持 `missing_docs` 与 clippy 检查通过。
-16. 禁止在生产代码散落魔法字符串与魔法数字：领域标识/协议常量用 `const` 或枚举，可调参数进入带类型、带默认值、带校验的配置结构，并为未来 Agent Settings / 用户与项目覆盖预留边界；遵守 `docs/standards/constants-and-config.md`。
-17. 任何 Harness 组件、流程或算法的设计与修改，必须先有 `docs/design/harness/` 中经用户审核通过的技术方案；未审核前代码冻结。所有 Harness 组件边界、外部依赖与可替换算法必须通过 trait/port/strategy 抽象，详见 `docs/rules/harness-design-gate.md`。
-18. 所有数据库操作必须使用 SeaORM 实体与查询构建器，遵循 DDD 分层：应用层只依赖 `domain::repositories` 接口，`infrastructure::persistence` 内按 entities → mappers → repositories 组织；禁止在仓储层之外手写 SQL 或直接使用 ORM/连接类型，迁移使用 sea-query DDL Builder 向前追加，详见 `docs/adr/0003-seaorm-ddd-persistence.md`。
-19. 测试代码必须集中聚合：集成/契约/端到端测试放 `tests/<domain>.rs` 或独立测试 crate，白盒单元测试放 `src/testing/` 模块树，公共 fixture/fake 放 `tests/common/` 或 `oc-testkit`；禁止在每个生产 `.rs` 文件底部堆叠大段 `#[cfg(test)] mod tests`，详见 `docs/standards/testing.md`。
-20. 优先复用官方/高 star 开源 SDK、crate 与工具包：新增协议、传输、解析、CLI/TUI、UI 等通用能力前，必须先检索并对比候选（维护活跃度、许可证、版本覆盖、安全、抽象匹配），能复用不自研（如 MCP 采用官方 `rmcp`）；确需自研时必须在调研记录或 ADR 中说明原因，详见 `docs/standards/rust.md` 与 `docs/rules/reference-research.md`。
+## 2. 模块、目录与组件粒度（强制）
 
-## 常用命令
+1. 每个组件、工具、算法、适配器、处理器必须独立成文件或目录，并只承担一个职责；禁止“上帝文件”。
+2. 单个生产 `.rs` 文件不得超过 400 行（目标 ≤ 300 行）；单个测试文件不得超过 500 行。超限必须在继续修改前拆分为目录模块，`mod.rs` 只做模块说明、`mod` 声明与 re-export。
+3. 单个函数/方法体（不含签名与文档注释）不得超过 50 行；控制流嵌套不得超过 4 层；参数不得超过 5 个，超出必须改为请求/配置结构体。超限必须抽取私有辅助函数或类型。
+4. 一个 `.rs` 文件只能包含一个主要组件、算法或适配器；禁止在同一文件混放多个内置工具、多个 Provider 协议实现、多个独立算法或多个不相关处理器。
+5. 内置工具必须按“一工具一目录”组织：`crates/oc-core/src/harness/tools/<tool>/mod.rs` 实现 `Tool`，参数与辅助逻辑按需拆分为同目录文件；共享辅助只能放 `tools/support/`；新工具必须在 `tools/registry.rs` 注册。禁止把多个工具放回同一个 `tools.rs`。
+6. 所有 Harness 组件必须按领域建目录，例如 `harness/provider/`、`harness/policy/`、`harness/driver/`、`harness/execution/`、`harness/compaction/`、`harness/mcp/`、`harness/search/`、`harness/tool_executor/`；目录内按职责拆分为 `mod.rs`（导出/装配）、`ports.rs`/`types.rs`（契约与 DTO）、具体实现或算法文件。
+7. 组合根只负责装配与注入；具体适配器与算法不得被上层直接实例化或跨层引用。
+8. 新增模块优先使用目录 + `mod.rs`；禁止为省事把多个子组件塞进单文件。存量超限文件必须在下次修改时拆分到限值内，禁止新增超限文件。
+9. 目录与文件命名使用 `snake_case`；Rust 模块名与公开 API 使用英文；禁止用无意义缩写或 `misc`/`utils` 大杂烩模块。
+10. Core 的非 Harness 模块同样必须目录化并按职责拆分：`config_system/`（constants/types/ports/validator/service/resolver）、`runtime_config/`（types/readers/resolver）、`rpc/`（state/service/response/handlers/*）、`infrastructure/persistence/`（`entities/` 按表、`mappers/` 按聚合、`migrations/` 按版本与表、`repositories/` 按聚合、`store/` 按门面职责）；`oc-protocol/src/types/` 按协议域拆分；`oc-agent` 拆为 `settings/types/error/state_machine`。`Store` 等兼容门面只允许转发，禁止在其中堆放业务状态或跨聚合逻辑。
+
+## 3. 接口与抽象（强制）
+
+1. 所有跨组件依赖、外部能力与可替换算法必须定义为 trait/port/strategy；协议 DTO、值对象、常量可保持具体类型。
+2. 工具必须实现统一 `Tool` 接口并通过构造器注入端口：文件工具注入 `WorkspaceFs`，检索工具注入 `SearchBackend`，命令工具使用 `ToolContext` 中的 `ExecutionEnvironment`；工具内部禁止直接调用 `std::fs`、`std::process`、全局单例或环境变量读取。
+3. Provider、Policy、Approval、ToolExecutor、Compaction、Context、MCP 会话/工厂、Telemetry、Clock、IdGenerator、CredentialProvider、ExecutionEnvironment、SearchBackend、WorkspaceFs 等边界必须是 trait/port；默认实现只能是可替换适配器。
+4. 新增 trait 前必须证明存在至少两个实现或明确的测试替身/扩展需求；禁止无意义空 trait。
+5. 组合根（`Harness`、`CoreService`、注册表）负责注入具体适配器；领域与应用层只依赖接口，禁止向下转型或直接构造基础设施类型。
+6. 测试必须能通过注入 Fake/替身替代文件系统、搜索、Provider、执行环境、时钟与存储；禁止让单元/集成测试依赖真实外部网络、真实 MCP 或本机必须存在的工具二进制。
+7. 公开类型默认不可变、字段私有并提供构造函数/访问器；协议 DTO 为序列化可按需公开字段；可扩展公开枚举标记 `#[non_exhaustive]`，关键返回值标记 `#[must_use]`。
+
+## 4. Rust 编码与错误处理
+
+1. 使用仓库固定工具链与 Rust 2024 edition；所有代码必须通过 `rustfmt` 与 `cargo clippy --workspace --all-targets -- -D warnings`。
+2. 普通 crate 必须 `#![forbid(unsafe_code)]`；平台 unsafe 仅允许在经 ADR 批准的独立适配 crate，并附 `// SAFETY:` 证明、Miri 与平台测试。
+3. 库代码必须返回 `thiserror` 窄错误；边界层再转换为用户可读错误；禁止无上下文 `unwrap()`/`expect()`/`panic!`，测试代码除外。
+4. 错误信息必须可诊断但不泄密：禁止包含 Secret、Token、Authorization header、Cookie、完整环境变量或用户私密内容。
+5. 异步代码禁止跨 `.await` 持有 `std::sync::Mutex` 守卫；禁止阻塞 Tokio 工作线程，CPU/阻塞 IO 使用 `spawn_blocking`。
+6. 所有长任务必须接受取消令牌并设置显式超时/截止时间；等待点必须可取消；并发使用有界队列与背压。
+7. 每次 `tokio::spawn` 必须有明确归属、命名/日志上下文、错误处理与生命周期收尾；测试中禁止遗留孤儿任务。
+8. 共享状态优先消息传递/actor；必须用锁时明确锁序并禁止嵌套锁与全局可变单例。
+9. 公开 API 必须最小化；跨模块优先 `pub(crate)`；公开类型、trait、函数、字段、枚举变体必须有 `///` 文档。
+
+## 5. 注释与文档（强制）
+
+1. 文档、ADR、规则、代码注释与提交信息统一使用中文；代码标识符与公开 API 使用英文。
+2. 每个 crate/模块必须用 `//!` 说明职责、边界、关键不变量与失败语义；`mod.rs` 必须说明该目录装配的组件。
+3. 所有公开 API 必须有 `///` 文档，说明用途、输入输出、错误/失败条件、副作用、顺序/并发/持久化/安全约束；`missing_docs` 与 `cargo doc --no-deps` 不得出现缺失或断链。
+4. 状态机迁移、重试/退避/预算、并发/锁序/事务、幂等、协议兼容、迁移、权限/脱敏/防注入、平台差异、性能敏感路径必须有块级中文注释解释 Why 与不变量。
+5. 禁止逐行复述代码的噪声注释、注释掉的旧代码、与实现矛盾的过期注释；修改行为必须同步修改注释与文档。
+6. 禁止用 `TODO`/`FIXME` 记录未跟踪的长期债务；必须关联任务编号并说明完成条件。
+7. 测试名称必须描述行为与预期；复杂 fixture、时钟、并发屏障与不变量必须注释目的。
+
+## 6. 常量、配置与 Agent Settings（强制）
+
+1. 禁止在生产代码散落魔法字符串与魔法数字：协议方法/能力/事件/错误码/工具名/插件或模式 ID/header/key 名必须用 `const`、枚举或 newtype，仅定义一次。
+2. 超时、重试、分页、并发、上限、预算、阈值、默认模型/Provider 参数必须进入带类型、默认值、单位、校验、可序列化的配置结构；无效配置必须在启动/创建时失败，不静默修正。
+3. 配置必须有明确作用域与优先级（系统默认 < 用户 < 项目 < 会话/Agent），解析结果向下游传递；禁止读取全局可变单例。
+4. 可调配置必须进入数据库配置中心（`config_definitions/config_values/config_history`），支持 CLI/GUI/Agent Settings 覆盖；禁止只写在代码常量里。
+5. 常量名使用 `SCREAMING_SNAKE_CASE`，必须体现单位与语义（如 `_MS`、`_BYTES`、`MAX_`）；禁止同一默认值在多处硬编码。
+6. 密钥、Token、凭据明文禁止进入普通配置、SQLite、日志、错误、测试快照或提交；只能保存 `credential:` 引用。
+
+## 7. 数据库、SeaORM 与 DDD（强制）
+
+1. SQLite 是本地唯一真相源；启用 WAL、外键与 `busy_timeout`，连接池 `max_connections(1)` 保持单写者串行写语义。
+2. 所有数据库访问必须使用 SeaORM 2 实体、ActiveModel 与查询构建器；严格 DDD 分层：`domain/repositories.rs` 定义端口与 `Repositories`，`domain/models.rs` 定义值对象，`infrastructure/persistence/entities/` 按表定义实体，`infrastructure/persistence/mappers/` 按聚合做实体↔领域转换与 JSON/时间/枚举映射，`infrastructure/persistence/repositories/` 按聚合实现仓储与事务，`infrastructure/persistence/migrations/` 按版本拆分迁移，`infrastructure/persistence/store/` 只保留兼容门面转发。
+3. 禁止在仓储实现之外手写 SQL 或直接引用 `sea_orm`/`sqlx` 类型；仓储接口禁止泄漏 ORM 类型。
+4. 迁移只能使用 sea-query DDL Builder 向前追加；已发布迁移禁止修改；破坏性变更必须走 ADR 并提供备份/导出/恢复说明。
+5. 多语句写操作必须在 Repository 内同一事务完成；配置写入必须与 `config_history`、`outbox_events` 原子提交；压缩记录与 `ContextCompacted` 事件原子提交。
+6. 消息、工具调用、审批、压缩、审计事件只追加不改写；修正必须追加补偿事件。表名/列名使用 `snake_case`；时间使用 UTC Unix 毫秒。
+7. 新增表必须同时提供实体、Mapper、仓储接口与实现、迁移、仓储契约测试；每个迁移必须有升级测试；涉及恢复语义必须覆盖进程重启与 WAL 恢复。
+
+## 8. 协议与兼容（强制）
+
+1. `oc-protocol` 的 Rust 类型是协议唯一事实源；JSON Schema 与 TypeScript 类型由 `cargo xtask schema` 生成，生成物禁止手改；schema 漂移检查必须通过。
+2. 第一方传输使用 JSON-RPC 2.0 + 换行分隔 JSON；每个请求必须有稳定 `method`、类型化 `params`、可关联 `id`；通知不携带 `id`。
+3. `initialize` 必须协商协议版本、客户端信息与能力；不兼容版本必须拒绝并返回可读错误；禁止拒绝后静默降级。
+4. 请求取消、超时、退避与重试必须作为协议语义显式表达；事件必须有单调递增序号；重连从游标补发，无法补发必须返回“需重新快照”信号。
+5. 新增可选字段属于兼容变更；删除字段、改变语义、收紧/放宽枚举必须提升协议版本或新增方法；废弃方法先标记并保留至少一个兼容周期。
+6. 慢消费者不得拖垮 Core；允许在明确水位后断开并要求重同步。ACP/MCP 适配器不得把外部协议类型泄漏进 Core 领域模型。
+
+## 9. Harness 设计门禁与参考调研（强制）
+
+1. 修改任何 Harness 组件、流程或算法前，必须确认 `docs/design/harness/` 对应方案已由用户审核通过；未审核前代码冻结。
+2. 每个方案必须深度对比至少 3 个 `references/` 主流 Agent 项目（按相关性选择 Codex、OpenCode、Pi、rig、Goose、DeepSeek Harness 等），写出真实源码/文档证据、架构、模式、数据流、失败模式与取舍。
+3. 方案必须包含：目标/非目标、主流对比、理论与工程依据、目标架构、trait/port 签名、算法/流程、扩展点与配置、并发/取消/恢复、安全、可观测、测试与验收、当前差距与影响范围。
+4. 实现必须逐条对应已审核方案与验收标准；发现方案缺陷必须先修订方案并说明影响，禁止代码静默偏离。
+5. 任何关键技术、组件、协议、工具、存储、TUI/桌面架构选型前必须先调研 `references/` 实际实现并输出对比表，再向用户提供选项；无法使用选项式提问工具时，必须按推荐方案实施并在 `docs/research/` 记录决策与理由。
+6. `references/` 是只读参考目录，已被 Git 忽略；禁止修改其工作树、复制其源码、提交其内容或把第三方源码带入产品。
+7. 调研记录必须写入 `docs/research/YYYYMMDD-主题.md`，包含参考项目提交号、证据路径、对比表、选项、推荐、用户确认与不采纳项。
+
+## 10. 开源组件复用与自研边界（强制）
+
+1. 协议、SDK、传输、序列化、Schema 校验、glob/搜索、SSE、密钥包装、CLI/TUI、UI 等通用能力必须优先复用官方或高 star、持续维护、许可证兼容（MIT/Apache-2.0/BSD 等）的 crate/SDK/工具包。
+2. 新增通用依赖前必须对比候选的维护活跃度、许可证、版本与协议覆盖、安全供应链、API 抽象匹配度，并把选择理由写入 `docs/research/` 或 ADR。
+3. 选择顺序：官方 SDK > 主流高 star 社区 crate > 轻量自研适配层；自研只保留配置模型、编排、错误分类、缓存与 port 适配，禁止重复实现协议帧、握手、传输、解析、匹配、Schema 校验与密钥安全能力。
+4. 仅在无可用组件、许可证/安全不合规、依赖过重或抽象严重错配时允许自研；必须记录替代方案与风险并通过 ADR。
+5. 依赖版本统一在 workspace `Cargo.toml` 固定；升级依赖单独提交并跑全量回归；禁止复制第三方源码进产品。
+6. 已落地示例：MCP 使用官方 `rmcp`；JSON Schema 使用 `jsonschema`；grep/glob 使用 ripgrep 引擎 `ignore` + `grep-searcher` + `grep-regex`；SSE 使用 `sse-stream`；IPC 行帧使用 `tokio-util` `LinesCodec`；密钥包装使用 `secrecy`；数据库使用 SeaORM。
+
+## 11. 工具、执行与安全（强制）
+
+1. 所有工具必须实现 `Tool` 并通过 `ToolRegistry` 注册；工具调用必须经过统一 `ToolExecutor` 管线：参数解析 → JSON Schema 校验 → 策略/护栏 → 审批 → 执行环境 → 结果治理（截断/Spill）→ 事件/遥测，禁止绕过。
+2. 文件工具必须先把路径解析到会话工作区内，拒绝 `..` 逃逸、工作区外绝对路径与符号链接越界；路径安全规则必须集中实现并有失败路径测试。
+3. 命令工具禁止通过 shell 解析字符串拼接；必须使用结构化 argv 与统一 `ExecutionEnvironment`；默认拒绝未知或越界副作用。
+4. 审批必须绑定会话、run、工具调用、`call_index`、参数摘要、controller epoch 与过期时间；单次使用、不可重放。
+5. MCP 工具必须通过 `ToolRegistry` 进入统一管线，默认风险等级与审批策略不得绕过；MCP 输出、模型输出、网页与仓库文件一律视为不可信输入，必须做大小、类型与权限校验。
+6. 凭据必须通过 `CredentialProvider` 解析，优先系统凭据库，降级受限文件并在 UI 明示；禁止通过命令行参数、环境变量持久化或 Renderer 传递明文。
+7. v1 未提供真实 OS 沙箱时必须在 UI/事件/健康检查中明确标识；配置为沙箱但后端不可用时必须 fail closed，禁止静默回退。
+8. 工具调用、审批与执行必须追加审计事件并脱敏；错误与日志不得包含 Secret、Token、Cookie、完整请求头或用户私密内容。
+
+## 12. 安全、本地边界与 Electron（强制）
+
+1. Core 默认只监听本机原生 IPC（Windows 命名管道、Unix domain socket）；回环 WebSocket 必须绑定 `127.0.0.1` 并使用每次启动生成的随机 Token。
+2. IPC 端点文件/命名管道权限仅限当前用户；Unix socket 权限 `0600`；禁止其他用户读取。
+3. Electron 必须启用 `contextIsolation: true`、`nodeIntegration: false`、`sandbox: true` 与 CSP；preload 只能暴露白名单方法，禁止通用 `invoke(channel, ...args)` 桥。
+4. Renderer 禁止访问 `ipcRenderer`、Node 内置模块、文件系统、进程与 Core socket；外部链接在系统浏览器打开，禁止任意导航与新窗口。
+5. 生产包禁止远程脚本、明文敏感配置与不可信构建产物；发布产物必须可追溯到提交与构建流水线。
+6. 禁止提交密钥、本地数据库、`target/`、`node_modules/`、构建产物、个人 IDE 配置或 `.env`。
+
+## 13. Web 前端：shadcn/ui、主题与国际化（强制）
+
+1. 所有 Web 前端页面、布局、交互控件与状态反馈必须基于 shadcn/ui + Tailwind CSS + Radix primitives；禁止引入 antd、MUI、Chakra、Mantine、Naive UI、Element Plus 或其他替代 UI 框架。
+2. 禁止自造 Dialog、Select、Dropdown、Toast、Input、ScrollArea 等 shadcn 基础件；业务页面禁止用裸 `<div>`、原生 `<select>` 或自研交互复制 shadcn 能力。允许的配套仅限 `lucide-react` 图标、`sonner` Toast、`next-themes` 与 shadcn 官方推荐 React 工具。
+3. 开发任何页面/组件前必须按顺序检索并在 PR/调研记录中留痕：shadcn 官网 Blocks/Examples/Registry → 可信 shadcn 兼容 registry（如 AI Elements）→ 项目 `packages/ui` → shadcn 官方原子组件组合 → 仅对 Monaco/xterm/PDF/Office/画布等专业引擎引入第三方组件并外用 shadcn 包装。
+4. Chat/Conversation、Prompt Input、AI Message、File、Model Select、Session List、Tool/Diff、Approval、Settings、Command Palette 等能力必须优先复用现成组合或 registry 包，禁止从零手写外观与交互。
+5. 引入组件必须记录来源 registry、组件名、版本/提交与许可证；保留必要归属声明；对引入组件的最小修改必须可追踪，禁止私下分叉成不可升级版本。
+6. 首期必须支持 Light/Dark 主题切换：使用 shadcn `:root` 与 `.dark` CSS variables 和语义 token；禁止页面散落十六进制色值或只适配单一主题的样式；选择本地持久化且首屏无明显闪烁。
+7. 首期必须支持 `zh-CN` / `en-US` 切换，默认 `zh-CN`；所有用户可见文案、错误、Toast、审批、工具状态、快捷键说明、aria-label、title 必须通过 i18n key 获取，禁止硬编码用户文案；语言控件使用 shadcn DropdownMenu/Select。
+8. 日期、时间、数字、货币与相对时间使用 `Intl.*` 或 i18n 运行时格式化；布局必须容忍英文更长文案与中文标点；业务协议枚举使用英文标识并映射展示文案。
+9. 必须保留 shadcn/Radix 的键盘导航、焦点管理、ARIA 语义与关闭行为；图标按钮必须有 `aria-label` 或 Tooltip；颜色不能作为唯一状态表达；高风险操作使用 `AlertDialog`/`Dialog`。
+10. 渲染性能：长会话列表虚拟化；流式文本按帧/批次合并；Monaco、xterm、重型 Markdown 高亮按路由/面板懒加载。
+
+## 14. TypeScript 规范（强制）
+
+1. 开启 `strict`、`noUncheckedIndexedAccess`、`exactOptionalPropertyTypes`、`noImplicitOverride`、`noFallthroughCasesInSwitch`；使用 ESM、ESLint flat config 与 Prettier；禁止使用 `any`，边界未知数据先验证再收窄。
+2. 跨进程协议类型只能来自 `@opencreative/protocol` 生成文件；生成物禁止手改；外部输入（环境变量、IPC、JSON、HTTP、文件）必须在边界验证。
+3. 领域状态使用判别联合，不用多个可选布尔表示互斥状态；导出函数与类型必须有明确返回类型与 JSDoc。
+4. 捕获错误必须恢复或附加上下文后抛出；禁止空 `catch`；日志禁止输出密钥/Token/完整环境变量；用户错误使用中文文案与稳定错误码。
+5. `packages/protocol` 只依赖协议最小包；`packages/ui` 不依赖业务协议；Renderer 不导入 Node 内置模块；禁止相对路径穿透其他 package 的 `src`。
+6. 纯函数与协议映射用 Vitest；UI 行为用 Testing Library/Playwright；异步测试必须等待确定条件，禁止固定 `sleep` 作为同步手段。
+
+## 15. 测试规范（强制）
+
+1. 测试代码必须集中聚合：集成/契约/端到端测试放 `tests/<domain>.rs` 或独立测试 crate；白盒单元测试集中到 `src/testing/` 模块树；公共 fixture/fake 放 `tests/common/` 或 `oc-testkit`。单个测试文件不得超过 500 行；共享夹具超过 500 行必须拆到 `tests/common/<domain>/` 子目录（例如 `tests/common/mcp/{constants,http,mock_session,factories}.rs`），测试场景超过 500 行必须按子域拆为 `tests/<domain>_<scenario>.rs`。
+2. 禁止在每个生产 `.rs` 文件底部堆叠大段 `#[cfg(test)] mod tests`；生产文件内只允许保留覆盖该文件私有极小纯函数不变量的小测试（最多 1 个、无复杂 fixture）。
+3. 新代码必须附带对应层级测试并覆盖失败路径、取消、超时、权限边界与恢复路径；无法自动验证的规则必须在交付说明中列明。
+4. 测试必须确定性：使用屏障、通道、显式信号与可控时钟，禁止固定 `sleep` 同步；禁止依赖真实外部网络、真实凭据、真实 MCP 服务器或本机必须安装的二进制。
+5. 禁止通过降低覆盖率阈值、跳过测试或放宽断言掩盖回归；测试命名必须表达行为与约束。
+6. 公共协议类型必须有序列化往返测试与 schema 快照/漂移检查。
+
+## 16. Git、提交与完成定义（强制）
+
+1. 采用 trunk-based 开发与小步提交；每个提交/PR 只解决单一问题，禁止混合重构与行为变更。
+2. 提交主题必须为 `type(scope): 中文摘要`，类型与 scope 使用英文，正文解释“为什么”；分支名使用英文 kebab-case。
+3. 禁止提交密钥、本地数据库、`target/`、`node_modules/`、构建产物、个人 IDE 配置；禁止强制推送覆盖主分支历史。
+4. 修改公共契约、依赖方向、持久化不变量或安全模型必须链接 ADR/RFC；依赖升级必须单独提交并跑全量回归。
+5. 完成定义：行为符合已审核方案与规范；公共契约变更已有 ADR/RFC；新增/修改行为有测试且覆盖失败路径；公开 API 与复杂逻辑有中文注释；无魔法字符串/数字；协议 schema 与 TypeScript 生成物同步；日志/错误/测试不含密钥；前端检索记录、主题与双语验证完成；SQLite 变更含迁移/事务/恢复测试；文档与规则同步；`cargo xtask check` 通过；提交信息合规。
+
+## 17. 必跑命令
 
 ```powershell
 cargo xtask schema
 cargo xtask schema --check
+cargo fmt --all
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
 cargo xtask check
 ```
 
-更细的规则见 `docs/rules/`，规范解释见 `docs/standards/`。
+## 18. 规则文件位置与同步
 
-## Web UI 强制入口
-
-任何 Renderer、页面、布局、业务组件或 `packages/ui` 改动前，必须阅读：
-
-- `docs/rules/frontend-ui.md`
-- `docs/standards/shadcn-ui.md`
-- `docs/standards/react-electron.md`
-
-## 参考项目优先
-
-涉及协议、Agent 循环、上下文压缩、Provider、工具/审批、扩展、存储、TUI/桌面架构、测试与发布等设计时：
-
-1. 先查 `scripts/agent-references.json` 与 `docs/references/agent-projects.md`。
-2. 阅读 `references/<project>/` 中的实际源码、架构文档、测试与配置，不只依据 README 或印象。
-3. 输出对比表，列明机制、接口/数据流、失败模式、取舍与证据文件；必要时写入 `docs/research/`。
-4. 给出推荐选项与代价，再通过选项式 ask-user-question 询问；未获确认前不得把高影响假设写进实现。
-5. 方案确定后更新 ADR/RFC，独立实现；参考文献只用于研究与设计对照。
+1. 根目录 `AGENTS.md` 保存全部强制规则；更深目录 `AGENTS.md` 只添加该目录的补充约束，不得复制全文或放宽规则。
+2. 根目录 `CLAUDE.md` 通过 `@AGENTS.md` 引入同一套规则；`.claude/rules/` 保存 Claude Code 自动加载的精简硬约束，必须与 `AGENTS.md` 保持一致。
+3. `docs/rules/` 保存可执行规则索引与细则；`docs/standards/` 保存解释性规范；`docs/adr/` 保存架构决策；`docs/design/harness/` 保存已审核 Harness 技术方案；`docs/research/` 保存调研证据与选型决策。
+4. 规则或规范变更必须同步更新所有受影响位置；禁止只改代码不改规则、只改规则不改实现。

@@ -1,0 +1,140 @@
+//! 工具注册表与内置工具装配。
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, RwLock};
+
+use crate::harness::provider::ToolDefinition;
+use crate::harness::search::{RipgrepSearch, SearchBackend};
+
+use super::command::RunCommandTool;
+use super::contract::{Tool, ToolRegistry, ToolSpec};
+use super::delete::DeleteFileTool;
+use super::edit::EditFileTool;
+use super::fs::{StdWorkspaceFs, WorkspaceFs};
+use super::glob::GlobTool;
+use super::grep::GrepTool;
+use super::list::ListDirTool;
+use super::move_file::MoveFileTool;
+use super::read::ReadFileTool;
+use super::todo::TodoWriteTool;
+use super::write::WriteFileTool;
+
+/// 内置工具装配依赖：文件系统与搜索后端均通过端口注入。
+#[derive(Clone)]
+pub struct BuiltinToolDeps {
+    /// 工作区文件系统端口。
+    pub fs: Arc<dyn WorkspaceFs>,
+    /// 工作区搜索端口。
+    pub search: Arc<dyn SearchBackend>,
+}
+
+impl Default for BuiltinToolDeps {
+    fn default() -> Self {
+        Self {
+            fs: Arc::new(StdWorkspaceFs),
+            search: Arc::new(RipgrepSearch),
+        }
+    }
+}
+
+/// 内存工具注册表实现。
+#[derive(Clone, Default)]
+pub struct InMemoryToolRegistry {
+    tools: Arc<RwLock<BTreeMap<String, Arc<dyn Tool>>>>,
+}
+
+impl InMemoryToolRegistry {
+    /// 创建空注册表。
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// 使用默认端口装配首批 code 模式本地工具。
+    pub fn builtin_code() -> Self {
+        Self::builtin_code_with_deps(BuiltinToolDeps::default())
+    }
+
+    /// 使用自定义搜索后端装配内置工具（文件系统使用标准实现）。
+    pub fn builtin_code_with_search(search: Arc<dyn SearchBackend>) -> Self {
+        Self::builtin_code_with_deps(BuiltinToolDeps {
+            search,
+            ..BuiltinToolDeps::default()
+        })
+    }
+
+    /// 使用显式依赖装配首批 code 模式本地工具。
+    pub fn builtin_code_with_deps(deps: BuiltinToolDeps) -> Self {
+        let registry = Self::new();
+        let BuiltinToolDeps { fs, search } = deps;
+        let tools: Vec<Arc<dyn Tool>> = vec![
+            Arc::new(ReadFileTool::new(Arc::clone(&fs))),
+            Arc::new(WriteFileTool::new(Arc::clone(&fs))),
+            Arc::new(EditFileTool::new(Arc::clone(&fs))),
+            Arc::new(DeleteFileTool::new(Arc::clone(&fs))),
+            Arc::new(MoveFileTool::new(Arc::clone(&fs))),
+            Arc::new(ListDirTool::new(Arc::clone(&fs))),
+            Arc::new(GlobTool::new(Arc::clone(&search))),
+            Arc::new(GrepTool::new(search)),
+            Arc::new(RunCommandTool),
+            Arc::new(TodoWriteTool),
+        ];
+        for tool in tools {
+            ToolRegistry::register(&registry, tool);
+        }
+        registry
+    }
+
+    /// 以链式方式追加一个工具。
+    pub fn with_tool(self, tool: Arc<dyn Tool>) -> Self {
+        ToolRegistry::register(&self, tool);
+        self
+    }
+}
+
+impl ToolRegistry for InMemoryToolRegistry {
+    fn register(&self, tool: Arc<dyn Tool>) {
+        self.tools
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(tool.name().to_owned(), tool);
+    }
+
+    fn get(&self, name: &str) -> Option<Arc<dyn Tool>> {
+        self.tools
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(name)
+            .cloned()
+    }
+
+    fn definitions(&self) -> Vec<ToolDefinition> {
+        self.tools
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .values()
+            .map(|tool| ToolDefinition {
+                name: tool.name().to_owned(),
+                description: tool.description().to_owned(),
+                parameters: tool.parameters_schema(),
+            })
+            .collect()
+    }
+
+    fn specs(&self) -> Vec<ToolSpec> {
+        self.tools
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .values()
+            .map(|tool| tool.spec())
+            .collect()
+    }
+
+    fn names(&self) -> Vec<String> {
+        self.tools
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .keys()
+            .cloned()
+            .collect()
+    }
+}

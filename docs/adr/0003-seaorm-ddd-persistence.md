@@ -33,18 +33,18 @@ DDD 架构，具备 Mapper 与 Repository 接口。
 2. **严格 DDD 分层**：
    - `domain/repositories.rs`：仓储接口（Port）与 `Repositories` 聚合，应用层只依赖接口；
    - `domain/models.rs`：`RunSnapshot`、`SpillRef`、`OutboxEvent`、`ApprovalRecord` 等领域值对象；
-   - `infrastructure/persistence/entities.rs`：SeaORM 实体，与表一一对应，不暴露给应用层；
-   - `infrastructure/persistence/mappers.rs`：实体↔领域/协议 DTO 及 JSON 列、时间戳、枚举转换；
-   - `infrastructure/persistence/repositories.rs`：仓储实现，使用 Entity/Query Builder 完成查询与写入，
+   - `infrastructure/persistence/entities/`：按表拆分的 SeaORM 实体，与表一一对应，不暴露给应用层；
+   - `infrastructure/persistence/mappers/`：按聚合拆分的实体↔领域/协议 DTO 及 JSON 列、时间戳、枚举转换；
+   - `infrastructure/persistence/repositories/`：按聚合拆分的仓储实现，使用 Entity/Query Builder 完成查询与写入，
      负责事务、版本 CAS 与 Outbox 同事务写入；
-   - `infrastructure/persistence/migrations.rs`：基于 `sea_query` DDL Builder 的向前迁移与实体种子写入，
+   - `infrastructure/persistence/migrations/`：基于 `sea_query` DDL Builder 的按版本拆分向前迁移与版本化种子写入，
      旧迁移版本 v1–v3 保持兼容，v4 新增快照/Outbox/Spill/审批扩展字段与配置种子。
 3. **禁止越界**：`infrastructure::persistence` 之外不得出现 SQL、`sea_orm` 类型或裸连接调用；
    应用服务通过 `Arc<dyn XxxRepository>` 或 `Repositories` 注入。
 4. **SQLite 运行参数**：连接池固定 `max_connections(1)` 保持单写者语义；启用 WAL、外键、
    `busy_timeout=5s` 与 `create_if_missing`。
-5. **兼容门面**：`store::Store` 仅作为仓储集合门面转发，不含 SQL，供 CLI 与旧测试平滑迁移；
-   新代码应直接使用仓储接口。
+5. **兼容门面**：`infrastructure/persistence/store/` 中的 `Store` 仅按领域拆分转发方法，不含 SQL 或业务状态，
+   供 CLI 与旧测试平滑迁移；新代码应直接使用仓储接口。
 6. **测试契约**：每个仓储具备集成测试（见 `crates/oc-core/tests/persistence_ddd.rs`），
    覆盖事务原子性、版本冲突、Outbox、审批过期与快照版本拒绝。
 

@@ -1,0 +1,38 @@
+//! 会话、控制器、事件、工具与 Agent 步骤的协议 DTO。
+//!
+//! 这些类型不包含运行时行为。除非字段名另有说明，
+//! 时间戳统一表示 UTC Unix 毫秒。
+
+mod agent;
+mod config;
+mod event;
+mod session;
+mod system;
+mod tool;
+mod turn;
+
+pub use agent::{
+    AgentRunStep, MessageNode, MessageRole, ModeCapabilityPack, PluginDescriptor, ToolCallSpec,
+};
+pub use config::{
+    ConfigDefinitionDto, ConfigGetParams, ConfigHistoryEntryDto, ConfigHistoryParams,
+    ConfigHistoryResult, ConfigListParams, ConfigListResult, ConfigResolvedDto, ConfigSetParams,
+    ConfigUnsetParams, ConfigUnsetResult, ConfigValueDto, DEFAULT_CONFIG_ACTOR,
+};
+pub use event::{Event, EventKind, ListEventsParams, ListEventsResult};
+pub use session::{
+    ControllerClaimParams, ControllerClaimResult, ControllerMutationResult,
+    ControllerReleaseParams, ControllerTransferParams, CreateSessionParams, Session,
+    SessionController, SessionCreateResult, SessionIdParams, SessionListResult, WorktreeRef,
+};
+pub use system::{
+    ClientInfo, HealthResult, InitializeParams, InitializeResult, Project, ProjectAddParams,
+    ProjectListResult, RuntimeStatus,
+};
+pub use tool::{
+    ApprovalDecision, ApprovalRequest, ApprovalRisk, Compaction, ToolCall, ToolStatus, ToolTicket,
+};
+pub use turn::{
+    ApprovalRespondParams, ApprovalRespondResult, SessionCompactParams, SessionCompactResult,
+    TurnCancelParams, TurnCancelResult, TurnResultStatus, TurnStartParams, TurnStartResult,
+};

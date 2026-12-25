@@ -1,0 +1,230 @@
+//! CoreService 装配、公共能力与 JSON-RPC 请求总分发。
+
+use std::sync::Arc;
+
+use super::response::{rpc_error, store_error_response};
+use super::state::{ConnectionState, CoreInitError};
+use crate::Store;
+use crate::config::CoreConfig;
+use crate::config_system::{ConfigService, DefaultConfigValidator};
+use crate::constants::error_message;
+use crate::domain::repositories::Repositories;
+use crate::harness::driver::{TurnCoordinator, TurnError};
+use crate::harness::mcp::{
+    DefaultMcpClientManager, McpClientManager, McpError, McpServerConfig, RmcpSessionFactory,
+    register_mcp_tools,
+};
+use crate::harness::{
+    ApprovalBroker, ApprovalGateway, ChatProvider, Harness, HarnessSettings, RecoveryReport,
+    UnconfiguredProvider,
+};
+use oc_protocol::{
+    JSON_RPC_VERSION, JsonRpcErrorCode, RequestId, RpcRequest, RpcResponse, methods,
+};
+
+/// Core 的 RPC 服务；可在多个 IPC 连接间克隆共享。
+#[derive(Clone)]
+pub struct CoreService {
+    pub(super) config: CoreConfig,
+    pub(super) harness: Harness,
+    pub(super) approvals: Arc<ApprovalBroker>,
+    pub(super) repositories: Repositories,
+    pub(super) config_service: Arc<ConfigService>,
+}
+
+impl CoreService {
+    /// 使用未配置 Provider 的默认 Harness 创建 Core 服务。
+    pub fn new(
+        store: Store,
+        auth_token: impl Into<String>,
+        server_version: impl Into<String>,
+    ) -> Result<Self, CoreInitError> {
+        Self::with_provider(
+            store,
+            auth_token,
+            server_version,
+            Arc::new(UnconfiguredProvider),
+        )
+    }
+
+    /// 使用指定 Provider 和默认分页/工具策略创建 Core 服务。
+    pub fn with_provider(
+        store: Store,
+        auth_token: impl Into<String>,
+        server_version: impl Into<String>,
+        provider: Arc<dyn ChatProvider>,
+    ) -> Result<Self, CoreInitError> {
+        let config = CoreConfig::new(auth_token, server_version);
+        Self::with_config_and_provider(store, config, provider)
+    }
+
+    /// 使用指定 Provider 与显式 HarnessSettings 创建 Core 服务。
+    pub fn with_provider_and_settings(
+        store: Store,
+        auth_token: impl Into<String>,
+        server_version: impl Into<String>,
+        provider: Arc<dyn ChatProvider>,
+        settings: HarnessSettings,
+    ) -> Result<Self, CoreInitError> {
+        let config = CoreConfig::new(auth_token, server_version);
+        Self::build(store, config, provider, settings)
+    }
+
+    /// 使用显式 CoreConfig 与未配置 Provider 创建服务。
+    pub fn with_config(store: Store, config: CoreConfig) -> Result<Self, CoreInitError> {
+        Self::with_config_and_provider(store, config, Arc::new(UnconfiguredProvider))
+    }
+
+    /// 使用显式 CoreConfig 与指定 Provider 创建服务。
+    pub fn with_config_and_provider(
+        store: Store,
+        config: CoreConfig,
+        provider: Arc<dyn ChatProvider>,
+    ) -> Result<Self, CoreInitError> {
+        Self::build(store, config, provider, HarnessSettings::default())
+    }
+
+    fn build(
+        store: Store,
+        config: CoreConfig,
+        provider: Arc<dyn ChatProvider>,
+        settings: HarnessSettings,
+    ) -> Result<Self, CoreInitError> {
+        config.validate()?;
+        let approvals = Arc::new(ApprovalBroker::new());
+        let harness = Harness::new(
+            &store,
+            provider,
+            settings,
+            Arc::clone(&approvals) as Arc<dyn ApprovalGateway>,
+        )?;
+        let repositories = store.repositories().clone();
+        let config_service = Arc::new(ConfigService::new(
+            Arc::new(store),
+            Arc::new(DefaultConfigValidator),
+        ));
+        Ok(Self {
+            config,
+            harness,
+            approvals,
+            repositories,
+            config_service,
+        })
+    }
+
+    /// 执行启动期崩溃恢复：安全终止未完成的 run 并返回报告。
+    pub async fn recover_turns(&self) -> Result<RecoveryReport, TurnError> {
+        self.harness.turns.recover_turns().await
+    }
+
+    /// 将给定 MCP 管理器发现的工具注册到统一工具注册表。
+    pub async fn attach_mcp_tools(
+        &self,
+        manager: Arc<dyn McpClientManager>,
+        servers: &[String],
+    ) -> Result<Vec<String>, McpError> {
+        register_mcp_tools(self.harness.tools.as_ref(), manager, servers).await
+    }
+
+    /// 按数据库配置启动 MCP stdio 服务器并注册其工具。
+    pub async fn attach_configured_mcp_tools(
+        &self,
+        servers: &[McpServerConfig],
+    ) -> Result<Vec<String>, McpError> {
+        let enabled: Vec<McpServerConfig> = servers
+            .iter()
+            .filter(|server| server.enabled)
+            .cloned()
+            .collect();
+        if enabled.is_empty() {
+            return Ok(Vec::new());
+        }
+        let names: Vec<String> = enabled.iter().map(|server| server.name.clone()).collect();
+        let manager: Arc<dyn McpClientManager> = Arc::new(DefaultMcpClientManager::new(
+            enabled,
+            Arc::new(RmcpSessionFactory::builtin(
+                "opencreative-core",
+                self.config.server_version().to_owned(),
+            )),
+        )?);
+        self.attach_mcp_tools(manager, &names).await
+    }
+
+    /// 处理一条 JSON-RPC 请求并返回响应。
+    pub async fn handle(&self, state: &mut ConnectionState, request: RpcRequest) -> RpcResponse {
+        let id = request.id.clone();
+        if request.jsonrpc != JSON_RPC_VERSION {
+            return rpc_error(
+                id,
+                JsonRpcErrorCode::INVALID_REQUEST,
+                error_message::INVALID_JSON_RPC_VERSION,
+            );
+        }
+        if request.method != methods::INITIALIZE && !state.initialized {
+            return rpc_error(
+                id,
+                JsonRpcErrorCode::UNAUTHORIZED,
+                error_message::NOT_INITIALIZED,
+            );
+        }
+        self.dispatch(state, request).await
+    }
+
+    async fn dispatch(&self, state: &mut ConnectionState, request: RpcRequest) -> RpcResponse {
+        let RpcRequest {
+            id, method, params, ..
+        } = request;
+        match method.as_str() {
+            methods::INITIALIZE => self.handle_initialize(state, id, params).await,
+            methods::RUNTIME_HEALTH => self.handle_health(id).await,
+            methods::PROJECT_ADD => self.handle_project_add(id, params).await,
+            methods::PROJECT_LIST => self.handle_project_list(id).await,
+            methods::SESSION_CREATE => self.handle_session_create(id, params).await,
+            methods::SESSION_GET => self.handle_session_get(id, params).await,
+            methods::SESSION_LIST => self.handle_session_list(id).await,
+            methods::SESSION_CONTROLLER_CLAIM => self.handle_controller_claim(id, params).await,
+            methods::SESSION_CONTROLLER_RELEASE => self.handle_controller_release(id, params).await,
+            methods::SESSION_CONTROLLER_TRANSFER => {
+                self.handle_controller_transfer(id, params).await
+            }
+            methods::EVENT_LIST => self.handle_event_list(id, params).await,
+            methods::TURN_START => self.handle_turn_start(id, params).await,
+            methods::TURN_CANCEL => self.handle_turn_cancel(id, params).await,
+            methods::APPROVAL_RESPOND => self.handle_approval_respond(id, params).await,
+            methods::SESSION_COMPACT => self.handle_session_compact(id, params).await,
+            methods::CONFIG_LIST => self.handle_config_list(id, params).await,
+            methods::CONFIG_GET => self.handle_config_get(id, params).await,
+            methods::CONFIG_SET => self.handle_config_set(id, params).await,
+            methods::CONFIG_UNSET => self.handle_config_unset(id, params).await,
+            methods::CONFIG_HISTORY => self.handle_config_history(id, params).await,
+            _ => rpc_error(
+                id,
+                JsonRpcErrorCode::METHOD_NOT_FOUND,
+                error_message::UNKNOWN_METHOD,
+            ),
+        }
+    }
+
+    pub(super) async fn require_controller(
+        &self,
+        id: RequestId,
+        session_id: &str,
+        client_id: &str,
+        lease_epoch: u64,
+    ) -> Result<(), Box<RpcResponse>> {
+        match self
+            .repositories
+            .controllers
+            .validate_controller(session_id, client_id, lease_epoch)
+            .await
+        {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(Box::new(rpc_error(
+                id,
+                JsonRpcErrorCode::UNAUTHORIZED,
+                error_message::CONTROLLER_REQUIRED,
+            ))),
+            Err(error) => Err(Box::new(store_error_response(id, error))),
+        }
+    }
+}

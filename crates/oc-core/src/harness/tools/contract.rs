@@ -1,0 +1,176 @@
+//! 工具统一契约：执行结果、错误、上下文、能力声明、`Tool` 与 `ToolRegistry` 接口。
+
+use std::fs;
+use std::future::Future;
+use std::path::{Path, PathBuf};
+use std::pin::Pin;
+use std::sync::Arc;
+
+use oc_protocol::ApprovalRisk;
+use serde_json::Value;
+use tokio::sync::watch;
+
+use crate::harness::execution::ExecutionEnvironment;
+use crate::harness::provider::ToolDefinition;
+use crate::harness::settings::HarnessSettings;
+
+/// 工具执行返回的 boxed future。
+pub type ToolFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+/// 工具执行结果；错误文本会作为工具消息回传给模型。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ToolOutput {
+    /// 返回给模型的内容或错误说明。
+    pub content: String,
+    /// 是否表示工具级失败。
+    pub is_error: bool,
+}
+
+/// 工具执行错误。
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum ToolError {
+    /// 参数不符合工具 schema。
+    #[error("工具参数无效：{0}")]
+    InvalidArguments(String),
+    /// 路径逃逸出会话工作区。
+    #[error("路径超出工作区范围：{0}")]
+    PathOutsideWorkspace(String),
+    /// 目标路径不是普通文件。
+    #[error("目标不是普通文件：{0}")]
+    NotAFile(String),
+    /// 目标路径是目录。
+    #[error("目标是目录：{0}")]
+    IsDirectory(String),
+    /// 文件系统操作失败。
+    #[error("文件系统错误：{0}")]
+    Io(String),
+    /// 命令执行超时。
+    #[error("命令执行超时（{0}ms）")]
+    Timeout(u64),
+    /// 执行被取消信号中止。
+    #[error("工具执行已取消")]
+    Cancelled,
+    /// 执行环境不可用或执行失败。
+    #[error("执行环境错误：{0}")]
+    ExecutionEnvironment(String),
+    /// MCP 外部工具调用失败。
+    #[error("MCP 工具错误：{0}")]
+    Mcp(String),
+}
+
+/// 工具执行上下文。
+#[derive(Clone)]
+pub struct ToolContext {
+    /// 会话固定的工作目录。
+    pub cwd: PathBuf,
+    /// Harness 运行设置。
+    pub settings: Arc<HarnessSettings>,
+    /// 当前 turn 的取消信号。
+    pub cancel: watch::Receiver<bool>,
+    /// 已解析的执行环境（默认真实环境，可能为沙箱环境）。
+    pub execution: Arc<dyn ExecutionEnvironment>,
+}
+
+impl ToolContext {
+    /// 创建工具上下文并规范化工作目录。
+    pub fn new(
+        cwd: impl AsRef<Path>,
+        settings: Arc<HarnessSettings>,
+        cancel: watch::Receiver<bool>,
+        execution: Arc<dyn ExecutionEnvironment>,
+    ) -> Result<Self, ToolError> {
+        let cwd = fs::canonicalize(cwd).map_err(|error| ToolError::Io(error.to_string()))?;
+        if !cwd.is_dir() {
+            return Err(ToolError::IsDirectory(cwd.to_string_lossy().into_owned()));
+        }
+        Ok(Self {
+            cwd,
+            settings,
+            cancel,
+            execution,
+        })
+    }
+}
+
+/// 工具能力声明，供调度器与策略决定并发/权限。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ToolCapabilities {
+    /// 是否只读。
+    pub read_only: bool,
+    /// 是否修改工作区。
+    pub mutating: bool,
+    /// 是否访问网络。
+    pub network: bool,
+    /// 是否启动进程。
+    pub process: bool,
+}
+
+/// 工具的完整声明。
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolSpec {
+    /// 工具名称。
+    pub name: String,
+    /// 用途描述。
+    pub description: String,
+    /// 参数 JSON Schema。
+    pub parameters: Value,
+    /// 默认风险等级。
+    pub risk: ApprovalRisk,
+    /// 能力声明。
+    pub capabilities: ToolCapabilities,
+}
+
+/// 可执行工具接口。
+pub trait Tool: Send + Sync {
+    /// 工具唯一名称。
+    fn name(&self) -> &str;
+    /// 给模型阅读的工具描述。
+    fn description(&self) -> &str;
+    /// 参数 JSON Schema。
+    fn parameters_schema(&self) -> Value;
+    /// 默认风险等级。
+    fn risk(&self) -> ApprovalRisk;
+    /// 工具能力声明；默认按风险推断。
+    fn capabilities(&self) -> ToolCapabilities {
+        match self.risk() {
+            ApprovalRisk::Low => ToolCapabilities {
+                read_only: true,
+                ..ToolCapabilities::default()
+            },
+            ApprovalRisk::Medium | ApprovalRisk::High => ToolCapabilities {
+                mutating: true,
+                ..ToolCapabilities::default()
+            },
+        }
+    }
+    /// 汇总后的工具声明。
+    fn spec(&self) -> ToolSpec {
+        ToolSpec {
+            name: self.name().to_owned(),
+            description: self.description().to_owned(),
+            parameters: self.parameters_schema(),
+            risk: self.risk(),
+            capabilities: self.capabilities(),
+        }
+    }
+    /// 执行工具。
+    fn execute<'a>(
+        &'a self,
+        context: &'a ToolContext,
+        arguments: Value,
+    ) -> ToolFuture<'a, Result<ToolOutput, ToolError>>;
+}
+
+/// 工具注册表端口。
+pub trait ToolRegistry: Send + Sync {
+    /// 注册或替换工具。
+    fn register(&self, tool: Arc<dyn Tool>);
+    /// 按名称解析工具。
+    fn get(&self, name: &str) -> Option<Arc<dyn Tool>>;
+    /// 返回按名称排序的工具声明。
+    fn definitions(&self) -> Vec<ToolDefinition>;
+    /// 返回按名称排序的完整工具规格。
+    fn specs(&self) -> Vec<ToolSpec>;
+    /// 返回已注册工具名称。
+    fn names(&self) -> Vec<String>;
+}

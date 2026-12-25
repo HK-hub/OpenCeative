@@ -1,0 +1,27 @@
+//! Agent Loop 状态机驱动：`StateMachineAgentLoop` 与 Turn 协调。
+//!
+//! 所有依赖均通过端口注入：会话/消息/事件/快照仓储、Provider、
+//! ContextAssembler、CompactionEngine、ToolExecutor、时钟、ID 与遥测。
+//! 本模块只编排 `AgentRun` 状态机、持久化快照与事件，不直接访问 SQL、
+//! HTTP 或文件系统。
+
+mod assembly;
+mod error;
+mod loop_runner;
+mod model_step;
+mod ports;
+mod recovery;
+mod state_machine;
+mod support;
+mod tool_step;
+mod turn_lifecycle;
+mod turn_registry;
+mod types;
+
+pub use error::TurnError;
+pub use ports::{AgentLoop, TurnCoordinator};
+pub use state_machine::{AgentDriver, StateMachineAgentLoop};
+pub use turn_registry::{TurnGuard, TurnRegistry};
+pub use types::{
+    AgentLoopFuture, LoopRequest, RecoveredRun, RecoveryAction, RecoveryReport, TurnMeta,
+};

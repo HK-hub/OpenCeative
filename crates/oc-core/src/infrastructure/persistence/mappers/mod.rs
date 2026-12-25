@@ -1,0 +1,26 @@
+//! Mapper 层：SeaORM 实体模型与领域/协议值对象之间的双向转换。
+//!
+//! 所有 JSON 列的序列化、时间戳与枚举字符串转换都集中在这里，
+//! Repository 不直接拼接字段，领域层不感知数据库表示。
+
+mod approval;
+mod common;
+mod compaction;
+mod config;
+mod event;
+mod message;
+mod project;
+mod run_snapshot;
+mod session;
+
+pub(crate) use approval::{approval_to_domain, approval_to_model};
+pub(crate) use common::{to_i64, to_u64};
+pub(crate) use compaction::{compaction_to_domain, compaction_to_model};
+pub(crate) use config::{
+    config_definition_to_domain, config_history_to_domain, config_value_to_domain,
+};
+pub(crate) use event::{event_kind_to_str, event_to_domain};
+pub(crate) use message::{message_role_to_str, message_to_domain};
+pub(crate) use project::project_to_domain;
+pub(crate) use run_snapshot::{run_snapshot_to_domain, run_snapshot_to_model};
+pub(crate) use session::session_to_domain;

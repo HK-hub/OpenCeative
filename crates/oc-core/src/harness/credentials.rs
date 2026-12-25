@@ -3,7 +3,6 @@
 //! 配置中心与数据库只保存 `credential:<scheme>/<locator>` 引用，
 //! 明文只在调用 Provider 或工具前通过 [`CredentialProvider`] 短暂解析。
 
-use std::fmt;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -17,27 +16,10 @@ pub const CREDENTIAL_SCHEME_FILE: &str = "file";
 /// 脱敏替换文本。
 pub const REDACTED_PLACEHOLDER: &str = "***";
 
-/// 脱敏字符串；`Debug` 输出不会泄露明文。
-#[derive(Clone, PartialEq, Eq)]
-pub struct SecretString(String);
-
-impl SecretString {
-    /// 包装明文秘密。
-    pub fn new(value: impl Into<String>) -> Self {
-        Self(value.into())
-    }
-
-    /// 仅在真正需要发送请求或写入凭据库的瞬间读取明文。
-    pub fn expose_secret(&self) -> &str {
-        &self.0
-    }
-}
-
-impl fmt::Debug for SecretString {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("SecretString(<redacted>)")
-    }
-}
+/// 脱敏字符串；复用 `secrecy` 的 `Debug` 脱敏与 `zeroize` 内存清理能力。
+///
+/// 读取明文必须显式调用 [`ExposeSecret::expose_secret`]。
+pub use secrecy::{ExposeSecret, SecretString};
 
 /// 凭据解析错误。
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -88,7 +70,7 @@ impl CredentialProvider for EnvCredentialProvider {
         if value.trim().is_empty() {
             return Err(CredentialError::NotFound(locator.to_owned()));
         }
-        Ok(SecretString::new(value))
+        Ok(SecretString::from(value))
     }
 }
 
@@ -127,7 +109,7 @@ impl CredentialProvider for FileCredentialProvider {
         if trimmed.is_empty() {
             return Err(CredentialError::NotFound(locator.to_owned()));
         }
-        Ok(SecretString::new(trimmed.to_owned()))
+        Ok(SecretString::from(trimmed.to_owned()))
     }
 }
 
@@ -173,57 +155,4 @@ pub fn redact_secret(text: &str, secret: &SecretString) -> String {
         return text.to_owned();
     }
     text.replace(value, REDACTED_PLACEHOLDER)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{
-        CredentialProvider, EnvCredentialProvider, FileCredentialProvider, SecretString,
-        parse_credential_reference, redact_secret,
-    };
-
-    #[test]
-    fn parses_valid_and_invalid_references() {
-        assert_eq!(
-            parse_credential_reference("credential:env/OPENAI_API_KEY").expect("合法引用"),
-            ("env", "OPENAI_API_KEY")
-        );
-        assert!(parse_credential_reference("plain-text").is_err());
-        assert!(parse_credential_reference("credential:env/").is_err());
-    }
-
-    #[test]
-    fn resolves_env_and_file_credentials_without_debug_leak() {
-        let secret = EnvCredentialProvider
-            .resolve("credential:env/PATH")
-            .expect("环境变量凭据可解析");
-        assert!(!secret.expose_secret().is_empty());
-        assert_eq!(format!("{secret:?}"), "SecretString(<redacted>)");
-        assert_eq!(
-            redact_secret(
-                &format!("token={}", secret.expose_secret()),
-                &SecretString::new(secret.expose_secret().to_owned())
-            ),
-            "token=***"
-        );
-
-        let path = std::env::temp_dir().join(format!(
-            "opencreative-credential-{}.txt",
-            uuid::Uuid::new_v4()
-        ));
-        std::fs::write(&path, "file-secret\n").expect("写入测试凭据文件");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))
-                .expect("设置 0600 权限");
-        }
-        let reference = format!("credential:file/{}", path.display());
-        let resolved = FileCredentialProvider
-            .resolve(&reference)
-            .expect("文件凭据可解析");
-        assert_eq!(resolved.expose_secret(), "file-secret");
-        let _ = std::fs::remove_file(&path);
-        assert_eq!(SecretString::new("x").expose_secret(), "x");
-    }
 }

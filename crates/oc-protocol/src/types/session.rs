@@ -1,0 +1,132 @@
+//! 会话、worktree 与 controller 租约协议 DTO。
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+/// 创建会话时可选绑定的 Git worktree 信息。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WorktreeRef {
+    /// worktree 检出的新分支。
+    pub branch: String,
+    /// 创建新分支所基于的基础分支。
+    pub base_branch: String,
+    /// 作为会话工作目录的文件系统路径。
+    pub path: String,
+}
+
+/// 标识会话唯一 active controller 的租约。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SessionController {
+    /// 当前允许修改会话的客户端。
+    pub client_id: String,
+    /// 单调递增的租约 epoch，过期 epoch 的请求会被拒绝。
+    pub lease_epoch: u64,
+}
+
+/// 持久化的会话状态。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Session {
+    /// 稳定会话标识。
+    pub id: String,
+    /// 会话所属项目。
+    pub project_id: String,
+    /// 会话展示标题。
+    pub title: String,
+    /// 会话内工具使用的固定工作目录。
+    pub cwd: String,
+    /// 创建会话时可选绑定的 worktree 信息。
+    pub worktree: Option<WorktreeRef>,
+    /// 当前 controller 租约；未认领时为 `None`。
+    pub controller: Option<SessionController>,
+    /// 创建时间，UTC Unix 毫秒。
+    pub created_at_ms: u64,
+    /// 最近一次状态变更时间，UTC Unix 毫秒。
+    pub updated_at_ms: u64,
+}
+
+/// 在已注册项目中创建会话的参数。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CreateSessionParams {
+    /// 会话所属项目。
+    pub project_id: String,
+    /// 会话展示标题。
+    pub title: String,
+    /// 未提供 worktree 时可选覆盖的工作目录。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cwd: Option<String>,
+    /// 可选 Git worktree 绑定；存在时优先于 `cwd`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree: Option<WorktreeRef>,
+}
+
+/// 创建会话的结果。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SessionCreateResult {
+    /// 新建的会话。
+    pub session: Session,
+}
+
+/// 只包含会话标识的参数。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SessionIdParams {
+    /// 目标会话标识。
+    pub session_id: String,
+}
+
+/// 列出会话的结果。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SessionListResult {
+    /// 按创建顺序排列的会话列表。
+    pub sessions: Vec<Session>,
+}
+
+/// 申请 active controller 租约的参数。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ControllerClaimParams {
+    /// 目标会话标识。
+    pub session_id: String,
+    /// 申请控制权的客户端。
+    pub client_id: String,
+}
+
+/// 申请 controller 租约的结果。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ControllerClaimResult {
+    /// 请求方当前是否持有有效租约。
+    pub leased: bool,
+    /// 申请结束后的当前持有者；幂等重入或冲突时返回。
+    pub controller: Option<SessionController>,
+}
+
+/// 释放 controller 租约的参数。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ControllerReleaseParams {
+    /// 目标会话标识。
+    pub session_id: String,
+    /// 当前持有租约的客户端。
+    pub client_id: String,
+    /// 客户端观察到的租约 epoch。
+    pub lease_epoch: u64,
+}
+
+/// 移交 controller 租约的参数。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ControllerTransferParams {
+    /// 目标会话标识。
+    pub session_id: String,
+    /// 当前持有 controller 的客户端。
+    pub from_client_id: String,
+    /// 应获得下一 epoch 的客户端。
+    pub to_client_id: String,
+    /// 当前 controller 观察到的租约 epoch。
+    pub lease_epoch: u64,
+}
+
+/// 释放或移交 controller 租约的结果。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ControllerMutationResult {
+    /// 请求是否与当前租约匹配并生效。
+    pub applied: bool,
+    /// 变更后的 controller；成功释放后为 `None`。
+    pub controller: Option<SessionController>,
+}

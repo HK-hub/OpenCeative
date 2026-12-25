@@ -1,0 +1,47 @@
+//! 配置中心键名、历史条数上限与共享常量。
+
+/// 配置键：执行环境选择（`native` 默认 / `sandboxed`）。
+pub const KEY_EXECUTION_ENVIRONMENT: &str = "execution.environment";
+/// 配置键：沙箱环境文件系统档位。
+pub const KEY_EXECUTION_SANDBOX_FILESYSTEM: &str = "execution.sandbox.filesystem";
+/// 配置键：是否自动压缩上下文。
+pub const KEY_HARNESS_AUTO_COMPACT: &str = "harness.auto_compact";
+/// 配置键：模型默认模型标识。
+pub const KEY_HARNESS_DEFAULT_MODEL: &str = "harness.default_model";
+/// 配置键：系统提示词。
+pub const KEY_HARNESS_SYSTEM_PROMPT: &str = "harness.system_prompt";
+/// 配置键：模型上下文窗口 token 上限。
+pub const KEY_HARNESS_CONTEXT_WINDOW_TOKENS: &str = "harness.context_window_tokens";
+/// 配置键：输出预留 token 数。
+pub const KEY_HARNESS_RESERVE_TOKENS: &str = "harness.reserve_tokens";
+/// 配置键：压缩保留最近消息 token 预算。
+pub const KEY_HARNESS_KEEP_RECENT_TOKENS: &str = "harness.keep_recent_tokens";
+/// 配置键：压缩摘要输入最大字符数。
+pub const KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS: &str = "harness.max_compaction_input_chars";
+/// 配置键：单次 Agent run 最大模型调用次数。
+pub const KEY_AGENT_MAX_MODEL_CALLS: &str = "agent.max_model_calls";
+/// 配置键：命令超时毫秒数。
+pub const KEY_TOOLS_COMMAND_TIMEOUT_MS: &str = "tools.command_timeout_ms";
+/// 配置键：单次读取文件最大字节数。
+pub const KEY_TOOLS_MAX_FILE_READ_BYTES: &str = "tools.max_file_read_bytes";
+/// 配置键：目录列举最大条目数。
+pub const KEY_TOOLS_MAX_LIST_ENTRIES: &str = "tools.max_list_entries";
+/// 配置键：工具输出最大字符数。
+pub const KEY_TOOLS_MAX_TOOL_OUTPUT_CHARS: &str = "tools.max_tool_output_chars";
+/// 配置键：OpenAI 兼容端点的 API Key 凭据引用。
+pub const KEY_PROVIDER_OPENAI_API_KEY: &str = "provider.openai.api_key";
+/// 配置键：模型协议适配器。
+pub const KEY_PROVIDER_PROTOCOL: &str = "provider.protocol";
+/// 配置键：OpenAI base URL。
+pub const KEY_PROVIDER_OPENAI_BASE_URL: &str = "provider.openai.base_url";
+/// 配置键：Anthropic API Key 凭据引用。
+pub const KEY_PROVIDER_ANTHROPIC_API_KEY: &str = "provider.anthropic.api_key";
+/// 配置键：Anthropic base URL。
+pub const KEY_PROVIDER_ANTHROPIC_BASE_URL: &str = "provider.anthropic.base_url";
+/// 配置键：MCP 服务器配置列表。
+pub const KEY_MCP_SERVERS: &str = "mcp.servers";
+/// 历史查询默认条数上限。
+pub const DEFAULT_CONFIG_HISTORY_LIMIT: u32 = 100;
+
+pub(super) const MAX_CONFIG_HISTORY_LIMIT: u32 = 1_000;
+pub(super) const CREDENTIAL_REF_PREFIX: &str = "credential:";

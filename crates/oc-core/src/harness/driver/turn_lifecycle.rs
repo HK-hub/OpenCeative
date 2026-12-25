@@ -1,0 +1,175 @@
+//! Turn 生命周期：启动、执行、完成、取消与失败收尾。
+
+use std::time::Instant;
+
+use oc_agent::{AgentRun, AgentRunConfig};
+use oc_protocol::{EventKind, MessageRole, TurnResultStatus, TurnStartResult};
+use serde_json::json;
+use tokio::sync::watch;
+
+use crate::constants::event_payload;
+use crate::domain::error::StoreError;
+use crate::harness::error::HarnessError;
+use crate::harness::telemetry::{SpanHandle, SpanSpec, SpanStatus};
+
+use super::state_machine::StateMachineAgentLoop;
+use super::support::phase_name;
+use super::types::TurnMeta;
+
+const CANCEL_SIGNAL: &str = "cancelled";
+const TURN_SPAN: &str = "turn";
+const TURN_SESSION_ATTR: &str = "session_id";
+const TURN_LATENCY_METRIC: &str = "turn.latency_ms";
+const TURN_STARTED_METRIC: &str = "turn.started";
+const TURN_CANCELLED_METRIC: &str = "turn.cancelled";
+const TURN_FAILED_METRIC: &str = "turn.failed";
+
+impl StateMachineAgentLoop {
+    /// 执行一轮对话：用户输入 → 模型 → 工具/审批 → 模型 → 最终答复。
+    pub async fn run_turn(
+        &self,
+        session_id: &str,
+        prompt: String,
+        cancel: watch::Receiver<bool>,
+    ) -> Result<TurnStartResult, HarnessError> {
+        self.settings.validate()?;
+        let session = self
+            .sessions
+            .get_session(session_id)
+            .await?
+            .ok_or_else(|| StoreError::SessionNotFound(session_id.to_owned()))?;
+        let run_id = self.ids.new_id();
+        let turn_id = self.ids.new_id();
+        let config =
+            AgentRunConfig::from_settings(&run_id, session_id, &turn_id, &self.settings.agent)?;
+        let mut run = AgentRun::new(config);
+        let meta = TurnMeta {
+            session_id,
+            run_id: &run_id,
+            turn_id: &turn_id,
+        };
+        let span = self
+            .telemetry
+            .span(SpanSpec::new(TURN_SPAN).with_attribute(TURN_SESSION_ATTR, session_id));
+        let started = Instant::now();
+        self.start_turn(meta, prompt, &run).await?;
+        let result = self.run_loop(&session, meta, &mut run, cancel).await;
+        self.telemetry.histogram_ms(
+            TURN_LATENCY_METRIC,
+            started.elapsed().as_secs_f64() * 1_000.0,
+            &[],
+        );
+        self.finish_turn(meta, &mut run, result, span).await
+    }
+
+    async fn start_turn(
+        &self,
+        meta: TurnMeta<'_>,
+        prompt: String,
+        run: &AgentRun,
+    ) -> Result<(), HarnessError> {
+        self.messages
+            .append_message(meta.session_id, MessageRole::User, prompt, Vec::new(), None)
+            .await?;
+        self.append_event(
+            meta.session_id,
+            EventKind::TurnStarted,
+            json!({
+                event_payload::RUN_ID: meta.run_id,
+                event_payload::TURN_ID: meta.turn_id,
+            }),
+        )
+        .await?;
+        let snapshot = crate::domain::models::RunSnapshot::new(
+            meta.run_id,
+            meta.session_id,
+            meta.turn_id,
+            phase_name(run.phase()),
+            run.model_calls(),
+            Vec::new(),
+            self.clock.now_ms(),
+        );
+        self.save_snapshot(snapshot).await?;
+        self.telemetry.counter(TURN_STARTED_METRIC, 1, &[]);
+        Ok(())
+    }
+
+    async fn finish_turn(
+        &self,
+        meta: TurnMeta<'_>,
+        run: &mut AgentRun,
+        result: Result<TurnStartResult, HarnessError>,
+        span: Box<dyn SpanHandle>,
+    ) -> Result<TurnStartResult, HarnessError> {
+        match result {
+            Ok(outcome) => {
+                span.finish(SpanStatus::Ok);
+                Ok(outcome)
+            }
+            Err(HarnessError::Cancelled) => self.finish_cancelled(meta, run, span).await,
+            Err(error) => self.finish_failed(meta, run, error, span).await,
+        }
+    }
+
+    async fn finish_cancelled(
+        &self,
+        meta: TurnMeta<'_>,
+        run: &mut AgentRun,
+        span: Box<dyn SpanHandle>,
+    ) -> Result<TurnStartResult, HarnessError> {
+        let _ = run.cancel();
+        self.append_event(
+            meta.session_id,
+            EventKind::TurnCancelled,
+            json!({
+                event_payload::RUN_ID: meta.run_id,
+                event_payload::TURN_ID: meta.turn_id,
+                event_payload::MODEL_CALLS: run.model_calls(),
+            }),
+        )
+        .await?;
+        let snapshot = self
+            .build_snapshot(meta, run, Vec::new())
+            .finish(Some(CANCEL_SIGNAL.to_owned()), self.clock.now_ms());
+        let _ = self.save_snapshot(snapshot).await;
+        self.telemetry.counter(TURN_CANCELLED_METRIC, 1, &[]);
+        span.finish(SpanStatus::Error(CANCEL_SIGNAL.to_owned()));
+        Ok(TurnStartResult {
+            run_id: meta.run_id.to_owned(),
+            turn_id: meta.turn_id.to_owned(),
+            status: TurnResultStatus::Cancelled,
+            final_response: String::new(),
+            model_calls: run.model_calls(),
+        })
+    }
+
+    async fn finish_failed(
+        &self,
+        meta: TurnMeta<'_>,
+        run: &mut AgentRun,
+        error: HarnessError,
+        span: Box<dyn SpanHandle>,
+    ) -> Result<TurnStartResult, HarnessError> {
+        let failure_code = error.failure_code();
+        let _ = self
+            .append_event(
+                meta.session_id,
+                EventKind::TurnFailed,
+                json!({
+                    event_payload::RUN_ID: meta.run_id,
+                    event_payload::TURN_ID: meta.turn_id,
+                    event_payload::REASON: failure_code,
+                    event_payload::MODEL_CALLS: run.model_calls(),
+                }),
+            )
+            .await;
+        let snapshot = self
+            .build_snapshot(meta, run, Vec::new())
+            .finish(Some(failure_code.to_owned()), self.clock.now_ms());
+        let _ = self.save_snapshot(snapshot).await;
+        self.telemetry
+            .counter(TURN_FAILED_METRIC, 1, &[("reason", failure_code)]);
+        span.finish(SpanStatus::Error(failure_code.to_owned()));
+        Err(error)
+    }
+}

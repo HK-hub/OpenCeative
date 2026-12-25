@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::pin::Pin;
 use std::time::Duration;
 
+use bytes::Bytes;
 use futures_util::{Stream, StreamExt};
 use reqwest::Method;
 use serde_json::Value;
@@ -24,7 +25,7 @@ const CONTEXT_OVERFLOW_MARKERS: [&str; 4] = [
 ];
 
 /// 响应体字节流。
-pub type ByteStream = Pin<Box<dyn Stream<Item = Result<Vec<u8>, TransportError>> + Send>>;
+pub type ByteStream = Pin<Box<dyn Stream<Item = Result<Bytes, TransportError>> + Send>>;
 
 /// HTTP 传输错误。
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -133,11 +134,9 @@ impl HttpTransport for ReqwestTransport {
                             .map(|value| (name.as_str().to_ascii_lowercase(), value.to_owned()))
                     })
                     .collect();
-                let body = response.bytes_stream().map(|chunk| {
-                    chunk
-                        .map(|bytes| bytes.to_vec())
-                        .map_err(|error| TransportError::new(error.to_string()))
-                });
+                let body = response
+                    .bytes_stream()
+                    .map(|chunk| chunk.map_err(|error| TransportError::new(error.to_string())));
                 Ok(TransportResponse {
                     status,
                     headers,

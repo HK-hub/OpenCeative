@@ -32,6 +32,12 @@ pub use types::{
 /// 在 `initialize` 握手阶段协商的协议版本标识。
 pub const PROTOCOL_VERSION: &str = "2026-12-24";
 
+/// 本地 IPC 单帧（换行分隔 JSON-RPC）最大字节数。
+///
+/// 服务端与客户端共用同一上限：接收到超长帧时按协议错误处理，并在解码阶段
+/// 丢弃超限内容，避免恶意客户端用无换行长行耗尽内存。
+pub const MAX_IPC_FRAME_BYTES: usize = 4 * 1024 * 1024;
+
 /// Core 在握手时声明的能力标识，客户端与测试必须引用这些常量。
 pub mod capabilities {
     /// 客户端可从事件游标继续读取会话事件。

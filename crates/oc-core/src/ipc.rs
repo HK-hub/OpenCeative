@@ -6,14 +6,17 @@
 use std::io;
 use std::sync::Arc;
 
-use oc_protocol::{JsonRpcErrorCode, RequestId, RpcError, RpcRequest, RpcResponse};
-use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
+use futures_util::{SinkExt, StreamExt};
+use oc_protocol::{
+    JsonRpcErrorCode, MAX_IPC_FRAME_BYTES, RequestId, RpcError, RpcRequest, RpcResponse,
+};
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::watch;
+use tokio_util::codec::{Framed, LinesCodec, LinesCodecError};
 
 use crate::CoreService;
 use crate::rpc::ConnectionState;
 
-const MAX_IPC_FRAME_BYTES: usize = 4 * 1024 * 1024;
 const FRAME_TOO_LARGE_MESSAGE: &str = "IPC 帧超过最大长度限制";
 
 #[cfg(unix)]
@@ -70,50 +73,55 @@ async fn handle_connection<S>(stream: S, service: Arc<CoreService>) -> Result<()
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
-    let (read_half, mut write_half) = tokio::io::split(stream);
-    let mut reader = BufReader::new(read_half);
+    // 使用 LinesCodec 统一处理换行帧、CRLF 与最大长度限制，避免手工
+    // read_line 在发现超长前已经无界分配内存。
+    let mut framed = Framed::new(stream, LinesCodec::new_with_max_length(MAX_IPC_FRAME_BYTES));
     let mut state = ConnectionState::default();
 
     loop {
-        let mut line = String::new();
-        let bytes = reader.read_line(&mut line).await?;
-        if bytes == 0 {
-            break;
+        match framed.next().await {
+            None => break,
+            Some(Ok(line)) => {
+                let response = match serde_json::from_str::<RpcRequest>(&line) {
+                    Ok(request) => service.handle(&mut state, request).await,
+                    Err(error) => RpcResponse::error(
+                        RequestId::Null,
+                        RpcError::new(
+                            JsonRpcErrorCode::PARSE_ERROR,
+                            format!("请求 JSON 无效：{error}"),
+                        ),
+                    ),
+                };
+                write_response(&mut framed, &response).await?;
+            }
+            Some(Err(LinesCodecError::MaxLineLengthExceeded)) => {
+                let response = RpcResponse::error(
+                    RequestId::Null,
+                    RpcError::new(JsonRpcErrorCode::PARSE_ERROR, FRAME_TOO_LARGE_MESSAGE),
+                );
+                let _ = write_response(&mut framed, &response).await;
+                break;
+            }
+            Some(Err(LinesCodecError::Io(error))) => return Err(IpcError::Io(error)),
         }
-        // 帧大小限制在解析前执行，避免恶意客户端通过超长单行耗尽内存。
-        if bytes > MAX_IPC_FRAME_BYTES {
-            let response = RpcResponse::error(
-                RequestId::Null,
-                RpcError::new(JsonRpcErrorCode::PARSE_ERROR, FRAME_TOO_LARGE_MESSAGE),
-            );
-            write_response(&mut write_half, &response).await?;
-            break;
-        }
-
-        let response = match serde_json::from_str::<RpcRequest>(line.trim_end()) {
-            Ok(request) => service.handle(&mut state, request).await,
-            Err(error) => RpcResponse::error(
-                RequestId::Null,
-                RpcError::new(
-                    JsonRpcErrorCode::PARSE_ERROR,
-                    format!("请求 JSON 无效：{error}"),
-                ),
-            ),
-        };
-        write_response(&mut write_half, &response).await?;
     }
     Ok(())
 }
 
-async fn write_response<W>(writer: &mut W, response: &RpcResponse) -> Result<(), IpcError>
+async fn write_response<S>(
+    framed: &mut Framed<S, LinesCodec>,
+    response: &RpcResponse,
+) -> Result<(), IpcError>
 where
-    W: AsyncWrite + Unpin,
+    S: AsyncRead + AsyncWrite + Unpin,
 {
-    let mut frame = serde_json::to_vec(response)?;
-    frame.push(b'\n');
-    writer.write_all(&frame).await?;
-    writer.flush().await?;
-    Ok(())
+    let line = serde_json::to_string(response)?;
+    framed.send(line).await.map_err(|error| match error {
+        LinesCodecError::Io(error) => IpcError::Io(error),
+        LinesCodecError::MaxLineLengthExceeded => {
+            IpcError::Io(io::Error::other(FRAME_TOO_LARGE_MESSAGE))
+        }
+    })
 }
 
 fn spawn_connection<S>(stream: S, service: Arc<CoreService>)

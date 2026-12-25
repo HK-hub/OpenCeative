@@ -113,99 +113,114 @@ pub struct StaticModelCatalog {
 impl StaticModelCatalog {
     /// 创建内置目录，覆盖首批协议常用模型。
     pub fn builtin() -> Self {
-        Self {
-            models: vec![
-                ModelDescriptor {
-                    id: "gpt-4o-mini".to_owned(),
-                    aliases: vec!["default".to_owned()],
-                    provider: ProviderProtocol::OpenAiChat,
-                    capabilities: ModelCapabilities {
-                        context_window: DEFAULT_CONTEXT_WINDOW,
-                        max_output_tokens: DEFAULT_MAX_OUTPUT,
-                        supports_vision: true,
-                        ..ModelCapabilities::default()
-                    },
-                    input_cost_per_million: 0.15,
-                    output_cost_per_million: 0.60,
-                },
-                ModelDescriptor {
-                    id: "gpt-4o".to_owned(),
-                    aliases: vec![],
-                    provider: ProviderProtocol::OpenAiChat,
-                    capabilities: ModelCapabilities {
-                        context_window: DEFAULT_CONTEXT_WINDOW,
-                        max_output_tokens: DEFAULT_MAX_OUTPUT,
-                        supports_vision: true,
-                        ..ModelCapabilities::default()
-                    },
-                    input_cost_per_million: 2.5,
-                    output_cost_per_million: 10.0,
-                },
-                ModelDescriptor {
-                    id: "gpt-4.1".to_owned(),
-                    aliases: vec![],
-                    provider: ProviderProtocol::OpenAiResponses,
-                    capabilities: ModelCapabilities {
-                        context_window: RESPONSES_LARGE_CONTEXT_WINDOW,
-                        max_output_tokens: DEFAULT_MAX_OUTPUT,
-                        supports_vision: true,
-                        ..ModelCapabilities::default()
-                    },
-                    input_cost_per_million: 2.0,
-                    output_cost_per_million: 8.0,
-                },
-                ModelDescriptor {
-                    id: "o4-mini".to_owned(),
-                    aliases: vec![],
-                    provider: ProviderProtocol::OpenAiResponses,
-                    capabilities: ModelCapabilities {
-                        context_window: RESPONSES_REASONING_CONTEXT_WINDOW,
-                        max_output_tokens: DEFAULT_MAX_OUTPUT,
-                        supports_reasoning: true,
-                        supports_vision: true,
-                        ..ModelCapabilities::default()
-                    },
-                    input_cost_per_million: 1.1,
-                    output_cost_per_million: 4.4,
-                },
-                ModelDescriptor {
-                    id: "claude-sonnet-4-5".to_owned(),
-                    aliases: vec!["claude-sonnet".to_owned()],
-                    provider: ProviderProtocol::AnthropicMessages,
-                    capabilities: ModelCapabilities {
-                        context_window: ANTHROPIC_CONTEXT_WINDOW,
-                        max_output_tokens: 64_000,
-                        supports_reasoning: true,
-                        supports_vision: true,
-                        supports_json_schema: false,
-                        ..ModelCapabilities::default()
-                    },
-                    input_cost_per_million: 3.0,
-                    output_cost_per_million: 15.0,
-                },
-                ModelDescriptor {
-                    id: "claude-opus-4-1".to_owned(),
-                    aliases: vec!["claude-opus".to_owned()],
-                    provider: ProviderProtocol::AnthropicMessages,
-                    capabilities: ModelCapabilities {
-                        context_window: ANTHROPIC_CONTEXT_WINDOW,
-                        max_output_tokens: 32_000,
-                        supports_reasoning: true,
-                        supports_vision: true,
-                        supports_json_schema: false,
-                        ..ModelCapabilities::default()
-                    },
-                    input_cost_per_million: 15.0,
-                    output_cost_per_million: 75.0,
-                },
-            ],
-        }
+        let mut models = openai_chat_models();
+        models.extend(openai_responses_models());
+        models.extend(anthropic_models());
+        Self { models }
     }
 
     /// 使用自定义模型条目创建目录。
     pub fn with_models(models: Vec<ModelDescriptor>) -> Self {
         Self { models }
     }
+}
+
+fn openai_chat_models() -> Vec<ModelDescriptor> {
+    vec![
+        ModelDescriptor {
+            id: "gpt-4o-mini".to_owned(),
+            aliases: vec!["default".to_owned()],
+            provider: ProviderProtocol::OpenAiChat,
+            capabilities: ModelCapabilities {
+                context_window: DEFAULT_CONTEXT_WINDOW,
+                max_output_tokens: DEFAULT_MAX_OUTPUT,
+                supports_vision: true,
+                ..ModelCapabilities::default()
+            },
+            input_cost_per_million: 0.15,
+            output_cost_per_million: 0.60,
+        },
+        ModelDescriptor {
+            id: "gpt-4o".to_owned(),
+            aliases: vec![],
+            provider: ProviderProtocol::OpenAiChat,
+            capabilities: ModelCapabilities {
+                context_window: DEFAULT_CONTEXT_WINDOW,
+                max_output_tokens: DEFAULT_MAX_OUTPUT,
+                supports_vision: true,
+                ..ModelCapabilities::default()
+            },
+            input_cost_per_million: 2.5,
+            output_cost_per_million: 10.0,
+        },
+    ]
+}
+
+fn openai_responses_models() -> Vec<ModelDescriptor> {
+    vec![
+        ModelDescriptor {
+            id: "gpt-4.1".to_owned(),
+            aliases: vec![],
+            provider: ProviderProtocol::OpenAiResponses,
+            capabilities: ModelCapabilities {
+                context_window: RESPONSES_LARGE_CONTEXT_WINDOW,
+                max_output_tokens: DEFAULT_MAX_OUTPUT,
+                supports_vision: true,
+                ..ModelCapabilities::default()
+            },
+            input_cost_per_million: 2.0,
+            output_cost_per_million: 8.0,
+        },
+        ModelDescriptor {
+            id: "o4-mini".to_owned(),
+            aliases: vec![],
+            provider: ProviderProtocol::OpenAiResponses,
+            capabilities: ModelCapabilities {
+                context_window: RESPONSES_REASONING_CONTEXT_WINDOW,
+                max_output_tokens: DEFAULT_MAX_OUTPUT,
+                supports_reasoning: true,
+                supports_vision: true,
+                ..ModelCapabilities::default()
+            },
+            input_cost_per_million: 1.1,
+            output_cost_per_million: 4.4,
+        },
+    ]
+}
+
+fn anthropic_models() -> Vec<ModelDescriptor> {
+    vec![
+        ModelDescriptor {
+            id: "claude-sonnet-4-5".to_owned(),
+            aliases: vec!["claude-sonnet".to_owned()],
+            provider: ProviderProtocol::AnthropicMessages,
+            capabilities: ModelCapabilities {
+                context_window: ANTHROPIC_CONTEXT_WINDOW,
+                max_output_tokens: 64_000,
+                supports_reasoning: true,
+                supports_vision: true,
+                supports_json_schema: false,
+                ..ModelCapabilities::default()
+            },
+            input_cost_per_million: 3.0,
+            output_cost_per_million: 15.0,
+        },
+        ModelDescriptor {
+            id: "claude-opus-4-1".to_owned(),
+            aliases: vec!["claude-opus".to_owned()],
+            provider: ProviderProtocol::AnthropicMessages,
+            capabilities: ModelCapabilities {
+                context_window: ANTHROPIC_CONTEXT_WINDOW,
+                max_output_tokens: 32_000,
+                supports_reasoning: true,
+                supports_vision: true,
+                supports_json_schema: false,
+                ..ModelCapabilities::default()
+            },
+            input_cost_per_million: 15.0,
+            output_cost_per_million: 75.0,
+        },
+    ]
 }
 
 impl ModelCatalog for StaticModelCatalog {
@@ -221,22 +236,5 @@ impl ModelCatalog for StaticModelCatalog {
             })
             .cloned()
             .ok_or_else(|| CatalogError::NotFound(alias.to_owned()))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{ModelCatalog, StaticModelCatalog};
-    use crate::harness::provider::ProviderProtocol;
-
-    #[test]
-    fn builtin_catalog_resolves_alias_and_reports_protocol() {
-        let catalog = StaticModelCatalog::builtin();
-        let model = catalog.resolve("default").expect("默认别名可解析");
-        assert_eq!(model.id, "gpt-4o-mini");
-        assert_eq!(model.provider, ProviderProtocol::OpenAiChat);
-        assert!(model.capabilities.supports_tools);
-        assert!(catalog.resolve("missing-model").is_err());
-        assert!(!catalog.list().is_empty());
     }
 }

@@ -1,0 +1,92 @@
+//! 用于确定性测试与录制的脚本化 Provider。
+
+use std::collections::VecDeque;
+use std::sync::Mutex;
+
+use super::error::ProviderError;
+use super::trait_def::ChatProvider;
+use super::types::{ChatRequest, ChatResponse, ProviderEvent, ProviderFuture, ProviderStream};
+use crate::harness::execution::CancelToken;
+
+/// 用于确定性测试与录制的脚本化 Provider。
+#[derive(Debug, Default)]
+pub struct MockProvider {
+    responses: Mutex<VecDeque<ChatResponse>>,
+    requests: Mutex<Vec<ChatRequest>>,
+}
+
+impl MockProvider {
+    /// 使用预置响应队列创建 Mock Provider。
+    pub fn new(responses: Vec<ChatResponse>) -> Self {
+        Self {
+            responses: Mutex::new(responses.into()),
+            requests: Mutex::new(Vec::new()),
+        }
+    }
+
+    /// 追加一条脚本化响应。
+    pub fn push_response(&self, response: ChatResponse) {
+        self.lock_responses().push_back(response);
+    }
+
+    /// 返回已记录的全部请求快照。
+    pub fn recorded_requests(&self) -> Vec<ChatRequest> {
+        self.lock_requests().clone()
+    }
+
+    fn lock_responses(&self) -> std::sync::MutexGuard<'_, VecDeque<ChatResponse>> {
+        self.responses
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn lock_requests(&self) -> std::sync::MutexGuard<'_, Vec<ChatRequest>> {
+        self.requests
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
+impl ChatProvider for MockProvider {
+    fn stream(
+        &self,
+        request: ChatRequest,
+        cancel: CancelToken,
+    ) -> ProviderFuture<'_, Result<ProviderStream, ProviderError>> {
+        Box::pin(async move {
+            self.lock_requests().push(request.clone());
+            if *cancel.borrow() {
+                return Err(ProviderError::Cancelled);
+            }
+            let response = self
+                .lock_responses()
+                .pop_front()
+                .ok_or_else(|| ProviderError::Protocol("MockProvider 响应已耗尽".to_owned()))?;
+            let mut events: Vec<Result<ProviderEvent, ProviderError>> = Vec::new();
+            events.push(Ok(ProviderEvent::ResponseStarted {
+                model: request.model,
+            }));
+            if let Some(content) = response.content {
+                events.push(Ok(ProviderEvent::TextDelta(content)));
+            }
+            for (index, call) in response.tool_calls.into_iter().enumerate() {
+                events.push(Ok(ProviderEvent::ToolCallStarted {
+                    index,
+                    id: call.id.clone(),
+                    name: call.name.clone(),
+                }));
+                events.push(Ok(ProviderEvent::ToolCallDelta {
+                    index,
+                    arguments_delta: call.arguments.clone(),
+                }));
+                events.push(Ok(ProviderEvent::ToolCallCompleted { index, call }));
+            }
+            events.push(Ok(ProviderEvent::UsageReported(response.usage)));
+            events.push(Ok(ProviderEvent::ResponseCompleted {
+                finish_reason: None,
+            }));
+            let stream: ProviderStream = Box::pin(futures_util::stream::iter(events));
+            Ok(stream)
+        })
+    }
+}

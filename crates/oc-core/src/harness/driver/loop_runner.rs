@@ -1,0 +1,86 @@
+//! Agent Loop 主循环与 turn 完成收尾。
+
+use oc_agent::AgentRun;
+use oc_protocol::{AgentRunStep, EventKind, Session, TurnResultStatus, TurnStartResult};
+use serde_json::json;
+use tokio::sync::watch;
+
+use crate::constants::event_payload;
+use crate::harness::error::HarnessError;
+use crate::harness::provider::ProviderToolCall;
+
+use super::state_machine::StateMachineAgentLoop;
+use super::types::TurnMeta;
+
+const TURN_COMPLETED_METRIC: &str = "turn.completed";
+
+/// 单次 turn 循环内的共享可变状态。
+pub(super) struct LoopState<'a> {
+    pub(super) session: &'a Session,
+    pub(super) meta: TurnMeta<'a>,
+    pub(super) pending_tool_calls: Vec<ProviderToolCall>,
+}
+
+impl StateMachineAgentLoop {
+    pub(super) async fn run_loop<'a>(
+        &self,
+        session: &'a Session,
+        meta: TurnMeta<'a>,
+        run: &mut AgentRun,
+        cancel: watch::Receiver<bool>,
+    ) -> Result<TurnStartResult, HarnessError> {
+        let mut state = LoopState {
+            session,
+            meta,
+            pending_tool_calls: Vec::new(),
+        };
+        loop {
+            if *cancel.borrow() {
+                return Err(HarnessError::Cancelled);
+            }
+            match run.next_step()? {
+                AgentRunStep::CallModel { .. } => {
+                    self.model_step(&mut state, run, cancel.clone()).await?;
+                }
+                AgentRunStep::CallTools { tickets } => {
+                    self.tool_step(&mut state, run, tickets, cancel.clone())
+                        .await?;
+                }
+                AgentRunStep::Done { final_response } => {
+                    return self.complete_turn(&state, run, final_response).await;
+                }
+            }
+        }
+    }
+
+    async fn complete_turn(
+        &self,
+        state: &LoopState<'_>,
+        run: &AgentRun,
+        final_response: String,
+    ) -> Result<TurnStartResult, HarnessError> {
+        self.append_event(
+            &state.session.id,
+            EventKind::TurnCompleted,
+            json!({
+                event_payload::RUN_ID: state.meta.run_id,
+                event_payload::TURN_ID: state.meta.turn_id,
+                event_payload::CONTENT: final_response.as_str(),
+                event_payload::MODEL_CALLS: run.model_calls(),
+            }),
+        )
+        .await?;
+        let snapshot = self
+            .build_snapshot(state.meta, run, Vec::new())
+            .finish(None, self.clock.now_ms());
+        self.save_snapshot(snapshot).await?;
+        self.telemetry.counter(TURN_COMPLETED_METRIC, 1, &[]);
+        Ok(TurnStartResult {
+            run_id: state.meta.run_id.to_owned(),
+            turn_id: state.meta.turn_id.to_owned(),
+            status: TurnResultStatus::Completed,
+            final_response,
+            model_calls: run.model_calls(),
+        })
+    }
+}

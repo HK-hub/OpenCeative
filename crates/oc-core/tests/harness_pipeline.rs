@@ -5,10 +5,13 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use bytes::Bytes;
 use oc_core::harness::{
-    AgentDriver, AutoApprovalGateway, ChatProvider, ChatResponse, DefaultToolResultPolicy,
-    HarnessSettings, InMemoryToolRegistry, MockProvider, PolicyAction, PolicyEngine,
-    ProviderToolCall, ToolResultPolicy,
+    AgentDriver, AutoApprovalGateway, ByteStream, CancelToken, ChatMessage, ChatProvider,
+    ChatRequest, ChatResponse, DefaultToolResultPolicy, HarnessSettings, HttpTransport,
+    InMemoryToolRegistry, MockProvider, OpenAiChatConfig, OpenAiChatProvider, PolicyAction,
+    PolicyEngine, ProviderFuture, ProviderToolCall, ToolResultPolicy, TransportError,
+    TransportRequest, TransportResponse, collect_response,
 };
 use oc_core::{
     ConfigScopeType, ConfigService, ConfigWrite, ConnectionState, CoreService,
@@ -271,10 +274,119 @@ async fn policy_deny_and_schema_validation_block_execution() {
         .expect("工具消息");
     assert!(
         last_tool_message.content.contains("schema")
-            && last_tool_message.content.contains("不允许额外字段"),
+            && last_tool_message
+                .content
+                .contains("Additional properties are not allowed")
+            && last_tool_message.content.contains("unexpected"),
         "应返回 schema 校验错误，实际：{}",
         last_tool_message.content
     );
+}
+
+#[test]
+fn json_schema_validator_supports_refs_and_reports_instance_path() {
+    let schema = serde_json::json!({
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+            "path": {"type": "string", "minLength": 1},
+            "options": {"$ref": "#/$defs/options"},
+        },
+        "required": ["path"],
+        "additionalProperties": false,
+        "$defs": {
+            "options": {
+                "type": "object",
+                "properties": {"limit": {"type": "integer", "minimum": 1}},
+                "required": ["limit"],
+                "additionalProperties": false,
+            },
+        },
+    });
+    let validator = oc_core::harness::JsonSchemaValidator;
+    assert!(
+        oc_core::harness::ToolSchemaValidator::validate(
+            &validator,
+            &schema,
+            &serde_json::json!({"path": "a.txt", "options": {"limit": 2}}),
+        )
+        .is_ok()
+    );
+    let error = oc_core::harness::ToolSchemaValidator::validate(
+        &validator,
+        &schema,
+        &serde_json::json!({"path": "a.txt", "options": {"limit": 0}}),
+    )
+    .expect_err("minimum 约束应失败");
+    assert!(
+        error.contains("schema") && error.contains("/options/limit") && error.contains("minimum"),
+        "应报告 schema 路径与约束，实际：{error}"
+    );
+    let invalid_schema = oc_core::harness::ToolSchemaValidator::validate(
+        &validator,
+        &serde_json::json!({"type": "not-a-json-schema-type"}),
+        &serde_json::json!({}),
+    )
+    .expect_err("非法 schema 应失败");
+    assert!(invalid_schema.contains("schema"), "实际：{invalid_schema}");
+}
+
+struct SseStaticTransport {
+    chunks: Vec<Result<Bytes, TransportError>>,
+}
+
+impl HttpTransport for SseStaticTransport {
+    fn send(
+        &self,
+        _request: TransportRequest,
+        _cancel: CancelToken,
+    ) -> ProviderFuture<'_, Result<TransportResponse, TransportError>> {
+        let chunks = self.chunks.clone();
+        Box::pin(async move {
+            let body: ByteStream = Box::pin(futures_util::stream::iter(chunks));
+            Ok(TransportResponse {
+                status: 200,
+                headers: Default::default(),
+                body,
+            })
+        })
+    }
+}
+
+#[tokio::test]
+async fn provider_sse_bridge_handles_crlf_comments_multiline_and_split_chunks() {
+    let sse = concat!(
+        ": keep-alive\r\n",
+        "event: chunk\r\n",
+        "data: {\"choices\":[{\"delta\":\r\n",
+        "data: {\"content\":\"你\"}}]}\r\n\r\n",
+        "data: {\"choices\":[{\"delta\":{\"content\":\"好\"},\"finish_reason\":\"stop\"}]}\n\n",
+        "data: [DONE]\n\n",
+    );
+    let chunks: Vec<Result<Bytes, TransportError>> = sse
+        .as_bytes()
+        .chunks(7)
+        .map(|chunk| Ok(Bytes::copy_from_slice(chunk)))
+        .collect();
+    let provider = OpenAiChatProvider::with_transport(
+        OpenAiChatConfig::new("test-key"),
+        Arc::new(SseStaticTransport { chunks }),
+    )
+    .expect("创建 OpenAI Chat Provider");
+    let (_cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
+    let stream = provider
+        .stream(
+            ChatRequest {
+                model: "test-model".to_owned(),
+                messages: vec![ChatMessage::user("你好")],
+                tools: Vec::new(),
+            },
+            cancel_rx,
+        )
+        .await
+        .expect("SSE 流应建立");
+    let response = collect_response(stream).await.expect("SSE 流应解析成功");
+    assert_eq!(response.content.as_deref(), Some("你好"));
 }
 
 #[tokio::test]

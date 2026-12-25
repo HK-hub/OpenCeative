@@ -1,0 +1,30 @@
+//! Repository 实现：使用 SeaORM Entity/Query Builder 访问 SQLite。
+//!
+//! 每个实现只负责一个聚合或一个明确的数据边界，不包含业务规则；
+//! 事务边界、版本 CAS 与 Outbox 原子写入在此层保证。
+
+mod approval;
+mod compaction;
+mod config;
+mod constants;
+mod controller;
+mod event;
+mod helpers;
+mod message;
+mod outbox;
+mod project;
+mod run_snapshot;
+mod session;
+mod spill;
+
+pub use approval::SqliteApprovalRepository;
+pub use compaction::SqliteCompactionRepository;
+pub use config::SqliteConfigRepository;
+pub use controller::SqliteControllerLeaseRepository;
+pub use event::SqliteEventRepository;
+pub use message::SqliteMessageRepository;
+pub use outbox::SqliteOutboxRepository;
+pub use project::SqliteProjectRepository;
+pub use run_snapshot::SqliteRunSnapshotRepository;
+pub use session::SqliteSessionRepository;
+pub use spill::SqliteSpillRepository;

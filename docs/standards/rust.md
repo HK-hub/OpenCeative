@@ -37,6 +37,16 @@
 - 模块按能力组织，不按技术层堆叠；`mod.rs` 仅负责导出与装配。
 - 跨 crate 共享的数据结构放入 `oc-protocol` 或专门契约 crate，禁止复制粘贴“同名字段差不多”的类型。
 
+## 模块、目录与规模（强制）
+
+- **单一职责**：一个 `.rs` 文件只承担一个组件、工具、算法或适配器的职责；禁止在一个文件混放多个内置工具、多个 Provider 协议或互不相关的处理器。
+- **行数上限**：单个生产 `.rs` 文件 ≤ 400 行（目标 ≤ 300 行）；测试文件 ≤ 500 行；单个函数/方法体 ≤ 50 行（不含签名与文档注释）；控制流嵌套 ≤ 4 层；参数 ≤ 5 个（超出改为请求/配置结构体）。超限必须拆分目录或抽取私有辅助函数。
+- **目录模块**：超过行数上限或包含多个子组件时必须改为目录 + `mod.rs`；`mod.rs` 只写模块说明、`mod` 声明与 `pub use`/`pub(crate) use`，禁止堆放实现逻辑。
+- **Harness 组件目录**：按领域拆分 `provider/`、`policy/`、`driver/`、`execution/`、`compaction/`、`mcp/`、`search/`、`tool_executor/`、`tools/` 等目录；目录内按 `ports.rs`/`types.rs`/具体算法或适配器文件拆分。
+- **内置工具目录**：`harness/tools/<tool>/mod.rs` 实现 `Tool`，参数与辅助按需拆分到同目录；共享辅助放 `tools/support/`；注册与内置装配放 `tools/registry.rs`；工具必须通过构造器注入 `WorkspaceFs`/`SearchBackend`/`ExecutionEnvironment` 等端口，禁止直接使用 `std::fs`/`std::process`。
+- **接口化**：所有跨组件依赖与可替换算法必须是 trait/port/strategy；组合根负责装配，领域/应用层不得直接实例化基础设施适配器。
+- **存量治理**：已存在的超限文件必须在下次修改时拆分到限值内；禁止新增超限文件。
+
 ## 依赖复用与自研边界
 
 - 通用协议、传输、序列化、Schema 校验、CLI/TUI、前端组件等能力 **MUST** 优先检索并复用官方 SDK 或高 star、持续维护、许可证兼容（MIT/Apache-2.0 等）的 crate/工具包；禁止在存在成熟方案时“练手式”重复造轮子。
@@ -64,4 +74,5 @@
 - 纯逻辑用单元测试与属性测试覆盖状态迁移和边界输入。
 - 存储、传输、Provider、MCP 使用集成测试和录制响应，不依赖真实外部 API。
 - 公共协议类型必须做序列化往返测试与 schema 快照/漂移检查。
-- 测试组织遵循“集中聚合”：集成/契约测试放 `tests/<domain>.rs` 或独立测试 crate，白盒单元测试集中到 `src/testing/` 模块树，生产文件不内嵌比实现还长的测试块；共享 fixture/fake 下沉到 `tests/common/` 或 `oc-testkit`。详见 `docs/standards/testing.md`。
+- 测试组织遵循“集中聚合”：集成/契约测试放 `tests/<domain>.rs` 或独立测试 crate，白盒单元测试集中到 `src/testing/` 模块树，生产文件不内嵌比实现还长的测试块；共享 fixture/fake 下沉到 `tests/common/` 或 `oc-testkit`；测试文件 ≤ 500 行，超长按子域或场景拆分，共享夹具拆到 `tests/common/<domain>/`。
+- 模块组织遵循单一职责与目录化：生产文件 ≤ 400 行（目标 ≤ 300），函数体 ≤ 50 行、嵌套 ≤ 4 层、参数 ≤ 5 个；超限必须拆目录、拆聚合或抽取请求/配置结构体，`mod.rs` 只保留说明、声明与 re-export。

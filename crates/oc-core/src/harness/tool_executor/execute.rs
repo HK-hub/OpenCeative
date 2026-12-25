@@ -1,0 +1,153 @@
+//! 执行阶段：解析执行环境、落实策略义务、调用工具并治理结果。
+
+use crate::harness::error::HarnessError;
+use crate::harness::execution::{CancelToken, ExecutionEnvironment, ExecutionEnvironmentKind};
+use crate::harness::policy::PolicyDecision;
+use crate::harness::tools::{ToolContext, ToolError, ToolOutput};
+use oc_protocol::EventKind;
+use std::sync::Arc;
+
+use super::constants::{
+    EXECUTION_ENVIRONMENT_PREFIX, OBLIGATION_ENVIRONMENT_PREFIX, STATUS_ERROR,
+    STATUS_EXECUTION_ENVIRONMENT_ERROR, STATUS_OK, TOOL_FAILED_PREFIX,
+};
+use super::events::{record_completed, record_event_with_status};
+use super::executor::DefaultToolExecutor;
+use super::prepare::PreparedCall;
+use super::types::{ToolExecutionRecord, ToolExecutionRequest};
+
+/// 执行环境解析结果：可用环境或 fail-closed 记录。
+pub(super) enum EnvironmentStage {
+    Ready(Arc<dyn ExecutionEnvironment>),
+    Finished(ToolExecutionRecord),
+}
+
+impl DefaultToolExecutor {
+    pub(super) async fn execute_prepared(
+        &self,
+        request: &ToolExecutionRequest,
+        prepared: PreparedCall,
+        approval_id: Option<String>,
+        cancel: CancelToken,
+    ) -> Result<ToolExecutionRecord, HarnessError> {
+        if *cancel.borrow() {
+            return Err(HarnessError::Cancelled);
+        }
+        let environment = match self
+            .resolve_environment(request, &prepared.decision, approval_id.clone())
+            .await?
+        {
+            EnvironmentStage::Ready(environment) => environment,
+            EnvironmentStage::Finished(record) => return Ok(record),
+        };
+        record_event_with_status(&self.deps, request, EventKind::ToolCallStarted, STATUS_OK)
+            .await?;
+        let context = ToolContext::new(
+            &request.cwd,
+            Arc::clone(&self.deps.settings),
+            cancel,
+            environment,
+        )
+        .map_err(|error| HarnessError::ToolSetup(error.to_string()))?;
+        let output = self
+            .run_tool(request, &prepared.tool, prepared.arguments, &context)
+            .await?;
+        let status = if output.is_error {
+            STATUS_ERROR
+        } else {
+            STATUS_OK
+        };
+        record_completed(&self.deps, request, status).await?;
+        Ok(ToolExecutionRecord {
+            output,
+            policy: prepared.decision,
+            approval_id,
+            status: status.to_owned(),
+        })
+    }
+
+    async fn run_tool(
+        &self,
+        request: &ToolExecutionRequest,
+        tool: &Arc<dyn crate::harness::tools::Tool>,
+        arguments: serde_json::Value,
+        context: &ToolContext,
+    ) -> Result<ToolOutput, HarnessError> {
+        let raw_output = match tool.execute(context, arguments).await {
+            Ok(output) => output,
+            Err(ToolError::Cancelled) => return Err(HarnessError::Cancelled),
+            Err(error) => ToolOutput {
+                content: format!("{TOOL_FAILED_PREFIX}{error}"),
+                is_error: true,
+            },
+        };
+        self.deps
+            .result_policy
+            .apply(
+                request.session_id.clone(),
+                tool.name().to_owned(),
+                raw_output,
+            )
+            .await
+    }
+
+    async fn resolve_environment(
+        &self,
+        request: &ToolExecutionRequest,
+        decision: &PolicyDecision,
+        approval_id: Option<String>,
+    ) -> Result<EnvironmentStage, HarnessError> {
+        let environment = match self.deps.executions.resolve(&request.effective_scope).await {
+            Ok(environment) => environment,
+            Err(error) => {
+                return self
+                    .environment_failure(
+                        request,
+                        decision,
+                        approval_id,
+                        format!("{EXECUTION_ENVIRONMENT_PREFIX}{error}"),
+                    )
+                    .await;
+            }
+        };
+        if let Some(required) = decision.obligations.minimum_environment
+            && environment.kind() != required
+        {
+            let message = obligation_message(required, environment.kind());
+            return self
+                .environment_failure(request, decision, approval_id, message)
+                .await;
+        }
+        Ok(EnvironmentStage::Ready(environment))
+    }
+
+    async fn environment_failure(
+        &self,
+        request: &ToolExecutionRequest,
+        decision: &PolicyDecision,
+        approval_id: Option<String>,
+        message: String,
+    ) -> Result<EnvironmentStage, HarnessError> {
+        record_completed(&self.deps, request, STATUS_EXECUTION_ENVIRONMENT_ERROR).await?;
+        Ok(EnvironmentStage::Finished(ToolExecutionRecord {
+            output: ToolOutput {
+                content: message,
+                is_error: true,
+            },
+            policy: decision.clone(),
+            approval_id,
+            status: STATUS_EXECUTION_ENVIRONMENT_ERROR.to_owned(),
+        }))
+    }
+}
+
+fn obligation_message(
+    required: ExecutionEnvironmentKind,
+    current: ExecutionEnvironmentKind,
+) -> String {
+    format!(
+        "{OBLIGATION_ENVIRONMENT_PREFIX}需要 {}，当前 {}",
+        required.as_str(),
+        current.as_str()
+    )
+}
