@@ -11,5 +11,6 @@ mod v2;
 mod v3;
 mod v4;
 mod v5;
+mod v6;
 
 pub(crate) use runner::run_migrations;

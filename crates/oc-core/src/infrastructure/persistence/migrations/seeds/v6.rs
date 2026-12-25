@@ -1,0 +1,130 @@
+//! v6 配置种子：多搜索引擎 provider 端点与独立 API Key 凭据引用。
+
+use super::config::SeedConfig;
+use crate::config_system::{
+    KEY_TOOLS_WEB_SEARCH_BRAVE_API_KEY, KEY_TOOLS_WEB_SEARCH_BRAVE_BASE_URL,
+    KEY_TOOLS_WEB_SEARCH_DUCKDUCKGO_BASE_URL, KEY_TOOLS_WEB_SEARCH_EXA_API_KEY,
+    KEY_TOOLS_WEB_SEARCH_EXA_BASE_URL, KEY_TOOLS_WEB_SEARCH_FIRECRAWL_API_KEY,
+    KEY_TOOLS_WEB_SEARCH_FIRECRAWL_BASE_URL, KEY_TOOLS_WEB_SEARCH_PERPLEXITY_API_KEY,
+    KEY_TOOLS_WEB_SEARCH_PERPLEXITY_BASE_URL, KEY_TOOLS_WEB_SEARCH_TAVILY_API_KEY,
+    KEY_TOOLS_WEB_SEARCH_TAVILY_BASE_URL,
+};
+
+const CATEGORY_TOOLS: &str = "tools";
+
+pub(crate) fn v6_seeds() -> Vec<SeedConfig> {
+    V6_SEEDS.to_vec()
+}
+
+const V6_SEEDS: [SeedConfig; 11] = [
+    SeedConfig {
+        key: KEY_TOOLS_WEB_SEARCH_DUCKDUCKGO_BASE_URL,
+        category: CATEGORY_TOOLS,
+        tags_json: r#"["tools","web","search","provider","duckduckgo"]"#,
+        value_type: "string",
+        default_value_json: r#""https://html.duckduckgo.com/html/""#,
+        description: "DuckDuckGo 搜索端点（免 API Key，HTML/Lite 模式）",
+        constraints_json: r#"{"max_length":2048}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_TOOLS_WEB_SEARCH_BRAVE_BASE_URL,
+        category: CATEGORY_TOOLS,
+        tags_json: r#"["tools","web","search","provider","brave"]"#,
+        value_type: "string",
+        default_value_json: r#""https://api.search.brave.com/res/v1/web/search""#,
+        description: "Brave Search API 端点 URL",
+        constraints_json: r#"{"max_length":2048}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_TOOLS_WEB_SEARCH_BRAVE_API_KEY,
+        category: CATEGORY_TOOLS,
+        tags_json: r#"["tools","web","search","provider","brave","credential"]"#,
+        value_type: "credential_ref",
+        default_value_json: r#""credential:env/BRAVE_API_KEY""#,
+        description: "Brave Search API Key 凭据引用（禁止明文）",
+        constraints_json: "{}",
+        is_secret_ref: true,
+    },
+    SeedConfig {
+        key: KEY_TOOLS_WEB_SEARCH_TAVILY_BASE_URL,
+        category: CATEGORY_TOOLS,
+        tags_json: r#"["tools","web","search","provider","tavily"]"#,
+        value_type: "string",
+        default_value_json: r#""https://api.tavily.com/search""#,
+        description: "Tavily Search API 端点 URL",
+        constraints_json: r#"{"max_length":2048}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_TOOLS_WEB_SEARCH_TAVILY_API_KEY,
+        category: CATEGORY_TOOLS,
+        tags_json: r#"["tools","web","search","provider","tavily","credential"]"#,
+        value_type: "credential_ref",
+        default_value_json: r#""credential:env/TAVILY_API_KEY""#,
+        description: "Tavily Search API Key 凭据引用（禁止明文）",
+        constraints_json: "{}",
+        is_secret_ref: true,
+    },
+    SeedConfig {
+        key: KEY_TOOLS_WEB_SEARCH_EXA_BASE_URL,
+        category: CATEGORY_TOOLS,
+        tags_json: r#"["tools","web","search","provider","exa"]"#,
+        value_type: "string",
+        default_value_json: r#""https://api.exa.ai/search""#,
+        description: "Exa Search API 端点 URL",
+        constraints_json: r#"{"max_length":2048}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_TOOLS_WEB_SEARCH_EXA_API_KEY,
+        category: CATEGORY_TOOLS,
+        tags_json: r#"["tools","web","search","provider","exa","credential"]"#,
+        value_type: "credential_ref",
+        default_value_json: r#""credential:env/EXA_API_KEY""#,
+        description: "Exa Search API Key 凭据引用（禁止明文）",
+        constraints_json: "{}",
+        is_secret_ref: true,
+    },
+    SeedConfig {
+        key: KEY_TOOLS_WEB_SEARCH_FIRECRAWL_BASE_URL,
+        category: CATEGORY_TOOLS,
+        tags_json: r#"["tools","web","search","provider","firecrawl"]"#,
+        value_type: "string",
+        default_value_json: r#""https://api.firecrawl.dev/v2/search""#,
+        description: "Firecrawl Search API 端点 URL",
+        constraints_json: r#"{"max_length":2048}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_TOOLS_WEB_SEARCH_FIRECRAWL_API_KEY,
+        category: CATEGORY_TOOLS,
+        tags_json: r#"["tools","web","search","provider","firecrawl","credential"]"#,
+        value_type: "credential_ref",
+        default_value_json: r#""credential:env/FIRECRAWL_API_KEY""#,
+        description: "Firecrawl Search API Key 凭据引用（禁止明文）",
+        constraints_json: "{}",
+        is_secret_ref: true,
+    },
+    SeedConfig {
+        key: KEY_TOOLS_WEB_SEARCH_PERPLEXITY_BASE_URL,
+        category: CATEGORY_TOOLS,
+        tags_json: r#"["tools","web","search","provider","perplexity"]"#,
+        value_type: "string",
+        default_value_json: r#""https://api.perplexity.ai/search""#,
+        description: "Perplexity Search API 端点 URL",
+        constraints_json: r#"{"max_length":2048}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_TOOLS_WEB_SEARCH_PERPLEXITY_API_KEY,
+        category: CATEGORY_TOOLS,
+        tags_json: r#"["tools","web","search","provider","perplexity","credential"]"#,
+        value_type: "credential_ref",
+        default_value_json: r#""credential:env/PERPLEXITY_API_KEY""#,
+        description: "Perplexity Search API Key 凭据引用（禁止明文）",
+        constraints_json: "{}",
+        is_secret_ref: true,
+    },
+];

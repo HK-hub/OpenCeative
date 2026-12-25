@@ -48,6 +48,28 @@ pub const KEY_TOOLS_WEB_SEARCH_API_KEY: &str = "tools.web_search.api_key";
 pub const KEY_TOOLS_WEB_SEARCH_TIMEOUT_MS: &str = "tools.web_search.timeout_ms";
 /// 配置键：Web 搜索最大返回结果数。
 pub const KEY_TOOLS_WEB_SEARCH_MAX_RESULTS: &str = "tools.web_search.max_results";
+/// 配置键：DuckDuckGo 搜索端点。
+pub const KEY_TOOLS_WEB_SEARCH_DUCKDUCKGO_BASE_URL: &str = "tools.web_search.duckduckgo.base_url";
+/// 配置键：Brave 搜索端点。
+pub const KEY_TOOLS_WEB_SEARCH_BRAVE_BASE_URL: &str = "tools.web_search.brave.base_url";
+/// 配置键：Brave Search API Key 凭据引用。
+pub const KEY_TOOLS_WEB_SEARCH_BRAVE_API_KEY: &str = "tools.web_search.brave.api_key";
+/// 配置键：Tavily 搜索端点。
+pub const KEY_TOOLS_WEB_SEARCH_TAVILY_BASE_URL: &str = "tools.web_search.tavily.base_url";
+/// 配置键：Tavily Search API Key 凭据引用。
+pub const KEY_TOOLS_WEB_SEARCH_TAVILY_API_KEY: &str = "tools.web_search.tavily.api_key";
+/// 配置键：Exa 搜索端点。
+pub const KEY_TOOLS_WEB_SEARCH_EXA_BASE_URL: &str = "tools.web_search.exa.base_url";
+/// 配置键：Exa Search API Key 凭据引用。
+pub const KEY_TOOLS_WEB_SEARCH_EXA_API_KEY: &str = "tools.web_search.exa.api_key";
+/// 配置键：Firecrawl 搜索端点。
+pub const KEY_TOOLS_WEB_SEARCH_FIRECRAWL_BASE_URL: &str = "tools.web_search.firecrawl.base_url";
+/// 配置键：Firecrawl Search API Key 凭据引用。
+pub const KEY_TOOLS_WEB_SEARCH_FIRECRAWL_API_KEY: &str = "tools.web_search.firecrawl.api_key";
+/// 配置键：Perplexity 搜索端点。
+pub const KEY_TOOLS_WEB_SEARCH_PERPLEXITY_BASE_URL: &str = "tools.web_search.perplexity.base_url";
+/// 配置键：Perplexity Search API Key 凭据引用。
+pub const KEY_TOOLS_WEB_SEARCH_PERPLEXITY_API_KEY: &str = "tools.web_search.perplexity.api_key";
 /// 配置键：OpenAI 兼容端点的 API Key 凭据引用。
 pub const KEY_PROVIDER_OPENAI_API_KEY: &str = "provider.openai.api_key";
 /// 配置键：模型协议适配器。

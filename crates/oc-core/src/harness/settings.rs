@@ -6,6 +6,12 @@
 use oc_agent::AgentSettings;
 use serde::{Deserialize, Serialize};
 
+use crate::harness::web::{WebSearchSettings, WebSearchSettingsError};
+
+pub use crate::harness::web::{
+    DEFAULT_WEB_SEARCH_MAX_RESULTS, DEFAULT_WEB_SEARCH_TIMEOUT_MS, MAX_WEB_SEARCH_RESULTS,
+};
+
 /// 未配置模型时使用的默认模型标识。
 pub const DEFAULT_MODEL_ID: &str = "gpt-4o-mini";
 /// 默认系统提示词；后续可由用户、项目或模式能力包覆盖。
@@ -37,18 +43,6 @@ pub const DEFAULT_WEB_FETCH_MAX_REDIRECTS: u32 = 10;
 /// 网页抓取默认 User-Agent。
 pub const DEFAULT_WEB_FETCH_USER_AGENT: &str =
     "OpenCreative/0.1 (+https://github.com/HK-hub/OpenCeative)";
-/// 默认 Web 搜索 provider。
-pub const DEFAULT_WEB_SEARCH_PROVIDER: &str = "brave";
-/// 默认 Brave Search API 端点。
-pub const DEFAULT_WEB_SEARCH_BASE_URL: &str = "https://api.search.brave.com/res/v1/web/search";
-/// 默认 Web 搜索 API Key 凭据引用。
-pub const DEFAULT_WEB_SEARCH_CREDENTIAL_REF: &str = "credential:env/BRAVE_API_KEY";
-/// Web 搜索默认总超时（毫秒）。
-pub const DEFAULT_WEB_SEARCH_TIMEOUT_MS: u64 = 30_000;
-/// Web 搜索默认返回结果数。
-pub const DEFAULT_WEB_SEARCH_MAX_RESULTS: usize = 10;
-/// Web 搜索允许的最大结果数。
-pub const MAX_WEB_SEARCH_RESULTS: usize = 20;
 /// 网页抓取允许的最大重定向次数。
 pub const MAX_WEB_FETCH_REDIRECTS: u32 = 50;
 /// 网页抓取 User-Agent 允许的最大字节数。
@@ -91,16 +85,8 @@ pub struct HarnessSettings {
     pub web_fetch_max_redirects: u32,
     /// 网页抓取 User-Agent。
     pub web_fetch_user_agent: String,
-    /// Web 搜索 provider。
-    pub web_search_provider: String,
-    /// Web 搜索 API 端点。
-    pub web_search_base_url: String,
-    /// Web 搜索 API Key 的凭据引用。
-    pub web_search_credential_ref: String,
-    /// Web 搜索总超时时间（毫秒）。
-    pub web_search_timeout_ms: u64,
-    /// Web 搜索返回结果数上限。
-    pub web_search_max_results: usize,
+    /// Web 搜索 provider 选择、预算与每 provider 端点/凭据配置。
+    pub web_search: WebSearchSettings,
 }
 
 impl Default for HarnessSettings {
@@ -123,11 +109,7 @@ impl Default for HarnessSettings {
             web_fetch_max_chars: DEFAULT_WEB_FETCH_MAX_CHARS,
             web_fetch_max_redirects: DEFAULT_WEB_FETCH_MAX_REDIRECTS,
             web_fetch_user_agent: DEFAULT_WEB_FETCH_USER_AGENT.to_owned(),
-            web_search_provider: DEFAULT_WEB_SEARCH_PROVIDER.to_owned(),
-            web_search_base_url: DEFAULT_WEB_SEARCH_BASE_URL.to_owned(),
-            web_search_credential_ref: DEFAULT_WEB_SEARCH_CREDENTIAL_REF.to_owned(),
-            web_search_timeout_ms: DEFAULT_WEB_SEARCH_TIMEOUT_MS,
-            web_search_max_results: DEFAULT_WEB_SEARCH_MAX_RESULTS,
+            web_search: WebSearchSettings::default(),
         }
     }
 }
@@ -189,24 +171,7 @@ impl HarnessSettings {
         {
             return Err(HarnessSettingsError::InvalidWebFetch("user_agent"));
         }
-        if self.web_search_provider.trim().is_empty() {
-            return Err(HarnessSettingsError::InvalidWebSearch("provider"));
-        }
-        if self.web_search_base_url.trim().is_empty() {
-            return Err(HarnessSettingsError::InvalidWebSearch("base_url"));
-        }
-        if self.web_search_timeout_ms == 0 {
-            return Err(HarnessSettingsError::InvalidWebSearch("timeout_ms"));
-        }
-        if self.web_search_max_results == 0 || self.web_search_max_results > MAX_WEB_SEARCH_RESULTS
-        {
-            return Err(HarnessSettingsError::InvalidWebSearch("max_results"));
-        }
-        if crate::harness::credentials::parse_credential_reference(&self.web_search_credential_ref)
-            .is_err()
-        {
-            return Err(HarnessSettingsError::InvalidWebSearchCredential);
-        }
+        self.web_search.validate()?;
         Ok(())
     }
 
@@ -255,8 +220,5 @@ pub enum HarnessSettingsError {
     InvalidWebFetch(&'static str),
     /// Web 搜索配置无效。
     #[error("Web 搜索配置无效：{0}")]
-    InvalidWebSearch(&'static str),
-    /// Web 搜索凭据引用非法。
-    #[error("web_search_credential_ref 必须是合法的 credential: 引用")]
-    InvalidWebSearchCredential,
+    WebSearch(#[from] WebSearchSettingsError),
 }

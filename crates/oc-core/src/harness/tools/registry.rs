@@ -5,7 +5,9 @@ use std::sync::{Arc, RwLock};
 
 use crate::harness::provider::ToolDefinition;
 use crate::harness::search::{RipgrepSearch, SearchBackend};
-use crate::harness::web::{BraveWebSearchBackend, ReqwestWebFetcher, WebFetcher, WebSearchBackend};
+use crate::harness::web::{
+    CompositeWebSearchBackend, ReqwestWebFetcher, WebFetcher, WebSearchBackend,
+};
 
 use super::command::RunCommandTool;
 use super::contract::{Tool, ToolRegistry, ToolSpec};
@@ -41,7 +43,7 @@ impl Default for BuiltinToolDeps {
             fs: Arc::new(StdWorkspaceFs),
             search: Arc::new(RipgrepSearch),
             web_fetcher: Arc::new(ReqwestWebFetcher::new()),
-            web_search: Arc::new(BraveWebSearchBackend::builtin()),
+            web_search: Arc::new(CompositeWebSearchBackend::builtin()),
         }
     }
 }

@@ -7,7 +7,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::harness::settings::MAX_WEB_SEARCH_RESULTS;
-use crate::harness::web::{WebSearchBackend, WebSearchError, WebSearchRequest, WebSearchResponse};
+use crate::harness::web::{
+    WebSearchBackend, WebSearchError, WebSearchProviderId, WebSearchRequest, WebSearchResponse,
+};
 
 use super::contract::{Tool, ToolCapabilities, ToolContext, ToolError, ToolFuture, ToolOutput};
 use super::support::{EXTERNAL_WEB_CONTENT_NOTICE, check_cancelled, parse_arguments};
@@ -82,19 +84,22 @@ impl Tool for WebSearchTool {
                 return Err(ToolError::InvalidArguments("query 不能为空".to_owned()));
             }
             let settings = &context.settings;
-            let max_results = args.max_results.unwrap_or(settings.web_search_max_results);
+            let search = &settings.web_search;
+            let max_results = args.max_results.unwrap_or(search.max_results);
             if max_results == 0 || max_results > MAX_WEB_SEARCH_RESULTS {
                 return Err(ToolError::InvalidArguments(format!(
                     "max_results 必须在 1..={MAX_WEB_SEARCH_RESULTS} 范围内"
                 )));
             }
+            let target = search.selected();
             let request = WebSearchRequest {
-                provider: settings.web_search_provider.clone(),
+                provider: search.provider.as_str().to_owned(),
                 query: args.query,
                 max_results,
-                endpoint: settings.web_search_base_url.clone(),
-                credential_ref: Some(settings.web_search_credential_ref.clone()),
-                timeout_ms: settings.web_search_timeout_ms,
+                endpoint: target.base_url.clone(),
+                credential_ref: target.credential_ref.clone(),
+                timeout_ms: search.timeout_ms,
+                user_agent: settings.web_fetch_user_agent.clone(),
             };
             let response = self
                 .backend
@@ -114,9 +119,12 @@ fn map_search_error(error: WebSearchError) -> ToolError {
 }
 
 fn format_search_output(response: &WebSearchResponse) -> ToolOutput {
+    let provider_name = WebSearchProviderId::parse(&response.provider)
+        .map(WebSearchProviderId::display_name)
+        .unwrap_or(response.provider.as_str());
     let mut content = format!(
         "{EXTERNAL_WEB_CONTENT_NOTICE}\nProvider: {}\nQuery: {}\n",
-        response.provider, response.query
+        provider_name, response.query
     );
     if response.results.is_empty() {
         content.push_str("未找到搜索结果。");

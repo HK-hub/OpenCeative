@@ -8,6 +8,7 @@
 pub mod config_support;
 pub mod mcp;
 pub mod mcp_handlers;
+pub mod web_search;
 
 use std::fs;
 use std::path::{Path, PathBuf};

@@ -12,7 +12,7 @@ use crate::domain::error::StoreError;
 use crate::infrastructure::persistence::entities;
 
 use super::common::i64_now;
-use super::{v1, v2, v3, v4, v5};
+use super::{v1, v2, v3, v4, v5, v6};
 
 const SCHEMA_MIGRATIONS_TABLE: &str = "schema_migrations";
 
@@ -25,7 +25,7 @@ pub(crate) async fn run_migrations(db: &DatabaseConnection) -> Result<(), StoreE
         .into_iter()
         .map(|migration| migration.version)
         .collect();
-    for version in 1..=5 {
+    for version in 1..=6 {
         if !applied.contains(&version) {
             run_migration(db, version).await?;
         }
@@ -57,6 +57,7 @@ async fn run_migration(db: &DatabaseConnection, version: i64) -> Result<(), Stor
         3 => v3::migrate(&tx).await?,
         4 => v4::migrate(&tx).await?,
         5 => v5::migrate(&tx).await?,
+        6 => v6::migrate(&tx).await?,
         other => {
             return Err(StoreError::InvalidData(format!(
                 "未知数据库迁移版本：{other}"

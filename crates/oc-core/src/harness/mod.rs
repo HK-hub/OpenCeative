@@ -96,7 +96,10 @@ pub use tools::{
     ToolCapabilities, ToolContext, ToolError, ToolOutput, ToolRegistry, ToolSpec, WorkspaceFs,
 };
 pub use web::{
-    BraveWebSearchBackend, ReqwestWebFetcher, WebFetchError, WebFetchRequest, WebFetchResponse,
-    WebFetcher, WebFuture, WebSearchBackend, WebSearchError, WebSearchRequest, WebSearchResponse,
-    WebSearchResult, is_public_ip, validate_public_url,
+    BraveSearchProvider, CompositeWebSearchBackend, DuckDuckGoSearchProvider, ExaSearchProvider,
+    FirecrawlSearchProvider, PerplexitySearchProvider, ReqwestWebFetcher, TavilySearchProvider,
+    WebFetchError, WebFetchRequest, WebFetchResponse, WebFetcher, WebFuture, WebSearchBackend,
+    WebSearchError, WebSearchProvider, WebSearchProviderId, WebSearchProviderInfo,
+    WebSearchProviderSettings, WebSearchRequest, WebSearchResponse, WebSearchResult,
+    WebSearchSettings, WebSearchSettingsError, is_public_ip, validate_public_url,
 };

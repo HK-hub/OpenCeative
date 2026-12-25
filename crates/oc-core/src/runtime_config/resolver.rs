@@ -11,13 +11,19 @@ use crate::config_system::{
     KEY_TOOLS_COMMAND_TIMEOUT_MS, KEY_TOOLS_MAX_FILE_READ_BYTES, KEY_TOOLS_MAX_LIST_ENTRIES,
     KEY_TOOLS_MAX_TOOL_OUTPUT_CHARS, KEY_TOOLS_WEB_FETCH_MAX_BYTES, KEY_TOOLS_WEB_FETCH_MAX_CHARS,
     KEY_TOOLS_WEB_FETCH_MAX_REDIRECTS, KEY_TOOLS_WEB_FETCH_TIMEOUT_MS,
-    KEY_TOOLS_WEB_FETCH_USER_AGENT, KEY_TOOLS_WEB_SEARCH_API_KEY, KEY_TOOLS_WEB_SEARCH_BASE_URL,
-    KEY_TOOLS_WEB_SEARCH_MAX_RESULTS, KEY_TOOLS_WEB_SEARCH_PROVIDER,
+    KEY_TOOLS_WEB_FETCH_USER_AGENT, KEY_TOOLS_WEB_SEARCH_BRAVE_API_KEY,
+    KEY_TOOLS_WEB_SEARCH_BRAVE_BASE_URL, KEY_TOOLS_WEB_SEARCH_DUCKDUCKGO_BASE_URL,
+    KEY_TOOLS_WEB_SEARCH_EXA_API_KEY, KEY_TOOLS_WEB_SEARCH_EXA_BASE_URL,
+    KEY_TOOLS_WEB_SEARCH_FIRECRAWL_API_KEY, KEY_TOOLS_WEB_SEARCH_FIRECRAWL_BASE_URL,
+    KEY_TOOLS_WEB_SEARCH_MAX_RESULTS, KEY_TOOLS_WEB_SEARCH_PERPLEXITY_API_KEY,
+    KEY_TOOLS_WEB_SEARCH_PERPLEXITY_BASE_URL, KEY_TOOLS_WEB_SEARCH_PROVIDER,
+    KEY_TOOLS_WEB_SEARCH_TAVILY_API_KEY, KEY_TOOLS_WEB_SEARCH_TAVILY_BASE_URL,
     KEY_TOOLS_WEB_SEARCH_TIMEOUT_MS,
 };
 use crate::harness::mcp::McpServerConfig;
 use crate::harness::provider::ProviderProtocol;
 use crate::harness::settings::HarnessSettings;
+use crate::harness::web::{WebSearchProviderId, WebSearchProviderSettings, WebSearchSettings};
 
 use super::readers::{
     bool_value, invalid_value, optional_string, string_value, u64_value, usize_value,
@@ -32,17 +38,12 @@ struct ProviderRuntime {
     anthropic_credential_ref: Option<String>,
 }
 
-struct WebSettings {
+struct FetchSettings {
     fetch_timeout_ms: u64,
     fetch_max_bytes: usize,
     fetch_max_chars: usize,
     fetch_max_redirects: u32,
     fetch_user_agent: String,
-    search_provider: String,
-    search_base_url: String,
-    search_credential_ref: String,
-    search_timeout_ms: u64,
-    search_max_results: usize,
 }
 
 impl RuntimeConfig {
@@ -71,17 +72,13 @@ async fn resolve_settings(
     scope: &EffectiveScope,
 ) -> Result<HarnessSettings, RuntimeConfigError> {
     let mut settings = resolve_base_settings(resolver, scope).await?;
-    let web = resolve_web_settings(resolver, scope).await?;
-    settings.web_fetch_timeout_ms = web.fetch_timeout_ms;
-    settings.web_fetch_max_bytes = web.fetch_max_bytes;
-    settings.web_fetch_max_chars = web.fetch_max_chars;
-    settings.web_fetch_max_redirects = web.fetch_max_redirects;
-    settings.web_fetch_user_agent = web.fetch_user_agent;
-    settings.web_search_provider = web.search_provider;
-    settings.web_search_base_url = web.search_base_url;
-    settings.web_search_credential_ref = web.search_credential_ref;
-    settings.web_search_timeout_ms = web.search_timeout_ms;
-    settings.web_search_max_results = web.search_max_results;
+    let fetch = resolve_fetch_settings(resolver, scope).await?;
+    settings.web_fetch_timeout_ms = fetch.fetch_timeout_ms;
+    settings.web_fetch_max_bytes = fetch.fetch_max_bytes;
+    settings.web_fetch_max_chars = fetch.fetch_max_chars;
+    settings.web_fetch_max_redirects = fetch.fetch_max_redirects;
+    settings.web_fetch_user_agent = fetch.fetch_user_agent;
+    settings.web_search = resolve_web_search_settings(resolver, scope).await?;
     settings.validate()?;
     Ok(settings)
 }
@@ -118,23 +115,93 @@ async fn resolve_base_settings(
     })
 }
 
-async fn resolve_web_settings(
+async fn resolve_fetch_settings(
     resolver: &dyn ConfigResolver,
     scope: &EffectiveScope,
-) -> Result<WebSettings, RuntimeConfigError> {
+) -> Result<FetchSettings, RuntimeConfigError> {
     let redirects = u64_value(resolver, KEY_TOOLS_WEB_FETCH_MAX_REDIRECTS, scope).await?;
-    Ok(WebSettings {
+    Ok(FetchSettings {
         fetch_timeout_ms: u64_value(resolver, KEY_TOOLS_WEB_FETCH_TIMEOUT_MS, scope).await?,
         fetch_max_bytes: usize_value(resolver, KEY_TOOLS_WEB_FETCH_MAX_BYTES, scope).await?,
         fetch_max_chars: usize_value(resolver, KEY_TOOLS_WEB_FETCH_MAX_CHARS, scope).await?,
         fetch_max_redirects: u32::try_from(redirects)
             .map_err(|_| invalid_value(KEY_TOOLS_WEB_FETCH_MAX_REDIRECTS, "超出 u32 可表示范围"))?,
         fetch_user_agent: string_value(resolver, KEY_TOOLS_WEB_FETCH_USER_AGENT, scope).await?,
-        search_provider: string_value(resolver, KEY_TOOLS_WEB_SEARCH_PROVIDER, scope).await?,
-        search_base_url: string_value(resolver, KEY_TOOLS_WEB_SEARCH_BASE_URL, scope).await?,
-        search_credential_ref: string_value(resolver, KEY_TOOLS_WEB_SEARCH_API_KEY, scope).await?,
-        search_timeout_ms: u64_value(resolver, KEY_TOOLS_WEB_SEARCH_TIMEOUT_MS, scope).await?,
-        search_max_results: usize_value(resolver, KEY_TOOLS_WEB_SEARCH_MAX_RESULTS, scope).await?,
+    })
+}
+
+async fn resolve_web_search_settings(
+    resolver: &dyn ConfigResolver,
+    scope: &EffectiveScope,
+) -> Result<WebSearchSettings, RuntimeConfigError> {
+    let provider_raw = string_value(resolver, KEY_TOOLS_WEB_SEARCH_PROVIDER, scope).await?;
+    let provider = WebSearchProviderId::parse(&provider_raw).ok_or_else(|| {
+        invalid_value(
+            KEY_TOOLS_WEB_SEARCH_PROVIDER,
+            format!("不支持的搜索 provider：{provider_raw}"),
+        )
+    })?;
+    let duckduckgo = WebSearchProviderSettings {
+        base_url: string_value(resolver, KEY_TOOLS_WEB_SEARCH_DUCKDUCKGO_BASE_URL, scope).await?,
+        credential_ref: None,
+    };
+    let brave = provider_settings(
+        resolver,
+        scope,
+        KEY_TOOLS_WEB_SEARCH_BRAVE_BASE_URL,
+        KEY_TOOLS_WEB_SEARCH_BRAVE_API_KEY,
+    )
+    .await?;
+    let tavily = provider_settings(
+        resolver,
+        scope,
+        KEY_TOOLS_WEB_SEARCH_TAVILY_BASE_URL,
+        KEY_TOOLS_WEB_SEARCH_TAVILY_API_KEY,
+    )
+    .await?;
+    let exa = provider_settings(
+        resolver,
+        scope,
+        KEY_TOOLS_WEB_SEARCH_EXA_BASE_URL,
+        KEY_TOOLS_WEB_SEARCH_EXA_API_KEY,
+    )
+    .await?;
+    let firecrawl = provider_settings(
+        resolver,
+        scope,
+        KEY_TOOLS_WEB_SEARCH_FIRECRAWL_BASE_URL,
+        KEY_TOOLS_WEB_SEARCH_FIRECRAWL_API_KEY,
+    )
+    .await?;
+    let perplexity = provider_settings(
+        resolver,
+        scope,
+        KEY_TOOLS_WEB_SEARCH_PERPLEXITY_BASE_URL,
+        KEY_TOOLS_WEB_SEARCH_PERPLEXITY_API_KEY,
+    )
+    .await?;
+    Ok(WebSearchSettings {
+        provider,
+        timeout_ms: u64_value(resolver, KEY_TOOLS_WEB_SEARCH_TIMEOUT_MS, scope).await?,
+        max_results: usize_value(resolver, KEY_TOOLS_WEB_SEARCH_MAX_RESULTS, scope).await?,
+        duckduckgo,
+        brave,
+        tavily,
+        exa,
+        firecrawl,
+        perplexity,
+    })
+}
+
+async fn provider_settings(
+    resolver: &dyn ConfigResolver,
+    scope: &EffectiveScope,
+    base_url_key: &str,
+    api_key_key: &str,
+) -> Result<WebSearchProviderSettings, RuntimeConfigError> {
+    Ok(WebSearchProviderSettings {
+        base_url: string_value(resolver, base_url_key, scope).await?,
+        credential_ref: Some(string_value(resolver, api_key_key, scope).await?),
     })
 }
 

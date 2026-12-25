@@ -102,6 +102,8 @@ pub struct WebSearchRequest {
     pub credential_ref: Option<String>,
     /// 总超时毫秒数。
     pub timeout_ms: u64,
+    /// 请求使用的 User-Agent（DuckDuckGo 等 HTML 接口需要）。
+    pub user_agent: String,
 }
 
 /// 单条 Web 搜索结果。
@@ -186,4 +188,7 @@ pub enum WebSearchError {
         /// 字节上限。
         limit: usize,
     },
+    /// 注册了重复的 provider 标识。
+    #[error("搜索 provider 重复注册：{0}")]
+    DuplicateProvider(String),
 }

@@ -5,14 +5,14 @@ mod common;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 
-use common::mcp::{HttpMockServer, HttpRequestRecord, MockHttpResponse};
+use common::mcp::{HttpMockServer, MockHttpResponse};
 use common::temp_root;
-use oc_core::harness::credentials::{CredentialError, CredentialProvider, SecretString};
 use oc_core::harness::settings::{MAX_WEB_FETCH_REDIRECTS, MAX_WEB_FETCH_USER_AGENT_LENGTH};
 use oc_core::harness::web::{
-    BraveWebSearchBackend, ReqwestWebFetcher, WebFetchError, WebFetchRequest, WebFetchResponse,
-    WebFetcher, WebFuture, WebSearchBackend, WebSearchError, WebSearchRequest, WebSearchResponse,
-    WebSearchResult, is_public_ip, validate_public_url,
+    ReqwestWebFetcher, WebFetchError, WebFetchRequest, WebFetchResponse, WebFetcher, WebFuture,
+    WebSearchBackend, WebSearchError, WebSearchProviderId, WebSearchProviderSettings,
+    WebSearchRequest, WebSearchResponse, WebSearchResult, WebSearchSettings, is_public_ip,
+    validate_public_url,
 };
 use oc_core::harness::{
     BuiltinToolDeps, HarnessSettings, InMemoryToolRegistry, NativeExecutionEnvironment,
@@ -29,17 +29,6 @@ fn public_fetch_request(url: &str) -> WebFetchRequest {
         timeout_ms: 5_000,
         max_redirects: 5,
         user_agent: "OpenCreative-Test".to_owned(),
-    }
-}
-
-fn search_request(endpoint: String, max_results: usize) -> WebSearchRequest {
-    WebSearchRequest {
-        provider: "brave".to_owned(),
-        query: "rust agent".to_owned(),
-        max_results,
-        endpoint,
-        credential_ref: Some("credential:test/brave".to_owned()),
-        timeout_ms: 5_000,
     }
 }
 
@@ -155,6 +144,30 @@ fn web_settings_validate_redirect_and_user_agent_bounds() {
         ..HarnessSettings::default()
     };
     assert!(header_injection.validate().is_err());
+
+    let missing_key = HarnessSettings {
+        web_search: WebSearchSettings {
+            brave: WebSearchProviderSettings {
+                credential_ref: None,
+                ..WebSearchProviderSettings::for_provider(WebSearchProviderId::Brave)
+            },
+            ..WebSearchSettings::default()
+        },
+        ..HarnessSettings::default()
+    };
+    assert!(missing_key.validate().is_err());
+
+    let private_endpoint = HarnessSettings {
+        web_search: WebSearchSettings {
+            tavily: WebSearchProviderSettings {
+                base_url: "http://127.0.0.1/search".to_owned(),
+                credential_ref: Some("credential:env/TAVILY_API_KEY".to_owned()),
+            },
+            ..WebSearchSettings::default()
+        },
+        ..HarnessSettings::default()
+    };
+    assert!(private_endpoint.validate().is_err());
 }
 
 #[tokio::test]
@@ -273,127 +286,6 @@ async fn reqwest_fetcher_times_out_slow_responses() {
     assert!(matches!(error, WebFetchError::Timeout));
 }
 
-struct StaticCredentials;
-
-impl CredentialProvider for StaticCredentials {
-    fn resolve(&self, reference: &str) -> Result<SecretString, CredentialError> {
-        if reference == "credential:test/brave" {
-            Ok(SecretString::from("test-key"))
-        } else {
-            Err(CredentialError::NotFound(reference.to_owned()))
-        }
-    }
-}
-
-fn brave_handler(request: &HttpRequestRecord) -> MockHttpResponse {
-    assert_eq!(request.method, "GET");
-    assert_eq!(request.header("x-subscription-token"), Some("test-key"));
-    assert!(request.path.starts_with("/mcp?"));
-    assert!(request.path.contains("q=rust+agent"));
-    assert!(request.path.contains("count=2"));
-    MockHttpResponse::json(
-        200,
-        json!({
-            "web": {
-                "results": [
-                    {"title": "A", "url": "https://a.example/one", "description": "desc A"},
-                    {"title": "B", "url": "https://b.example/two", "description": "desc B"},
-                    {"title": "C", "url": "https://c.example/three", "description": "desc C"}
-                ]
-            }
-        }),
-    )
-}
-
-#[tokio::test]
-async fn brave_backend_maps_results_and_errors() {
-    let server = HttpMockServer::start(brave_handler).await;
-    let addr = server_addr(&server);
-    let backend = BraveWebSearchBackend::with_client(
-        Arc::new(StaticCredentials),
-        test_client("search.test", addr),
-    );
-    let endpoint = format!("http://search.test:{}/mcp", addr.port());
-    let response = backend
-        .search(search_request(endpoint.clone(), 2), watch::channel(false).1)
-        .await
-        .expect("搜索应成功");
-    assert_eq!(response.provider, "brave");
-    assert_eq!(response.results.len(), 2);
-    assert!(response.truncated);
-    assert_eq!(response.results[0].source.as_deref(), Some("a.example"));
-
-    let mut missing = search_request(endpoint.clone(), 2);
-    missing.credential_ref = None;
-    let error = backend
-        .search(missing, watch::channel(false).1)
-        .await
-        .expect_err("缺少凭据引用应失败");
-    assert!(matches!(error, WebSearchError::MissingCredential));
-
-    let cancelled = backend
-        .search(search_request(endpoint.clone(), 2), watch::channel(true).1)
-        .await
-        .expect_err("已取消搜索应直接返回");
-    assert!(matches!(cancelled, WebSearchError::Cancelled));
-
-    let mut wrong_provider = search_request(endpoint, 2);
-    wrong_provider.provider = "unknown".to_owned();
-    let error = backend
-        .search(wrong_provider, watch::channel(false).1)
-        .await
-        .expect_err("未知 provider 应失败");
-    assert!(matches!(error, WebSearchError::UnsupportedProvider(_)));
-}
-
-#[tokio::test]
-async fn brave_backend_classifies_rate_limit_and_protocol_errors() {
-    let limited = HttpMockServer::start(|_request| {
-        MockHttpResponse::empty(429).with_header("Retry-After", "3")
-    })
-    .await;
-    let addr = server_addr(&limited);
-    let backend = BraveWebSearchBackend::with_client(
-        Arc::new(StaticCredentials),
-        test_client("limit.test", addr),
-    );
-    let error = backend
-        .search(
-            search_request(format!("http://limit.test:{}/mcp", addr.port()), 2),
-            watch::channel(false).1,
-        )
-        .await
-        .expect_err("429 应分类为限流");
-    assert!(matches!(
-        error,
-        WebSearchError::RateLimited {
-            retry_after_ms: Some(3_000)
-        }
-    ));
-
-    let invalid_json = HttpMockServer::start(|_request| MockHttpResponse {
-        status: 200,
-        content_type: Some("application/json".to_owned()),
-        headers: Vec::new(),
-        body: "not-json".to_owned(),
-        delay_before_response_ms: 0,
-    })
-    .await;
-    let addr = server_addr(&invalid_json);
-    let backend = BraveWebSearchBackend::with_client(
-        Arc::new(StaticCredentials),
-        test_client("invalid.test", addr),
-    );
-    let error = backend
-        .search(
-            search_request(format!("http://invalid.test:{}/mcp", addr.port()), 2),
-            watch::channel(false).1,
-        )
-        .await
-        .expect_err("非法 JSON 应分类为协议错误");
-    assert!(matches!(error, WebSearchError::Protocol(_)));
-}
-
 struct FakeFetcher;
 
 impl WebFetcher for FakeFetcher {
@@ -416,15 +308,21 @@ impl WebFetcher for FakeFetcher {
     }
 }
 
-struct FakeSearch;
+struct CapturingSearch {
+    captured: Arc<std::sync::Mutex<Option<WebSearchRequest>>>,
+}
 
-impl WebSearchBackend for FakeSearch {
+impl WebSearchBackend for CapturingSearch {
     fn search(
         &self,
         request: WebSearchRequest,
         _cancel: watch::Receiver<bool>,
     ) -> WebFuture<'_, Result<WebSearchResponse, WebSearchError>> {
         Box::pin(async move {
+            *self
+                .captured
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(request.clone());
             Ok(WebSearchResponse {
                 provider: request.provider,
                 query: request.query,
@@ -443,9 +341,12 @@ impl WebSearchBackend for FakeSearch {
 #[tokio::test]
 async fn web_tools_use_injected_ports_and_format_untrusted_notice() {
     let root = temp_root("opencreative-web-tool-test");
+    let captured = Arc::new(std::sync::Mutex::new(None));
     let registry = InMemoryToolRegistry::builtin_code_with_deps(BuiltinToolDeps {
         web_fetcher: Arc::new(FakeFetcher),
-        web_search: Arc::new(FakeSearch),
+        web_search: Arc::new(CapturingSearch {
+            captured: Arc::clone(&captured),
+        }),
         ..BuiltinToolDeps::default()
     });
     assert_eq!(
@@ -476,10 +377,67 @@ async fn web_tools_use_injected_ports_and_format_untrusted_notice() {
         .expect("web_search 执行成功");
     assert!(output.content.contains("https://example.com"));
     assert!(output.content.contains("外部网页"));
+    assert!(output.content.contains("DuckDuckGo"));
 
     let invalid = fetch
         .execute(&context, json!({"url": " "}))
         .await
         .expect_err("空 URL 应被拒绝");
     assert!(matches!(invalid, ToolError::InvalidArguments(_)));
+}
+
+#[tokio::test]
+async fn web_search_tool_uses_selected_provider_settings() {
+    let root = temp_root("opencreative-web-search-tool-test");
+    let captured = Arc::new(std::sync::Mutex::new(None));
+    let registry = InMemoryToolRegistry::builtin_code_with_deps(BuiltinToolDeps {
+        web_search: Arc::new(CapturingSearch {
+            captured: Arc::clone(&captured),
+        }),
+        ..BuiltinToolDeps::default()
+    });
+    let (_tx, tavily_cancel) = watch::channel(false);
+    let tavily_context = ToolContext::new(
+        &root,
+        Arc::new(tavily_search_settings()),
+        tavily_cancel,
+        Arc::new(NativeExecutionEnvironment),
+    )
+    .expect("创建 Tavily 工具上下文");
+    let search = registry.get("web_search").expect("web_search 已注册");
+    let output = search
+        .execute(&tavily_context, json!({"query": "rust agent"}))
+        .await
+        .expect("Tavily 配置下 web_search 执行成功");
+    assert!(output.content.contains("Tavily"));
+    let request = captured
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+        .expect("应捕获搜索请求");
+    assert_eq!(request.provider, "tavily");
+    assert_eq!(request.max_results, 7);
+    assert_eq!(request.timeout_ms, 1_500);
+    assert_eq!(request.endpoint, "https://tavily.example/search");
+    assert_eq!(
+        request.credential_ref.as_deref(),
+        Some("credential:env/MY_TAVILY_KEY")
+    );
+    assert!(!request.user_agent.is_empty());
+}
+
+fn tavily_search_settings() -> HarnessSettings {
+    HarnessSettings {
+        web_search: WebSearchSettings {
+            provider: WebSearchProviderId::Tavily,
+            timeout_ms: 1_500,
+            max_results: 7,
+            tavily: WebSearchProviderSettings {
+                base_url: "https://tavily.example/search".to_owned(),
+                credential_ref: Some("credential:env/MY_TAVILY_KEY".to_owned()),
+            },
+            ..WebSearchSettings::default()
+        },
+        ..HarnessSettings::default()
+    }
 }

@@ -17,7 +17,7 @@ pub trait WebFetcher: Send + Sync {
     ) -> WebFuture<'_, Result<WebFetchResponse, WebFetchError>>;
 }
 
-/// Web 搜索后端端口。
+/// Web 搜索后端端口（工具只依赖此接口；内置实现由 router 按 provider 路由）。
 pub trait WebSearchBackend: Send + Sync {
     /// 执行一次搜索并返回归一化结果。
     fn search(

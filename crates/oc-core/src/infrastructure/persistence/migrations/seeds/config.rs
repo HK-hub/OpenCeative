@@ -6,6 +6,7 @@ use crate::domain::error::StoreError;
 use crate::infrastructure::persistence::entities;
 use crate::infrastructure::persistence::migrations::common::i64_now;
 
+#[derive(Clone, Copy)]
 pub(crate) struct SeedConfig {
     pub(crate) key: &'static str,
     pub(crate) category: &'static str,
