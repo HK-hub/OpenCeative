@@ -22,6 +22,7 @@ pub mod telemetry;
 pub mod tool_executor;
 pub mod tool_schema;
 pub mod tools;
+pub mod web;
 
 pub use approval::{
     ApprovalBroker, ApprovalError, ApprovalGateway, ApprovalPrompt, AutoApprovalGateway,
@@ -93,4 +94,9 @@ pub use tool_schema::{JsonSchemaValidator, ToolSchemaValidator};
 pub use tools::{
     BuiltinToolDeps, DirEntryInfo, InMemoryToolRegistry, PathKind, StdWorkspaceFs, Tool,
     ToolCapabilities, ToolContext, ToolError, ToolOutput, ToolRegistry, ToolSpec, WorkspaceFs,
+};
+pub use web::{
+    BraveWebSearchBackend, ReqwestWebFetcher, WebFetchError, WebFetchRequest, WebFetchResponse,
+    WebFetcher, WebFuture, WebSearchBackend, WebSearchError, WebSearchRequest, WebSearchResponse,
+    WebSearchResult, is_public_ip, validate_public_url,
 };

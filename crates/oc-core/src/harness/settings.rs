@@ -26,6 +26,33 @@ pub const DEFAULT_RESERVE_TOKENS: u64 = 16_000;
 pub const DEFAULT_KEEP_RECENT_TOKENS: u64 = 20_000;
 /// 压缩摘要输入文本的最大字符数。
 pub const DEFAULT_MAX_COMPACTION_INPUT_CHARS: usize = 64 * 1024;
+/// 网页抓取默认总超时（毫秒）。
+pub const DEFAULT_WEB_FETCH_TIMEOUT_MS: u64 = 30_000;
+/// 网页抓取响应体默认最大字节数。
+pub const DEFAULT_WEB_FETCH_MAX_BYTES: usize = 5_000_000;
+/// 网页抓取输出默认最大字符数。
+pub const DEFAULT_WEB_FETCH_MAX_CHARS: usize = 100_000;
+/// 网页抓取默认最大重定向次数。
+pub const DEFAULT_WEB_FETCH_MAX_REDIRECTS: u32 = 10;
+/// 网页抓取默认 User-Agent。
+pub const DEFAULT_WEB_FETCH_USER_AGENT: &str =
+    "OpenCreative/0.1 (+https://github.com/HK-hub/OpenCeative)";
+/// 默认 Web 搜索 provider。
+pub const DEFAULT_WEB_SEARCH_PROVIDER: &str = "brave";
+/// 默认 Brave Search API 端点。
+pub const DEFAULT_WEB_SEARCH_BASE_URL: &str = "https://api.search.brave.com/res/v1/web/search";
+/// 默认 Web 搜索 API Key 凭据引用。
+pub const DEFAULT_WEB_SEARCH_CREDENTIAL_REF: &str = "credential:env/BRAVE_API_KEY";
+/// Web 搜索默认总超时（毫秒）。
+pub const DEFAULT_WEB_SEARCH_TIMEOUT_MS: u64 = 30_000;
+/// Web 搜索默认返回结果数。
+pub const DEFAULT_WEB_SEARCH_MAX_RESULTS: usize = 10;
+/// Web 搜索允许的最大结果数。
+pub const MAX_WEB_SEARCH_RESULTS: usize = 20;
+/// 网页抓取允许的最大重定向次数。
+pub const MAX_WEB_FETCH_REDIRECTS: u32 = 50;
+/// 网页抓取 User-Agent 允许的最大字节数。
+pub const MAX_WEB_FETCH_USER_AGENT_LENGTH: usize = 512;
 
 /// Harness 运行时设置。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -54,6 +81,26 @@ pub struct HarnessSettings {
     pub keep_recent_tokens: u64,
     /// 生成压缩摘要时传给模型的最大字符数。
     pub max_compaction_input_chars: usize,
+    /// 网页抓取总超时时间（毫秒）。
+    pub web_fetch_timeout_ms: u64,
+    /// 网页抓取响应体最大字节数。
+    pub web_fetch_max_bytes: usize,
+    /// 网页抓取输出最大字符数。
+    pub web_fetch_max_chars: usize,
+    /// 网页抓取最大重定向次数。
+    pub web_fetch_max_redirects: u32,
+    /// 网页抓取 User-Agent。
+    pub web_fetch_user_agent: String,
+    /// Web 搜索 provider。
+    pub web_search_provider: String,
+    /// Web 搜索 API 端点。
+    pub web_search_base_url: String,
+    /// Web 搜索 API Key 的凭据引用。
+    pub web_search_credential_ref: String,
+    /// Web 搜索总超时时间（毫秒）。
+    pub web_search_timeout_ms: u64,
+    /// Web 搜索返回结果数上限。
+    pub web_search_max_results: usize,
 }
 
 impl Default for HarnessSettings {
@@ -71,6 +118,16 @@ impl Default for HarnessSettings {
             reserve_tokens: DEFAULT_RESERVE_TOKENS,
             keep_recent_tokens: DEFAULT_KEEP_RECENT_TOKENS,
             max_compaction_input_chars: DEFAULT_MAX_COMPACTION_INPUT_CHARS,
+            web_fetch_timeout_ms: DEFAULT_WEB_FETCH_TIMEOUT_MS,
+            web_fetch_max_bytes: DEFAULT_WEB_FETCH_MAX_BYTES,
+            web_fetch_max_chars: DEFAULT_WEB_FETCH_MAX_CHARS,
+            web_fetch_max_redirects: DEFAULT_WEB_FETCH_MAX_REDIRECTS,
+            web_fetch_user_agent: DEFAULT_WEB_FETCH_USER_AGENT.to_owned(),
+            web_search_provider: DEFAULT_WEB_SEARCH_PROVIDER.to_owned(),
+            web_search_base_url: DEFAULT_WEB_SEARCH_BASE_URL.to_owned(),
+            web_search_credential_ref: DEFAULT_WEB_SEARCH_CREDENTIAL_REF.to_owned(),
+            web_search_timeout_ms: DEFAULT_WEB_SEARCH_TIMEOUT_MS,
+            web_search_max_results: DEFAULT_WEB_SEARCH_MAX_RESULTS,
         }
     }
 }
@@ -108,6 +165,47 @@ impl HarnessSettings {
         }
         if self.max_compaction_input_chars == 0 {
             return Err(HarnessSettingsError::ZeroCompactionInputLimit);
+        }
+        self.validate_web_settings()?;
+        Ok(())
+    }
+
+    fn validate_web_settings(&self) -> Result<(), HarnessSettingsError> {
+        if self.web_fetch_timeout_ms == 0 {
+            return Err(HarnessSettingsError::InvalidWebFetch("timeout_ms"));
+        }
+        if self.web_fetch_max_bytes == 0 {
+            return Err(HarnessSettingsError::InvalidWebFetch("max_bytes"));
+        }
+        if self.web_fetch_max_chars == 0 {
+            return Err(HarnessSettingsError::InvalidWebFetch("max_chars"));
+        }
+        if self.web_fetch_max_redirects > MAX_WEB_FETCH_REDIRECTS {
+            return Err(HarnessSettingsError::InvalidWebFetch("max_redirects"));
+        }
+        if self.web_fetch_user_agent.trim().is_empty()
+            || self.web_fetch_user_agent.len() > MAX_WEB_FETCH_USER_AGENT_LENGTH
+            || self.web_fetch_user_agent.contains(['\r', '\n'])
+        {
+            return Err(HarnessSettingsError::InvalidWebFetch("user_agent"));
+        }
+        if self.web_search_provider.trim().is_empty() {
+            return Err(HarnessSettingsError::InvalidWebSearch("provider"));
+        }
+        if self.web_search_base_url.trim().is_empty() {
+            return Err(HarnessSettingsError::InvalidWebSearch("base_url"));
+        }
+        if self.web_search_timeout_ms == 0 {
+            return Err(HarnessSettingsError::InvalidWebSearch("timeout_ms"));
+        }
+        if self.web_search_max_results == 0 || self.web_search_max_results > MAX_WEB_SEARCH_RESULTS
+        {
+            return Err(HarnessSettingsError::InvalidWebSearch("max_results"));
+        }
+        if crate::harness::credentials::parse_credential_reference(&self.web_search_credential_ref)
+            .is_err()
+        {
+            return Err(HarnessSettingsError::InvalidWebSearchCredential);
         }
         Ok(())
     }
@@ -152,4 +250,13 @@ pub enum HarnessSettingsError {
     /// 压缩输入上限无效。
     #[error("max_compaction_input_chars 必须大于 0")]
     ZeroCompactionInputLimit,
+    /// Web 抓取配置无效。
+    #[error("Web 抓取配置无效：{0}")]
+    InvalidWebFetch(&'static str),
+    /// Web 搜索配置无效。
+    #[error("Web 搜索配置无效：{0}")]
+    InvalidWebSearch(&'static str),
+    /// Web 搜索凭据引用非法。
+    #[error("web_search_credential_ref 必须是合法的 credential: 引用")]
+    InvalidWebSearchCredential,
 }

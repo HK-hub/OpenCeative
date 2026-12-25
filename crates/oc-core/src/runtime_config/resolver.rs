@@ -9,7 +9,11 @@ use crate::config_system::{
     KEY_MCP_SERVERS, KEY_PROVIDER_ANTHROPIC_API_KEY, KEY_PROVIDER_ANTHROPIC_BASE_URL,
     KEY_PROVIDER_OPENAI_API_KEY, KEY_PROVIDER_OPENAI_BASE_URL, KEY_PROVIDER_PROTOCOL,
     KEY_TOOLS_COMMAND_TIMEOUT_MS, KEY_TOOLS_MAX_FILE_READ_BYTES, KEY_TOOLS_MAX_LIST_ENTRIES,
-    KEY_TOOLS_MAX_TOOL_OUTPUT_CHARS,
+    KEY_TOOLS_MAX_TOOL_OUTPUT_CHARS, KEY_TOOLS_WEB_FETCH_MAX_BYTES, KEY_TOOLS_WEB_FETCH_MAX_CHARS,
+    KEY_TOOLS_WEB_FETCH_MAX_REDIRECTS, KEY_TOOLS_WEB_FETCH_TIMEOUT_MS,
+    KEY_TOOLS_WEB_FETCH_USER_AGENT, KEY_TOOLS_WEB_SEARCH_API_KEY, KEY_TOOLS_WEB_SEARCH_BASE_URL,
+    KEY_TOOLS_WEB_SEARCH_MAX_RESULTS, KEY_TOOLS_WEB_SEARCH_PROVIDER,
+    KEY_TOOLS_WEB_SEARCH_TIMEOUT_MS,
 };
 use crate::harness::mcp::McpServerConfig;
 use crate::harness::provider::ProviderProtocol;
@@ -26,6 +30,19 @@ struct ProviderRuntime {
     anthropic_base_url: String,
     openai_credential_ref: Option<String>,
     anthropic_credential_ref: Option<String>,
+}
+
+struct WebSettings {
+    fetch_timeout_ms: u64,
+    fetch_max_bytes: usize,
+    fetch_max_chars: usize,
+    fetch_max_redirects: u32,
+    fetch_user_agent: String,
+    search_provider: String,
+    search_base_url: String,
+    search_credential_ref: String,
+    search_timeout_ms: u64,
+    search_max_results: usize,
 }
 
 impl RuntimeConfig {
@@ -53,8 +70,28 @@ async fn resolve_settings(
     resolver: &dyn ConfigResolver,
     scope: &EffectiveScope,
 ) -> Result<HarnessSettings, RuntimeConfigError> {
+    let mut settings = resolve_base_settings(resolver, scope).await?;
+    let web = resolve_web_settings(resolver, scope).await?;
+    settings.web_fetch_timeout_ms = web.fetch_timeout_ms;
+    settings.web_fetch_max_bytes = web.fetch_max_bytes;
+    settings.web_fetch_max_chars = web.fetch_max_chars;
+    settings.web_fetch_max_redirects = web.fetch_max_redirects;
+    settings.web_fetch_user_agent = web.fetch_user_agent;
+    settings.web_search_provider = web.search_provider;
+    settings.web_search_base_url = web.search_base_url;
+    settings.web_search_credential_ref = web.search_credential_ref;
+    settings.web_search_timeout_ms = web.search_timeout_ms;
+    settings.web_search_max_results = web.search_max_results;
+    settings.validate()?;
+    Ok(settings)
+}
+
+async fn resolve_base_settings(
+    resolver: &dyn ConfigResolver,
+    scope: &EffectiveScope,
+) -> Result<HarnessSettings, RuntimeConfigError> {
     let max_model_calls = u64_value(resolver, KEY_AGENT_MAX_MODEL_CALLS, scope).await?;
-    let settings = HarnessSettings {
+    Ok(HarnessSettings {
         default_model: string_value(resolver, KEY_HARNESS_DEFAULT_MODEL, scope).await?,
         system_prompt: string_value(resolver, KEY_HARNESS_SYSTEM_PROMPT, scope).await?,
         agent: AgentSettings {
@@ -77,9 +114,28 @@ async fn resolve_settings(
             scope,
         )
         .await?,
-    };
-    settings.validate()?;
-    Ok(settings)
+        ..HarnessSettings::default()
+    })
+}
+
+async fn resolve_web_settings(
+    resolver: &dyn ConfigResolver,
+    scope: &EffectiveScope,
+) -> Result<WebSettings, RuntimeConfigError> {
+    let redirects = u64_value(resolver, KEY_TOOLS_WEB_FETCH_MAX_REDIRECTS, scope).await?;
+    Ok(WebSettings {
+        fetch_timeout_ms: u64_value(resolver, KEY_TOOLS_WEB_FETCH_TIMEOUT_MS, scope).await?,
+        fetch_max_bytes: usize_value(resolver, KEY_TOOLS_WEB_FETCH_MAX_BYTES, scope).await?,
+        fetch_max_chars: usize_value(resolver, KEY_TOOLS_WEB_FETCH_MAX_CHARS, scope).await?,
+        fetch_max_redirects: u32::try_from(redirects)
+            .map_err(|_| invalid_value(KEY_TOOLS_WEB_FETCH_MAX_REDIRECTS, "超出 u32 可表示范围"))?,
+        fetch_user_agent: string_value(resolver, KEY_TOOLS_WEB_FETCH_USER_AGENT, scope).await?,
+        search_provider: string_value(resolver, KEY_TOOLS_WEB_SEARCH_PROVIDER, scope).await?,
+        search_base_url: string_value(resolver, KEY_TOOLS_WEB_SEARCH_BASE_URL, scope).await?,
+        search_credential_ref: string_value(resolver, KEY_TOOLS_WEB_SEARCH_API_KEY, scope).await?,
+        search_timeout_ms: u64_value(resolver, KEY_TOOLS_WEB_SEARCH_TIMEOUT_MS, scope).await?,
+        search_max_results: usize_value(resolver, KEY_TOOLS_WEB_SEARCH_MAX_RESULTS, scope).await?,
+    })
 }
 
 async fn resolve_provider(

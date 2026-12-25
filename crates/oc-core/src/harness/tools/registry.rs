@@ -5,6 +5,7 @@ use std::sync::{Arc, RwLock};
 
 use crate::harness::provider::ToolDefinition;
 use crate::harness::search::{RipgrepSearch, SearchBackend};
+use crate::harness::web::{BraveWebSearchBackend, ReqwestWebFetcher, WebFetcher, WebSearchBackend};
 
 use super::command::RunCommandTool;
 use super::contract::{Tool, ToolRegistry, ToolSpec};
@@ -17,15 +18,21 @@ use super::list::ListDirTool;
 use super::move_file::MoveFileTool;
 use super::read::ReadFileTool;
 use super::todo::TodoWriteTool;
+use super::web_fetch::WebFetchTool;
+use super::web_search::WebSearchTool;
 use super::write::WriteFileTool;
 
-/// 内置工具装配依赖：文件系统与搜索后端均通过端口注入。
+/// 内置工具装配依赖：文件系统、搜索与 Web 端口均通过端口注入。
 #[derive(Clone)]
 pub struct BuiltinToolDeps {
     /// 工作区文件系统端口。
     pub fs: Arc<dyn WorkspaceFs>,
     /// 工作区搜索端口。
     pub search: Arc<dyn SearchBackend>,
+    /// 网页抓取端口。
+    pub web_fetcher: Arc<dyn WebFetcher>,
+    /// Web 搜索端口。
+    pub web_search: Arc<dyn WebSearchBackend>,
 }
 
 impl Default for BuiltinToolDeps {
@@ -33,6 +40,8 @@ impl Default for BuiltinToolDeps {
         Self {
             fs: Arc::new(StdWorkspaceFs),
             search: Arc::new(RipgrepSearch),
+            web_fetcher: Arc::new(ReqwestWebFetcher::new()),
+            web_search: Arc::new(BraveWebSearchBackend::builtin()),
         }
     }
 }
@@ -65,7 +74,12 @@ impl InMemoryToolRegistry {
     /// 使用显式依赖装配首批 code 模式本地工具。
     pub fn builtin_code_with_deps(deps: BuiltinToolDeps) -> Self {
         let registry = Self::new();
-        let BuiltinToolDeps { fs, search } = deps;
+        let BuiltinToolDeps {
+            fs,
+            search,
+            web_fetcher,
+            web_search,
+        } = deps;
         let tools: Vec<Arc<dyn Tool>> = vec![
             Arc::new(ReadFileTool::new(Arc::clone(&fs))),
             Arc::new(WriteFileTool::new(Arc::clone(&fs))),
@@ -77,6 +91,8 @@ impl InMemoryToolRegistry {
             Arc::new(GrepTool::new(search)),
             Arc::new(RunCommandTool),
             Arc::new(TodoWriteTool),
+            Arc::new(WebFetchTool::new(web_fetcher)),
+            Arc::new(WebSearchTool::new(web_search)),
         ];
         for tool in tools {
             ToolRegistry::register(&registry, tool);

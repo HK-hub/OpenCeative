@@ -17,6 +17,7 @@ bytes.workspace = true
 grep-regex.workspace = true
 grep-searcher.workspace = true
 http.workspace = true
+htmd.workspace = true
 ignore.workspace = true
 jsonschema.workspace = true
 reqwest.workspace = true

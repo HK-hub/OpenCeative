@@ -19,6 +19,8 @@ mod read;
 mod registry;
 mod support;
 mod todo;
+mod web_fetch;
+mod web_search;
 mod write;
 
 pub use command::RunCommandTool;
@@ -35,4 +37,6 @@ pub use move_file::MoveFileTool;
 pub use read::ReadFileTool;
 pub use registry::{BuiltinToolDeps, InMemoryToolRegistry};
 pub use todo::TodoWriteTool;
+pub use web_fetch::WebFetchTool;
+pub use web_search::WebSearchTool;
 pub use write::WriteFileTool;

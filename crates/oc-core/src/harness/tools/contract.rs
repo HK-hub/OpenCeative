@@ -56,6 +56,9 @@ pub enum ToolError {
     /// MCP 外部工具调用失败。
     #[error("MCP 工具错误：{0}")]
     Mcp(String),
+    /// Web 抓取或搜索失败。
+    #[error("Web 工具错误：{0}")]
+    Web(String),
 }
 
 /// 工具执行上下文。

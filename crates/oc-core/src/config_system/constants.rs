@@ -28,6 +28,26 @@ pub const KEY_TOOLS_MAX_FILE_READ_BYTES: &str = "tools.max_file_read_bytes";
 pub const KEY_TOOLS_MAX_LIST_ENTRIES: &str = "tools.max_list_entries";
 /// 配置键：工具输出最大字符数。
 pub const KEY_TOOLS_MAX_TOOL_OUTPUT_CHARS: &str = "tools.max_tool_output_chars";
+/// 配置键：网页抓取总超时毫秒数。
+pub const KEY_TOOLS_WEB_FETCH_TIMEOUT_MS: &str = "tools.web_fetch.timeout_ms";
+/// 配置键：网页抓取响应体最大字节数。
+pub const KEY_TOOLS_WEB_FETCH_MAX_BYTES: &str = "tools.web_fetch.max_bytes";
+/// 配置键：网页抓取输出最大字符数。
+pub const KEY_TOOLS_WEB_FETCH_MAX_CHARS: &str = "tools.web_fetch.max_chars";
+/// 配置键：网页抓取最大重定向次数。
+pub const KEY_TOOLS_WEB_FETCH_MAX_REDIRECTS: &str = "tools.web_fetch.max_redirects";
+/// 配置键：网页抓取 User-Agent。
+pub const KEY_TOOLS_WEB_FETCH_USER_AGENT: &str = "tools.web_fetch.user_agent";
+/// 配置键：Web 搜索 provider。
+pub const KEY_TOOLS_WEB_SEARCH_PROVIDER: &str = "tools.web_search.provider";
+/// 配置键：Web 搜索 API 端点。
+pub const KEY_TOOLS_WEB_SEARCH_BASE_URL: &str = "tools.web_search.base_url";
+/// 配置键：Web 搜索 API Key 凭据引用。
+pub const KEY_TOOLS_WEB_SEARCH_API_KEY: &str = "tools.web_search.api_key";
+/// 配置键：Web 搜索总超时毫秒数。
+pub const KEY_TOOLS_WEB_SEARCH_TIMEOUT_MS: &str = "tools.web_search.timeout_ms";
+/// 配置键：Web 搜索最大返回结果数。
+pub const KEY_TOOLS_WEB_SEARCH_MAX_RESULTS: &str = "tools.web_search.max_results";
 /// 配置键：OpenAI 兼容端点的 API Key 凭据引用。
 pub const KEY_PROVIDER_OPENAI_API_KEY: &str = "provider.openai.api_key";
 /// 配置键：模型协议适配器。

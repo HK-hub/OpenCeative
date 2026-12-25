@@ -41,10 +41,12 @@ fn registry_contains_expected_builtins() {
         oc_protocol::tools::GREP,
         oc_protocol::tools::RUN_COMMAND,
         oc_protocol::tools::TODO_WRITE,
+        oc_protocol::tools::WEB_FETCH,
+        oc_protocol::tools::WEB_SEARCH,
     ] {
         assert!(registry.get(name).is_some(), "缺少内置工具：{name}");
     }
-    assert_eq!(registry.definitions().len(), 10);
+    assert_eq!(registry.definitions().len(), 12);
 }
 
 #[tokio::test]
@@ -227,6 +229,7 @@ async fn workspace_fs_port_can_be_replaced_for_file_tools() {
     let registry = InMemoryToolRegistry::builtin_code_with_deps(BuiltinToolDeps {
         fs: Arc::new(FakeFs),
         search: Arc::new(RipgrepSearch),
+        ..BuiltinToolDeps::default()
     });
     let read = registry
         .get(oc_protocol::tools::READ_FILE)

@@ -51,6 +51,8 @@ pub struct MockHttpResponse {
     pub headers: Vec<(String, String)>,
     /// 响应体文本。
     pub body: String,
+    /// 写出响应前的模拟延迟（毫秒），用于超时测试。
+    pub delay_before_response_ms: u64,
 }
 
 impl MockHttpResponse {
@@ -61,6 +63,7 @@ impl MockHttpResponse {
             content_type: Some("application/json".to_owned()),
             headers: Vec::new(),
             body: body.to_string(),
+            delay_before_response_ms: 0,
         }
     }
 
@@ -71,6 +74,7 @@ impl MockHttpResponse {
             content_type: Some("text/event-stream; charset=utf-8".to_owned()),
             headers: Vec::new(),
             body,
+            delay_before_response_ms: 0,
         }
     }
 
@@ -81,12 +85,19 @@ impl MockHttpResponse {
             content_type: None,
             headers: Vec::new(),
             body: String::new(),
+            delay_before_response_ms: 0,
         }
     }
 
     /// 追加响应头。
     pub fn with_header(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
         self.headers.push((name.into(), value.into()));
+        self
+    }
+
+    /// 设置写出响应前的模拟延迟（毫秒）。
+    pub fn with_delay_ms(mut self, delay_ms: u64) -> Self {
+        self.delay_before_response_ms = delay_ms;
         self
     }
 }
@@ -194,6 +205,12 @@ where
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .push(record.clone());
     let response = handler(&record);
+    if response.delay_before_response_ms > 0 {
+        tokio::time::sleep(std::time::Duration::from_millis(
+            response.delay_before_response_ms,
+        ))
+        .await;
+    }
     let raw = encode_response(&response);
     write_half.write_all(raw.as_bytes()).await?;
     write_half.flush().await?;

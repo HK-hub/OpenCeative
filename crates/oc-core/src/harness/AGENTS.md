@@ -9,3 +9,4 @@
 - 工具按 `tools/<tool>/mod.rs` 组织并实现 `Tool`；文件工具注入 `WorkspaceFs`，搜索工具注入 `SearchBackend`，命令工具使用 `ExecutionEnvironment`。
 - 测试放 `crates/oc-core/tests/<domain>.rs` 或 `src/testing/`；共享夹具放 `tests/common/`，超长时按领域拆到 `tests/common/<domain>/`；生产文件禁止堆叠大段 `#[cfg(test)]`；测试文件 ≤ 500 行，超长按场景拆为 `tests/<domain>_<scenario>.rs`。
 - Provider/搜索/SSE/Schema/密钥/IPC 等通用能力必须复用成熟 crate，禁止自研轮子；新增依赖先对比留痕。
+- 实施任何组件前必须调研 `references/` 全部相关 Agent 项目（逐一记录相关/排除原因），输出模块设计、模式、算法、依赖/SDK/工具与测试对比表；至少 3 个直接相关项目有源码证据；禁止未调研直接编码，禁止在已有成熟实现时自研通用能力或写 demo 玩具。

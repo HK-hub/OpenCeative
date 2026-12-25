@@ -53,6 +53,7 @@ grep-searcher = "=0.1.18"
 grep-regex = "=0.1.15"
 secrecy = "=0.10.3"
 tokio-util = { version = "=0.7.20", features = ["codec"] }
+htmd = "=0.8.1"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
