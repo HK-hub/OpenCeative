@@ -13,6 +13,11 @@ pub trait WebSearchProvider: Send + Sync {
     /// 返回该实现的稳定 provider 标识。
     fn id(&self) -> WebSearchProviderId;
 
+    /// 本地可用性检查（不得发起网络请求）；auto 模式用于过滤缺失凭据的候选。
+    fn is_available(&self, _request: &WebSearchRequest) -> bool {
+        true
+    }
+
     /// 执行一次搜索并返回归一化结果。
     fn search(
         &self,

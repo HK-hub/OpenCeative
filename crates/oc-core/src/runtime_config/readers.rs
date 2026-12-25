@@ -18,6 +18,23 @@ pub(super) async fn string_value(
         .ok_or_else(|| invalid_value(key, "期望字符串"))
 }
 
+pub(super) async fn string_list_value(
+    resolver: &dyn ConfigResolver,
+    key: &str,
+    scope: &EffectiveScope,
+) -> Result<Vec<String>, RuntimeConfigError> {
+    let value = resolve_value(resolver, key, scope).await?;
+    value
+        .as_array()
+        .and_then(|items| {
+            items
+                .iter()
+                .map(|item| item.as_str().map(str::to_owned))
+                .collect::<Option<Vec<_>>>()
+        })
+        .ok_or_else(|| invalid_value(key, "期望字符串数组"))
+}
+
 pub(super) async fn optional_string(
     resolver: &dyn ConfigResolver,
     key: &str,

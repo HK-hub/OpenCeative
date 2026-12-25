@@ -6,9 +6,10 @@ use oc_protocol::{ApprovalRisk, tools as tool_names};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::harness::settings::MAX_WEB_SEARCH_RESULTS;
+use crate::harness::settings::{HarnessSettings, MAX_WEB_SEARCH_RESULTS};
 use crate::harness::web::{
-    WebSearchBackend, WebSearchError, WebSearchProviderId, WebSearchRequest, WebSearchResponse,
+    WebSearchAutoRequest, WebSearchBackend, WebSearchError, WebSearchProviderId, WebSearchRequest,
+    WebSearchResponse, WebSearchSelection, WebSearchTarget,
 };
 
 use super::contract::{Tool, ToolCapabilities, ToolContext, ToolError, ToolFuture, ToolOutput};
@@ -91,16 +92,7 @@ impl Tool for WebSearchTool {
                     "max_results 必须在 1..={MAX_WEB_SEARCH_RESULTS} 范围内"
                 )));
             }
-            let target = search.selected();
-            let request = WebSearchRequest {
-                provider: search.provider.as_str().to_owned(),
-                query: args.query,
-                max_results,
-                endpoint: target.base_url.clone(),
-                credential_ref: target.credential_ref.clone(),
-                timeout_ms: search.timeout_ms,
-                user_agent: settings.web_fetch_user_agent.clone(),
-            };
+            let request = build_search_request(settings, args.query, max_results);
             let response = self
                 .backend
                 .search(request, context.cancel.clone())
@@ -108,6 +100,59 @@ impl Tool for WebSearchTool {
                 .map_err(map_search_error)?;
             Ok(format_search_output(&response))
         })
+    }
+}
+
+fn build_search_request(
+    settings: &HarnessSettings,
+    query: String,
+    max_results: usize,
+) -> WebSearchRequest {
+    let search = &settings.web_search;
+    let (provider, endpoint, credential_ref, auto) = match search.provider {
+        WebSearchSelection::Provider(id) => {
+            let target = search.settings_for(id);
+            (
+                id.as_str().to_owned(),
+                target.base_url.clone(),
+                target.credential_ref.clone(),
+                None,
+            )
+        }
+        WebSearchSelection::Auto => {
+            let targets = search
+                .auto
+                .order
+                .iter()
+                .map(|id| {
+                    let target = search.settings_for(*id);
+                    WebSearchTarget {
+                        provider: id.as_str().to_owned(),
+                        endpoint: target.base_url.clone(),
+                        credential_ref: target.credential_ref.clone(),
+                    }
+                })
+                .collect();
+            (
+                "auto".to_owned(),
+                String::new(),
+                None,
+                Some(WebSearchAutoRequest {
+                    strategy: search.auto.strategy,
+                    targets,
+                }),
+            )
+        }
+    };
+    WebSearchRequest {
+        provider,
+        query,
+        max_results,
+        endpoint,
+        credential_ref,
+        timeout_ms: search.timeout_ms,
+        user_agent: settings.web_fetch_user_agent.clone(),
+        auto,
     }
 }
 

@@ -48,6 +48,10 @@ pub const KEY_TOOLS_WEB_SEARCH_API_KEY: &str = "tools.web_search.api_key";
 pub const KEY_TOOLS_WEB_SEARCH_TIMEOUT_MS: &str = "tools.web_search.timeout_ms";
 /// 配置键：Web 搜索最大返回结果数。
 pub const KEY_TOOLS_WEB_SEARCH_MAX_RESULTS: &str = "tools.web_search.max_results";
+/// 配置键：auto 模式候选选择策略。
+pub const KEY_TOOLS_WEB_SEARCH_AUTO_STRATEGY: &str = "tools.web_search.auto.strategy";
+/// 配置键：auto 模式候选 provider 顺序。
+pub const KEY_TOOLS_WEB_SEARCH_AUTO_ORDER: &str = "tools.web_search.auto.order";
 /// 配置键：DuckDuckGo 搜索端点。
 pub const KEY_TOOLS_WEB_SEARCH_DUCKDUCKGO_BASE_URL: &str = "tools.web_search.duckduckgo.base_url";
 /// 配置键：Brave 搜索端点。

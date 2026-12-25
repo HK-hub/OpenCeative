@@ -1,21 +1,18 @@
-//! v4 迁移：运行快照、Outbox、Spill、审批绑定列与新增配置种子。
+//! 基线运行状态表：run_snapshots、outbox_events、spills。
 
+use sea_orm::DatabaseTransaction;
 use sea_orm::sea_query::{ColumnDef, Index, Table};
-use sea_orm::{ConnectionTrait, DatabaseTransaction};
 
 use crate::domain::error::StoreError;
 use crate::infrastructure::persistence::entities;
 use crate::infrastructure::persistence::migrations::common::{
     create_index, execute_ddl, i64_required, string_pk, string_required, text_optional,
 };
-use crate::infrastructure::persistence::migrations::seeds::{seed_configs, v4_seeds};
 
-pub(super) async fn migrate(tx: &DatabaseTransaction) -> Result<(), StoreError> {
+pub(super) async fn create(tx: &DatabaseTransaction) -> Result<(), StoreError> {
     create_run_snapshots_table(tx).await?;
     create_outbox_table(tx).await?;
-    create_spills_table(tx).await?;
-    add_approval_columns(tx).await?;
-    seed_configs(tx, v4_seeds()).await
+    create_spills_table(tx).await
 }
 
 async fn create_run_snapshots_table(tx: &DatabaseTransaction) -> Result<(), StoreError> {
@@ -136,37 +133,4 @@ async fn create_spills_table(tx: &DatabaseTransaction) -> Result<(), StoreError>
         )
         .to_owned();
     execute_ddl(tx, table).await
-}
-
-async fn add_approval_columns(tx: &DatabaseTransaction) -> Result<(), StoreError> {
-    let columns = [
-        ColumnDef::new(entities::approval::Column::RunId)
-            .string()
-            .null()
-            .to_owned(),
-        ColumnDef::new(entities::approval::Column::TurnId)
-            .string()
-            .null()
-            .to_owned(),
-        ColumnDef::new(entities::approval::Column::ToolName)
-            .string()
-            .null()
-            .to_owned(),
-        ColumnDef::new(entities::approval::Column::CallIndex)
-            .big_integer()
-            .null()
-            .to_owned(),
-        ColumnDef::new(entities::approval::Column::ArgumentsDigest)
-            .string()
-            .null()
-            .to_owned(),
-    ];
-    for column in columns {
-        let alter = Table::alter()
-            .table(entities::approval::Entity)
-            .add_column(column)
-            .to_owned();
-        tx.execute(&alter).await?;
-    }
-    Ok(())
 }

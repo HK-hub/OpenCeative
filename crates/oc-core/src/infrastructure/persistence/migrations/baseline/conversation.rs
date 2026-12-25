@@ -1,4 +1,4 @@
-//! v1 对话与审批表：events、messages、tool_calls、approvals。
+//! 基线对话与审批表：events、messages、tool_calls、approvals。
 
 use sea_orm::DatabaseTransaction;
 use sea_orm::sea_query::{ColumnDef, ForeignKey, ForeignKeyAction, Index, Table};
@@ -61,40 +61,12 @@ fn events_table() -> sea_orm::sea_query::TableCreateStatement {
 }
 
 fn messages_table() -> sea_orm::sea_query::TableCreateStatement {
-    Table::create()
-        .table(entities::message::Entity)
-        .if_not_exists()
-        .col(
-            ColumnDef::new(entities::message::Column::Id)
-                .string()
-                .not_null()
-                .primary_key(),
-        )
-        .col(
-            ColumnDef::new(entities::message::Column::SessionId)
-                .string()
-                .not_null(),
-        )
-        .col(
-            ColumnDef::new(entities::message::Column::ParentId)
-                .string()
-                .null(),
-        )
-        .col(
-            ColumnDef::new(entities::message::Column::Role)
-                .string()
-                .not_null(),
-        )
-        .col(
-            ColumnDef::new(entities::message::Column::ContentJson)
-                .text()
-                .not_null(),
-        )
-        .col(
-            ColumnDef::new(entities::message::Column::CreatedAtMs)
-                .big_integer()
-                .not_null(),
-        )
+    let mut table = Table::create();
+    table.table(entities::message::Entity).if_not_exists();
+    for column in message_columns() {
+        table.col(column);
+    }
+    table
         .foreign_key(
             ForeignKey::create()
                 .from(
@@ -105,6 +77,23 @@ fn messages_table() -> sea_orm::sea_query::TableCreateStatement {
                 .on_delete(ForeignKeyAction::Cascade),
         )
         .to_owned()
+}
+
+fn message_columns() -> [ColumnDef; 8] {
+    [
+        string_pk(entities::message::Column::Id),
+        string_required(entities::message::Column::SessionId),
+        string_optional(entities::message::Column::ParentId),
+        string_required(entities::message::Column::Role),
+        text_required(entities::message::Column::ContentJson),
+        ColumnDef::new(entities::message::Column::ToolCallsJson)
+            .text()
+            .not_null()
+            .default("[]")
+            .to_owned(),
+        string_optional(entities::message::Column::ToolCallId),
+        i64_required(entities::message::Column::CreatedAtMs),
+    ]
 }
 
 fn tool_calls_table() -> sea_orm::sea_query::TableCreateStatement {
@@ -146,6 +135,26 @@ fn approvals_table() -> sea_orm::sea_query::TableCreateStatement {
         i64_optional(entities::approval::Column::ExpiresAtMs),
         string_optional(entities::approval::Column::Decision),
         i64_required(entities::approval::Column::CreatedAtMs),
+        ColumnDef::new(entities::approval::Column::RunId)
+            .string()
+            .null()
+            .to_owned(),
+        ColumnDef::new(entities::approval::Column::TurnId)
+            .string()
+            .null()
+            .to_owned(),
+        ColumnDef::new(entities::approval::Column::ToolName)
+            .string()
+            .null()
+            .to_owned(),
+        ColumnDef::new(entities::approval::Column::CallIndex)
+            .big_integer()
+            .null()
+            .to_owned(),
+        ColumnDef::new(entities::approval::Column::ArgumentsDigest)
+            .string()
+            .null()
+            .to_owned(),
     ] {
         table.col(column);
     }

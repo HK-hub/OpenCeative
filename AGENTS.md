@@ -72,12 +72,12 @@
 ## 7. 数据库、SeaORM 与 DDD（强制）
 
 1. SQLite 是本地唯一真相源；启用 WAL、外键与 `busy_timeout`，连接池 `max_connections(1)` 保持单写者串行写语义。
-2. 所有数据库访问必须使用 SeaORM 2 实体、ActiveModel 与查询构建器；严格 DDD 分层：`domain/repositories.rs` 定义端口与 `Repositories`，`domain/models.rs` 定义值对象，`infrastructure/persistence/entities/` 按表定义实体，`infrastructure/persistence/mappers/` 按聚合做实体↔领域转换与 JSON/时间/枚举映射，`infrastructure/persistence/repositories/` 按聚合实现仓储与事务，`infrastructure/persistence/migrations/` 按版本拆分迁移，`infrastructure/persistence/store/` 只保留兼容门面转发。
+2. 所有数据库访问必须使用 SeaORM 2 实体、ActiveModel 与查询构建器；严格 DDD 分层：`domain/repositories.rs` 定义端口与 `Repositories`，`domain/models.rs` 定义值对象，`infrastructure/persistence/entities/` 按表定义实体，`infrastructure/persistence/mappers/` 按聚合做实体↔领域转换与 JSON/时间/枚举映射，`infrastructure/persistence/repositories/` 按聚合实现仓储与事务，`infrastructure/persistence/migrations/` 在正式稳定前只维护单一 `baseline` 基线与按领域拆分的 `seeds/`，`infrastructure/persistence/store/` 只保留兼容门面转发。
 3. 禁止在仓储实现之外手写 SQL 或直接引用 `sea_orm`/`sqlx` 类型；仓储接口禁止泄漏 ORM 类型。
-4. 迁移只能使用 sea-query DDL Builder 向前追加；已发布迁移禁止修改；破坏性变更必须走 ADR 并提供备份/导出/恢复说明。
+4. 正式稳定前（0.x）采用单一 `baseline` 基线（内部标记版本恒为 1），允许破坏性滚动更新，不保留 v2+ 增量迁移、不提供旧库兼容；检测到旧多版本数据库必须明确拒绝并提示删除重建。正式稳定后迁移必须使用 sea-query DDL Builder 向前追加，已发布迁移禁止修改；破坏性变更必须走 ADR 并提供备份/导出/恢复说明。
 5. 多语句写操作必须在 Repository 内同一事务完成；配置写入必须与 `config_history`、`outbox_events` 原子提交；压缩记录与 `ContextCompacted` 事件原子提交。
 6. 消息、工具调用、审批、压缩、审计事件只追加不改写；修正必须追加补偿事件。表名/列名使用 `snake_case`；时间使用 UTC Unix 毫秒。
-7. 新增表必须同时提供实体、Mapper、仓储接口与实现、迁移、仓储契约测试；每个迁移必须有升级测试；涉及恢复语义必须覆盖进程重启与 WAL 恢复。
+7. 新增表必须同时提供实体、Mapper、仓储接口与实现、baseline 表结构/种子更新、仓储契约测试与全新库建库测试；必须覆盖旧多版本数据库拒绝；正式稳定后每个迁移必须有升级测试；涉及恢复语义必须覆盖进程重启与 WAL 恢复。
 
 ## 8. 协议与兼容（强制）
 

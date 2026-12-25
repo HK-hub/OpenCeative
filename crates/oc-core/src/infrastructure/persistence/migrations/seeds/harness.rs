@@ -1,0 +1,116 @@
+//! 基线种子：执行环境、Harness 上下文/模型与 Agent 预算。
+
+use super::config::SeedConfig;
+use crate::config_system::{
+    KEY_AGENT_MAX_MODEL_CALLS, KEY_EXECUTION_ENVIRONMENT, KEY_EXECUTION_SANDBOX_FILESYSTEM,
+    KEY_HARNESS_AUTO_COMPACT, KEY_HARNESS_CONTEXT_WINDOW_TOKENS, KEY_HARNESS_DEFAULT_MODEL,
+    KEY_HARNESS_KEEP_RECENT_TOKENS, KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS,
+    KEY_HARNESS_RESERVE_TOKENS, KEY_HARNESS_SYSTEM_PROMPT,
+};
+
+pub(super) fn seeds() -> Vec<SeedConfig> {
+    SEEDS.to_vec()
+}
+
+const SEEDS: [SeedConfig; 10] = [
+    SeedConfig {
+        key: KEY_EXECUTION_ENVIRONMENT,
+        category: "execution",
+        tags_json: r#"["execution","sandbox","security"]"#,
+        value_type: "enum",
+        default_value_json: r#""native""#,
+        description: "执行环境：native 在真实本机环境执行；sandboxed 在受控沙箱环境执行",
+        constraints_json: r#"{"allowed_values":["native","sandboxed"]}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_EXECUTION_SANDBOX_FILESYSTEM,
+        category: "execution",
+        tags_json: r#"["sandbox","filesystem"]"#,
+        value_type: "enum",
+        default_value_json: r#""workspace_write""#,
+        description: "沙箱环境文件系统档位（仅 sandboxed 生效）",
+        constraints_json: r#"{"allowed_values":["read_only","workspace_write","full_access"]}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_HARNESS_AUTO_COMPACT,
+        category: "harness",
+        tags_json: r#"["context","compaction"]"#,
+        value_type: "boolean",
+        default_value_json: "true",
+        description: "是否在模型上下文接近阈值时自动压缩",
+        constraints_json: "{}",
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_HARNESS_CONTEXT_WINDOW_TOKENS,
+        category: "harness",
+        tags_json: r#"["context","compaction"]"#,
+        value_type: "integer",
+        default_value_json: "128000",
+        description: "模型上下文窗口估算上限",
+        constraints_json: r#"{"min":1024}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_HARNESS_RESERVE_TOKENS,
+        category: "harness",
+        tags_json: r#"["context","compaction"]"#,
+        value_type: "integer",
+        default_value_json: "16000",
+        description: "为模型输出预留的 token 预算",
+        constraints_json: r#"{"min":0}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_HARNESS_KEEP_RECENT_TOKENS,
+        category: "harness",
+        tags_json: r#"["context","compaction"]"#,
+        value_type: "integer",
+        default_value_json: "20000",
+        description: "压缩时保留最近消息的 token 预算",
+        constraints_json: r#"{"min":1}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_HARNESS_DEFAULT_MODEL,
+        category: "harness",
+        tags_json: r#"["provider","model"]"#,
+        value_type: "string",
+        default_value_json: r#""gpt-4o-mini""#,
+        description: "默认模型标识",
+        constraints_json: "{}",
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_HARNESS_SYSTEM_PROMPT,
+        category: "harness",
+        tags_json: r#"["prompt","system"]"#,
+        value_type: "string",
+        default_value_json: r#""你是 OpenCreative 的本地编码助手。请先理解工作区，再使用工具完成任务；修改文件前优先阅读相关代码，并在完成后如实报告结果。""#,
+        description: "每次模型请求注入的系统提示词",
+        constraints_json: "{}",
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_AGENT_MAX_MODEL_CALLS,
+        category: "harness",
+        tags_json: r#"["agent","budget"]"#,
+        value_type: "integer",
+        default_value_json: "16",
+        description: "单次 Agent run 允许的最大模型调用次数",
+        constraints_json: r#"{"min":1,"max":256}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS,
+        category: "harness",
+        tags_json: r#"["context","compaction"]"#,
+        value_type: "integer",
+        default_value_json: "65536",
+        description: "生成压缩摘要时传给模型的最大字符数",
+        constraints_json: r#"{"min":1}"#,
+        is_secret_ref: false,
+    },
+];

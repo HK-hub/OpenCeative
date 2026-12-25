@@ -32,14 +32,14 @@
 | Config System | `config_system.rs` | `config_system/{mod,constants,types,ports,validator,service,resolver,helpers}.rs` |
 | Runtime Config | `runtime_config.rs` | `runtime_config/{mod,types,readers,resolver}.rs` |
 | RPC | `rpc.rs` | `rpc/{mod,constants,state,response,service}.rs` + `handlers/{mod,system,project,session,controller,events,turn,config}.rs` |
-| Persistence | `persistence/{mod,entities,mappers,migrations,repositories}.rs` | `entities/<table>.rs`、`mappers/<aggregate>.rs`、`migrations/{runner,common,v1/,v2,v3,v4,seeds/}`、`repositories/<aggregate>.rs`、`store/{facade,conversation_facade,config_facade,config_adapter,runtime_facade}.rs` |
+| Persistence | `persistence/{mod,entities,mappers,migrations,repositories}.rs` | `entities/<table>.rs`、`mappers/<aggregate>.rs`、`migrations/{runner,common,baseline,seeds/}`、`repositories/<aggregate>.rs`、`store/{facade,conversation_facade,config_facade,config_adapter,runtime_facade}.rs` |
 | Protocol | `oc-protocol/src/types.rs` | `types/{mod,system,session,event,tool,agent,turn,config}.rs` |
 | Agent 状态机 | `oc-agent/src/lib.rs` | `{lib,settings,types,state_machine,error}.rs` |
 
 ## 4. 行为兼容与不变量
 
 1. 所有原有公共导出路径保持兼容（`oc_protocol::*`、`oc_core::harness::*`、`oc_core::config_system::*`、`oc_core::harness::tools::*` 等）。
-2. SeaORM 实体表名/列名、迁移版本 v1–v4 与种子默认值保持逐字节一致；迁移只移动文件，不改变 DDL 语义。
+2. SeaORM 实体表名/列名、基线表结构与种子默认值保持一致；重构只移动/拆分文件，不改变 DDL 语义（后续正式稳定前收敛为单一 baseline）。
 3. `AgentRun` 状态迁移、预算、ticket 归属/唯一性校验、取消与序列化行为保持不变。
 4. 策略匹配优先级、护栏、审批绑定、工具执行管线顺序、上下文压缩切点与摘要行为保持不变。
 5. 测试断言未放宽；仅按场景移动并拆分测试文件。

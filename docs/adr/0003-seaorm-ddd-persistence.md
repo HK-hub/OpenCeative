@@ -37,8 +37,8 @@ DDD 架构，具备 Mapper 与 Repository 接口。
    - `infrastructure/persistence/mappers/`：按聚合拆分的实体↔领域/协议 DTO 及 JSON 列、时间戳、枚举转换；
    - `infrastructure/persistence/repositories/`：按聚合拆分的仓储实现，使用 Entity/Query Builder 完成查询与写入，
      负责事务、版本 CAS 与 Outbox 同事务写入；
-   - `infrastructure/persistence/migrations/`：基于 `sea_query` DDL Builder 的按版本拆分向前迁移与版本化种子写入，
-     旧迁移版本 v1–v3 保持兼容，v4 新增快照/Outbox/Spill/审批扩展字段与配置种子。
+   - `infrastructure/persistence/migrations/`：基于 `sea_query` DDL Builder 的单一 `baseline` 基线建库与领域化种子写入；
+     正式稳定前只维护这一份基线并允许破坏性更新，不保留历史 v2+ 升级链，旧多版本开发库会被拒绝并要求重建。
 3. **禁止越界**：`infrastructure::persistence` 之外不得出现 SQL、`sea_orm` 类型或裸连接调用；
    应用服务通过 `Arc<dyn XxxRepository>` 或 `Repositories` 注入。
 4. **SQLite 运行参数**：连接池固定 `max_connections(1)` 保持单写者语义；启用 WAL、外键、
@@ -61,7 +61,7 @@ DDD 架构，具备 Mapper 与 Repository 接口。
 
 - 依赖与编译时间增加；通过精简 SeaORM feature（关闭默认时间/Decimal/Arrow 等）控制；
 - 少量 SQLite 特性（如 rowid 稳定排序）通过 query builder 表达式封装在仓储内部；
-- 仍需补齐：`UnitOfWork` 跨仓储事务端口、Projection 重建、Outbox dispatcher、迁移升级测试矩阵；
+- 仍需补齐：`UnitOfWork` 跨仓储事务端口、Projection 重建、Outbox dispatcher；正式稳定后再设计版本化升级链与升级测试矩阵；
 - 新增表必须同时提供 entity、mapper、repository 接口与实现、迁移与契约测试。
 
 ## 验证

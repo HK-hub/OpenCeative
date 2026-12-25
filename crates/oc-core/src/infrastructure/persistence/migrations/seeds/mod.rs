@@ -1,13 +1,19 @@
-//! 版本化配置种子：v3/v4/v5/v6 初始配置定义与批量写入器。
+//! 单一基线配置种子：按领域拆分，首次建库时一次写入。
 
 mod config;
-mod v3;
-mod v4;
-mod v5;
-mod v6;
+mod harness;
+mod provider;
+mod tools;
+mod web_search;
 
 pub(crate) use config::seed_configs;
-pub(crate) use v3::v3_seeds;
-pub(crate) use v4::v4_seeds;
-pub(crate) use v5::v5_seeds;
-pub(crate) use v6::v6_seeds;
+
+use config::SeedConfig;
+
+pub(crate) fn baseline_seeds() -> Vec<SeedConfig> {
+    let mut seeds = harness::seeds();
+    seeds.extend(provider::seeds());
+    seeds.extend(tools::seeds());
+    seeds.extend(web_search::seeds());
+    seeds
+}

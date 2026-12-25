@@ -1,4 +1,4 @@
-//! v3 迁移：配置定义、作用域覆盖值、变更历史表与初始配置种子。
+//! 基线配置中心表：config_definitions、config_values、config_history。
 
 use sea_orm::DatabaseTransaction;
 use sea_orm::sea_query::{ColumnDef, Index, Table};
@@ -9,13 +9,11 @@ use crate::infrastructure::persistence::migrations::common::{
     create_index, execute_ddl, i64_required, string_pk, string_required, text_optional,
     text_required,
 };
-use crate::infrastructure::persistence::migrations::seeds::{seed_configs, v3_seeds};
 
-pub(super) async fn migrate(tx: &DatabaseTransaction) -> Result<(), StoreError> {
+pub(super) async fn create(tx: &DatabaseTransaction) -> Result<(), StoreError> {
     create_definitions_table(tx).await?;
     create_values_table(tx).await?;
-    create_history_table(tx).await?;
-    seed_configs(tx, v3_seeds()).await
+    create_history_table(tx).await
 }
 
 async fn create_definitions_table(tx: &DatabaseTransaction) -> Result<(), StoreError> {

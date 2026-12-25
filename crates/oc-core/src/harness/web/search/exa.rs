@@ -11,8 +11,8 @@ use crate::harness::execution::CancelToken;
 
 use super::super::types::{WebFuture, WebSearchError, WebSearchRequest, WebSearchResponse};
 use super::common::{
-    execute_budgeted, finalize_results, map_reqwest_error, normalize_result, parse_endpoint,
-    read_success_json, resolve_credential, search_future, validate_request,
+    credential_available, execute_budgeted, finalize_results, map_reqwest_error, normalize_result,
+    parse_endpoint, read_success_json, resolve_credential, search_future, validate_request,
 };
 use super::http::SearchHttp;
 use super::ids::WebSearchProviderId;
@@ -95,6 +95,10 @@ impl ExaSearchProvider {
 impl WebSearchProvider for ExaSearchProvider {
     fn id(&self) -> WebSearchProviderId {
         WebSearchProviderId::Exa
+    }
+
+    fn is_available(&self, request: &WebSearchRequest) -> bool {
+        credential_available(self.credentials.as_ref(), request)
     }
 
     fn search(

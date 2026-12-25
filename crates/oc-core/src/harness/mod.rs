@@ -98,8 +98,9 @@ pub use tools::{
 pub use web::{
     BraveSearchProvider, CompositeWebSearchBackend, DuckDuckGoSearchProvider, ExaSearchProvider,
     FirecrawlSearchProvider, PerplexitySearchProvider, ReqwestWebFetcher, TavilySearchProvider,
-    WebFetchError, WebFetchRequest, WebFetchResponse, WebFetcher, WebFuture, WebSearchBackend,
-    WebSearchError, WebSearchProvider, WebSearchProviderId, WebSearchProviderInfo,
-    WebSearchProviderSettings, WebSearchRequest, WebSearchResponse, WebSearchResult,
-    WebSearchSettings, WebSearchSettingsError, is_public_ip, validate_public_url,
+    WebFetchError, WebFetchRequest, WebFetchResponse, WebFetcher, WebFuture, WebSearchAutoRequest,
+    WebSearchAutoSettings, WebSearchAutoStrategy, WebSearchBackend, WebSearchError,
+    WebSearchProvider, WebSearchProviderId, WebSearchProviderInfo, WebSearchProviderSettings,
+    WebSearchRequest, WebSearchResponse, WebSearchResult, WebSearchSelection, WebSearchSettings,
+    WebSearchSettingsError, WebSearchTarget, is_public_ip, validate_public_url,
 };

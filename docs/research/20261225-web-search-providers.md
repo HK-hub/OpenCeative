@@ -3,7 +3,7 @@
 - 日期：2026-12-25
 - 关联方案：`docs/design/harness/05-工具与执行系统.md`、`docs/design/harness/07-策略审批与安全.md`、`docs/design/harness/14-配置中心与执行环境.md`
 - 关联规则：`AGENTS.md` 第 9/10 节、`docs/rules/reference-research.md`
-- 决策：将搜索引擎抽象为 `WebSearchProvider` 接口，内置 DuckDuckGo、Brave、Tavily、Exa、Firecrawl、Perplexity 六种实现，由 `CompositeWebSearchBackend` 按配置路由；默认使用免密钥的 DuckDuckGo，其余 provider 在设置中切换并配置各自的 `api_key` 凭据引用后生效。禁止自写 HTTP/TLS 栈与 HTML 解析器，DDG 页面解析复用成熟 `scraper` crate。
+- 决策：将搜索引擎抽象为 `WebSearchProvider` 接口，内置 DuckDuckGo、Brave、Tavily、Exa、Firecrawl、Perplexity 六种实现，由 `CompositeWebSearchBackend` 按配置路由；支持指定具体 provider 或显式配置 `auto`（`ordered` / `round_robin` / `random` + 可配置顺序/失败降级）。默认仍使用免密钥 DuckDuckGo，其余 provider 在设置中配置各自 `api_key` 凭据引用后生效。禁止自写 HTTP/TLS 栈与 HTML 解析器，DDG 页面解析复用成熟 `scraper` crate。
 
 ## 1. 问题与约束
 
@@ -11,7 +11,7 @@
 2. 本地个人 Agent 需要开箱即用的免密钥搜索（DuckDuckGo），同时允许用户按需启用带 API Key 的主流搜索服务（Brave、Tavily、Exa、Firecrawl、Perplexity）。
 3. 所有 provider 必须继续复用统一安全客户端：公网 DNS 校验、禁止环境代理绕过、禁用自动重定向、响应大小上限、超时与取消传播、凭据引用隔离。
 4. 不能在用户未选择时静默切换到付费 provider 或产生额外调用；显式选择失败必须 fail loudly，并给出可操作的配置错误。
-5. 配置必须进入数据库配置中心并按 `base_url`/`api_key` 分 provider 存放；v5 已写入的 Brave 覆盖值必须无损迁移。
+5. 配置必须进入数据库配置中心并按 `base_url`/`api_key` 分 provider 存放；开发期采用单一基线，允许破坏性更新，不要求保留旧库兼容迁移。
 6. 新增 provider 不得修改 `web_search` 工具和 `ToolExecutor`；工具只依赖统一端口，provider 负责协议与响应归一化。
 
 ## 2. 全量参考项目调研
@@ -57,7 +57,7 @@
 ### 2.2 横向模式总结
 
 1. **统一抽象**：成熟项目均将“工具展示/权限/预算”与“provider 协议调用”分离（Qwen `WebSearchBackend`、DeepSeek `WebSearchProvider`、OpenClaude `SearchProvider`、OpenCode `ProviderImplementation`）。
-2. **显式选择优先**：DeepSeek 与 OpenCode 都支持显式 provider；OpenClaude 的 `auto` 是唯一允许自动串联的模式，并明确写入注释说明“只有 auto 才静默 fallthrough”。为避免付费 API 的不可预期调用，OpenCreative 首版只做显式选择，不提供隐式自动降级。
+2. **显式选择优先，auto 必须显式开启**：DeepSeek 与 OpenCode 都支持显式 provider；OpenClaude 的 `auto` 是唯一允许自动串联的模式，并明确写入注释说明“只有 auto 才静默 fallthrough”。OpenCreative 默认仍使用具体 provider（DuckDuckGo），只有用户将 `provider` 设为 `auto` 时才启用多 provider 选择与失败降级。
 3. **凭据独立**：OpenCode 通过 integration/credential 解析；OpenClaude 使用各 provider 独立环境变量；本地 Agent 继续使用已有 `credential:env/*` / `credential:file/*` 端口，不把明文写入配置。
 4. **输出归一化**：各项目都统一为 `title/url/description/source` 并限制结果数；HTML 抓取必须使用解析器（Crush 用 Go `html`，OpenClaude 用 `duck-duck-scrape`）。OpenCreative 采用 Rust 成熟 `scraper` crate 解析 DDG HTML，禁止正则清洗。
 5. **失败可操作**：限流/认证/协议错误应分类；DDG 202 与 anomaly 页面不能当作空结果。
@@ -69,12 +69,23 @@
 | HTTP 客户端 | `reqwest`（已有 workspace） | `0.12.28`，MIT/Apache-2.0，持续维护 | **采用**；复用 `PublicOnlyResolver`、禁用代理/重定向、流式有界读取与取消。 |
 | HTML 解析/选择器 | `scraper` | `0.29.0`，ISC，基于 html5ever 的成熟 CSS 选择器库 | **采用**；仅用于 DuckDuckGo HTML/Lite 结果解析，不手写正则或标签扫描。 |
 | 多引擎搜索库 | `websearch` | `0.1.1`，MIT；0.x 早期版本，内部新建 `reqwest::Client`，无 SSRF resolver/取消/凭据端口 | 不采用；无法满足安全与统一预算，且生产验证不足。 |
-| DuckDuckGo SDK | `duckduckgo` | `0.3.5`，MIT；偏 Instant Answer API/CLI/TUI，内部客户端不可注入安全 resolver | 不采用；只实现 HTML 结果适配，解析交给 `scraper`。 |
-| Tavily SDK | `tavily` | `4.1.0`，MIT；依赖 `reqwest 0.13`，自带重试与字面 API Key，无法注入本项目安全客户端 | 不采用；薄 REST 适配由本项目统一 HTTP/凭据/取消层实现。 |
+| DuckDuckGo SDK | `duckduckgo` | `0.3.5`，MIT；`Browser` 内部私有 `reqwest 0.13` 客户端，Builder 仅支持 UA/cookie/proxy，无法注入 SSRF resolver/no-proxy/no-redirect；`lite_search` 使用无界 `.text()`、无取消/状态码/anomaly 识别，且返回未解码 `uddg` 链接 | 不采用为核心 provider 传输层；核心路径继续使用共享 `reqwest 0.12` 安全客户端 + `scraper 0.29` 解析。TUI/SDK 可复用 provider 元数据，但不应绕过同一安全边界。 |
+| Tavily SDK | `tavily` | `4.1.0`，MIT；依赖 `reqwest 0.13`，自带重试与字面 API Key，无法注入本项目安全客户端 | 不采用第三方 SDK；**Tavily 协议本身由内置 `TavilySearchProvider` 完整支持**（`provider=tavily` + `tools.web_search.tavily.api_key`），复用统一凭据/安全/取消层。 |
 | JSON 编解码 | `serde` / `serde_json`（已有） | 生态标准 | **采用**。 |
 | 凭据包装 | `secrecy`（已有） | 已用于凭据端口 | **采用**；provider 仅通过 `CredentialProvider` 解析。 |
 
 > 说明：各搜索 API 的请求路径、认证头和响应字段属于 provider 适配器职责；本项目只编写协议适配与响应映射，不重写 HTTP/TLS、HTML 解析、重试框架或密钥存储。自动重试暂不内置，避免对付费搜索产生重复计费；由上层未来统一重试策略编排。
+
+### 2.4 auto 选择策略补充调研（2026-12-25）
+
+| 项目 | 策略源码证据 | 关键机制 | 借鉴与取舍 |
+|---|---|---|---|
+| **openclaude** | `src/tools/WebSearchTool/providers/index.ts:185-250` | `auto` 按固定优先级遍历已配置 provider；单个 provider 失败记录错误后继续下一个；`AbortError` 立即终止不降级；显式模式失败即抛错；保留“过滤后为空”的候选结果 | 采用“显式 auto 才降级、取消立即停止、失败汇总、单候选保留原始错误”；不采用隐式默认 auto |
+| **opencode** | `packages/core/src/websearch.ts:145-245` | `random` 模式随机选 provider，429/402/432 或 MCP 配额错误进入 cooldown 并切换到未尝试 provider；401/403 直接暴露；按 session 保持 affinity | 采用可用性过滤 + 尝试集合 + 失败切换 + 不重复尝试同一 provider；cooldown/会话亲和作为后续扩展，不在本轮引入内存状态 |
+| **deepseek-harness** | `packages/web/web/src/index.ts:285-330` | 显式 `searchProvider`；缺省仅一个可用 provider 才自动选择；多个可用返回 `WEB_PROVIDER_AMBIGUOUS` | 采用 `is_available` 本地可用性检查与结构化“无可用 provider”错误；不采用歧义自动挑选 |
+| **qwen-code / gemini-cli** | `packages/core/src/tools/web-search-backend.ts`、`web-search.ts` | 单 backend + 总超时覆盖重试/调用；每会话配额；错误统一映射 | 采用单次搜索总超时预算；不将多 provider 逻辑塞进工具或 AgentLoop |
+
+决策：新增 `provider=auto` 显式模式，策略枚举为 `ordered`（按配置顺序依次尝试，失败切换下一个，即顺序重试/降级）、`round_robin`（轮询起点后循环尝试）、`random`（随机起点后循环尝试）；`auto.order` 可配置候选顺序；仅尝试本地可用（凭据可解析）的 provider；每次搜索总超时覆盖全部尝试；单个候选失败返回原始错误类型，多候选失败返回聚合错误；本轮不实现同 provider 重试与 cooldown，避免重复计费。
 
 ## 3. 方案选项
 
@@ -83,8 +94,9 @@
    - `WebSearchProvider` 为单引擎接口（`id()` + `search()`）；
    - `CompositeWebSearchBackend` 实现现有 `WebSearchBackend`，按请求中的 provider id 路由；
    - `WebSearchTool` 只读取当前选择的 provider 配置并构造请求；
-   - 默认 DuckDuckGo（免密钥），其余 provider 需配置各自凭据；显式选择失败不自动切换。
-3. **`auto` 优先级降级 / `random` 负载均衡**：会静默产生付费调用、结果不可预测且难以审计；首版不采用，保留为未来显式开关扩展。
+   - 默认 DuckDuckGo（免密钥），其余 provider 需配置各自凭据；具体 provider 模式失败不自动切换。
+   - 新增显式 `provider=auto`：按 `auto.strategy`（`ordered`/`round_robin`/`random`）与 `auto.order` 在可用 provider 间选择，失败可按策略切换；auto 不会隐式开启。
+3. **无条件隐式 auto / 默认随机**：会产生不可预期付费调用与不可审计行为；拒绝，auto 必须由用户显式配置。
 
 ## 4. 目标设计
 
@@ -140,14 +152,17 @@ pub trait WebSearchBackend: Send + Sync {
 - 统一 `CancelToken` + 总超时 `execute_budgeted`；查询非空、结果数 `1..=20`；响应的 `truncated` 表示原始结果超过上限。
 - 结果统一归一化 `title/url/description/source`；输出仍附加不可信外部内容提示并进入 `ToolExecutor` 策略/审批/截断/Spill 管线。
 - 凭据只从 `CredentialProvider` 解析；缺密钥/解析失败/404 等返回明确错误，不自动切换 provider。
+- 具体 provider 模式保持 fail-fast；`auto` 模式先做本地 `is_available`（凭据可解析）过滤，再按策略尝试候选，取消立即停止，单次搜索总超时覆盖全部尝试；结果响应 `provider` 为实际成功引擎。
 
-### 4.3 配置中心与 v6 迁移
+### 4.3 配置中心与单一基线
 
 全局配置：
 
-- `tools.web_search.provider`：枚举 `duckduckgo|brave|tavily|exa|firecrawl|perplexity`，默认 `duckduckgo`
+- `tools.web_search.provider`：枚举 `auto|duckduckgo|brave|tavily|exa|firecrawl|perplexity`，默认 `duckduckgo`
 - `tools.web_search.timeout_ms`（默认 30000）
 - `tools.web_search.max_results`（默认 10，最大 20）
+- `tools.web_search.auto.strategy`：枚举 `ordered|round_robin|random`，默认 `ordered`
+- `tools.web_search.auto.order`：字符串数组，默认 `["duckduckgo","brave","tavily","exa","firecrawl","perplexity"]`
 
 每 provider 独立配置：
 
@@ -155,33 +170,29 @@ pub trait WebSearchBackend: Send + Sync {
 - `tools.web_search.{brave,tavily,exa,firecrawl,perplexity}.base_url`
 - `tools.web_search.{brave,tavily,exa,firecrawl,perplexity}.api_key`（`credential_ref`，默认 `credential:env/<PROVIDER>_API_KEY`）
 
-v6 迁移：
-
-1. 写入 11 条新配置种子；
-2. 更新 `tools.web_search.provider` 的枚举、默认值与中文说明；
-3. 将 v5 的 `tools.web_search.base_url`、`tools.web_search.api_key` 覆盖值按原作用域复制到 `tools.web_search.brave.base_url`、`tools.web_search.brave.api_key`，并写入 `config_history` 审计；
-4. 旧键保留但标记为已弃用，不参与解析，保证旧库升级和 Brave 用户配置不丢失。
+单一 `baseline` 基线直接包含上述 16 条 Web 搜索配置种子（5 条全局选择/预算 + 11 条 provider 端点/凭据）；开发期允许破坏性更新，不保留旧 `tools.web_search.base_url`/`api_key` 兼容键和 v2+ 增量迁移。检测到旧多版本开发库时 runner 明确拒绝并提示删除重建；`RuntimeConfig::resolve()` 解析 `WebSearchSelection` 与 `WebSearchAutoSettings`。
 
 ### 4.4 关键不变量
 
 1. 所有 provider 实现同一 `WebSearchProvider` 接口；新增引擎只需新增适配器并注册，不修改工具层。
-2. `WebSearchTool` 不包含任何 provider 分支；只按 `WebSearchSettings` 取 `provider`、`base_url`、`credential_ref`、`timeout_ms`、`max_results`。
+2. `WebSearchTool` 不包含具体 provider 分支；只按 `WebSearchSelection` 与 `WebSearchSettings` 构造“具体 provider”或“auto 候选目标列表”。
 3. 默认请求不得访问网络凭据；DuckDuckGo 是唯一免密钥默认；选择带密钥 provider 但未配置有效凭据时必须失败并给出可操作错误。
 4. 任何 provider 都不得绕过 `SearchHttp` 直接构造无 SSRF 校验的 `reqwest::Client`。
 5. 配置写入/迁移过程不得记录明文 API Key；只保存 `credential:` 引用。
+6. auto 模式下 `auto.order` 不允许为空或重复；可用性检查不得发起网络请求；取消必须终止后续候选尝试。
 
 ## 5. 测试与验收
 
 - **Provider 协议契约**：DDG HTML/Lite 解析与 `uddg` 解码；Brave/Tavily/Exa/Firecrawl/Perplexity 请求方法、路径、认证头、JSON body 与响应归一化；Firecrawl `success=false`、非法 JSON、429/401 错误分类。
-- **路由与元数据**：`CompositeWebSearchBackend` 正确分发 6 个内置 provider，未知 provider 返回 `UnsupportedProvider`，`providers()` 元数据完整。
+- **路由与元数据**：`CompositeWebSearchBackend` 正确分发 6 个内置 provider，未知 provider 返回 `UnsupportedProvider`，`providers()` 元数据完整；auto 的 ordered 降级、round_robin 起点轮转、random 仅选可用 provider、聚合错误与取消传播。
 - **安全/预算**：私网/内部端点被拒绝；超时与取消；响应超过 2 MiB 拒绝；结果截断；DDG 202 与 anomaly 页面识别为限流。
-- **配置/迁移**：v6 种子默认值与 `HarnessSettings::default()` 一致；provider 覆盖解析；v5 Brave 覆盖值升级后保留；旧键不参与解析。
+- **配置/基线**：baseline 种子默认值与 `HarnessSettings::default()` 一致；provider/auto 覆盖解析；旧兼容键不存在；旧多版本开发库被明确拒绝。
 - **工具契约**：`web_search` 输出的不可信提示、provider 展示名、失败信息与统一 `ToolExecutor` 管线不回归。
 - **全量质量门**：`cargo fmt --all`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`、`cargo xtask schema --check`、`cargo xtask check`。
 
 ## 6. 不采纳项与后续
 
-- 不内置 `auto` 优先级降级、`random` 负载均衡、provider 熔断/cooldown；后续如需可通过显式配置策略引入，并复用统一调度/重试组件，避免隐藏付费调用。
+- 不默认开启 `auto`；`auto` 必须显式配置。本轮不实现同 provider 重试、provider cooldown/熔断、跨调用会话亲和；后续可作为独立调度策略引入，避免重复计费与隐藏状态。
 - 暂不内置 Parallel、TinyFish、Jina、You、Linkup、Mojeek、Bing、Serper、SearXNG、provider-native 搜索；`WebSearchProvider` 接口已为后续扩展留出位置（Bing 新用户 API 已退役，不列入默认候选）。
 - 不实现浏览器自动化搜索；浏览器工具后续独立设计。
-- 不将自写 HTML 解析、HTTP 客户端或 Tavily SDK 引入本组件。
+- 不将自写 HTML 解析、HTTP 客户端或第三方 Tavily SDK 引入本组件；Tavily 协议由内置 `TavilySearchProvider` 支持。

@@ -11,7 +11,8 @@ use crate::config_system::{
     KEY_TOOLS_COMMAND_TIMEOUT_MS, KEY_TOOLS_MAX_FILE_READ_BYTES, KEY_TOOLS_MAX_LIST_ENTRIES,
     KEY_TOOLS_MAX_TOOL_OUTPUT_CHARS, KEY_TOOLS_WEB_FETCH_MAX_BYTES, KEY_TOOLS_WEB_FETCH_MAX_CHARS,
     KEY_TOOLS_WEB_FETCH_MAX_REDIRECTS, KEY_TOOLS_WEB_FETCH_TIMEOUT_MS,
-    KEY_TOOLS_WEB_FETCH_USER_AGENT, KEY_TOOLS_WEB_SEARCH_BRAVE_API_KEY,
+    KEY_TOOLS_WEB_FETCH_USER_AGENT, KEY_TOOLS_WEB_SEARCH_AUTO_ORDER,
+    KEY_TOOLS_WEB_SEARCH_AUTO_STRATEGY, KEY_TOOLS_WEB_SEARCH_BRAVE_API_KEY,
     KEY_TOOLS_WEB_SEARCH_BRAVE_BASE_URL, KEY_TOOLS_WEB_SEARCH_DUCKDUCKGO_BASE_URL,
     KEY_TOOLS_WEB_SEARCH_EXA_API_KEY, KEY_TOOLS_WEB_SEARCH_EXA_BASE_URL,
     KEY_TOOLS_WEB_SEARCH_FIRECRAWL_API_KEY, KEY_TOOLS_WEB_SEARCH_FIRECRAWL_BASE_URL,
@@ -23,10 +24,14 @@ use crate::config_system::{
 use crate::harness::mcp::McpServerConfig;
 use crate::harness::provider::ProviderProtocol;
 use crate::harness::settings::HarnessSettings;
-use crate::harness::web::{WebSearchProviderId, WebSearchProviderSettings, WebSearchSettings};
+use crate::harness::web::{
+    WebSearchAutoSettings, WebSearchAutoStrategy, WebSearchProviderId, WebSearchProviderSettings,
+    WebSearchSelection, WebSearchSettings,
+};
 
 use super::readers::{
-    bool_value, invalid_value, optional_string, string_value, u64_value, usize_value,
+    bool_value, invalid_value, optional_string, string_list_value, string_value, u64_value,
+    usize_value,
 };
 use super::types::{RuntimeConfig, RuntimeConfigError};
 
@@ -135,12 +140,20 @@ async fn resolve_web_search_settings(
     scope: &EffectiveScope,
 ) -> Result<WebSearchSettings, RuntimeConfigError> {
     let provider_raw = string_value(resolver, KEY_TOOLS_WEB_SEARCH_PROVIDER, scope).await?;
-    let provider = WebSearchProviderId::parse(&provider_raw).ok_or_else(|| {
+    let provider = WebSearchSelection::parse(&provider_raw).ok_or_else(|| {
         invalid_value(
             KEY_TOOLS_WEB_SEARCH_PROVIDER,
             format!("不支持的搜索 provider：{provider_raw}"),
         )
     })?;
+    let strategy_raw = string_value(resolver, KEY_TOOLS_WEB_SEARCH_AUTO_STRATEGY, scope).await?;
+    let strategy = WebSearchAutoStrategy::parse(&strategy_raw).ok_or_else(|| {
+        invalid_value(
+            KEY_TOOLS_WEB_SEARCH_AUTO_STRATEGY,
+            format!("不支持的 auto 策略：{strategy_raw}"),
+        )
+    })?;
+    let order = resolve_auto_order(resolver, scope).await?;
     let duckduckgo = WebSearchProviderSettings {
         base_url: string_value(resolver, KEY_TOOLS_WEB_SEARCH_DUCKDUCKGO_BASE_URL, scope).await?,
         credential_ref: None,
@@ -184,6 +197,7 @@ async fn resolve_web_search_settings(
         provider,
         timeout_ms: u64_value(resolver, KEY_TOOLS_WEB_SEARCH_TIMEOUT_MS, scope).await?,
         max_results: usize_value(resolver, KEY_TOOLS_WEB_SEARCH_MAX_RESULTS, scope).await?,
+        auto: WebSearchAutoSettings { strategy, order },
         duckduckgo,
         brave,
         tavily,
@@ -191,6 +205,23 @@ async fn resolve_web_search_settings(
         firecrawl,
         perplexity,
     })
+}
+
+async fn resolve_auto_order(
+    resolver: &dyn ConfigResolver,
+    scope: &EffectiveScope,
+) -> Result<Vec<WebSearchProviderId>, RuntimeConfigError> {
+    let raw = string_list_value(resolver, KEY_TOOLS_WEB_SEARCH_AUTO_ORDER, scope).await?;
+    raw.into_iter()
+        .map(|value| {
+            WebSearchProviderId::parse(&value).ok_or_else(|| {
+                invalid_value(
+                    KEY_TOOLS_WEB_SEARCH_AUTO_ORDER,
+                    format!("不支持的 provider：{value}"),
+                )
+            })
+        })
+        .collect()
 }
 
 async fn provider_settings(

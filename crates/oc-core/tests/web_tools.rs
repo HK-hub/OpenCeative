@@ -7,12 +7,11 @@ use std::sync::Arc;
 
 use common::mcp::{HttpMockServer, MockHttpResponse};
 use common::temp_root;
-use oc_core::harness::settings::{MAX_WEB_FETCH_REDIRECTS, MAX_WEB_FETCH_USER_AGENT_LENGTH};
 use oc_core::harness::web::{
     ReqwestWebFetcher, WebFetchError, WebFetchRequest, WebFetchResponse, WebFetcher, WebFuture,
-    WebSearchBackend, WebSearchError, WebSearchProviderId, WebSearchProviderSettings,
-    WebSearchRequest, WebSearchResponse, WebSearchResult, WebSearchSettings, is_public_ip,
-    validate_public_url,
+    WebSearchAutoSettings, WebSearchAutoStrategy, WebSearchBackend, WebSearchError,
+    WebSearchProviderId, WebSearchProviderSettings, WebSearchRequest, WebSearchResponse,
+    WebSearchResult, WebSearchSelection, WebSearchSettings, is_public_ip, validate_public_url,
 };
 use oc_core::harness::{
     BuiltinToolDeps, HarnessSettings, InMemoryToolRegistry, NativeExecutionEnvironment,
@@ -123,51 +122,6 @@ fn url_validation_rejects_unsafe_inputs() {
     assert!(validate_public_url("https://example.com/docs").is_ok());
     let long_url = format!("https://example.com/{}", "a".repeat(3_000));
     assert!(validate_public_url(&long_url).is_err());
-}
-
-#[test]
-fn web_settings_validate_redirect_and_user_agent_bounds() {
-    let redirects = HarnessSettings {
-        web_fetch_max_redirects: MAX_WEB_FETCH_REDIRECTS + 1,
-        ..HarnessSettings::default()
-    };
-    assert!(redirects.validate().is_err());
-
-    let user_agent = HarnessSettings {
-        web_fetch_user_agent: "a".repeat(MAX_WEB_FETCH_USER_AGENT_LENGTH + 1),
-        ..HarnessSettings::default()
-    };
-    assert!(user_agent.validate().is_err());
-
-    let header_injection = HarnessSettings {
-        web_fetch_user_agent: "Agent\r\nX-Injected: 1".to_owned(),
-        ..HarnessSettings::default()
-    };
-    assert!(header_injection.validate().is_err());
-
-    let missing_key = HarnessSettings {
-        web_search: WebSearchSettings {
-            brave: WebSearchProviderSettings {
-                credential_ref: None,
-                ..WebSearchProviderSettings::for_provider(WebSearchProviderId::Brave)
-            },
-            ..WebSearchSettings::default()
-        },
-        ..HarnessSettings::default()
-    };
-    assert!(missing_key.validate().is_err());
-
-    let private_endpoint = HarnessSettings {
-        web_search: WebSearchSettings {
-            tavily: WebSearchProviderSettings {
-                base_url: "http://127.0.0.1/search".to_owned(),
-                credential_ref: Some("credential:env/TAVILY_API_KEY".to_owned()),
-            },
-            ..WebSearchSettings::default()
-        },
-        ..HarnessSettings::default()
-    };
-    assert!(private_endpoint.validate().is_err());
 }
 
 #[tokio::test]
@@ -429,12 +383,72 @@ async fn web_search_tool_uses_selected_provider_settings() {
 fn tavily_search_settings() -> HarnessSettings {
     HarnessSettings {
         web_search: WebSearchSettings {
-            provider: WebSearchProviderId::Tavily,
+            provider: WebSearchSelection::Provider(WebSearchProviderId::Tavily),
             timeout_ms: 1_500,
             max_results: 7,
             tavily: WebSearchProviderSettings {
                 base_url: "https://tavily.example/search".to_owned(),
                 credential_ref: Some("credential:env/MY_TAVILY_KEY".to_owned()),
+            },
+            ..WebSearchSettings::default()
+        },
+        ..HarnessSettings::default()
+    }
+}
+
+#[tokio::test]
+async fn web_search_tool_builds_auto_targets_from_order() {
+    let root = temp_root("opencreative-web-search-auto-tool-test");
+    let captured = Arc::new(std::sync::Mutex::new(None));
+    let registry = InMemoryToolRegistry::builtin_code_with_deps(BuiltinToolDeps {
+        web_search: Arc::new(CapturingSearch {
+            captured: Arc::clone(&captured),
+        }),
+        ..BuiltinToolDeps::default()
+    });
+    let (_tx, cancel) = watch::channel(false);
+    let context = ToolContext::new(
+        &root,
+        Arc::new(auto_search_settings()),
+        cancel,
+        Arc::new(NativeExecutionEnvironment),
+    )
+    .expect("创建 auto 工具上下文");
+    registry
+        .get("web_search")
+        .expect("web_search 已注册")
+        .execute(&context, json!({"query": "rust agent"}))
+        .await
+        .expect("auto 配置下 web_search 执行成功");
+    let request = captured
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+        .expect("应捕获 auto 请求");
+    assert_eq!(request.provider, "auto");
+    assert!(request.endpoint.is_empty());
+    assert!(request.credential_ref.is_none());
+    let auto = request.auto.expect("auto 请求应包含候选配置");
+    assert_eq!(auto.strategy, WebSearchAutoStrategy::RoundRobin);
+    assert_eq!(auto.targets.len(), 2);
+    assert_eq!(auto.targets[0].provider, "tavily");
+    assert_eq!(
+        auto.targets[0].credential_ref.as_deref(),
+        Some("credential:env/TAVILY_API_KEY")
+    );
+    assert_eq!(auto.targets[1].provider, "duckduckgo");
+    assert!(auto.targets[1].credential_ref.is_none());
+}
+
+fn auto_search_settings() -> HarnessSettings {
+    HarnessSettings {
+        web_search: WebSearchSettings {
+            provider: WebSearchSelection::Auto,
+            timeout_ms: 2_000,
+            max_results: 5,
+            auto: WebSearchAutoSettings {
+                strategy: WebSearchAutoStrategy::RoundRobin,
+                order: vec![WebSearchProviderId::Tavily, WebSearchProviderId::DuckDuckGo],
             },
             ..WebSearchSettings::default()
         },

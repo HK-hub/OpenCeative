@@ -1,6 +1,4 @@
-//! 迁移执行器：检测已应用版本并在事务内向前执行。
-
-use std::collections::HashSet;
+//! 基线建库执行器：开发期单一基线版本，允许破坏性变更，不保留历史升级链。
 
 use sea_orm::sea_query::{ColumnDef, Table};
 use sea_orm::{
@@ -11,25 +9,38 @@ use sea_orm::{
 use crate::domain::error::StoreError;
 use crate::infrastructure::persistence::entities;
 
+use super::baseline;
 use super::common::i64_now;
-use super::{v1, v2, v3, v4, v5, v6};
 
 const SCHEMA_MIGRATIONS_TABLE: &str = "schema_migrations";
+const BASELINE_VERSION: i64 = 1;
 
-/// 执行全部未应用的迁移。
+/// 首次打开时创建单一基线结构；检测到旧版多版本数据库时明确拒绝。
 pub(crate) async fn run_migrations(db: &DatabaseConnection) -> Result<(), StoreError> {
     ensure_migrations_table(db).await?;
-    let applied: HashSet<i64> = entities::schema_migration::Entity::find()
-        .all(db)
-        .await?
-        .into_iter()
-        .map(|migration| migration.version)
-        .collect();
-    for version in 1..=6 {
-        if !applied.contains(&version) {
-            run_migration(db, version).await?;
-        }
+    let applied = entities::schema_migration::Entity::find().all(db).await?;
+    if applied.is_empty() {
+        return create_baseline(db).await;
     }
+    if applied.len() == 1 && applied[0].version == BASELINE_VERSION {
+        return Ok(());
+    }
+    let versions: Vec<i64> = applied.iter().map(|migration| migration.version).collect();
+    Err(StoreError::InvalidData(format!(
+        "检测到不兼容的开发期数据库结构（已记录版本 {versions:?}）；稳定前只维护单一基线版本 {BASELINE_VERSION} 且不保证旧库兼容，请删除旧数据库文件后重新启动"
+    )))
+}
+
+async fn create_baseline(db: &DatabaseConnection) -> Result<(), StoreError> {
+    let tx = db.begin().await?;
+    baseline::migrate(&tx).await?;
+    entities::schema_migration::ActiveModel {
+        version: ActiveValue::Set(BASELINE_VERSION),
+        applied_at_ms: ActiveValue::Set(i64_now()),
+    }
+    .insert(&tx)
+    .await?;
+    tx.commit().await?;
     Ok(())
 }
 
@@ -46,30 +57,5 @@ async fn ensure_migrations_table(db: &DatabaseConnection) -> Result<(), StoreErr
         .col(ColumnDef::new("applied_at_ms").big_integer().not_null())
         .to_owned();
     db.execute(&table).await?;
-    Ok(())
-}
-
-async fn run_migration(db: &DatabaseConnection, version: i64) -> Result<(), StoreError> {
-    let tx = db.begin().await?;
-    match version {
-        1 => v1::migrate(&tx).await?,
-        2 => v2::migrate(&tx).await?,
-        3 => v3::migrate(&tx).await?,
-        4 => v4::migrate(&tx).await?,
-        5 => v5::migrate(&tx).await?,
-        6 => v6::migrate(&tx).await?,
-        other => {
-            return Err(StoreError::InvalidData(format!(
-                "未知数据库迁移版本：{other}"
-            )));
-        }
-    }
-    entities::schema_migration::ActiveModel {
-        version: ActiveValue::Set(version),
-        applied_at_ms: ActiveValue::Set(i64_now()),
-    }
-    .insert(&tx)
-    .await?;
-    tx.commit().await?;
     Ok(())
 }

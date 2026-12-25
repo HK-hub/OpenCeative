@@ -1,16 +1,11 @@
-//! 数据库迁移：使用 sea-query DDL Builder 与 SeaORM 实体写入种子数据。
+//! 数据库单一基线迁移：使用 sea-query DDL Builder 与 SeaORM 基线种子。
 //!
-//! 迁移只向前追加，版本与旧实现（v1–v3）保持兼容；所有表结构、索引、
-//! 外键与种子配置均通过构造器生成，不手写 SQL 字符串。
+//! 正式稳定前只维护 `baseline` 基线（内部标记版本恒为 1），每次变更可直接修改
+//! 基线并允许破坏性更新，不保留历史 v2+ 升级迁移；稳定后再引入版本化升级链。
 
+mod baseline;
 mod common;
 mod runner;
 mod seeds;
-mod v1;
-mod v2;
-mod v3;
-mod v4;
-mod v5;
-mod v6;
 
 pub(crate) use runner::run_migrations;

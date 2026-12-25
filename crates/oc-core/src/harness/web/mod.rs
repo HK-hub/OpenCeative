@@ -25,9 +25,11 @@ pub use search::{
 pub use security::{MAX_URL_LENGTH, is_public_ip, validate_public_url};
 pub use settings::{
     DEFAULT_WEB_SEARCH_MAX_RESULTS, DEFAULT_WEB_SEARCH_PROVIDER, DEFAULT_WEB_SEARCH_TIMEOUT_MS,
-    WebSearchProviderSettings, WebSearchSettings, WebSearchSettingsError,
+    WebSearchAutoSettings, WebSearchProviderSettings, WebSearchSelection, WebSearchSettings,
+    WebSearchSettingsError,
 };
 pub use types::{
-    WebFetchError, WebFetchRequest, WebFetchResponse, WebFuture, WebSearchError, WebSearchRequest,
-    WebSearchResponse, WebSearchResult,
+    WebFetchError, WebFetchRequest, WebFetchResponse, WebFuture, WebSearchAutoRequest,
+    WebSearchAutoStrategy, WebSearchError, WebSearchRequest, WebSearchResponse, WebSearchResult,
+    WebSearchTarget,
 };

@@ -3,7 +3,10 @@
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 use oc_core::harness::credentials::{CredentialError, CredentialProvider, SecretString};
-use oc_core::harness::web::{WebSearchProviderId, WebSearchRequest};
+use oc_core::harness::web::{
+    WebSearchAutoRequest, WebSearchAutoStrategy, WebSearchProviderId, WebSearchRequest,
+    WebSearchTarget,
+};
 
 use super::mcp::{HttpMockServer, MockHttpResponse};
 
@@ -36,6 +39,35 @@ pub fn search_request(
             .then(|| "credential:test/key".to_owned()),
         timeout_ms: 5_000,
         user_agent: "OpenCreative-Test".to_owned(),
+        auto: None,
+    }
+}
+
+/// 构造 auto 模式搜索请求。
+pub fn auto_search_request(
+    strategy: WebSearchAutoStrategy,
+    targets: Vec<WebSearchTarget>,
+) -> WebSearchRequest {
+    WebSearchRequest {
+        provider: "auto".to_owned(),
+        query: "rust agent".to_owned(),
+        max_results: 2,
+        endpoint: String::new(),
+        credential_ref: None,
+        timeout_ms: 5_000,
+        user_agent: "OpenCreative-Test".to_owned(),
+        auto: Some(WebSearchAutoRequest { strategy, targets }),
+    }
+}
+
+/// 构造 auto 模式候选目标。
+pub fn search_target(provider: WebSearchProviderId) -> WebSearchTarget {
+    WebSearchTarget {
+        provider: provider.as_str().to_owned(),
+        endpoint: format!("https://{}.example/search", provider.as_str()),
+        credential_ref: provider
+            .requires_credential()
+            .then(|| "credential:test/key".to_owned()),
     }
 }
 

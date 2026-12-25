@@ -1,4 +1,4 @@
-//! v1 运行时基础表：compactions、provider_configs、settings。
+//! 基线运行时基础表：compactions、provider_configs、settings。
 
 use sea_orm::DatabaseTransaction;
 use sea_orm::sea_query::{ColumnDef, ForeignKey, ForeignKeyAction, Table};

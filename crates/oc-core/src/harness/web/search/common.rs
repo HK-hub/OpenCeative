@@ -59,6 +59,18 @@ pub(super) fn resolve_credential(
         .map_err(|error| WebSearchError::Credential(error.to_string()))
 }
 
+pub(super) fn credential_available(
+    credentials: &dyn CredentialProvider,
+    request: &WebSearchRequest,
+) -> bool {
+    request
+        .credential_ref
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .is_some_and(|reference| credentials.resolve(reference).is_ok())
+}
+
 pub(super) async fn execute_budgeted<F>(
     operation: F,
     mut cancel: CancelToken,

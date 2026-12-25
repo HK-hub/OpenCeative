@@ -1,25 +1,78 @@
-//! v6 配置种子：多搜索引擎 provider 端点与独立 API Key 凭据引用。
+//! 基线种子：Web 搜索全局选择/预算、auto 策略与各 provider 端点/凭据引用。
 
 use super::config::SeedConfig;
 use crate::config_system::{
+    KEY_TOOLS_WEB_SEARCH_AUTO_ORDER, KEY_TOOLS_WEB_SEARCH_AUTO_STRATEGY,
     KEY_TOOLS_WEB_SEARCH_BRAVE_API_KEY, KEY_TOOLS_WEB_SEARCH_BRAVE_BASE_URL,
     KEY_TOOLS_WEB_SEARCH_DUCKDUCKGO_BASE_URL, KEY_TOOLS_WEB_SEARCH_EXA_API_KEY,
     KEY_TOOLS_WEB_SEARCH_EXA_BASE_URL, KEY_TOOLS_WEB_SEARCH_FIRECRAWL_API_KEY,
-    KEY_TOOLS_WEB_SEARCH_FIRECRAWL_BASE_URL, KEY_TOOLS_WEB_SEARCH_PERPLEXITY_API_KEY,
-    KEY_TOOLS_WEB_SEARCH_PERPLEXITY_BASE_URL, KEY_TOOLS_WEB_SEARCH_TAVILY_API_KEY,
-    KEY_TOOLS_WEB_SEARCH_TAVILY_BASE_URL,
+    KEY_TOOLS_WEB_SEARCH_FIRECRAWL_BASE_URL, KEY_TOOLS_WEB_SEARCH_MAX_RESULTS,
+    KEY_TOOLS_WEB_SEARCH_PERPLEXITY_API_KEY, KEY_TOOLS_WEB_SEARCH_PERPLEXITY_BASE_URL,
+    KEY_TOOLS_WEB_SEARCH_PROVIDER, KEY_TOOLS_WEB_SEARCH_TAVILY_API_KEY,
+    KEY_TOOLS_WEB_SEARCH_TAVILY_BASE_URL, KEY_TOOLS_WEB_SEARCH_TIMEOUT_MS,
 };
 
-const CATEGORY_TOOLS: &str = "tools";
+const DEFAULT_AUTO_ORDER_JSON: &str =
+    r#"["duckduckgo","brave","tavily","exa","firecrawl","perplexity"]"#;
 
-pub(crate) fn v6_seeds() -> Vec<SeedConfig> {
-    V6_SEEDS.to_vec()
+pub(super) fn seeds() -> Vec<SeedConfig> {
+    SEEDS.to_vec()
 }
 
-const V6_SEEDS: [SeedConfig; 11] = [
+const SEEDS: [SeedConfig; 16] = [
+    SeedConfig {
+        key: KEY_TOOLS_WEB_SEARCH_PROVIDER,
+        category: "tools",
+        tags_json: r#"["tools","web","search"]"#,
+        value_type: "enum",
+        default_value_json: r#""duckduckgo""#,
+        description: "当前 Web 搜索选择（auto 自动选择；duckduckgo 免密钥；其余 provider 需配置各自 api_key）",
+        constraints_json: r#"{"allowed_values":["auto","duckduckgo","brave","tavily","exa","firecrawl","perplexity"]}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_TOOLS_WEB_SEARCH_TIMEOUT_MS,
+        category: "tools",
+        tags_json: r#"["tools","web","search","timeout"]"#,
+        value_type: "duration_ms",
+        default_value_json: "30000",
+        description: "Web 搜索总超时时间（毫秒，覆盖 auto 的全部尝试）",
+        constraints_json: r#"{"min":1}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_TOOLS_WEB_SEARCH_MAX_RESULTS,
+        category: "tools",
+        tags_json: r#"["tools","web","search","limit"]"#,
+        value_type: "integer",
+        default_value_json: "10",
+        description: "Web 搜索最大返回结果数",
+        constraints_json: r#"{"min":1,"max":20}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_TOOLS_WEB_SEARCH_AUTO_STRATEGY,
+        category: "tools",
+        tags_json: r#"["tools","web","search","auto"]"#,
+        value_type: "enum",
+        default_value_json: r#""ordered""#,
+        description: "auto 模式搜索 provider 选择策略（ordered/round_robin/random）",
+        constraints_json: r#"{"allowed_values":["ordered","round_robin","random"]}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_TOOLS_WEB_SEARCH_AUTO_ORDER,
+        category: "tools",
+        tags_json: r#"["tools","web","search","auto"]"#,
+        value_type: "string_list",
+        default_value_json: DEFAULT_AUTO_ORDER_JSON,
+        description: "auto 模式候选 provider 顺序（不可为空或重复）",
+        constraints_json: "{}",
+        is_secret_ref: false,
+    },
     SeedConfig {
         key: KEY_TOOLS_WEB_SEARCH_DUCKDUCKGO_BASE_URL,
-        category: CATEGORY_TOOLS,
+        category: "tools",
         tags_json: r#"["tools","web","search","provider","duckduckgo"]"#,
         value_type: "string",
         default_value_json: r#""https://html.duckduckgo.com/html/""#,
@@ -29,7 +82,7 @@ const V6_SEEDS: [SeedConfig; 11] = [
     },
     SeedConfig {
         key: KEY_TOOLS_WEB_SEARCH_BRAVE_BASE_URL,
-        category: CATEGORY_TOOLS,
+        category: "tools",
         tags_json: r#"["tools","web","search","provider","brave"]"#,
         value_type: "string",
         default_value_json: r#""https://api.search.brave.com/res/v1/web/search""#,
@@ -39,7 +92,7 @@ const V6_SEEDS: [SeedConfig; 11] = [
     },
     SeedConfig {
         key: KEY_TOOLS_WEB_SEARCH_BRAVE_API_KEY,
-        category: CATEGORY_TOOLS,
+        category: "tools",
         tags_json: r#"["tools","web","search","provider","brave","credential"]"#,
         value_type: "credential_ref",
         default_value_json: r#""credential:env/BRAVE_API_KEY""#,
@@ -49,7 +102,7 @@ const V6_SEEDS: [SeedConfig; 11] = [
     },
     SeedConfig {
         key: KEY_TOOLS_WEB_SEARCH_TAVILY_BASE_URL,
-        category: CATEGORY_TOOLS,
+        category: "tools",
         tags_json: r#"["tools","web","search","provider","tavily"]"#,
         value_type: "string",
         default_value_json: r#""https://api.tavily.com/search""#,
@@ -59,7 +112,7 @@ const V6_SEEDS: [SeedConfig; 11] = [
     },
     SeedConfig {
         key: KEY_TOOLS_WEB_SEARCH_TAVILY_API_KEY,
-        category: CATEGORY_TOOLS,
+        category: "tools",
         tags_json: r#"["tools","web","search","provider","tavily","credential"]"#,
         value_type: "credential_ref",
         default_value_json: r#""credential:env/TAVILY_API_KEY""#,
@@ -69,7 +122,7 @@ const V6_SEEDS: [SeedConfig; 11] = [
     },
     SeedConfig {
         key: KEY_TOOLS_WEB_SEARCH_EXA_BASE_URL,
-        category: CATEGORY_TOOLS,
+        category: "tools",
         tags_json: r#"["tools","web","search","provider","exa"]"#,
         value_type: "string",
         default_value_json: r#""https://api.exa.ai/search""#,
@@ -79,7 +132,7 @@ const V6_SEEDS: [SeedConfig; 11] = [
     },
     SeedConfig {
         key: KEY_TOOLS_WEB_SEARCH_EXA_API_KEY,
-        category: CATEGORY_TOOLS,
+        category: "tools",
         tags_json: r#"["tools","web","search","provider","exa","credential"]"#,
         value_type: "credential_ref",
         default_value_json: r#""credential:env/EXA_API_KEY""#,
@@ -89,7 +142,7 @@ const V6_SEEDS: [SeedConfig; 11] = [
     },
     SeedConfig {
         key: KEY_TOOLS_WEB_SEARCH_FIRECRAWL_BASE_URL,
-        category: CATEGORY_TOOLS,
+        category: "tools",
         tags_json: r#"["tools","web","search","provider","firecrawl"]"#,
         value_type: "string",
         default_value_json: r#""https://api.firecrawl.dev/v2/search""#,
@@ -99,7 +152,7 @@ const V6_SEEDS: [SeedConfig; 11] = [
     },
     SeedConfig {
         key: KEY_TOOLS_WEB_SEARCH_FIRECRAWL_API_KEY,
-        category: CATEGORY_TOOLS,
+        category: "tools",
         tags_json: r#"["tools","web","search","provider","firecrawl","credential"]"#,
         value_type: "credential_ref",
         default_value_json: r#""credential:env/FIRECRAWL_API_KEY""#,
@@ -109,7 +162,7 @@ const V6_SEEDS: [SeedConfig; 11] = [
     },
     SeedConfig {
         key: KEY_TOOLS_WEB_SEARCH_PERPLEXITY_BASE_URL,
-        category: CATEGORY_TOOLS,
+        category: "tools",
         tags_json: r#"["tools","web","search","provider","perplexity"]"#,
         value_type: "string",
         default_value_json: r#""https://api.perplexity.ai/search""#,
@@ -119,7 +172,7 @@ const V6_SEEDS: [SeedConfig; 11] = [
     },
     SeedConfig {
         key: KEY_TOOLS_WEB_SEARCH_PERPLEXITY_API_KEY,
-        category: CATEGORY_TOOLS,
+        category: "tools",
         tags_json: r#"["tools","web","search","provider","perplexity","credential"]"#,
         value_type: "credential_ref",
         default_value_json: r#""credential:env/PERPLEXITY_API_KEY""#,

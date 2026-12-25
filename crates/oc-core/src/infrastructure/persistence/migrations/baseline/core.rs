@@ -1,4 +1,4 @@
-//! v1 核心表：projects、sessions、worktrees。
+//! 基线核心表：projects、sessions、worktrees。
 
 use sea_orm::DatabaseTransaction;
 use sea_orm::sea_query::{ColumnDef, ForeignKey, ForeignKeyAction, Index, Table};

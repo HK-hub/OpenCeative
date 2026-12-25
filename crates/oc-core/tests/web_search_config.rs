@@ -1,20 +1,26 @@
-//! Web 搜索配置迁移与运行时解析测试：v6 种子、provider 覆盖与 v5 兼容升级。
+//! 单一基线配置与运行时解析测试：baseline 种子、provider/auto 覆盖与旧库拒绝。
 
 mod common;
 
-use std::path::Path;
 use std::sync::Arc;
 
 use common::temp_root;
 use oc_core::config_system::{
-    ConfigError, ConfigFilter, ConfigResolver, ConfigScopeType, ConfigService, ConfigWrite,
-    DefaultConfigValidator, EffectiveScope, KEY_TOOLS_WEB_SEARCH_BRAVE_API_KEY,
-    KEY_TOOLS_WEB_SEARCH_BRAVE_BASE_URL, KEY_TOOLS_WEB_SEARCH_MAX_RESULTS,
-    KEY_TOOLS_WEB_SEARCH_PROVIDER, KEY_TOOLS_WEB_SEARCH_TAVILY_API_KEY,
-    KEY_TOOLS_WEB_SEARCH_TAVILY_BASE_URL, KEY_TOOLS_WEB_SEARCH_TIMEOUT_MS,
+    ConfigError, ConfigFilter, ConfigScopeType, ConfigService, ConfigWrite, DefaultConfigValidator,
+    EffectiveScope, KEY_TOOLS_WEB_SEARCH_AUTO_ORDER, KEY_TOOLS_WEB_SEARCH_AUTO_STRATEGY,
+    KEY_TOOLS_WEB_SEARCH_BRAVE_API_KEY, KEY_TOOLS_WEB_SEARCH_BRAVE_BASE_URL,
+    KEY_TOOLS_WEB_SEARCH_MAX_RESULTS, KEY_TOOLS_WEB_SEARCH_PROVIDER,
+    KEY_TOOLS_WEB_SEARCH_TAVILY_API_KEY, KEY_TOOLS_WEB_SEARCH_TAVILY_BASE_URL,
+    KEY_TOOLS_WEB_SEARCH_TIMEOUT_MS,
 };
-use oc_core::harness::web::WebSearchProviderId;
-use oc_core::{RuntimeConfig, Store};
+use oc_core::harness::settings::{
+    HarnessSettings, MAX_WEB_FETCH_REDIRECTS, MAX_WEB_FETCH_USER_AGENT_LENGTH,
+};
+use oc_core::harness::web::{
+    WebSearchAutoSettings, WebSearchAutoStrategy, WebSearchProviderId, WebSearchProviderSettings,
+    WebSearchSelection, WebSearchSettings,
+};
+use oc_core::{RuntimeConfig, Store, StoreError};
 use sea_orm::ConnectionTrait;
 use serde_json::{Value, json};
 
@@ -42,12 +48,19 @@ async fn seeded_web_search_config_defaults_enable_duckduckgo() {
         .await
         .expect("默认配置可解析");
     let search = &runtime.settings.web_search;
-    assert_eq!(search.provider, WebSearchProviderId::DuckDuckGo);
     assert_eq!(
-        search.selected().base_url,
+        search.provider,
+        WebSearchSelection::Provider(WebSearchProviderId::DuckDuckGo)
+    );
+    assert_eq!(
+        search
+            .settings_for(WebSearchProviderId::DuckDuckGo)
+            .base_url,
         WebSearchProviderId::DuckDuckGo.default_endpoint()
     );
     assert!(search.duckduckgo.credential_ref.is_none());
+    assert_eq!(search.auto.strategy, WebSearchAutoStrategy::Ordered);
+    assert_eq!(search.auto.order, WebSearchProviderId::ALL.to_vec());
     assert_provider_metadata(&config).await;
 }
 
@@ -68,10 +81,8 @@ async fn assert_provider_metadata(config: &ConfigService) {
         .get("allowed_values")
         .and_then(Value::as_array)
         .expect("provider 枚举约束");
-    let expected: Vec<Value> = WebSearchProviderId::ALL
-        .iter()
-        .map(|id| json!(id.as_str()))
-        .collect();
+    let mut expected = vec![json!("auto")];
+    expected.extend(WebSearchProviderId::ALL.iter().map(|id| json!(id.as_str())));
     assert_eq!(allowed, &expected);
 
     let search_defs = config
@@ -86,11 +97,20 @@ async fn assert_provider_metadata(config: &ConfigService) {
         KEY_TOOLS_WEB_SEARCH_BRAVE_API_KEY,
         KEY_TOOLS_WEB_SEARCH_TAVILY_BASE_URL,
         KEY_TOOLS_WEB_SEARCH_TAVILY_API_KEY,
+        KEY_TOOLS_WEB_SEARCH_AUTO_STRATEGY,
+        KEY_TOOLS_WEB_SEARCH_AUTO_ORDER,
     ] {
         assert!(
             search_defs.iter().any(|item| item.config_key == key),
             "缺少配置定义 {key}"
         );
+    }
+    for legacy_key in ["tools.web_search.base_url", "tools.web_search.api_key"] {
+        let error = config
+            .get_definition(legacy_key)
+            .await
+            .expect_err("开发期单一基线不应保留旧键");
+        assert!(matches!(error, ConfigError::DefinitionNotFound(_)));
     }
 }
 
@@ -117,15 +137,21 @@ async fn runtime_config_resolves_selected_provider_settings() {
         .await
         .expect("覆盖后可解析");
     let search = &runtime.settings.web_search;
-    assert_eq!(search.provider, WebSearchProviderId::Tavily);
+    assert_eq!(
+        search.provider,
+        WebSearchSelection::Provider(WebSearchProviderId::Tavily)
+    );
     assert_eq!(search.timeout_ms, 12_000);
     assert_eq!(search.max_results, 3);
     assert_eq!(
-        search.selected().base_url,
+        search.settings_for(WebSearchProviderId::Tavily).base_url,
         "https://search.gateway.example/tavily"
     );
     assert_eq!(
-        search.selected().credential_ref.as_deref(),
+        search
+            .settings_for(WebSearchProviderId::Tavily)
+            .credential_ref
+            .as_deref(),
         Some("credential:env/CUSTOM_TAVILY_KEY")
     );
 
@@ -136,83 +162,141 @@ async fn runtime_config_resolves_selected_provider_settings() {
     assert!(matches!(error, ConfigError::InvalidValue(_)));
 }
 
-async fn execute_sql(store: &Store, sql: &str) {
-    store
-        .database()
-        .connection()
-        .execute_unprepared(sql)
+#[tokio::test]
+async fn runtime_config_resolves_auto_selection_settings() {
+    let store = Store::open_in_memory().await.expect("内存库");
+    let config = service(&store);
+    for (key, value) in [
+        (KEY_TOOLS_WEB_SEARCH_PROVIDER, json!("auto")),
+        (KEY_TOOLS_WEB_SEARCH_AUTO_STRATEGY, json!("random")),
+        (
+            KEY_TOOLS_WEB_SEARCH_AUTO_ORDER,
+            json!(["tavily", "brave", "duckduckgo"]),
+        ),
+        (
+            KEY_TOOLS_WEB_SEARCH_TAVILY_API_KEY,
+            json!("credential:env/CUSTOM_TAVILY_KEY"),
+        ),
+    ] {
+        config.set(write(key, value)).await.expect("写入 auto 覆盖");
+    }
+    let runtime = RuntimeConfig::resolve(&config, &EffectiveScope::default())
         .await
-        .expect("执行测试 SQL");
-}
-
-async fn prepare_v5_database(database: &Path) {
-    let store = Store::open(database).await.expect("首次打开数据库");
-    execute_sql(&store, "DELETE FROM schema_migrations WHERE version = 6").await;
-    execute_sql(
-        &store,
-        "DELETE FROM config_values WHERE config_key LIKE 'tools.web_search.%.%'",
-    )
-    .await;
-    execute_sql(
-        &store,
-        "DELETE FROM config_definitions WHERE config_key LIKE 'tools.web_search.%.%'",
-    )
-    .await;
-    execute_sql(
-        &store,
-        "UPDATE config_definitions SET default_value_json = '\"brave\"', constraints_json = '{\"allowed_values\":[\"brave\"]}' WHERE config_key = 'tools.web_search.provider'",
-    )
-    .await;
-    execute_sql(
-        &store,
-        "INSERT INTO config_values (id, config_key, scope_type, scope_id, value_json, version, created_at_ms, updated_at_ms) VALUES ('legacy-base-url', 'tools.web_search.base_url', 'user', '', '\"https://brave.gateway.example/search\"', 1, 1, 1)",
-    )
-    .await;
-    execute_sql(
-        &store,
-        "INSERT INTO config_values (id, config_key, scope_type, scope_id, value_json, version, created_at_ms, updated_at_ms) VALUES ('legacy-api-key', 'tools.web_search.api_key', 'user', '', '\"credential:env/OLD_BRAVE_KEY\"', 1, 1, 1)",
-    )
-    .await;
-}
-
-async fn assert_migrated_values(config: &ConfigService) {
-    let scope = EffectiveScope::default();
-    let base_url = config
-        .resolve(KEY_TOOLS_WEB_SEARCH_BRAVE_BASE_URL, &scope)
-        .await
-        .expect("解析 Brave 端点");
+        .expect("auto 配置可解析");
+    let search = &runtime.settings.web_search;
+    assert_eq!(search.provider, WebSearchSelection::Auto);
+    assert_eq!(search.auto.strategy, WebSearchAutoStrategy::Random);
     assert_eq!(
-        base_url.value,
-        json!("https://brave.gateway.example/search")
+        search.auto.order,
+        vec![
+            WebSearchProviderId::Tavily,
+            WebSearchProviderId::Brave,
+            WebSearchProviderId::DuckDuckGo
+        ]
     );
-    let api_key = config
-        .resolve(KEY_TOOLS_WEB_SEARCH_BRAVE_API_KEY, &scope)
-        .await
-        .expect("解析 Brave 凭据引用");
-    assert_eq!(api_key.value, json!("credential:env/OLD_BRAVE_KEY"));
-    let provider = config
-        .resolve(KEY_TOOLS_WEB_SEARCH_PROVIDER, &scope)
-        .await
-        .expect("解析 provider 默认值");
-    assert_eq!(provider.value, json!("duckduckgo"));
-
-    let history = config
-        .history(KEY_TOOLS_WEB_SEARCH_BRAVE_API_KEY, 10)
-        .await
-        .expect("读取迁移审计");
-    assert!(
-        history
-            .iter()
-            .any(|entry| entry.actor == "migration" && entry.new_value.is_some()),
-        "迁移必须写入配置历史"
+    assert_eq!(
+        search
+            .settings_for(WebSearchProviderId::Tavily)
+            .credential_ref
+            .as_deref(),
+        Some("credential:env/CUSTOM_TAVILY_KEY")
     );
+    let error = config
+        .set(write(KEY_TOOLS_WEB_SEARCH_AUTO_STRATEGY, json!("invalid")))
+        .await
+        .expect_err("未知 auto 策略必须被拒绝");
+    assert!(matches!(error, ConfigError::InvalidValue(_)));
 }
 
 #[tokio::test]
-async fn v6_migration_copies_legacy_brave_overrides() {
-    let root = temp_root("opencreative-web-search-migration");
+async fn incompatible_multi_version_database_is_rejected() {
+    let root = temp_root("opencreative-baseline-guard");
     let database = root.join("core.db");
-    prepare_v5_database(&database).await;
-    let store = Store::open(&database).await.expect("升级后重开数据库");
-    assert_migrated_values(&service(&store)).await;
+    {
+        let store = Store::open(&database).await.expect("首次打开基线库");
+        store
+            .database()
+            .connection()
+            .execute_unprepared(
+                "INSERT INTO schema_migrations (version, applied_at_ms) VALUES (2, 1)",
+            )
+            .await
+            .expect("写入旧多版本标记");
+    }
+    let error = match Store::open(&database).await {
+        Ok(_) => panic!("旧多版本数据库必须被拒绝"),
+        Err(error) => error,
+    };
+    assert!(matches!(error, StoreError::InvalidData(_)));
+    assert!(error.to_string().contains("单一基线"));
+}
+
+#[test]
+fn web_settings_validate_fetch_bounds() {
+    let redirects = HarnessSettings {
+        web_fetch_max_redirects: MAX_WEB_FETCH_REDIRECTS + 1,
+        ..HarnessSettings::default()
+    };
+    assert!(redirects.validate().is_err());
+    let user_agent = HarnessSettings {
+        web_fetch_user_agent: "a".repeat(MAX_WEB_FETCH_USER_AGENT_LENGTH + 1),
+        ..HarnessSettings::default()
+    };
+    assert!(user_agent.validate().is_err());
+    let header_injection = HarnessSettings {
+        web_fetch_user_agent: "Agent\r\nX-Injected: 1".to_owned(),
+        ..HarnessSettings::default()
+    };
+    assert!(header_injection.validate().is_err());
+}
+
+#[test]
+fn web_settings_validate_search_and_auto_bounds() {
+    let missing_key = HarnessSettings {
+        web_search: WebSearchSettings {
+            brave: WebSearchProviderSettings {
+                credential_ref: None,
+                ..WebSearchProviderSettings::for_provider(WebSearchProviderId::Brave)
+            },
+            ..WebSearchSettings::default()
+        },
+        ..HarnessSettings::default()
+    };
+    assert!(missing_key.validate().is_err());
+    let private_endpoint = HarnessSettings {
+        web_search: WebSearchSettings {
+            tavily: WebSearchProviderSettings {
+                base_url: "http://127.0.0.1/search".to_owned(),
+                credential_ref: Some("credential:env/TAVILY_API_KEY".to_owned()),
+            },
+            ..WebSearchSettings::default()
+        },
+        ..HarnessSettings::default()
+    };
+    assert!(private_endpoint.validate().is_err());
+    let duplicate_auto = HarnessSettings {
+        web_search: WebSearchSettings {
+            auto: WebSearchAutoSettings {
+                order: vec![
+                    WebSearchProviderId::DuckDuckGo,
+                    WebSearchProviderId::DuckDuckGo,
+                ],
+                ..WebSearchAutoSettings::default()
+            },
+            ..WebSearchSettings::default()
+        },
+        ..HarnessSettings::default()
+    };
+    assert!(duplicate_auto.validate().is_err());
+    let empty_auto = HarnessSettings {
+        web_search: WebSearchSettings {
+            auto: WebSearchAutoSettings {
+                order: Vec::new(),
+                ..WebSearchAutoSettings::default()
+            },
+            ..WebSearchSettings::default()
+        },
+        ..HarnessSettings::default()
+    };
+    assert!(empty_auto.validate().is_err());
 }
