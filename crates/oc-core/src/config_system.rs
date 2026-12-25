@@ -11,8 +11,6 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::Store;
-
 /// 配置键：执行环境选择（`native` 默认 / `sandboxed`）。
 pub const KEY_EXECUTION_ENVIRONMENT: &str = "execution.environment";
 /// 配置键：沙箱环境文件系统档位。
@@ -21,10 +19,38 @@ pub const KEY_EXECUTION_SANDBOX_FILESYSTEM: &str = "execution.sandbox.filesystem
 pub const KEY_HARNESS_AUTO_COMPACT: &str = "harness.auto_compact";
 /// 配置键：模型默认模型标识。
 pub const KEY_HARNESS_DEFAULT_MODEL: &str = "harness.default_model";
+/// 配置键：系统提示词。
+pub const KEY_HARNESS_SYSTEM_PROMPT: &str = "harness.system_prompt";
+/// 配置键：模型上下文窗口 token 上限。
+pub const KEY_HARNESS_CONTEXT_WINDOW_TOKENS: &str = "harness.context_window_tokens";
+/// 配置键：输出预留 token 数。
+pub const KEY_HARNESS_RESERVE_TOKENS: &str = "harness.reserve_tokens";
+/// 配置键：压缩保留最近消息 token 预算。
+pub const KEY_HARNESS_KEEP_RECENT_TOKENS: &str = "harness.keep_recent_tokens";
+/// 配置键：压缩摘要输入最大字符数。
+pub const KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS: &str = "harness.max_compaction_input_chars";
+/// 配置键：单次 Agent run 最大模型调用次数。
+pub const KEY_AGENT_MAX_MODEL_CALLS: &str = "agent.max_model_calls";
 /// 配置键：命令超时毫秒数。
 pub const KEY_TOOLS_COMMAND_TIMEOUT_MS: &str = "tools.command_timeout_ms";
+/// 配置键：单次读取文件最大字节数。
+pub const KEY_TOOLS_MAX_FILE_READ_BYTES: &str = "tools.max_file_read_bytes";
+/// 配置键：目录列举最大条目数。
+pub const KEY_TOOLS_MAX_LIST_ENTRIES: &str = "tools.max_list_entries";
+/// 配置键：工具输出最大字符数。
+pub const KEY_TOOLS_MAX_TOOL_OUTPUT_CHARS: &str = "tools.max_tool_output_chars";
 /// 配置键：OpenAI 兼容端点的 API Key 凭据引用。
 pub const KEY_PROVIDER_OPENAI_API_KEY: &str = "provider.openai.api_key";
+/// 配置键：模型协议适配器。
+pub const KEY_PROVIDER_PROTOCOL: &str = "provider.protocol";
+/// 配置键：OpenAI base URL。
+pub const KEY_PROVIDER_OPENAI_BASE_URL: &str = "provider.openai.base_url";
+/// 配置键：Anthropic API Key 凭据引用。
+pub const KEY_PROVIDER_ANTHROPIC_API_KEY: &str = "provider.anthropic.api_key";
+/// 配置键：Anthropic base URL。
+pub const KEY_PROVIDER_ANTHROPIC_BASE_URL: &str = "provider.anthropic.base_url";
+/// 配置键：MCP 服务器配置列表。
+pub const KEY_MCP_SERVERS: &str = "mcp.servers";
 /// 历史查询默认条数上限。
 pub const DEFAULT_CONFIG_HISTORY_LIMIT: u32 = 100;
 const MAX_CONFIG_HISTORY_LIMIT: u32 = 1_000;
@@ -310,46 +336,9 @@ pub enum ConfigError {
 /// 配置存储端口。
 pub type ConfigFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
-/// 配置持久化端口；SQLite 仅是实现之一。
-pub trait ConfigStore: Send + Sync {
-    /// 读取配置定义。
-    fn get_definition(
-        &self,
-        config_key: &str,
-    ) -> ConfigFuture<'_, Result<Option<ConfigDefinition>, ConfigError>>;
-    /// 按分类/标签列出配置定义。
-    fn list_definitions(
-        &self,
-        filter: ConfigFilter,
-    ) -> ConfigFuture<'_, Result<Vec<ConfigDefinition>, ConfigError>>;
-    /// 读取单个作用域的值。
-    fn get_value(
-        &self,
-        config_key: &str,
-        scope_type: ConfigScopeType,
-        scope_id: &str,
-    ) -> ConfigFuture<'_, Result<Option<ConfigValue>, ConfigError>>;
-    /// 列出某个键的全部作用域覆盖值。
-    fn list_values(
-        &self,
-        config_key: &str,
-    ) -> ConfigFuture<'_, Result<Vec<ConfigValue>, ConfigError>>;
-    /// 写入覆盖值并记录历史。
-    fn set_value(&self, write: ConfigWrite) -> ConfigFuture<'_, Result<ConfigValue, ConfigError>>;
-    /// 删除覆盖值并记录历史。
-    fn delete_value(
-        &self,
-        config_key: &str,
-        scope_type: ConfigScopeType,
-        scope_id: &str,
-    ) -> ConfigFuture<'_, Result<bool, ConfigError>>;
-    /// 查询配置变更历史。
-    fn history(
-        &self,
-        config_key: &str,
-        limit: u32,
-    ) -> ConfigFuture<'_, Result<Vec<ConfigHistoryEntry>, ConfigError>>;
-}
+/// 配置仓储接口别名；实际接口定义位于
+/// [`crate::domain::repositories::ConfigRepository`]。
+pub use crate::domain::repositories::ConfigRepository as ConfigStore;
 
 /// 配置值校验端口。
 pub trait ConfigValidator: Send + Sync {
@@ -603,65 +592,5 @@ pub fn clamp_history_limit(limit: u32) -> u32 {
         DEFAULT_CONFIG_HISTORY_LIMIT
     } else {
         limit.min(MAX_CONFIG_HISTORY_LIMIT)
-    }
-}
-
-impl ConfigStore for Store {
-    fn get_definition(
-        &self,
-        config_key: &str,
-    ) -> ConfigFuture<'_, Result<Option<ConfigDefinition>, ConfigError>> {
-        let key = config_key.to_owned();
-        Box::pin(async move { self.config_get_definition(key).await })
-    }
-
-    fn list_definitions(
-        &self,
-        filter: ConfigFilter,
-    ) -> ConfigFuture<'_, Result<Vec<ConfigDefinition>, ConfigError>> {
-        Box::pin(async move { self.config_list_definitions(filter).await })
-    }
-
-    fn get_value(
-        &self,
-        config_key: &str,
-        scope_type: ConfigScopeType,
-        scope_id: &str,
-    ) -> ConfigFuture<'_, Result<Option<ConfigValue>, ConfigError>> {
-        let key = config_key.to_owned();
-        let scope_id = scope_id.to_owned();
-        Box::pin(async move { self.config_get_value(key, scope_type, scope_id).await })
-    }
-
-    fn list_values(
-        &self,
-        config_key: &str,
-    ) -> ConfigFuture<'_, Result<Vec<ConfigValue>, ConfigError>> {
-        let key = config_key.to_owned();
-        Box::pin(async move { self.config_list_values(key).await })
-    }
-
-    fn set_value(&self, write: ConfigWrite) -> ConfigFuture<'_, Result<ConfigValue, ConfigError>> {
-        Box::pin(async move { self.config_set_value(write).await })
-    }
-
-    fn delete_value(
-        &self,
-        config_key: &str,
-        scope_type: ConfigScopeType,
-        scope_id: &str,
-    ) -> ConfigFuture<'_, Result<bool, ConfigError>> {
-        let key = config_key.to_owned();
-        let scope_id = scope_id.to_owned();
-        Box::pin(async move { self.config_delete_value(key, scope_type, scope_id).await })
-    }
-
-    fn history(
-        &self,
-        config_key: &str,
-        limit: u32,
-    ) -> ConfigFuture<'_, Result<Vec<ConfigHistoryEntry>, ConfigError>> {
-        let key = config_key.to_owned();
-        Box::pin(async move { self.config_history(key, limit).await })
     }
 }

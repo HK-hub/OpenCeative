@@ -13,11 +13,14 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use clap::{Args, Parser, Subcommand};
-use oc_core::harness::settings::DEFAULT_MODEL_ID;
 use oc_core::harness::{
-    ChatProvider, HarnessSettings, OpenAiChatConfig, OpenAiChatProvider, UnconfiguredProvider,
+    ChatProvider, CompositeCredentialProvider, CredentialProvider, ExponentialBackoffRetry,
+    ProviderConfig, ProviderProtocol, ProviderRegistry, RetryingProvider, SecretString,
+    SystemClock, UnconfiguredProvider,
 };
-use oc_core::{CoreService, Store, serve};
+use oc_core::{
+    ConfigService, CoreService, DefaultConfigValidator, EffectiveScope, RuntimeConfig, Store, serve,
+};
 
 const ENV_ENDPOINT: &str = "OPENCREATIVE_ENDPOINT";
 pub(crate) const ENV_DATABASE: &str = "OPENCREATIVE_DATABASE";
@@ -25,9 +28,11 @@ const ENV_TOKEN: &str = "OPENCREATIVE_TOKEN";
 const ENV_MODEL: &str = "OPENCREATIVE_MODEL";
 const ENV_BASE_URL: &str = "OPENCREATIVE_BASE_URL";
 const ENV_OPENAI_API_KEY: &str = "OPENAI_API_KEY";
+const ENV_ANTHROPIC_API_KEY: &str = "ANTHROPIC_API_KEY";
 const SERVER_STARTED_MESSAGE: &str = "OpenCreative Core 已启动，等待本地 IPC 连接";
 const UNCONFIGURED_PROVIDER_MESSAGE: &str =
-    "未检测到 OPENAI_API_KEY，Core 将以未配置 Provider 模式启动";
+    "未检测到可用的模型凭据，Core 将以未配置 Provider 模式启动";
+const RECOVERED_RUNS_MESSAGE: &str = "启动恢复：已安全终止未完成的 run 数量：";
 const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Debug, Parser)]
@@ -83,11 +88,10 @@ struct ServeArgs {
     #[arg(
         long,
         env = ENV_MODEL,
-        default_value = DEFAULT_MODEL_ID,
         value_name = "MODEL",
-        help = "默认模型标识"
+        help = "默认模型标识（覆盖数据库配置）"
     )]
-    model: String,
+    model: Option<String>,
 
     /// 可选 OpenAI 兼容端点 base URL。
     #[arg(
@@ -110,17 +114,50 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 async fn run_serve(args: ServeArgs) -> Result<(), Box<dyn std::error::Error>> {
     let store = Store::open(&args.database).await?;
-    let settings = HarnessSettings {
-        default_model: args.model.clone(),
-        ..HarnessSettings::default()
+    let config_service =
+        ConfigService::new(Arc::new(store.clone()), Arc::new(DefaultConfigValidator));
+    let mut runtime = RuntimeConfig::resolve(&config_service, &EffectiveScope::default()).await?;
+    if let Some(model) = args.model.clone() {
+        runtime.settings.default_model = model;
+        runtime.settings.validate()?;
+    }
+    let credentials = CompositeCredentialProvider::builtin();
+    let protocol = runtime.provider_protocol;
+    let (base_url, credential_ref, env_key) = match protocol {
+        ProviderProtocol::OpenAiChat | ProviderProtocol::OpenAiResponses => (
+            runtime.openai_base_url.clone(),
+            runtime.openai_credential_ref.clone(),
+            ENV_OPENAI_API_KEY,
+        ),
+        ProviderProtocol::AnthropicMessages => (
+            runtime.anthropic_base_url.clone(),
+            runtime.anthropic_credential_ref.clone(),
+            ENV_ANTHROPIC_API_KEY,
+        ),
     };
-    let provider: Arc<dyn ChatProvider> = match std::env::var(ENV_OPENAI_API_KEY) {
-        Ok(api_key) if !api_key.trim().is_empty() => {
-            let mut config = OpenAiChatConfig::new(api_key);
-            if let Some(base_url) = &args.base_url {
-                config = config.with_base_url(base_url.clone());
-            }
-            Arc::new(OpenAiChatProvider::new(config)?)
+    let base_url = args.base_url.clone().unwrap_or(base_url);
+    let api_key = match &credential_ref {
+        Some(reference) => Some(
+            credentials
+                .resolve(reference)
+                .map_err(|error| format!("凭据解析失败：{error}"))?
+                .expose_secret()
+                .to_owned(),
+        ),
+        None => std::env::var(env_key)
+            .ok()
+            .filter(|value| !value.trim().is_empty()),
+    };
+    let provider: Arc<dyn ChatProvider> = match api_key {
+        Some(api_key) => {
+            let provider_config =
+                ProviderConfig::new(protocol, base_url, SecretString::new(api_key));
+            let provider = ProviderRegistry::builtin().create(&provider_config)?;
+            Arc::new(RetryingProvider::new(
+                provider,
+                Arc::new(ExponentialBackoffRetry::default()),
+                Arc::new(SystemClock),
+            ))
         }
         _ => {
             eprintln!("{UNCONFIGURED_PROVIDER_MESSAGE}");
@@ -132,8 +169,13 @@ async fn run_serve(args: ServeArgs) -> Result<(), Box<dyn std::error::Error>> {
         args.token,
         SERVER_VERSION.to_owned(),
         provider,
-        settings,
+        runtime.settings,
     )?);
+    if let Ok(report) = service.recover_turns().await
+        && !report.recovered.is_empty()
+    {
+        eprintln!("{RECOVERED_RUNS_MESSAGE}{}", report.recovered.len());
+    }
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
     let endpoint = args.endpoint;
     let server_task = tokio::spawn(async move { serve(endpoint, service, shutdown_rx).await });

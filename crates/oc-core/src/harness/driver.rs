@@ -1,127 +1,164 @@
-//! Agent Driver：驱动纯 `AgentRun` 状态机完成模型/工具/审批闭环。
+//! Agent Loop 状态机驱动：`StateMachineAgentLoop` 与 Turn 协调。
 //!
-//! Driver 拥有唯一 IO 编排权：读取消息历史、调用 Provider、执行工具、
-//! 请求审批、把工具结果写回消息并追加事件。状态机本身不执行任何 IO。
+//! 所有依赖均通过端口注入：会话/消息/事件/快照仓储、Provider、
+//! ContextAssembler、CompactionEngine、ToolExecutor、时钟、ID 与遥测。
+//! 本模块只编排 `AgentRun` 状态机、持久化快照与事件，不直接访问 SQL、
+//! HTTP 或文件系统。
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
-use oc_agent::{AgentRun, AgentRunConfig, AgentRunError, AgentSettingsError, ToolResult};
+use oc_agent::{AgentRun, AgentRunConfig, RunPhase, ToolResult};
 use oc_protocol::{
-    AgentRunStep, ApprovalDecision, ApprovalRisk, EventKind, MessageRole, ToolCallSpec, ToolTicket,
-    TurnResultStatus, TurnStartResult,
+    AgentRunStep, EventKind, MessageRole, Session, ToolCallSpec, ToolTicket, TurnResultStatus,
+    TurnStartResult,
 };
-use ring::digest::{SHA256, digest};
-use serde_json::Value;
+use serde_json::{Value, json};
 use tokio::sync::watch;
 
+use crate::Store;
+use crate::config_system::{ConfigService, DefaultConfigValidator, EffectiveScope};
 use crate::constants::event_payload;
-use crate::harness::approval::{ApprovalError, ApprovalGateway, ApprovalPrompt};
-use crate::harness::compaction::{build_chat_messages, compact_session, needs_compaction};
-use crate::harness::policy::{PolicyAction, PolicyEngine};
-use crate::harness::provider::{ChatProvider, ChatRequest, ProviderError, ProviderToolCall};
-use crate::harness::settings::{HarnessSettings, HarnessSettingsError};
-use crate::harness::tools::{ToolContext, ToolError, ToolOutput, ToolRegistry};
-use crate::store::{Store, StoreError, now_ms};
+use crate::domain::error::StoreError;
+use crate::domain::models::RunSnapshot;
+use crate::domain::repositories::{
+    CompactionRepository, EventRepository, MessageRepository, RunSnapshotRepository,
+    SessionRepository,
+};
+use crate::harness::Harness;
+use crate::harness::clock::{Clock, IdGenerator, SystemClock, UuidIdGenerator};
+use crate::harness::compaction::{
+    CompactionEngine, CompactionError, CompactionPolicy, CompactionRequest,
+    DefaultCompactionEngine, ProviderSummaryGenerator, RecentTokenCutPointSelector,
+};
+use crate::harness::context::{
+    ApproxTokenEstimator, ContextAssembler, ContextRequest, DefaultContextAssembler, TokenEstimator,
+};
+use crate::harness::error::HarnessError;
+use crate::harness::execution::{ExecutionEnvironmentRegistry, ExecutionEnvironmentResolver};
+use crate::harness::policy::{PolicyEvaluator, PolicyPipeline, PolicyScope};
+use crate::harness::provider::{
+    ChatProvider, ChatRequest, ProviderError, ProviderToolCall, ToolDefinition,
+};
+use crate::harness::settings::HarnessSettings;
+use crate::harness::telemetry::{InMemoryTelemetry, SpanSpec, SpanStatus, TelemetrySink};
+use crate::harness::tool_executor::{
+    DefaultToolExecutor, DefaultToolResultPolicy, ToolExecutionRequest, ToolExecutor,
+    ToolExecutorDeps, arguments_digest,
+};
+use crate::harness::tool_schema::JsonSchemaValidator;
+use crate::harness::tools::ToolRegistry;
 
-const STATUS_OK: &str = "ok";
-const STATUS_ERROR: &str = "error";
-const STATUS_DENIED: &str = "denied";
-const STATUS_REJECTED: &str = "rejected";
-const STATUS_UNKNOWN_TOOL: &str = "unknown_tool";
-const STATUS_INVALID_ARGUMENTS: &str = "invalid_arguments";
-const APPROVAL_DECISION_ALLOW: &str = "allow";
-const APPROVAL_DECISION_DENY: &str = "deny";
-const RISK_LOW: &str = "low";
-const RISK_MEDIUM: &str = "medium";
-const RISK_HIGH: &str = "high";
-const APPROVAL_SUMMARY_LIMIT: usize = 300;
-const HEX_DIGITS: &[u8; 16] = b"0123456789abcdef";
-const REJECTED_BY_USER: &str = "用户拒绝了该工具调用。";
-const DENIED_BY_POLICY: &str = "策略禁止该工具调用。";
-const UNKNOWN_TOOL_PREFIX: &str = "未知工具：";
-const INVALID_ARGUMENTS_PREFIX: &str = "工具参数不是合法 JSON：";
-const TOOL_FAILED_PREFIX: &str = "工具执行失败：";
 const MISSING_PROVIDER_CALL: &str = "工具 ticket 缺少对应的 Provider 调用";
+const RECOVERY_FAILURE_REASON: &str = "recovered_after_crash";
+const CANCELLED_REASON: &str = "cancelled";
+const TELEMETRY_MODEL_ATTR: &str = "model";
 
-/// Harness 执行错误。
-#[derive(Debug, thiserror::Error)]
-pub enum HarnessError {
-    /// 存储操作失败。
-    #[error("存储错误：{0}")]
-    Store(#[from] StoreError),
-    /// Agent 状态机拒绝迁移或预算耗尽。
-    #[error("Agent 状态机错误：{0}")]
-    Agent(#[from] AgentRunError),
-    /// AgentSettings 校验失败。
-    #[error("Agent 设置错误：{0}")]
-    AgentSettings(#[from] AgentSettingsError),
-    /// HarnessSettings 校验失败。
-    #[error("Harness 设置错误：{0}")]
-    Settings(#[from] HarnessSettingsError),
-    /// Provider 尚未配置。
-    #[error("尚未配置可用的模型 Provider")]
-    ProviderNotConfigured,
-    /// Provider 调用或协议解析失败。
-    #[error("Provider 错误：{0}")]
-    Provider(#[from] ProviderError),
-    /// 审批等待失败。
-    #[error("审批错误：{0}")]
-    Approval(#[from] ApprovalError),
-    /// 工具上下文初始化失败。
-    #[error("工具上下文错误：{0}")]
-    ToolSetup(String),
-    /// 模型返回了空文本且没有工具调用。
-    #[error("模型返回空响应")]
-    EmptyModelResponse,
-    /// 上下文压缩失败。
-    #[error("上下文压缩失败：{0}")]
-    Compaction(&'static str),
-    /// 会话已有运行中的 turn。
-    #[error("会话已有运行中的 turn")]
-    ActiveTurnExists,
-    /// 当前 turn 已收到取消信号。
-    #[error("turn 已取消")]
-    Cancelled,
-    /// 内部不变量或映射失败。
-    #[error("内部错误：{0}")]
-    Internal(&'static str),
+/// Agent Loop 异步调用返回类型。
+pub type AgentLoopFuture<'a, T> =
+    std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send + 'a>>;
+
+/// 一次 Agent Loop 请求。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoopRequest {
+    /// 目标会话。
+    pub session_id: String,
+    /// 用户输入。
+    pub prompt: String,
 }
 
-impl HarnessError {
-    pub(crate) fn failure_code(&self) -> &'static str {
-        match self {
-            Self::Store(_) => "store_error",
-            Self::Agent(AgentRunError::StepBudgetExhausted { .. }) => "step_budget_exhausted",
-            Self::Agent(_) => "agent_error",
-            Self::AgentSettings(_) => "agent_settings_error",
-            Self::Settings(_) => "harness_settings_error",
-            Self::ProviderNotConfigured => "provider_not_configured",
-            Self::Provider(ProviderError::NotConfigured) => "provider_not_configured",
-            Self::Provider(ProviderError::Cancelled) => "provider_cancelled",
-            Self::Provider(_) => "provider_error",
-            Self::Approval(ApprovalError::Cancelled) => "approval_cancelled",
-            Self::Approval(_) => "approval_error",
-            Self::ToolSetup(_) => "tool_setup_error",
-            Self::EmptyModelResponse => "empty_model_response",
-            Self::Compaction(_) => "compaction_error",
-            Self::ActiveTurnExists => "active_turn_exists",
-            Self::Cancelled => "cancelled",
-            Self::Internal(_) => "internal_error",
-        }
+/// 可替换的 Agent Loop 端口。
+pub trait AgentLoop: Send + Sync {
+    /// 执行一轮完整 turn。
+    fn run(
+        &self,
+        request: LoopRequest,
+        cancel: watch::Receiver<bool>,
+    ) -> AgentLoopFuture<'_, Result<TurnStartResult, HarnessError>>;
+}
+
+/// Turn 协调错误。
+#[derive(Debug, thiserror::Error)]
+pub enum TurnError {
+    /// 存储访问失败。
+    #[error("存储错误：{0}")]
+    Store(#[from] StoreError),
+}
+
+/// 崩溃恢复动作。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RecoveryAction {
+    /// 将未完成 run 标记为终止，避免自动重放非幂等工具。
+    MarkedTerminated,
+}
+
+/// 单个被恢复的 run。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecoveredRun {
+    /// 被恢复的 run。
+    pub run_id: String,
+    /// 所属会话。
+    pub session_id: String,
+    /// 所属 turn。
+    pub turn_id: String,
+    /// 执行的恢复动作。
+    pub action: RecoveryAction,
+}
+
+/// 恢复报告。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RecoveryReport {
+    /// 本次启动恢复处理的 run 列表。
+    pub recovered: Vec<RecoveredRun>,
+}
+
+/// Turn 协调器端口：并发登记、取消与崩溃恢复。
+pub trait TurnCoordinator: Send + Sync {
+    /// 取消会话中运行中的 turn。
+    fn cancel_turn(&self, session_id: &str) -> bool;
+    /// 扫描未完成快照并安全终止。
+    fn recover_turns(&self) -> AgentLoopFuture<'_, Result<RecoveryReport, TurnError>>;
+}
+
+/// 管理每个会话至多一个运行中 turn 的注册表，并负责快照恢复。
+pub struct TurnRegistry {
+    active: Mutex<HashMap<String, watch::Sender<bool>>>,
+    snapshots: Option<Arc<dyn RunSnapshotRepository>>,
+    events: Option<Arc<dyn EventRepository>>,
+    clock: Arc<dyn Clock>,
+}
+
+impl Default for TurnRegistry {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
-/// 管理每个会话至多一个运行中 turn 的注册表。
-#[derive(Debug, Default)]
-pub struct TurnRegistry {
-    active: Mutex<HashMap<String, watch::Sender<bool>>>,
-}
-
 impl TurnRegistry {
-    /// 创建空 turn 注册表。
+    /// 创建仅内存登记的 turn 注册表。
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            active: Mutex::new(HashMap::new()),
+            snapshots: None,
+            events: None,
+            clock: Arc::new(SystemClock),
+        }
+    }
+
+    /// 创建支持崩溃恢复的 turn 注册表。
+    pub fn with_recovery(
+        snapshots: Arc<dyn RunSnapshotRepository>,
+        events: Arc<dyn EventRepository>,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
+        Self {
+            active: Mutex::new(HashMap::new()),
+            snapshots: Some(snapshots),
+            events: Some(events),
+            clock,
+        }
     }
 
     /// 尝试为会话登记一个 turn；已有运行中 turn 时返回 `ActiveTurnExists`。
@@ -164,6 +201,55 @@ impl TurnRegistry {
     }
 }
 
+impl TurnCoordinator for TurnRegistry {
+    fn cancel_turn(&self, session_id: &str) -> bool {
+        self.cancel(session_id)
+    }
+
+    fn recover_turns(&self) -> AgentLoopFuture<'_, Result<RecoveryReport, TurnError>> {
+        Box::pin(async move {
+            let (Some(snapshots), Some(events)) = (&self.snapshots, &self.events) else {
+                return Ok(RecoveryReport::default());
+            };
+            let incomplete = snapshots.list_incomplete().await?;
+            let mut recovered = Vec::with_capacity(incomplete.len());
+            let now = self.clock.now_ms();
+            for snapshot in incomplete {
+                let payload = json!({
+                    event_payload::RUN_ID: snapshot.run_id,
+                    event_payload::TURN_ID: snapshot.turn_id,
+                    event_payload::REASON: RECOVERY_FAILURE_REASON,
+                    event_payload::MODEL_CALLS: snapshot.model_calls,
+                });
+                if let Err(error) = events
+                    .append_event(&snapshot.session_id, EventKind::TurnFailed, payload)
+                    .await
+                {
+                    tracing::warn!(
+                        run_id = %snapshot.run_id,
+                        error = %error,
+                        "恢复未完成 run 时记录 TurnFailed 事件失败"
+                    );
+                }
+                snapshots
+                    .save(
+                        snapshot
+                            .clone()
+                            .finish(Some(RECOVERY_FAILURE_REASON.to_owned()), now),
+                    )
+                    .await?;
+                recovered.push(RecoveredRun {
+                    run_id: snapshot.run_id,
+                    session_id: snapshot.session_id,
+                    turn_id: snapshot.turn_id,
+                    action: RecoveryAction::MarkedTerminated,
+                });
+            }
+            Ok(RecoveryReport { recovered })
+        })
+    }
+}
+
 /// 活动 turn 的 RAII 守卫；析构时从注册表移除会话条目。
 pub struct TurnGuard {
     registry: Arc<TurnRegistry>,
@@ -181,41 +267,119 @@ impl Drop for TurnGuard {
     }
 }
 
-/// 驱动 `AgentRun` 完成一次完整 turn 的执行器。
+/// 基于 `AgentRun` 状态机的 Agent Loop 实现。
 #[derive(Clone)]
-pub struct AgentDriver {
-    store: Store,
+pub struct StateMachineAgentLoop {
+    sessions: Arc<dyn SessionRepository>,
+    messages: Arc<dyn MessageRepository>,
+    events: Arc<dyn EventRepository>,
+    compactions: Arc<dyn CompactionRepository>,
+    run_snapshots: Arc<dyn RunSnapshotRepository>,
     provider: Arc<dyn ChatProvider>,
-    tools: Arc<ToolRegistry>,
-    policy: Arc<PolicyEngine>,
-    approvals: Arc<dyn ApprovalGateway>,
+    context: Arc<dyn ContextAssembler>,
+    compaction: Arc<dyn CompactionEngine>,
+    tools: Arc<dyn ToolRegistry>,
+    executor: Arc<dyn ToolExecutor>,
     settings: Arc<HarnessSettings>,
+    clock: Arc<dyn Clock>,
+    ids: Arc<dyn IdGenerator>,
+    telemetry: Arc<dyn TelemetrySink>,
 }
 
-impl AgentDriver {
-    /// 创建 Driver；所有依赖均通过端口注入，便于用 Mock 测试。
+/// 兼容旧类型的别名。
+pub type AgentDriver = StateMachineAgentLoop;
+
+impl StateMachineAgentLoop {
+    /// 使用 Store 与显式端口兼容构造 Driver（测试与旧调用路径）。
     pub fn new(
         store: Store,
         provider: Arc<dyn ChatProvider>,
-        tools: Arc<ToolRegistry>,
-        policy: Arc<PolicyEngine>,
-        approvals: Arc<dyn ApprovalGateway>,
+        tools: Arc<dyn ToolRegistry>,
+        policy: Arc<dyn PolicyEvaluator>,
+        approvals: Arc<dyn crate::harness::approval::ApprovalGateway>,
         settings: Arc<HarnessSettings>,
     ) -> Self {
+        let repositories = store.repositories().clone();
+        let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+        let ids: Arc<dyn IdGenerator> = Arc::new(UuidIdGenerator);
+        let telemetry: Arc<dyn TelemetrySink> = Arc::new(InMemoryTelemetry::new());
+        let estimator: Arc<dyn TokenEstimator> = Arc::new(ApproxTokenEstimator::default());
+        let context: Arc<dyn ContextAssembler> =
+            Arc::new(DefaultContextAssembler::builtin(Arc::clone(&estimator)));
+        let compaction: Arc<dyn CompactionEngine> = Arc::new(DefaultCompactionEngine::new(
+            repositories.messages.clone(),
+            repositories.compactions.clone(),
+            Arc::clone(&estimator),
+            Arc::new(RecentTokenCutPointSelector),
+            Arc::new(ProviderSummaryGenerator::new(Arc::clone(&provider))),
+            Arc::clone(&clock),
+        ));
+        let config_service: Arc<dyn crate::config_system::ConfigResolver> = Arc::new(
+            ConfigService::new(Arc::new(store.clone()), Arc::new(DefaultConfigValidator)),
+        );
+        let executions = Arc::new(ExecutionEnvironmentResolver::new(
+            Arc::new(ExecutionEnvironmentRegistry::builtin()),
+            config_service,
+        ));
+        let policy: Arc<dyn PolicyEvaluator> = Arc::new(PolicyPipeline::builtin(policy));
+        let result_policy = Arc::new(DefaultToolResultPolicy::new(
+            settings.max_tool_output_chars,
+            Some(repositories.spills.clone()),
+        ));
+        let executor: Arc<dyn ToolExecutor> =
+            Arc::new(DefaultToolExecutor::new(ToolExecutorDeps {
+                tools: Arc::clone(&tools),
+                policy,
+                approvals,
+                executions,
+                validator: Arc::new(JsonSchemaValidator),
+                result_policy,
+                events: repositories.events.clone(),
+                approval_store: Some(repositories.approvals.clone()),
+                settings: Arc::clone(&settings),
+                clock: Arc::clone(&clock),
+                ids: Arc::clone(&ids),
+                telemetry: Arc::clone(&telemetry),
+            }));
         Self {
-            store,
+            sessions: repositories.sessions.clone(),
+            messages: repositories.messages.clone(),
+            events: repositories.events.clone(),
+            compactions: repositories.compactions.clone(),
+            run_snapshots: repositories.run_snapshots.clone(),
             provider,
+            context,
+            compaction,
             tools,
-            policy,
-            approvals,
+            executor,
             settings,
+            clock,
+            ids,
+            telemetry,
+        }
+    }
+
+    /// 从已装配的 [`Harness`] 克隆全部端口构造 Loop。
+    pub fn from_harness(harness: &Harness) -> Self {
+        Self {
+            sessions: harness.repositories.sessions.clone(),
+            messages: harness.repositories.messages.clone(),
+            events: harness.repositories.events.clone(),
+            compactions: harness.repositories.compactions.clone(),
+            run_snapshots: harness.repositories.run_snapshots.clone(),
+            provider: Arc::clone(&harness.provider),
+            context: Arc::clone(&harness.context),
+            compaction: Arc::clone(&harness.compaction),
+            tools: Arc::clone(&harness.tools),
+            executor: Arc::clone(&harness.executor),
+            settings: Arc::clone(&harness.settings),
+            clock: Arc::clone(&harness.clock),
+            ids: Arc::clone(&harness.ids),
+            telemetry: Arc::clone(&harness.telemetry),
         }
     }
 
     /// 执行一轮对话：用户输入 → 模型 → 工具/审批 → 模型 → 最终答复。
-    ///
-    /// 所有消息、工具结果与生命周期事件都会持久化；取消时返回
-    /// `TurnResultStatus::Cancelled`，错误时追加 `TurnFailed` 事件并返回错误。
     pub async fn run_turn(
         &self,
         session_id: &str,
@@ -224,54 +388,76 @@ impl AgentDriver {
     ) -> Result<TurnStartResult, HarnessError> {
         self.settings.validate()?;
         let session = self
-            .store
+            .sessions
             .get_session(session_id)
             .await?
             .ok_or_else(|| StoreError::SessionNotFound(session_id.to_owned()))?;
-        let run_id = uuid::Uuid::new_v4().to_string();
-        let turn_id = uuid::Uuid::new_v4().to_string();
+        let run_id = self.ids.new_id();
+        let turn_id = self.ids.new_id();
         let config =
             AgentRunConfig::from_settings(&run_id, session_id, &turn_id, &self.settings.agent)?;
         let mut run = AgentRun::new(config);
+        let turn_span = self
+            .telemetry
+            .span(SpanSpec::new("turn").with_attribute("session_id", session_id));
+        let turn_started = Instant::now();
 
-        self.store
+        self.messages
             .append_message(session_id, MessageRole::User, prompt, Vec::new(), None)
             .await?;
         self.append_event(
             session_id,
             EventKind::TurnStarted,
-            payload(&[
-                (event_payload::RUN_ID, Value::String(run_id.clone())),
-                (event_payload::TURN_ID, Value::String(turn_id.clone())),
-            ]),
+            json!({
+                event_payload::RUN_ID: run_id,
+                event_payload::TURN_ID: turn_id,
+            }),
         )
         .await?;
+        self.save_snapshot(RunSnapshot::new(
+            &run_id,
+            session_id,
+            &turn_id,
+            phase_name(run.phase()),
+            run.model_calls(),
+            Vec::new(),
+            self.clock.now_ms(),
+        ))
+        .await?;
+        self.telemetry.counter("turn.started", 1, &[]);
 
         let result = self
-            .run_loop(
-                session_id,
-                &session.cwd,
-                &run_id,
-                &turn_id,
-                &mut run,
-                cancel,
-            )
+            .run_loop(&session, &run_id, &turn_id, &mut run, cancel)
             .await;
+        let duration_ms = turn_started.elapsed().as_secs_f64() * 1_000.0;
+        self.telemetry
+            .histogram_ms("turn.latency_ms", duration_ms, &[]);
 
         match result {
-            Ok(outcome) => Ok(outcome),
+            Ok(outcome) => {
+                turn_span.finish(SpanStatus::Ok);
+                Ok(outcome)
+            }
             Err(HarnessError::Cancelled) => {
                 let _ = run.cancel();
                 self.append_event(
                     session_id,
                     EventKind::TurnCancelled,
-                    payload(&[
-                        (event_payload::RUN_ID, Value::String(run_id.clone())),
-                        (event_payload::TURN_ID, Value::String(turn_id.clone())),
-                        (event_payload::MODEL_CALLS, Value::from(run.model_calls())),
-                    ]),
+                    json!({
+                        event_payload::RUN_ID: run_id,
+                        event_payload::TURN_ID: turn_id,
+                        event_payload::MODEL_CALLS: run.model_calls(),
+                    }),
                 )
                 .await?;
+                let snapshot = self.build_snapshot(&run_id, session_id, &turn_id, &run, Vec::new());
+                let _ = self
+                    .save_snapshot(
+                        snapshot.finish(Some(CANCELLED_REASON.to_owned()), self.clock.now_ms()),
+                    )
+                    .await;
+                self.telemetry.counter("turn.cancelled", 1, &[]);
+                turn_span.finish(SpanStatus::Error(CANCELLED_REASON.to_owned()));
                 Ok(TurnStartResult {
                     run_id,
                     turn_id,
@@ -281,22 +467,28 @@ impl AgentDriver {
                 })
             }
             Err(error) => {
-                // 失败事件只记录稳定错误码，不把可能包含敏感内容的原始错误写入事件。
+                let failure_code = error.failure_code();
                 let _ = self
                     .append_event(
                         session_id,
                         EventKind::TurnFailed,
-                        payload(&[
-                            (event_payload::RUN_ID, Value::String(run_id)),
-                            (event_payload::TURN_ID, Value::String(turn_id)),
-                            (
-                                event_payload::REASON,
-                                Value::String(error.failure_code().to_owned()),
-                            ),
-                            (event_payload::MODEL_CALLS, Value::from(run.model_calls())),
-                        ]),
+                        json!({
+                            event_payload::RUN_ID: run_id,
+                            event_payload::TURN_ID: turn_id,
+                            event_payload::REASON: failure_code,
+                            event_payload::MODEL_CALLS: run.model_calls(),
+                        }),
                     )
                     .await;
+                let snapshot = self.build_snapshot(&run_id, session_id, &turn_id, &run, Vec::new());
+                let _ = self
+                    .save_snapshot(
+                        snapshot.finish(Some(failure_code.to_owned()), self.clock.now_ms()),
+                    )
+                    .await;
+                self.telemetry
+                    .counter("turn.failed", 1, &[("reason", failure_code)]);
+                turn_span.finish(SpanStatus::Error(failure_code.to_owned()));
                 Err(error)
             }
         }
@@ -304,15 +496,13 @@ impl AgentDriver {
 
     async fn run_loop(
         &self,
-        session_id: &str,
-        cwd: &str,
+        session: &Session,
         run_id: &str,
         turn_id: &str,
         run: &mut AgentRun,
         cancel: watch::Receiver<bool>,
     ) -> Result<TurnStartResult, HarnessError> {
         let mut pending_tool_calls: Vec<ProviderToolCall> = Vec::new();
-
         loop {
             if *cancel.borrow() {
                 return Err(HarnessError::Cancelled);
@@ -320,40 +510,90 @@ impl AgentDriver {
             let step = run.next_step()?;
             match step {
                 AgentRunStep::CallModel { .. } => {
-                    let mut stored_messages = self.store.list_messages(session_id).await?;
-                    let mut compaction = self.store.latest_compaction(session_id).await?;
+                    let mut messages = self.messages.list_messages(&session.id).await?;
+                    let mut compaction = self.compactions.latest_compaction(&session.id).await?;
                     let tools = self.tools.definitions();
-                    if needs_compaction(
-                        &self.settings,
-                        &stored_messages,
-                        compaction.as_ref(),
-                        &tools,
-                    ) && let Some(updated) = compact_session(
-                        &self.store,
-                        self.provider.as_ref(),
-                        &self.settings,
-                        session_id,
-                        None,
-                        cancel.clone(),
-                    )
-                    .await?
+                    let estimated = self.context.estimate(&ContextRequest {
+                        system_prompt: &self.settings.system_prompt,
+                        messages: &messages,
+                        compaction: compaction.as_ref(),
+                        tools: &tools,
+                    });
+                    if self.settings.auto_compact
+                        && estimated >= self.settings.effective_context_limit()
                     {
-                        compaction = Some(updated);
-                        stored_messages = self.store.list_messages(session_id).await?;
+                        let policy = self.compaction_policy(tools.clone());
+                        match self
+                            .compaction
+                            .compact(
+                                CompactionRequest {
+                                    session_id: session.id.clone(),
+                                    instructions: None,
+                                    policy,
+                                },
+                                cancel.clone(),
+                            )
+                            .await
+                        {
+                            Ok(_) => {
+                                compaction =
+                                    self.compactions.latest_compaction(&session.id).await?;
+                                messages = self.messages.list_messages(&session.id).await?;
+                                self.telemetry.counter("compaction.auto", 1, &[]);
+                            }
+                            Err(CompactionError::Cancelled) => {
+                                return Err(HarnessError::Cancelled);
+                            }
+                            Err(error) => return Err(HarnessError::Compaction(error)),
+                        }
                     }
+                    let projection = self.context.assemble(&ContextRequest {
+                        system_prompt: &self.settings.system_prompt,
+                        messages: &messages,
+                        compaction: compaction.as_ref(),
+                        tools: &tools,
+                    });
                     let request = ChatRequest {
                         model: self.settings.default_model.clone(),
-                        messages: build_chat_messages(
-                            &self.settings.system_prompt,
-                            &stored_messages,
-                            compaction.as_ref(),
-                        ),
+                        messages: projection.messages,
                         tools,
                     };
+                    let model_span =
+                        self.telemetry
+                            .span(SpanSpec::new("model.call").with_attribute(
+                                TELEMETRY_MODEL_ATTR,
+                                self.settings.default_model.clone(),
+                            ));
+                    let model_started = Instant::now();
                     let response = match self.provider.complete(request, cancel.clone()).await {
-                        Ok(response) => response,
-                        Err(ProviderError::Cancelled) => return Err(HarnessError::Cancelled),
-                        Err(error) => return Err(error.into()),
+                        Ok(response) => {
+                            self.telemetry.histogram_ms(
+                                "model.latency_ms",
+                                model_started.elapsed().as_secs_f64() * 1_000.0,
+                                &[(TELEMETRY_MODEL_ATTR, self.settings.default_model.as_str())],
+                            );
+                            self.telemetry.counter(
+                                "tokens.input",
+                                response.usage.input_tokens,
+                                &[(TELEMETRY_MODEL_ATTR, self.settings.default_model.as_str())],
+                            );
+                            self.telemetry.counter(
+                                "tokens.output",
+                                response.usage.output_tokens,
+                                &[(TELEMETRY_MODEL_ATTR, self.settings.default_model.as_str())],
+                            );
+                            model_span.finish(SpanStatus::Ok);
+                            response
+                        }
+                        Err(ProviderError::Cancelled) => {
+                            model_span.finish(SpanStatus::Error(CANCELLED_REASON.to_owned()));
+                            return Err(HarnessError::Cancelled);
+                        }
+                        Err(error) => {
+                            model_span
+                                .finish(SpanStatus::Error(error.failure_kind_name().to_owned()));
+                            return Err(HarnessError::Provider(error));
+                        }
                     };
 
                     if response.tool_calls.is_empty() {
@@ -361,9 +601,9 @@ impl AgentDriver {
                         if content.trim().is_empty() {
                             return Err(HarnessError::EmptyModelResponse);
                         }
-                        self.store
+                        self.messages
                             .append_message(
-                                session_id,
+                                &session.id,
                                 MessageRole::Assistant,
                                 content.clone(),
                                 Vec::new(),
@@ -371,16 +611,24 @@ impl AgentDriver {
                             )
                             .await?;
                         self.append_event(
-                            session_id,
+                            &session.id,
                             EventKind::AssistantMessage,
-                            payload(&[
-                                (event_payload::RUN_ID, Value::String(run_id.to_owned())),
-                                (event_payload::TURN_ID, Value::String(turn_id.to_owned())),
-                                (event_payload::CONTENT, Value::String(content.clone())),
-                            ]),
+                            json!({
+                                event_payload::RUN_ID: run_id,
+                                event_payload::TURN_ID: turn_id,
+                                event_payload::CONTENT: content,
+                            }),
                         )
                         .await?;
                         run.record_model_response(Vec::new(), Some(content))?;
+                        self.save_snapshot(self.build_snapshot(
+                            run_id,
+                            &session.id,
+                            turn_id,
+                            run,
+                            Vec::new(),
+                        ))
+                        .await?;
                         continue;
                     }
 
@@ -393,11 +641,11 @@ impl AgentDriver {
                             arguments: call.arguments.clone(),
                         })
                         .collect();
-                    self.store
+                    self.messages
                         .append_message(
-                            session_id,
+                            &session.id,
                             MessageRole::Assistant,
-                            response.content.unwrap_or_default(),
+                            response.content.clone().unwrap_or_default(),
                             call_specs,
                             None,
                         )
@@ -405,19 +653,28 @@ impl AgentDriver {
 
                     let mut tickets = Vec::with_capacity(response.tool_calls.len());
                     for (index, call) in response.tool_calls.iter().enumerate() {
-                        let call_index = u32::try_from(index)
-                            .map_err(|_| HarnessError::Internal("工具调用数量超过 u32 上限"))?;
+                        let call_index = u32::try_from(index).map_err(|_| {
+                            HarnessError::Internal("工具调用数量超过 u32 上限".to_owned())
+                        })?;
                         tickets.push(ToolTicket {
-                            id: uuid::Uuid::new_v4().to_string(),
+                            id: self.ids.new_id(),
                             run_id: run_id.to_owned(),
                             call_index,
                             tool_name: call.name.clone(),
                             arguments_digest: arguments_digest(&call.arguments),
-                            issued_at_ms: now_ms(),
+                            issued_at_ms: self.clock.now_ms(),
                         });
                     }
                     pending_tool_calls = response.tool_calls;
                     run.record_model_response(tickets, None)?;
+                    self.save_snapshot(self.build_snapshot(
+                        run_id,
+                        &session.id,
+                        turn_id,
+                        run,
+                        pending_tool_calls.clone(),
+                    ))
+                    .await?;
                 }
                 AgentRunStep::CallTools { tickets } => {
                     for ticket in tickets {
@@ -427,49 +684,85 @@ impl AgentDriver {
                         let call = pending_tool_calls
                             .get(ticket.call_index as usize)
                             .cloned()
-                            .ok_or(HarnessError::Internal(MISSING_PROVIDER_CALL))?;
-                        let output = self
-                            .execute_tool_call(
-                                session_id,
-                                cwd,
-                                run_id,
-                                turn_id,
-                                &call,
+                            .ok_or_else(|| {
+                                HarnessError::Internal(MISSING_PROVIDER_CALL.to_owned())
+                            })?;
+                        let effective_scope = EffectiveScope {
+                            project_id: Some(session.project_id.clone()),
+                            mode: None,
+                            agent_profile: None,
+                            session_id: Some(session.id.clone()),
+                        };
+                        let policy_scope = PolicyScope {
+                            project_id: Some(session.project_id.clone()),
+                            mode: None,
+                            agent_profile: None,
+                            session_id: Some(session.id.clone()),
+                        };
+                        let record = self
+                            .executor
+                            .execute(
+                                ToolExecutionRequest {
+                                    session_id: session.id.clone(),
+                                    cwd: PathBuf::from(&session.cwd),
+                                    run_id: run_id.to_owned(),
+                                    turn_id: turn_id.to_owned(),
+                                    call_index: ticket.call_index,
+                                    call: call.clone(),
+                                    policy_scope,
+                                    effective_scope,
+                                    controller_epoch: session
+                                        .controller
+                                        .as_ref()
+                                        .map(|controller| controller.lease_epoch),
+                                },
                                 cancel.clone(),
                             )
                             .await?;
-                        self.store
+                        self.messages
                             .append_message(
-                                session_id,
+                                &session.id,
                                 MessageRole::Tool,
-                                output.content.clone(),
+                                record.output.content.clone(),
                                 Vec::new(),
                                 Some(call.id.clone()),
                             )
                             .await?;
                         run.record_tool_result(ToolResult {
                             ticket_id: ticket.id,
-                            output: output.content,
-                            is_error: output.is_error,
+                            output: record.output.content,
+                            is_error: record.output.is_error,
                         })?;
+                        pending_tool_calls.retain(|pending| pending.id != call.id);
+                        self.save_snapshot(self.build_snapshot(
+                            run_id,
+                            &session.id,
+                            turn_id,
+                            run,
+                            pending_tool_calls.clone(),
+                        ))
+                        .await?;
                     }
                     pending_tool_calls.clear();
                 }
                 AgentRunStep::Done { final_response } => {
                     self.append_event(
-                        session_id,
+                        &session.id,
                         EventKind::TurnCompleted,
-                        payload(&[
-                            (event_payload::RUN_ID, Value::String(run_id.to_owned())),
-                            (event_payload::TURN_ID, Value::String(turn_id.to_owned())),
-                            (
-                                event_payload::CONTENT,
-                                Value::String(final_response.clone()),
-                            ),
-                            (event_payload::MODEL_CALLS, Value::from(run.model_calls())),
-                        ]),
+                        json!({
+                            event_payload::RUN_ID: run_id,
+                            event_payload::TURN_ID: turn_id,
+                            event_payload::CONTENT: final_response,
+                            event_payload::MODEL_CALLS: run.model_calls(),
+                        }),
                     )
                     .await?;
+                    self.save_snapshot(
+                        self.build_snapshot(run_id, &session.id, turn_id, run, Vec::new())
+                            .finish(None, self.clock.now_ms()),
+                    )
+                    .await?;
+                    self.telemetry.counter("turn.completed", 1, &[]);
                     return Ok(TurnStartResult {
                         run_id: run_id.to_owned(),
                         turn_id: turn_id.to_owned(),
@@ -482,225 +775,38 @@ impl AgentDriver {
         }
     }
 
-    async fn execute_tool_call(
-        &self,
-        session_id: &str,
-        cwd: &str,
-        run_id: &str,
-        turn_id: &str,
-        call: &ProviderToolCall,
-        cancel: watch::Receiver<bool>,
-    ) -> Result<ToolOutput, HarnessError> {
-        let Some(tool) = self.tools.get(&call.name) else {
-            let output = ToolOutput {
-                content: format!("{UNKNOWN_TOOL_PREFIX}{}", call.name),
-                is_error: true,
-            };
-            self.record_tool_event(
-                session_id,
-                EventKind::ToolCallCompleted,
-                run_id,
-                turn_id,
-                &call.id,
-                &call.name,
-                STATUS_UNKNOWN_TOOL,
-            )
-            .await?;
-            return Ok(output);
-        };
-
-        let arguments: Value = match serde_json::from_str(&call.arguments) {
-            Ok(arguments) => arguments,
-            Err(error) => {
-                let output = ToolOutput {
-                    content: format!("{INVALID_ARGUMENTS_PREFIX}{error}"),
-                    is_error: true,
-                };
-                self.record_tool_event(
-                    session_id,
-                    EventKind::ToolCallCompleted,
-                    run_id,
-                    turn_id,
-                    &call.id,
-                    &call.name,
-                    STATUS_INVALID_ARGUMENTS,
-                )
-                .await?;
-                return Ok(output);
-            }
-        };
-
-        let risk = tool.risk();
-        let action = self.policy.decide(tool.name(), risk);
-        if action == PolicyAction::Deny {
-            self.record_tool_event(
-                session_id,
-                EventKind::ToolCallCompleted,
-                run_id,
-                turn_id,
-                &call.id,
-                &call.name,
-                STATUS_DENIED,
-            )
-            .await?;
-            return Ok(ToolOutput {
-                content: DENIED_BY_POLICY.to_owned(),
-                is_error: true,
-            });
+    fn compaction_policy(&self, tools: Vec<ToolDefinition>) -> CompactionPolicy {
+        CompactionPolicy {
+            system_prompt: self.settings.system_prompt.clone(),
+            model: self.settings.default_model.clone(),
+            keep_recent_tokens: self.settings.keep_recent_tokens,
+            max_input_chars: self.settings.max_compaction_input_chars,
+            tools,
         }
-
-        if action == PolicyAction::Ask {
-            let approval_id = uuid::Uuid::new_v4().to_string();
-            let summary = format!(
-                "工具 {} 请求执行（风险 {}），参数：{}",
-                tool.name(),
-                risk_label(risk),
-                truncate_chars(&call.arguments, APPROVAL_SUMMARY_LIMIT)
-            );
-            self.append_event(
-                session_id,
-                EventKind::ApprovalRequested,
-                payload(&[
-                    (event_payload::RUN_ID, Value::String(run_id.to_owned())),
-                    (event_payload::TURN_ID, Value::String(turn_id.to_owned())),
-                    (
-                        event_payload::APPROVAL_ID,
-                        Value::String(approval_id.clone()),
-                    ),
-                    (event_payload::TOOL_CALL_ID, Value::String(call.id.clone())),
-                    (event_payload::TOOL_NAME, Value::String(call.name.clone())),
-                    (
-                        event_payload::RISK,
-                        Value::String(risk_label(risk).to_owned()),
-                    ),
-                    (event_payload::SUMMARY, Value::String(summary.clone())),
-                ]),
-            )
-            .await?;
-
-            let decision = match self
-                .approvals
-                .request_approval(
-                    ApprovalPrompt {
-                        id: approval_id.clone(),
-                        session_id: session_id.to_owned(),
-                        run_id: run_id.to_owned(),
-                        tool_call_id: call.id.clone(),
-                        tool_name: call.name.clone(),
-                        risk,
-                        summary,
-                    },
-                    cancel.clone(),
-                )
-                .await
-            {
-                Ok(decision) => decision,
-                Err(ApprovalError::Cancelled) => return Err(HarnessError::Cancelled),
-                Err(error) => return Err(error.into()),
-            };
-            self.append_event(
-                session_id,
-                EventKind::ApprovalResolved,
-                payload(&[
-                    (event_payload::RUN_ID, Value::String(run_id.to_owned())),
-                    (event_payload::TURN_ID, Value::String(turn_id.to_owned())),
-                    (event_payload::APPROVAL_ID, Value::String(approval_id)),
-                    (event_payload::TOOL_CALL_ID, Value::String(call.id.clone())),
-                    (
-                        event_payload::DECISION,
-                        Value::String(decision_label(decision).to_owned()),
-                    ),
-                ]),
-            )
-            .await?;
-            if decision == ApprovalDecision::Deny {
-                self.record_tool_event(
-                    session_id,
-                    EventKind::ToolCallCompleted,
-                    run_id,
-                    turn_id,
-                    &call.id,
-                    &call.name,
-                    STATUS_REJECTED,
-                )
-                .await?;
-                return Ok(ToolOutput {
-                    content: REJECTED_BY_USER.to_owned(),
-                    is_error: true,
-                });
-            }
-        }
-
-        if *cancel.borrow() {
-            return Err(HarnessError::Cancelled);
-        }
-        self.record_tool_event(
-            session_id,
-            EventKind::ToolCallStarted,
-            run_id,
-            turn_id,
-            &call.id,
-            &call.name,
-            STATUS_OK,
-        )
-        .await?;
-        let context = ToolContext::new(cwd, Arc::clone(&self.settings), cancel)
-            .map_err(|error| HarnessError::ToolSetup(error.to_string()))?;
-        let output = match tool.execute(&context, arguments).await {
-            Ok(output) => output,
-            Err(ToolError::Cancelled) => return Err(HarnessError::Cancelled),
-            Err(error) => ToolOutput {
-                content: format!("{TOOL_FAILED_PREFIX}{error}"),
-                is_error: true,
-            },
-        };
-        let status = if output.is_error {
-            STATUS_ERROR
-        } else {
-            STATUS_OK
-        };
-        self.record_tool_event(
-            session_id,
-            EventKind::ToolCallCompleted,
-            run_id,
-            turn_id,
-            &call.id,
-            &call.name,
-            status,
-        )
-        .await?;
-        Ok(output)
     }
 
-    #[allow(clippy::too_many_arguments)]
-    async fn record_tool_event(
+    fn build_snapshot(
         &self,
-        session_id: &str,
-        kind: EventKind,
         run_id: &str,
+        session_id: &str,
         turn_id: &str,
-        tool_call_id: &str,
-        tool_name: &str,
-        status: &str,
-    ) -> Result<(), HarnessError> {
-        self.append_event(
+        run: &AgentRun,
+        pending_tool_calls: Vec<ProviderToolCall>,
+    ) -> RunSnapshot {
+        RunSnapshot::new(
+            run_id,
             session_id,
-            kind,
-            payload(&[
-                (event_payload::RUN_ID, Value::String(run_id.to_owned())),
-                (event_payload::TURN_ID, Value::String(turn_id.to_owned())),
-                (
-                    event_payload::TOOL_CALL_ID,
-                    Value::String(tool_call_id.to_owned()),
-                ),
-                (
-                    event_payload::TOOL_NAME,
-                    Value::String(tool_name.to_owned()),
-                ),
-                (event_payload::STATUS, Value::String(status.to_owned())),
-            ]),
+            turn_id,
+            phase_name(run.phase()),
+            run.model_calls(),
+            pending_tool_calls,
+            self.clock.now_ms(),
         )
-        .await
+    }
+
+    async fn save_snapshot(&self, snapshot: RunSnapshot) -> Result<(), HarnessError> {
+        self.run_snapshots.save(snapshot).await?;
+        Ok(())
     }
 
     async fn append_event(
@@ -709,49 +815,32 @@ impl AgentDriver {
         kind: EventKind,
         payload: Value,
     ) -> Result<(), HarnessError> {
-        self.store.append_event(session_id, kind, payload).await?;
+        self.events.append_event(session_id, kind, payload).await?;
         Ok(())
     }
 }
 
-fn payload(pairs: &[(&str, Value)]) -> Value {
-    let mut object = serde_json::Map::new();
-    for (key, value) in pairs {
-        object.insert((*key).to_owned(), value.clone());
-    }
-    Value::Object(object)
-}
-
-fn arguments_digest(raw: &str) -> String {
-    let digest = digest(&SHA256, raw.as_bytes());
-    let mut encoded = String::with_capacity(digest.as_ref().len() * 2);
-    for byte in digest.as_ref() {
-        encoded.push(HEX_DIGITS[usize::from(byte >> 4)] as char);
-        encoded.push(HEX_DIGITS[usize::from(byte & 0x0f)] as char);
-    }
-    encoded
-}
-
-fn truncate_chars(value: &str, limit: usize) -> String {
-    if value.chars().count() <= limit {
-        return value.to_owned();
-    }
-    let mut truncated: String = value.chars().take(limit).collect();
-    truncated.push_str("...");
-    truncated
-}
-
-fn risk_label(risk: ApprovalRisk) -> &'static str {
-    match risk {
-        ApprovalRisk::Low => RISK_LOW,
-        ApprovalRisk::Medium => RISK_MEDIUM,
-        ApprovalRisk::High => RISK_HIGH,
+impl AgentLoop for StateMachineAgentLoop {
+    fn run(
+        &self,
+        request: LoopRequest,
+        cancel: watch::Receiver<bool>,
+    ) -> AgentLoopFuture<'_, Result<TurnStartResult, HarnessError>> {
+        Box::pin(async move {
+            self.run_turn(&request.session_id, request.prompt, cancel)
+                .await
+        })
     }
 }
 
-fn decision_label(decision: ApprovalDecision) -> &'static str {
-    match decision {
-        ApprovalDecision::Allow => APPROVAL_DECISION_ALLOW,
-        ApprovalDecision::Deny => APPROVAL_DECISION_DENY,
+fn phase_name(phase: &RunPhase) -> &'static str {
+    match phase {
+        RunPhase::Ready => "ready",
+        RunPhase::AwaitingModel { .. } => "awaiting_model",
+        RunPhase::ToolsReady { .. } => "tools_ready",
+        RunPhase::AwaitingToolResults { .. } => "awaiting_tool_results",
+        RunPhase::Completed => "completed",
+        RunPhase::Cancelled => "cancelled",
+        RunPhase::Failed { .. } => "failed",
     }
 }

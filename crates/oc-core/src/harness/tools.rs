@@ -10,18 +10,17 @@ use std::future::Future;
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::pin::Pin;
-use std::process::Stdio;
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, RwLock};
 
 use oc_protocol::{ApprovalRisk, tools as tool_names};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use tokio::process::Command;
 use tokio::sync::watch;
-use tokio::time::timeout;
 
+use crate::harness::execution::{
+    ExecutionEnvironment, ExecutionEnvironmentError, ExecutionRequest,
+};
 use crate::harness::provider::ToolDefinition;
 use crate::harness::settings::HarnessSettings;
 
@@ -66,6 +65,9 @@ pub enum ToolError {
     /// 执行被取消信号中止。
     #[error("工具执行已取消")]
     Cancelled,
+    /// 执行环境不可用或执行失败。
+    #[error("执行环境错误：{0}")]
+    ExecutionEnvironment(String),
 }
 
 /// 工具执行上下文。
@@ -77,6 +79,8 @@ pub struct ToolContext {
     pub settings: Arc<HarnessSettings>,
     /// 当前 turn 的取消信号。
     pub cancel: watch::Receiver<bool>,
+    /// 已解析的执行环境（默认真实环境，可能为沙箱环境）。
+    pub execution: Arc<dyn ExecutionEnvironment>,
 }
 
 impl ToolContext {
@@ -85,6 +89,7 @@ impl ToolContext {
         cwd: impl AsRef<Path>,
         settings: Arc<HarnessSettings>,
         cancel: watch::Receiver<bool>,
+        execution: Arc<dyn ExecutionEnvironment>,
     ) -> Result<Self, ToolError> {
         let cwd = fs::canonicalize(cwd).map_err(|error| ToolError::Io(error.to_string()))?;
         if !cwd.is_dir() {
@@ -94,8 +99,37 @@ impl ToolContext {
             cwd,
             settings,
             cancel,
+            execution,
         })
     }
+}
+
+/// 工具能力声明，供调度器与策略决定并发/权限。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ToolCapabilities {
+    /// 是否只读。
+    pub read_only: bool,
+    /// 是否修改工作区。
+    pub mutating: bool,
+    /// 是否访问网络。
+    pub network: bool,
+    /// 是否启动进程。
+    pub process: bool,
+}
+
+/// 工具的完整声明。
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolSpec {
+    /// 工具名称。
+    pub name: String,
+    /// 用途描述。
+    pub description: String,
+    /// 参数 JSON Schema。
+    pub parameters: Value,
+    /// 默认风险等级。
+    pub risk: ApprovalRisk,
+    /// 能力声明。
+    pub capabilities: ToolCapabilities,
 }
 
 /// 可执行工具接口。
@@ -108,6 +142,29 @@ pub trait Tool: Send + Sync {
     fn parameters_schema(&self) -> Value;
     /// 默认风险等级。
     fn risk(&self) -> ApprovalRisk;
+    /// 工具能力声明；默认按风险推断。
+    fn capabilities(&self) -> ToolCapabilities {
+        match self.risk() {
+            ApprovalRisk::Low => ToolCapabilities {
+                read_only: true,
+                ..ToolCapabilities::default()
+            },
+            ApprovalRisk::Medium | ApprovalRisk::High => ToolCapabilities {
+                mutating: true,
+                ..ToolCapabilities::default()
+            },
+        }
+    }
+    /// 汇总后的工具声明。
+    fn spec(&self) -> ToolSpec {
+        ToolSpec {
+            name: self.name().to_owned(),
+            description: self.description().to_owned(),
+            parameters: self.parameters_schema(),
+            risk: self.risk(),
+            capabilities: self.capabilities(),
+        }
+    }
     /// 执行工具。
     fn execute<'a>(
         &'a self,
@@ -116,13 +173,27 @@ pub trait Tool: Send + Sync {
     ) -> ToolFuture<'a, Result<ToolOutput, ToolError>>;
 }
 
-/// 工具注册表。
-#[derive(Clone, Default)]
-pub struct ToolRegistry {
-    tools: BTreeMap<String, Arc<dyn Tool>>,
+/// 工具注册表端口。
+pub trait ToolRegistry: Send + Sync {
+    /// 注册或替换工具。
+    fn register(&self, tool: Arc<dyn Tool>);
+    /// 按名称解析工具。
+    fn get(&self, name: &str) -> Option<Arc<dyn Tool>>;
+    /// 返回按名称排序的工具声明。
+    fn definitions(&self) -> Vec<ToolDefinition>;
+    /// 返回按名称排序的完整工具规格。
+    fn specs(&self) -> Vec<ToolSpec>;
+    /// 返回已注册工具名称。
+    fn names(&self) -> Vec<String>;
 }
 
-impl ToolRegistry {
+/// 内存工具注册表实现。
+#[derive(Clone, Default)]
+pub struct InMemoryToolRegistry {
+    tools: Arc<RwLock<BTreeMap<String, Arc<dyn Tool>>>>,
+}
+
+impl InMemoryToolRegistry {
     /// 创建空注册表。
     pub fn new() -> Self {
         Self::default()
@@ -130,7 +201,7 @@ impl ToolRegistry {
 
     /// 注册首批 code 模式本地工具。
     pub fn builtin_code() -> Self {
-        let mut registry = Self::new();
+        let registry = Self::new();
         for tool in [
             Arc::new(ReadFileTool) as Arc<dyn Tool>,
             Arc::new(WriteFileTool),
@@ -138,28 +209,43 @@ impl ToolRegistry {
             Arc::new(DeleteFileTool),
             Arc::new(MoveFileTool),
             Arc::new(ListDirTool),
+            Arc::new(GlobTool),
+            Arc::new(GrepTool),
             Arc::new(RunCommandTool),
             Arc::new(TodoWriteTool),
         ] {
-            registry = registry.register(tool);
+            ToolRegistry::register(&registry, tool);
         }
         registry
     }
 
-    /// 注册或替换一个工具。
-    pub fn register(mut self, tool: Arc<dyn Tool>) -> Self {
-        self.tools.insert(tool.name().to_owned(), tool);
+    /// 以链式方式追加一个工具。
+    pub fn with_tool(self, tool: Arc<dyn Tool>) -> Self {
+        ToolRegistry::register(&self, tool);
         self
     }
+}
 
-    /// 按名称查找工具。
-    pub fn get(&self, name: &str) -> Option<Arc<dyn Tool>> {
-        self.tools.get(name).cloned()
+impl ToolRegistry for InMemoryToolRegistry {
+    fn register(&self, tool: Arc<dyn Tool>) {
+        self.tools
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(tool.name().to_owned(), tool);
     }
 
-    /// 返回按名称排序的工具声明。
-    pub fn definitions(&self) -> Vec<ToolDefinition> {
+    fn get(&self, name: &str) -> Option<Arc<dyn Tool>> {
         self.tools
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(name)
+            .cloned()
+    }
+
+    fn definitions(&self) -> Vec<ToolDefinition> {
+        self.tools
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .values()
             .map(|tool| ToolDefinition {
                 name: tool.name().to_owned(),
@@ -169,9 +255,22 @@ impl ToolRegistry {
             .collect()
     }
 
-    /// 返回已注册工具名称。
-    pub fn names(&self) -> Vec<String> {
-        self.tools.keys().cloned().collect()
+    fn specs(&self) -> Vec<ToolSpec> {
+        self.tools
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .values()
+            .map(|tool| tool.spec())
+            .collect()
+    }
+
+    fn names(&self) -> Vec<String> {
+        self.tools
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .keys()
+            .cloned()
+            .collect()
     }
 }
 
@@ -480,6 +579,15 @@ impl Tool for DeleteFileTool {
         ApprovalRisk::High
     }
 
+    fn capabilities(&self) -> ToolCapabilities {
+        ToolCapabilities {
+            read_only: false,
+            mutating: true,
+            network: false,
+            process: true,
+        }
+    }
+
     fn execute<'a>(
         &'a self,
         context: &'a ToolContext,
@@ -643,6 +751,296 @@ impl Tool for ListDirTool {
 }
 
 #[derive(Debug, Deserialize)]
+struct GlobArgs {
+    pattern: String,
+    #[serde(default)]
+    path: Option<String>,
+}
+
+struct GlobTool;
+
+impl Tool for GlobTool {
+    fn name(&self) -> &'static str {
+        tool_names::GLOB
+    }
+
+    fn description(&self) -> &'static str {
+        "按 glob 模式匹配工作区文件路径（支持 *、? 与 **）。"
+    }
+
+    fn parameters_schema(&self) -> Value {
+        json!({
+            "type": "object",
+            "properties": {
+                "pattern": {"type": "string", "description": "glob 模式，如 src/**/*.rs"},
+                "path": {"type": "string", "description": "可选工作区子目录，默认根目录"}
+            },
+            "required": ["pattern"],
+            "additionalProperties": false
+        })
+    }
+
+    fn risk(&self) -> ApprovalRisk {
+        ApprovalRisk::Low
+    }
+
+    fn execute<'a>(
+        &'a self,
+        context: &'a ToolContext,
+        arguments: Value,
+    ) -> ToolFuture<'a, Result<ToolOutput, ToolError>> {
+        Box::pin(async move {
+            check_cancelled(&context.cancel)?;
+            let args: GlobArgs = parse_arguments(arguments)?;
+            if args.pattern.trim().is_empty() {
+                return Err(ToolError::InvalidArguments("pattern 不能为空".to_owned()));
+            }
+            let raw = args.path.as_deref().unwrap_or(DEFAULT_DIRECTORY);
+            let base = resolve_workspace_path(&context.cwd, raw)?;
+            if !base.is_dir() {
+                return Err(ToolError::NotAFile(raw.to_owned()));
+            }
+            let limit = context.settings.max_list_entries;
+            let files = collect_workspace_files(&base, limit, &context.cancel)?;
+            let mut matched: Vec<String> = files
+                .into_iter()
+                .filter(|relative| glob_match(&args.pattern, relative))
+                .collect();
+            matched.sort();
+            let truncated = matched.len() > limit;
+            matched.truncate(limit);
+            let mut content = if matched.is_empty() {
+                "未匹配到文件".to_owned()
+            } else {
+                matched.join("\n")
+            };
+            if truncated {
+                content.push_str(TRUNCATED_SUFFIX);
+            }
+            Ok(ToolOutput {
+                content: truncate_output(content, context.settings.max_tool_output_chars),
+                is_error: false,
+            })
+        })
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct GrepArgs {
+    pattern: String,
+    #[serde(default)]
+    path: Option<String>,
+    #[serde(default)]
+    glob: Option<String>,
+    #[serde(default)]
+    case_sensitive: Option<bool>,
+}
+
+struct GrepTool;
+
+impl Tool for GrepTool {
+    fn name(&self) -> &'static str {
+        tool_names::GREP
+    }
+
+    fn description(&self) -> &'static str {
+        "在工作区文件中按字面文本检索匹配行，返回 路径:行号: 内容。"
+    }
+
+    fn parameters_schema(&self) -> Value {
+        json!({
+            "type": "object",
+            "properties": {
+                "pattern": {"type": "string", "description": "要检索的字面文本"},
+                "path": {"type": "string", "description": "可选工作区子目录，默认根目录"},
+                "glob": {"type": "string", "description": "可选文件 glob 过滤，如 **/*.rs"},
+                "case_sensitive": {"type": "boolean", "description": "是否区分大小写，默认 true"}
+            },
+            "required": ["pattern"],
+            "additionalProperties": false
+        })
+    }
+
+    fn risk(&self) -> ApprovalRisk {
+        ApprovalRisk::Low
+    }
+
+    fn execute<'a>(
+        &'a self,
+        context: &'a ToolContext,
+        arguments: Value,
+    ) -> ToolFuture<'a, Result<ToolOutput, ToolError>> {
+        Box::pin(async move {
+            check_cancelled(&context.cancel)?;
+            let args: GrepArgs = parse_arguments(arguments)?;
+            if args.pattern.trim().is_empty() {
+                return Err(ToolError::InvalidArguments("pattern 不能为空".to_owned()));
+            }
+            let raw = args.path.as_deref().unwrap_or(DEFAULT_DIRECTORY);
+            let base = resolve_workspace_path(&context.cwd, raw)?;
+            if !base.is_dir() {
+                return Err(ToolError::NotAFile(raw.to_owned()));
+            }
+            let case_sensitive = args.case_sensitive.unwrap_or(true);
+            let needle = if case_sensitive {
+                args.pattern.clone()
+            } else {
+                args.pattern.to_lowercase()
+            };
+            let limit = context.settings.max_list_entries;
+            let files = collect_workspace_files(&base, limit.saturating_mul(10), &context.cancel)?;
+            let mut matches = Vec::new();
+            let mut truncated = false;
+            'outer: for relative in files {
+                if let Some(glob) = &args.glob
+                    && !glob_match(glob, &relative)
+                {
+                    continue;
+                }
+                check_cancelled(&context.cancel)?;
+                let file_path = base.join(&relative);
+                let Ok(file) = fs::File::open(&file_path) else {
+                    continue;
+                };
+                let mut bytes = Vec::new();
+                if file
+                    .take(context.settings.max_file_read_bytes as u64)
+                    .read_to_end(&mut bytes)
+                    .is_err()
+                {
+                    continue;
+                }
+                if bytes.contains(&0) {
+                    continue;
+                }
+                let text = String::from_utf8_lossy(&bytes);
+                for (line_index, line) in text.lines().enumerate() {
+                    let haystack = if case_sensitive {
+                        line.to_owned()
+                    } else {
+                        line.to_lowercase()
+                    };
+                    if haystack.contains(&needle) {
+                        matches.push(format!(
+                            "{}:{}: {}",
+                            relative,
+                            line_index + 1,
+                            line.trim_end()
+                        ));
+                        if matches.len() >= limit {
+                            truncated = true;
+                            break 'outer;
+                        }
+                    }
+                }
+            }
+            let mut content = if matches.is_empty() {
+                "未匹配到内容".to_owned()
+            } else {
+                matches.join("\n")
+            };
+            if truncated {
+                content.push_str(TRUNCATED_SUFFIX);
+            }
+            Ok(ToolOutput {
+                content: truncate_output(content, context.settings.max_tool_output_chars),
+                is_error: false,
+            })
+        })
+    }
+}
+
+fn collect_workspace_files(
+    root: &Path,
+    limit: usize,
+    cancel: &watch::Receiver<bool>,
+) -> Result<Vec<String>, ToolError> {
+    let mut files = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(directory) = stack.pop() {
+        check_cancelled(cancel)?;
+        let entries = fs::read_dir(&directory).map_err(|error| ToolError::Io(error.to_string()))?;
+        for entry in entries {
+            let entry = entry.map_err(|error| ToolError::Io(error.to_string()))?;
+            let file_type = entry
+                .file_type()
+                .map_err(|error| ToolError::Io(error.to_string()))?;
+            if file_type.is_symlink() {
+                continue;
+            }
+            if file_type.is_dir() {
+                stack.push(entry.path());
+            } else if file_type.is_file() {
+                let relative = entry
+                    .path()
+                    .strip_prefix(root)
+                    .map_err(|_| {
+                        ToolError::PathOutsideWorkspace(entry.path().to_string_lossy().into_owned())
+                    })?
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                files.push(relative);
+                if files.len() >= limit {
+                    return Ok(files);
+                }
+            }
+        }
+    }
+    Ok(files)
+}
+
+fn glob_match(pattern: &str, path: &str) -> bool {
+    let pattern = pattern.replace('\\', "/");
+    let path = path.replace('\\', "/");
+    let pattern_segments: Vec<&str> = pattern
+        .trim_start_matches("./")
+        .split('/')
+        .filter(|segment| !segment.is_empty())
+        .collect();
+    let path_segments: Vec<&str> = path
+        .split('/')
+        .filter(|segment| !segment.is_empty())
+        .collect();
+    match_glob_segments(&pattern_segments, &path_segments)
+}
+
+fn match_glob_segments(pattern: &[&str], path: &[&str]) -> bool {
+    let Some(first) = pattern.first() else {
+        return path.is_empty();
+    };
+    if *first == "**" {
+        if match_glob_segments(&pattern[1..], path) {
+            return true;
+        }
+        return !path.is_empty() && match_glob_segments(pattern, &path[1..]);
+    }
+    let Some((path_first, path_rest)) = path.split_first() else {
+        return false;
+    };
+    match_glob_segment(first, path_first) && match_glob_segments(&pattern[1..], path_rest)
+}
+
+fn match_glob_segment(pattern: &str, text: &str) -> bool {
+    let pattern: Vec<char> = pattern.chars().collect();
+    let text: Vec<char> = text.chars().collect();
+    match_glob_chars(&pattern, &text)
+}
+
+fn match_glob_chars(pattern: &[char], text: &[char]) -> bool {
+    let Some((first, rest)) = pattern.split_first() else {
+        return text.is_empty();
+    };
+    match first {
+        '*' => {
+            match_glob_chars(rest, text)
+                || (!text.is_empty() && match_glob_chars(pattern, &text[1..]))
+        }
+        '?' => !text.is_empty() && match_glob_chars(rest, &text[1..]),
+        literal => !text.is_empty() && text[0] == *literal && match_glob_chars(rest, &text[1..]),
+    }
+}
+
+#[derive(Debug, Deserialize)]
 struct RunCommandArgs {
     program: String,
     #[serde(default)]
@@ -698,32 +1096,29 @@ impl Tool for RunCommandTool {
                 return Err(ToolError::NotAFile(cwd.to_string_lossy().into_owned()));
             }
 
-            let child = Command::new(&args.program)
-                .args(&args.args)
-                .current_dir(&cwd)
-                .stdin(Stdio::null())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped())
-                .kill_on_drop(true)
-                .spawn()
-                .map_err(|error| ToolError::Io(error.to_string()))?;
-
             let timeout_ms = context.settings.command_timeout_ms;
-            let mut cancel = context.cancel.clone();
-            let output = tokio::select! {
-                _ = cancel.changed() => return Err(ToolError::Cancelled),
-                result = timeout(Duration::from_millis(timeout_ms), child.wait_with_output()) => {
-                    match result {
-                        Err(_) => return Err(ToolError::Timeout(timeout_ms)),
-                        Ok(Err(error)) => return Err(ToolError::Io(error.to_string())),
-                        Ok(Ok(output)) => output,
-                    }
-                }
-            };
+            let prepared = context
+                .execution
+                .prepare(ExecutionRequest {
+                    program: args.program,
+                    args: args.args,
+                    cwd,
+                    timeout_ms,
+                })
+                .map_err(map_execution_error)?;
+            let handle = context
+                .execution
+                .spawn(prepared, context.cancel.clone())
+                .await
+                .map_err(map_execution_error)?;
+            let output = handle
+                .wait(context.cancel.clone())
+                .await
+                .map_err(map_execution_error)?;
 
-            let code = output.status.code();
-            let stdout = String::from_utf8_lossy(&output.stdout);
-            let stderr = String::from_utf8_lossy(&output.stderr);
+            let code = output.exit_code;
+            let stdout = output.stdout;
+            let stderr = output.stderr;
             let raw = format!(
                 "exit_code={}\nstdout:\n{}\nstderr:\n{}",
                 code.map_or_else(|| "null".to_owned(), |value| value.to_string()),
@@ -733,9 +1128,17 @@ impl Tool for RunCommandTool {
             let content = truncate_output(raw, context.settings.max_tool_output_chars);
             Ok(ToolOutput {
                 content,
-                is_error: !output.status.success(),
+                is_error: !output.success,
             })
         })
+    }
+}
+
+fn map_execution_error(error: ExecutionEnvironmentError) -> ToolError {
+    match error {
+        ExecutionEnvironmentError::Cancelled => ToolError::Cancelled,
+        ExecutionEnvironmentError::Timeout(milliseconds) => ToolError::Timeout(milliseconds),
+        other => ToolError::ExecutionEnvironment(other.to_string()),
     }
 }
 
@@ -838,16 +1241,22 @@ mod tests {
 
     use serde_json::json;
 
-    use super::{ToolContext, ToolError, ToolRegistry, resolve_workspace_path, tool_names};
+    use super::{
+        InMemoryToolRegistry, ToolContext, ToolError, ToolRegistry, resolve_workspace_path,
+        tool_names,
+    };
+    use crate::harness::execution::NativeExecutionEnvironment;
     use crate::harness::settings::HarnessSettings;
 
     #[test]
     fn registry_contains_expected_builtins() {
-        let registry = ToolRegistry::builtin_code();
+        let registry = InMemoryToolRegistry::builtin_code();
         assert!(registry.get(tool_names::READ_FILE).is_some());
         assert!(registry.get(tool_names::RUN_COMMAND).is_some());
         assert!(registry.get(tool_names::TODO_WRITE).is_some());
-        assert_eq!(registry.definitions().len(), 8);
+        assert!(registry.get(tool_names::GLOB).is_some());
+        assert!(registry.get(tool_names::GREP).is_some());
+        assert_eq!(registry.definitions().len(), 10);
     }
 
     #[test]
@@ -876,9 +1285,14 @@ mod tests {
         std::fs::create_dir_all(&root).expect("临时目录");
         std::fs::write(root.join("hello.txt"), "你好，世界").expect("写入测试文件");
         let (_cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
-        let context = ToolContext::new(&root, Arc::new(HarnessSettings::default()), cancel_rx)
-            .expect("工具上下文");
-        let tool = ToolRegistry::builtin_code()
+        let context = ToolContext::new(
+            &root,
+            Arc::new(HarnessSettings::default()),
+            cancel_rx,
+            Arc::new(NativeExecutionEnvironment),
+        )
+        .expect("工具上下文");
+        let tool = InMemoryToolRegistry::builtin_code()
             .get(tool_names::READ_FILE)
             .expect("read_file 已注册");
         let output = tool
@@ -897,9 +1311,14 @@ mod tests {
         ));
         std::fs::create_dir_all(&root).expect("临时目录");
         let (_cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
-        let context = ToolContext::new(&root, Arc::new(HarnessSettings::default()), cancel_rx)
-            .expect("工具上下文");
-        let tool = ToolRegistry::builtin_code()
+        let context = ToolContext::new(
+            &root,
+            Arc::new(HarnessSettings::default()),
+            cancel_rx,
+            Arc::new(NativeExecutionEnvironment),
+        )
+        .expect("工具上下文");
+        let tool = InMemoryToolRegistry::builtin_code()
             .get(tool_names::RUN_COMMAND)
             .expect("run_command 已注册");
         let output = tool
@@ -908,5 +1327,39 @@ mod tests {
             .expect("命令可执行");
         assert!(!output.is_error);
         assert!(output.content.contains("rustc"));
+    }
+
+    #[tokio::test]
+    async fn glob_and_grep_tools_search_workspace() {
+        let root = std::env::temp_dir().join(format!(
+            "opencreative-tool-search-test-{}",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(root.join("src/nested")).expect("临时目录");
+        std::fs::write(root.join("src/main.rs"), "fn main() {}\n").expect("写入文件");
+        std::fs::write(root.join("src/nested/lib.rs"), "pub fn hello() {}\n").expect("写入文件");
+        let (_cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
+        let context = ToolContext::new(
+            &root,
+            Arc::new(HarnessSettings::default()),
+            cancel_rx.clone(),
+            Arc::new(NativeExecutionEnvironment),
+        )
+        .expect("工具上下文");
+        let registry = InMemoryToolRegistry::builtin_code();
+        let glob = registry.get(tool_names::GLOB).expect("glob 已注册");
+        let output = glob
+            .execute(&context, json!({"pattern": "src/**/*.rs"}))
+            .await
+            .expect("glob 执行成功");
+        assert!(output.content.contains("src/main.rs"));
+        assert!(output.content.contains("src/nested/lib.rs"));
+
+        let grep = registry.get(tool_names::GREP).expect("grep 已注册");
+        let output = grep
+            .execute(&context, json!({"pattern": "hello", "glob": "**/*.rs"}))
+            .await
+            .expect("grep 执行成功");
+        assert!(output.content.contains("src/nested/lib.rs:1"));
     }
 }

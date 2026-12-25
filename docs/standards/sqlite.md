@@ -1,11 +1,19 @@
-# SQLite 与迁移规范
+# SQLite、SeaORM 与迁移规范
 
-- SQLite 是本地唯一真相源；启用 WAL、外键与 `busy_timeout`，所有生产写入经单写者 actor 串行化。
-- 迁移只能向前追加，已发布迁移文件禁止修改；破坏性变更必须走 ADR 并提供备份/导出路径。
-- 所有 SQL 使用参数绑定；动态排序字段与表名必须来自白名单。
-- 多语句写操作使用事务；事件追加必须带会话序号/版本条件的乐观校验。
+- SQLite 是本地唯一真相源；启用 WAL、外键与 `busy_timeout`，连接池 `max_connections(1)` 保持单写者串行写语义。
+- 数据访问统一使用 SeaORM 2 实体、ActiveModel 与查询构建器；禁止在仓储层之外手写 SQL 或直接引用 `sea_orm`/`sqlx` 类型。
+- 严格 DDD 分层：
+  - `domain/repositories.rs`：仓储接口（Port）与 `Repositories` 聚合；
+  - `domain/models.rs`：持久化值对象；
+  - `infrastructure/persistence/entities.rs`：SeaORM 实体，与表一一对应；
+  - `infrastructure/persistence/mappers.rs`：实体↔领域 DTO、JSON 列、时间戳与枚举转换；
+  - `infrastructure/persistence/repositories.rs`：仓储实现，负责事务、CAS 与 Outbox 同事务写入；
+  - `infrastructure/persistence/migrations.rs`：sea-query DDL Builder 迁移与种子写入。
+- 迁移只能向前追加，已发布迁移禁止修改；破坏性变更必须走 ADR 并提供备份/导出路径。
+- 多语句写操作必须在 Repository 实现内使用同一事务；配置写入必须与 `config_history`、`outbox_events` 原子提交；压缩记录与 `ContextCompacted` 事件原子提交。
 - 消息、工具调用、审批、压缩与审计事件只追加不改写；需要修正时追加补偿事件。
-- 表名与列名使用 snake_case；时间使用 UTC Unix 毫秒或带时区 ISO 8601，同一表内保持一致。
-- 禁止把 Secret 明文写入 SQLite；凭据引用只保存 keychain/file 标识与元数据。
-- 存储层导出领域接口，业务逻辑不得依赖 `rusqlite` 类型。
+- 表名与列名使用 snake_case；时间使用 UTC Unix 毫秒，同一表内保持一致。
+- 禁止把 Secret 明文写入 SQLite；凭据引用只保存 `credential:` 标识与元数据。
+- 新增表必须同时提供：实体、Mapper、仓储接口与实现、迁移、仓储契约测试。
 - 每个迁移必须有升级测试；涉及恢复语义的改动必须覆盖进程重启与 WAL 恢复。
+- 详见 `docs/adr/0003-seaorm-ddd-persistence.md`。

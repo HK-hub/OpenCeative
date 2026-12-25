@@ -90,3 +90,10 @@ pub trait HttpTransport: Send + Sync {
 - 重试/限流/取消/超时/SSE 分片边界测试通过；
 - 目录可声明模型上下文/能力/成本，Driver 不出现厂商 if/else；
 - 切换 Provider/模型不修改 loop、tool、RPC 代码；日志脱敏审计通过。
+
+## 9. 实施进展（2026-12-25）
+
+- `ChatProvider::stream()` 返回统一 `ProviderEvent` 流（Started/TextDelta/ReasoningDelta/ToolCallStarted/ToolCallDelta/ToolCallCompleted/UsageReported/ResponseCompleted），`complete()` 默认消费事件流聚合；
+- 已实现 `openai_chat`、`openai_responses`、`anthropic_messages` 三个适配器，均通过 `HttpTransport`（`ReqwestTransport`/测试替身）与共享 `SseDecoder`，支持流式工具参数拼接与用量归一化；
+- `ProviderRegistry/ProviderFactory`、`StaticModelCatalog`（能力/成本元数据）、`ProviderError::kind()` 分类、`RetryPolicy`/`ExponentialBackoffRetry`/`RetryingProvider`；CLI 启动时按数据库 `provider.protocol`、base URL 与 `credential:` 引用装配 Provider 并包裹重试；
+- 待补：限流器/CircuitBreaker、成本账单累计、原生结构化输出与 reasoning 透传、LLM cassette 回放与真实厂商端到端契约测试。

@@ -81,3 +81,8 @@ pub trait ExtensionRegistry: Send + Sync {
 - 动态插件只依赖 capability contract；Core 启动时可校验依赖/冲突/版本；
 - ACP 适配器通过独立契约测试且领域层零 ACP 依赖；
 - 升级 MCP/ACP 规范版本不要求修改 AgentLoop/Provider/工具实现。
+
+## 7. 实施进展（2026-12-25）
+
+- 配置中心已预置 `mcp.servers`（JSON）配置项，为后续 MCP 装配预留入口；
+- `McpTransport`/`McpClientManager`/MCP 工具适配器、ACP、Skills 与 Sidecar 尚未实现，计划在核心运行时验收后进入 H4 扩展阶段；实现时必须复用现有 `ToolRegistry` 与 `ToolExecutor` 管线。

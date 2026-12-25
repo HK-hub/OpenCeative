@@ -1,28 +1,40 @@
 //! Core 的 JSON-RPC 请求分发与连接级握手状态。
 //!
 //! 每个连接拥有独立的 `ConnectionState`；只有成功完成 `initialize` 后，
-//! 该连接才能调用其他方法。Token 校验与错误响应必须避免回显敏感输入。
+//! 该连接才能调用其他方法。所有数据访问均通过仓储接口完成，
+//! 不直接触碰 SQL 或具体存储实现。
 
 use std::sync::Arc;
 
 use oc_protocol::{
-    ApprovalRespondParams, ApprovalRespondResult, ControllerClaimParams, ControllerReleaseParams,
-    ControllerTransferParams, CreateSessionParams, HealthResult, InitializeParams,
-    InitializeResult, JSON_RPC_VERSION, JsonRpcErrorCode, ListEventsParams, ProjectAddParams,
-    ProjectListResult, RequestId, RpcError, RpcRequest, RpcResponse, RuntimeStatus,
-    SessionCompactParams, SessionCompactResult, SessionCreateResult, SessionIdParams,
-    SessionListResult, TurnCancelParams, TurnCancelResult, TurnStartParams, methods,
+    ApprovalRespondParams, ApprovalRespondResult, ConfigDefinitionDto, ConfigGetParams,
+    ConfigHistoryEntryDto, ConfigHistoryParams, ConfigHistoryResult, ConfigListParams,
+    ConfigListResult, ConfigResolvedDto, ConfigSetParams, ConfigUnsetParams, ConfigUnsetResult,
+    ConfigValueDto, ControllerClaimParams, ControllerReleaseParams, ControllerTransferParams,
+    CreateSessionParams, HealthResult, InitializeParams, InitializeResult, JSON_RPC_VERSION,
+    JsonRpcErrorCode, ListEventsParams, ProjectAddParams, ProjectListResult, RequestId, RpcError,
+    RpcRequest, RpcResponse, RuntimeStatus, SessionCompactParams, SessionCompactResult,
+    SessionCreateResult, SessionIdParams, SessionListResult, TurnCancelParams, TurnCancelResult,
+    TurnStartParams, methods,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
+use crate::config_system::{
+    ConfigError, ConfigFilter, ConfigResolver, ConfigScopeType, ConfigService, ConfigWrite,
+    DefaultConfigValidator, EffectiveScope, KEY_EXECUTION_ENVIRONMENT,
+};
+use crate::domain::models::ApprovalResolution;
+use crate::domain::repositories::Repositories;
+use crate::harness::compaction::{CompactionPolicy, CompactionRequest};
+use crate::harness::driver::{StateMachineAgentLoop, TurnCoordinator, TurnError};
 use crate::harness::{
-    AgentDriver, ApprovalBroker, ApprovalGateway, ChatProvider, Harness, HarnessError,
-    HarnessSettings, HarnessSettingsError, UnconfiguredProvider, compact_session,
+    ApprovalBroker, ApprovalGateway, ChatProvider, Harness, HarnessError, HarnessSettings,
+    HarnessSettingsError, ProviderError, UnconfiguredProvider,
 };
 use crate::{
-    CoreConfig, CoreConfigError, OS_SANDBOX_AVAILABLE, SUPPORTED_CAPABILITIES, Store, StoreError,
+    CoreConfig, CoreConfigError, SUPPORTED_CAPABILITIES, Store, StoreError,
     constants::error_message, store::now_ms,
 };
 
@@ -46,10 +58,11 @@ pub enum CoreInitError {
 /// Core 的 RPC 服务；可在多个 IPC 连接间克隆共享。
 #[derive(Clone)]
 pub struct CoreService {
-    store: Store,
     config: CoreConfig,
     harness: Harness,
     approvals: Arc<ApprovalBroker>,
+    repositories: Repositories,
+    config_service: Arc<ConfigService>,
 }
 
 impl CoreService {
@@ -58,7 +71,7 @@ impl CoreService {
         store: Store,
         auth_token: impl Into<String>,
         server_version: impl Into<String>,
-    ) -> Result<Self, CoreConfigError> {
+    ) -> Result<Self, CoreInitError> {
         Self::with_provider(
             store,
             auth_token,
@@ -73,8 +86,9 @@ impl CoreService {
         auth_token: impl Into<String>,
         server_version: impl Into<String>,
         provider: Arc<dyn ChatProvider>,
-    ) -> Result<Self, CoreConfigError> {
-        Self::with_config_and_provider(store, CoreConfig::new(auth_token, server_version), provider)
+    ) -> Result<Self, CoreInitError> {
+        let config = CoreConfig::new(auth_token, server_version);
+        Self::with_config_and_provider(store, config, provider)
     }
 
     /// 使用指定 Provider 与显式 HarnessSettings 创建 Core 服务。
@@ -86,18 +100,11 @@ impl CoreService {
         settings: HarnessSettings,
     ) -> Result<Self, CoreInitError> {
         let config = CoreConfig::new(auth_token, server_version);
-        config.validate()?;
-        let harness = Harness::with_provider_and_settings(provider, settings)?;
-        Ok(Self {
-            store,
-            config,
-            harness,
-            approvals: Arc::new(ApprovalBroker::new()),
-        })
+        Self::build(store, config, provider, settings)
     }
 
     /// 使用显式 CoreConfig 与未配置 Provider 创建服务。
-    pub fn with_config(store: Store, config: CoreConfig) -> Result<Self, CoreConfigError> {
+    pub fn with_config(store: Store, config: CoreConfig) -> Result<Self, CoreInitError> {
         Self::with_config_and_provider(store, config, Arc::new(UnconfiguredProvider))
     }
 
@@ -106,20 +113,44 @@ impl CoreService {
         store: Store,
         config: CoreConfig,
         provider: Arc<dyn ChatProvider>,
-    ) -> Result<Self, CoreConfigError> {
+    ) -> Result<Self, CoreInitError> {
+        Self::build(store, config, provider, HarnessSettings::default())
+    }
+
+    fn build(
+        store: Store,
+        config: CoreConfig,
+        provider: Arc<dyn ChatProvider>,
+        settings: HarnessSettings,
+    ) -> Result<Self, CoreInitError> {
         config.validate()?;
+        let approvals = Arc::new(ApprovalBroker::new());
+        let harness = Harness::new(
+            &store,
+            provider,
+            settings,
+            Arc::clone(&approvals) as Arc<dyn ApprovalGateway>,
+        )?;
+        let repositories = store.repositories().clone();
+        let config_service = Arc::new(ConfigService::new(
+            Arc::new(store),
+            Arc::new(DefaultConfigValidator),
+        ));
         Ok(Self {
-            store,
             config,
-            harness: Harness::with_provider(provider),
-            approvals: Arc::new(ApprovalBroker::new()),
+            harness,
+            approvals,
+            repositories,
+            config_service,
         })
     }
 
+    /// 执行启动期崩溃恢复：安全终止未完成的 run 并返回报告。
+    pub async fn recover_turns(&self) -> Result<crate::harness::RecoveryReport, TurnError> {
+        self.harness.turns.recover_turns().await
+    }
+
     /// 处理一条 JSON-RPC 请求并返回响应。
-    ///
-    /// 该方法不执行传输层读写；调用方负责维护每个连接的 `ConnectionState`
-    /// 并按顺序复用同一状态。
     pub async fn handle(&self, state: &mut ConnectionState, request: RpcRequest) -> RpcResponse {
         let id = request.id.clone();
         if request.jsonrpc != JSON_RPC_VERSION {
@@ -129,8 +160,6 @@ impl CoreService {
                 error_message::INVALID_JSON_RPC_VERSION,
             );
         }
-
-        // 未完成握手的连接只能调用 initialize，避免未认证客户端访问本地数据。
         if request.method != methods::INITIALIZE && !state.initialized {
             return rpc_error(
                 id,
@@ -142,7 +171,6 @@ impl CoreService {
         let RpcRequest {
             id, method, params, ..
         } = request;
-
         match method.as_str() {
             methods::INITIALIZE => self.handle_initialize(state, id, params).await,
             methods::RUNTIME_HEALTH => self.handle_health(id).await,
@@ -161,6 +189,11 @@ impl CoreService {
             methods::TURN_CANCEL => self.handle_turn_cancel(id, params).await,
             methods::APPROVAL_RESPOND => self.handle_approval_respond(id, params).await,
             methods::SESSION_COMPACT => self.handle_session_compact(id, params).await,
+            methods::CONFIG_LIST => self.handle_config_list(id, params).await,
+            methods::CONFIG_GET => self.handle_config_get(id, params).await,
+            methods::CONFIG_SET => self.handle_config_set(id, params).await,
+            methods::CONFIG_UNSET => self.handle_config_unset(id, params).await,
+            methods::CONFIG_HISTORY => self.handle_config_history(id, params).await,
             _ => rpc_error(
                 id,
                 JsonRpcErrorCode::METHOD_NOT_FOUND,
@@ -179,7 +212,6 @@ impl CoreService {
             Ok(params) => params,
             Err(response) => return *response,
         };
-
         if params.auth_token != self.config.auth_token() {
             return rpc_error(
                 id,
@@ -194,7 +226,6 @@ impl CoreService {
                 error_message::PROTOCOL_VERSION_MISMATCH,
             );
         }
-
         state.initialized = true;
         let result = InitializeResult {
             protocol_version: self.config.protocol_version().to_owned(),
@@ -209,18 +240,35 @@ impl CoreService {
     }
 
     async fn handle_health(&self, id: RequestId) -> RpcResponse {
-        match self.store.session_count().await {
-            Ok(session_count) => rpc_success(
-                id,
-                &HealthResult {
-                    status: RuntimeStatus::Ready,
-                    database_ready: true,
-                    session_count,
-                    sandboxed: OS_SANDBOX_AVAILABLE,
-                },
-            ),
-            Err(error) => store_error_response(id, error),
-        }
+        let session_count = match self.repositories.sessions.session_count().await {
+            Ok(count) => count,
+            Err(error) => return store_error_response(id, error),
+        };
+        let scope = EffectiveScope::default();
+        let configured = self
+            .config_service
+            .resolve(KEY_EXECUTION_ENVIRONMENT, &scope)
+            .await
+            .ok()
+            .and_then(|resolved| resolved.value.as_str().map(str::to_owned))
+            .unwrap_or_else(|| "native".to_owned());
+        let sandboxed = configured == "sandboxed"
+            && self
+                .harness
+                .environment_resolver
+                .resolve(&scope)
+                .await
+                .is_ok();
+        rpc_success(
+            id,
+            &HealthResult {
+                status: RuntimeStatus::Ready,
+                database_ready: true,
+                session_count,
+                sandboxed,
+                execution_environment: configured,
+            },
+        )
     }
 
     async fn handle_project_add(&self, id: RequestId, params: Option<Value>) -> RpcResponse {
@@ -228,14 +276,19 @@ impl CoreService {
             Ok(params) => params,
             Err(response) => return *response,
         };
-        match self.store.add_project(params.path, params.name).await {
+        match self
+            .repositories
+            .projects
+            .add_project(params.path, params.name)
+            .await
+        {
             Ok(project) => rpc_success(id, &project),
             Err(error) => store_error_response(id, error),
         }
     }
 
     async fn handle_project_list(&self, id: RequestId) -> RpcResponse {
-        match self.store.list_projects().await {
+        match self.repositories.projects.list_projects().await {
             Ok(projects) => rpc_success(id, &ProjectListResult { projects }),
             Err(error) => store_error_response(id, error),
         }
@@ -246,7 +299,7 @@ impl CoreService {
             Ok(params) => params,
             Err(response) => return *response,
         };
-        match self.store.create_session(params).await {
+        match self.repositories.sessions.create_session(params).await {
             Ok(session) => rpc_success(id, &SessionCreateResult { session }),
             Err(error) => store_error_response(id, error),
         }
@@ -257,7 +310,12 @@ impl CoreService {
             Ok(params) => params,
             Err(response) => return *response,
         };
-        match self.store.get_session(&params.session_id).await {
+        match self
+            .repositories
+            .sessions
+            .get_session(&params.session_id)
+            .await
+        {
             Ok(Some(session)) => rpc_success(id, &session),
             Ok(None) => rpc_error(id, JsonRpcErrorCode::NOT_FOUND, error_message::NOT_FOUND),
             Err(error) => store_error_response(id, error),
@@ -265,7 +323,7 @@ impl CoreService {
     }
 
     async fn handle_session_list(&self, id: RequestId) -> RpcResponse {
-        match self.store.list_sessions().await {
+        match self.repositories.sessions.list_sessions().await {
             Ok(sessions) => rpc_success(id, &SessionListResult { sessions }),
             Err(error) => store_error_response(id, error),
         }
@@ -277,7 +335,8 @@ impl CoreService {
             Err(response) => return *response,
         };
         match self
-            .store
+            .repositories
+            .controllers
             .claim_controller(&params.session_id, &params.client_id)
             .await
         {
@@ -292,7 +351,8 @@ impl CoreService {
             Err(response) => return *response,
         };
         match self
-            .store
+            .repositories
+            .controllers
             .release_controller(&params.session_id, &params.client_id, params.lease_epoch)
             .await
         {
@@ -311,7 +371,8 @@ impl CoreService {
             Err(response) => return *response,
         };
         match self
-            .store
+            .repositories
+            .controllers
             .transfer_controller(
                 &params.session_id,
                 &params.from_client_id,
@@ -335,7 +396,8 @@ impl CoreService {
             .unwrap_or(self.config.default_event_page_limit())
             .clamp(1, self.config.max_event_page_limit());
         match self
-            .store
+            .repositories
+            .events
             .list_events(&params.session_id, params.after_seq, limit)
             .await
         {
@@ -360,7 +422,6 @@ impl CoreService {
         {
             return *response;
         }
-
         let (cancel_rx, _turn_guard) = match self.harness.turns.try_start(&params.session_id) {
             Ok(started) => started,
             Err(HarnessError::ActiveTurnExists) => {
@@ -368,15 +429,7 @@ impl CoreService {
             }
             Err(error) => return harness_error_response(id, error),
         };
-
-        let driver = AgentDriver::new(
-            self.store.clone(),
-            Arc::clone(&self.harness.provider),
-            Arc::clone(&self.harness.tools),
-            Arc::clone(&self.harness.policy),
-            Arc::clone(&self.approvals) as Arc<dyn ApprovalGateway>,
-            Arc::clone(&self.harness.settings),
-        );
+        let driver = StateMachineAgentLoop::from_harness(&self.harness);
         match driver
             .run_turn(&params.session_id, params.prompt, cancel_rx)
             .await
@@ -422,9 +475,37 @@ impl CoreService {
         {
             return *response;
         }
-        let resolved =
-            self.approvals
-                .resolve(&params.session_id, &params.approval_id, params.decision);
+        if !self
+            .approvals
+            .can_resolve(&params.session_id, &params.approval_id, params.lease_epoch)
+        {
+            return rpc_success(id, &ApprovalRespondResult { resolved: false });
+        }
+        let decision_label = match params.decision {
+            oc_protocol::ApprovalDecision::Allow => "allow",
+            oc_protocol::ApprovalDecision::Deny => "deny",
+        };
+        let resolution = match self
+            .repositories
+            .approvals
+            .resolve(
+                &params.session_id,
+                &params.approval_id,
+                decision_label,
+                now_ms(),
+            )
+            .await
+        {
+            Ok(resolution) => resolution,
+            Err(error) => return store_error_response(id, error),
+        };
+        let resolved = matches!(resolution, ApprovalResolution::Resolved)
+            && self.approvals.resolve(
+                &params.session_id,
+                &params.approval_id,
+                params.lease_epoch,
+                params.decision,
+            );
         rpc_success(id, &ApprovalRespondResult { resolved })
     }
 
@@ -445,23 +526,26 @@ impl CoreService {
             return *response;
         }
         let (_cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
-        match compact_session(
-            &self.store,
-            self.harness.provider.as_ref(),
-            &self.harness.settings,
-            &params.session_id,
-            params.instructions.as_deref(),
-            cancel_rx,
-        )
-        .await
-        {
-            Ok(Some(compaction)) => rpc_success(
+        let settings = &self.harness.settings;
+        let request = CompactionRequest {
+            session_id: params.session_id,
+            instructions: params.instructions,
+            policy: CompactionPolicy {
+                system_prompt: settings.system_prompt.clone(),
+                model: settings.default_model.clone(),
+                keep_recent_tokens: settings.keep_recent_tokens,
+                max_input_chars: settings.max_compaction_input_chars,
+                tools: self.harness.tools.definitions(),
+            },
+        };
+        match self.harness.compaction.compact(request, cancel_rx).await {
+            Ok(Some(outcome)) => rpc_success(
                 id,
                 &SessionCompactResult {
                     compacted: true,
-                    summary: compaction.summary,
-                    tokens_before: compaction.tokens_before,
-                    first_kept_message_id: compaction.first_kept_message_id,
+                    summary: outcome.compaction.summary,
+                    tokens_before: outcome.tokens_before,
+                    first_kept_message_id: outcome.compaction.first_kept_message_id,
                 },
             ),
             Ok(None) => rpc_success(
@@ -473,7 +557,134 @@ impl CoreService {
                     first_kept_message_id: None,
                 },
             ),
-            Err(error) => harness_error_response(id, error),
+            Err(error) => harness_error_response(id, HarnessError::Compaction(error)),
+        }
+    }
+
+    async fn handle_config_list(&self, id: RequestId, params: Option<Value>) -> RpcResponse {
+        let params: ConfigListParams = match parse_params(id.clone(), params) {
+            Ok(params) => params,
+            Err(response) => return *response,
+        };
+        match self
+            .config_service
+            .list_definitions(ConfigFilter {
+                category: params.category,
+                tag: params.tag,
+            })
+            .await
+        {
+            Ok(definitions) => rpc_success(
+                id,
+                &ConfigListResult {
+                    definitions: definitions.into_iter().map(config_definition_dto).collect(),
+                },
+            ),
+            Err(error) => config_error_response(id, error),
+        }
+    }
+
+    async fn handle_config_get(&self, id: RequestId, params: Option<Value>) -> RpcResponse {
+        let params: ConfigGetParams = match parse_params(id.clone(), params) {
+            Ok(params) => params,
+            Err(response) => return *response,
+        };
+        let scope = EffectiveScope {
+            project_id: params.project_id,
+            mode: params.mode,
+            agent_profile: params.agent_profile,
+            session_id: params.session_id,
+        };
+        match self
+            .config_service
+            .resolve(&params.config_key, &scope)
+            .await
+        {
+            Ok(resolved) => rpc_success(
+                id,
+                &ConfigResolvedDto {
+                    definition: config_definition_dto(resolved.definition),
+                    value: resolved.value,
+                    source_scope_type: resolved
+                        .source_scope_type
+                        .map(|scope| scope.as_str().to_owned()),
+                    source_scope_id: resolved.source_scope_id,
+                    source_version: resolved.source_version,
+                },
+            ),
+            Err(error) => config_error_response(id, error),
+        }
+    }
+
+    async fn handle_config_set(&self, id: RequestId, params: Option<Value>) -> RpcResponse {
+        let params: ConfigSetParams = match parse_params(id.clone(), params) {
+            Ok(params) => params,
+            Err(response) => return *response,
+        };
+        let Some(scope_type) = ConfigScopeType::parse(&params.scope_type) else {
+            return rpc_error(
+                id,
+                JsonRpcErrorCode::INVALID_PARAMS,
+                format!("未知配置作用域类型：{}", params.scope_type),
+            );
+        };
+        match self
+            .config_service
+            .set(ConfigWrite {
+                config_key: params.config_key,
+                scope_type,
+                scope_id: params.scope_id,
+                value: params.value,
+                expected_version: params.expected_version,
+                actor: params.actor,
+                reason: params.reason,
+            })
+            .await
+        {
+            Ok(value) => rpc_success(id, &config_value_dto(value)),
+            Err(error) => config_error_response(id, error),
+        }
+    }
+
+    async fn handle_config_unset(&self, id: RequestId, params: Option<Value>) -> RpcResponse {
+        let params: ConfigUnsetParams = match parse_params(id.clone(), params) {
+            Ok(params) => params,
+            Err(response) => return *response,
+        };
+        let Some(scope_type) = ConfigScopeType::parse(&params.scope_type) else {
+            return rpc_error(
+                id,
+                JsonRpcErrorCode::INVALID_PARAMS,
+                format!("未知配置作用域类型：{}", params.scope_type),
+            );
+        };
+        match self
+            .config_service
+            .unset(&params.config_key, scope_type, &params.scope_id)
+            .await
+        {
+            Ok(removed) => rpc_success(id, &ConfigUnsetResult { removed }),
+            Err(error) => config_error_response(id, error),
+        }
+    }
+
+    async fn handle_config_history(&self, id: RequestId, params: Option<Value>) -> RpcResponse {
+        let params: ConfigHistoryParams = match parse_params(id.clone(), params) {
+            Ok(params) => params,
+            Err(response) => return *response,
+        };
+        match self
+            .config_service
+            .history(&params.config_key, params.limit.unwrap_or(0))
+            .await
+        {
+            Ok(entries) => rpc_success(
+                id,
+                &ConfigHistoryResult {
+                    entries: entries.into_iter().map(config_history_entry_dto).collect(),
+                },
+            ),
+            Err(error) => config_error_response(id, error),
         }
     }
 
@@ -485,7 +696,8 @@ impl CoreService {
         lease_epoch: u64,
     ) -> Result<(), Box<RpcResponse>> {
         match self
-            .store
+            .repositories
+            .controllers
             .validate_controller(session_id, client_id, lease_epoch)
             .await
         {
@@ -546,7 +758,6 @@ fn store_error_response(id: RequestId, error: StoreError) -> RpcResponse {
             rpc_error(id, JsonRpcErrorCode::INVALID_PARAMS, error.to_string())
         }
         internal => {
-            // 内部存储错误只写入本地诊断日志，不把 SQL / 路径细节返回给客户端。
             tracing::error!(error = %internal, "store operation failed");
             rpc_error(
                 id,
@@ -561,7 +772,7 @@ fn harness_error_response(id: RequestId, error: HarnessError) -> RpcResponse {
     match error {
         HarnessError::Store(store_error) => store_error_response(id, store_error),
         HarnessError::ProviderNotConfigured
-        | HarnessError::Provider(crate::harness::ProviderError::NotConfigured) => rpc_error(
+        | HarnessError::Provider(ProviderError::NotConfigured) => rpc_error(
             id,
             JsonRpcErrorCode::PROVIDER_NOT_CONFIGURED,
             error_message::PROVIDER_NOT_CONFIGURED,
@@ -583,6 +794,79 @@ fn harness_error_response(id: RequestId, error: HarnessError) -> RpcResponse {
                 id,
                 JsonRpcErrorCode::TURN_FAILED,
                 error_message::TURN_FAILED,
+            )
+        }
+    }
+}
+
+fn config_definition_dto(
+    definition: crate::config_system::ConfigDefinition,
+) -> ConfigDefinitionDto {
+    ConfigDefinitionDto {
+        config_key: definition.config_key,
+        category: definition.category,
+        tags: definition.tags,
+        value_type: definition.value_type.as_str().to_owned(),
+        default_value: definition.default_value,
+        description: definition.description,
+        constraints: definition.constraints,
+        is_secret_ref: definition.is_secret_ref,
+        is_editable: definition.is_editable,
+        created_at_ms: definition.created_at_ms,
+        updated_at_ms: definition.updated_at_ms,
+    }
+}
+
+fn config_value_dto(value: crate::config_system::ConfigValue) -> ConfigValueDto {
+    ConfigValueDto {
+        config_key: value.config_key,
+        scope_type: value.scope_type.as_str().to_owned(),
+        scope_id: value.scope_id,
+        value: value.value,
+        version: value.version,
+        created_at_ms: value.created_at_ms,
+        updated_at_ms: value.updated_at_ms,
+    }
+}
+
+fn config_history_entry_dto(
+    entry: crate::config_system::ConfigHistoryEntry,
+) -> ConfigHistoryEntryDto {
+    ConfigHistoryEntryDto {
+        id: entry.id,
+        config_key: entry.config_key,
+        scope_type: entry.scope_type.as_str().to_owned(),
+        scope_id: entry.scope_id,
+        old_value: entry.old_value,
+        new_value: entry.new_value,
+        actor: entry.actor,
+        reason: entry.reason,
+        created_at_ms: entry.created_at_ms,
+    }
+}
+
+fn config_error_response(id: RequestId, error: ConfigError) -> RpcResponse {
+    match error {
+        ConfigError::DefinitionNotFound(message) | ConfigError::ValueNotFound(message) => {
+            rpc_error(id, JsonRpcErrorCode::NOT_FOUND, message)
+        }
+        ConfigError::InvalidType(message)
+        | ConfigError::InvalidValue(message)
+        | ConfigError::ReadOnly(message)
+        | ConfigError::InvalidScope(message) => {
+            rpc_error(id, JsonRpcErrorCode::INVALID_PARAMS, message)
+        }
+        ConfigError::VersionConflict { expected, actual } => rpc_error(
+            id,
+            JsonRpcErrorCode::CONFLICT,
+            format!("配置版本冲突：期望 {expected}，当前 {actual}"),
+        ),
+        ConfigError::Store(message) => {
+            tracing::error!(error = %message, "config store operation failed");
+            rpc_error(
+                id,
+                JsonRpcErrorCode::INTERNAL_ERROR,
+                error_message::INTERNAL_ERROR,
             )
         }
     }

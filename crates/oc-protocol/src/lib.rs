@@ -16,15 +16,17 @@ pub use jsonrpc::{
 pub use schema::{ProtocolSchema, schema_bundle};
 pub use types::{
     AgentRunStep, ApprovalDecision, ApprovalRequest, ApprovalRespondParams, ApprovalRespondResult,
-    ApprovalRisk, ClientInfo, Compaction, ControllerClaimParams, ControllerClaimResult,
-    ControllerMutationResult, ControllerReleaseParams, ControllerTransferParams,
-    CreateSessionParams, Event, EventKind, HealthResult, InitializeParams, InitializeResult,
-    ListEventsParams, ListEventsResult, MessageNode, MessageRole, ModeCapabilityPack,
-    PluginDescriptor, Project, ProjectAddParams, ProjectListResult, RuntimeStatus, Session,
-    SessionCompactParams, SessionCompactResult, SessionController, SessionCreateResult,
-    SessionIdParams, SessionListResult, ToolCall, ToolCallSpec, ToolStatus, ToolTicket,
-    TurnCancelParams, TurnCancelResult, TurnResultStatus, TurnStartParams, TurnStartResult,
-    WorktreeRef,
+    ApprovalRisk, ClientInfo, Compaction, ConfigDefinitionDto, ConfigGetParams,
+    ConfigHistoryEntryDto, ConfigHistoryParams, ConfigHistoryResult, ConfigListParams,
+    ConfigListResult, ConfigResolvedDto, ConfigSetParams, ConfigUnsetParams, ConfigUnsetResult,
+    ConfigValueDto, ControllerClaimParams, ControllerClaimResult, ControllerMutationResult,
+    ControllerReleaseParams, ControllerTransferParams, CreateSessionParams, DEFAULT_CONFIG_ACTOR,
+    Event, EventKind, HealthResult, InitializeParams, InitializeResult, ListEventsParams,
+    ListEventsResult, MessageNode, MessageRole, ModeCapabilityPack, PluginDescriptor, Project,
+    ProjectAddParams, ProjectListResult, RuntimeStatus, Session, SessionCompactParams,
+    SessionCompactResult, SessionController, SessionCreateResult, SessionIdParams,
+    SessionListResult, ToolCall, ToolCallSpec, ToolStatus, ToolTicket, TurnCancelParams,
+    TurnCancelResult, TurnResultStatus, TurnStartParams, TurnStartResult, WorktreeRef,
 };
 
 /// 在 `initialize` 握手阶段协商的协议版本标识。
@@ -46,6 +48,8 @@ pub mod capabilities {
     pub const TOOL_APPROVAL: &str = "tool.approval";
     /// Core 支持将长会话压缩为追加式摘要事件。
     pub const CONTEXT_COMPACTION: &str = "context.compaction";
+    /// 客户端可读写数据库配置中心。
+    pub const CONFIG_MANAGE: &str = "config.manage";
 }
 
 /// 内置工具名称，策略、注册表与插件必须引用同一组常量。
@@ -108,4 +112,14 @@ pub mod methods {
     pub const APPROVAL_RESPOND: &str = "approval.respond";
     /// 手动压缩会话上下文。
     pub const SESSION_COMPACT: &str = "session.compact";
+    /// 列出配置定义。
+    pub const CONFIG_LIST: &str = "config.list";
+    /// 按作用域解析单个配置有效值。
+    pub const CONFIG_GET: &str = "config.get";
+    /// 写入配置覆盖值。
+    pub const CONFIG_SET: &str = "config.set";
+    /// 删除配置覆盖值。
+    pub const CONFIG_UNSET: &str = "config.unset";
+    /// 查询配置变更历史。
+    pub const CONFIG_HISTORY: &str = "config.history";
 }

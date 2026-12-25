@@ -15,7 +15,7 @@ pub const MAX_EVENT_PAGE_LIMIT: u32 = 1_000;
 pub const OS_SANDBOX_AVAILABLE: bool = false;
 
 /// Core 在握手阶段声明支持的能力列表。
-pub const SUPPORTED_CAPABILITIES: [&str; 7] = [
+pub const SUPPORTED_CAPABILITIES: [&str; 8] = [
     capabilities::EVENTS_CURSOR,
     capabilities::CONTROLLER_LEASE,
     capabilities::PROJECT_MANAGE,
@@ -23,6 +23,7 @@ pub const SUPPORTED_CAPABILITIES: [&str; 7] = [
     capabilities::AGENT_TURN,
     capabilities::TOOL_APPROVAL,
     capabilities::CONTEXT_COMPACTION,
+    capabilities::CONFIG_MANAGE,
 ];
 
 pub(crate) mod event_kind {
@@ -64,6 +65,8 @@ pub(crate) mod event_payload {
     pub(crate) const COMPACTION_ID: &str = "compaction_id";
     pub(crate) const FIRST_KEPT_MESSAGE_ID: &str = "first_kept_message_id";
     pub(crate) const TOKENS_BEFORE: &str = "tokens_before";
+    pub(crate) const CALL_INDEX: &str = "call_index";
+    pub(crate) const ARGUMENTS_DIGEST: &str = "arguments_digest";
 }
 
 pub(crate) mod message_role {

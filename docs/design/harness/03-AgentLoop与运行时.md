@@ -109,3 +109,11 @@ pub enum LoopOutcome { Completed(TurnResult), Cancelled(TurnResult), NeedsInput(
 - 引入 `RunSnapshot` 与恢复测试（模拟中途崩溃后可恢复/安全终止）；
 - Provider/工具/审批/压缩/重试策略均可在测试中替换，不修改 loop 代码；
 - 通过取消竞态、重试、预算、并发、恢复和性能基准测试；定义兼容策略（snapshot version + migration）。
+
+## 10. 实施进展（2026-12-25）
+
+- 已实现 `AgentLoop` 端口与 `StateMachineAgentLoop`（`AgentDriver` 兼容别名），依赖全部经仓储/Provider/ToolExecutor/ContextAssembler/CompactionEngine/Clock/IdGenerator/TelemetrySink 注入；
+- `TurnRegistry` 实现 `TurnCoordinator`，支持取消与 `recover_turns()`：未完成快照被标记终止并追加 `TurnFailed(recovered_after_crash)`，不自动重放非幂等工具；
+- Driver 在每个关键步骤保存 `RunSnapshot`（含 phase、model_calls、pending_tool_calls），完成/取消/失败写入终态；
+- 已有 turn/model 级 span 与 token/latency 指标；重试由 `RetryingProvider` 承担；
+- 待补：`LoopStrategy` 多策略、`BudgetManager`（工具/token/成本/墙钟预算）、`ToolSchedulingPolicy` 并发批次、显式 `RecoveryPolicy` 配置与回放基准。

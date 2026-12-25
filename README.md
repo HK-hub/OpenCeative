@@ -2,7 +2,7 @@
 
 OpenCreative 是面向个人开发者的本地超级智能体，目标是以同一套 Agent 内核承载 code、work、design、team 等模式，并通过桌面端、TUI、CLI 与 Agent SDK 使用。
 
-当前仓库已完成 v3 产品需求、架构边界、研发规范与 Rust Core 骨架：包含协议类型、纯状态机、插件契约、SQLite 存储、本地 IPC、Harness（Provider/工具/策略/审批/上下文压缩）、数据库配置中心与 `ExecutionEnvironment` 执行环境端口、CLI 与 schema 生成。桌面端与 TUI 客户端代码仍等待 UI 原型评审。
+当前仓库已完成 v3 产品需求、架构边界、研发规范与 Rust Core 运行时：包含协议类型、纯状态机、插件契约、SeaORM + DDD 持久化仓储、本地 IPC、Harness（多协议 Provider 事件流、工具执行管线与护栏、策略/审批/凭据、上下文组装与压缩、运行快照恢复、遥测端口）、数据库配置中心与 `ExecutionEnvironment` 执行环境、CLI 与 schema 生成。桌面端与 TUI 客户端代码仍等待 UI 原型评审。
 
 ## 文档入口
 

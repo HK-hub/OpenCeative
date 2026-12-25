@@ -309,6 +309,7 @@ async fn rpc_requires_valid_initialize_before_health() {
             database_ready: true,
             session_count: 0,
             sandboxed: false,
+            execution_environment: "native".to_owned(),
         }
     );
 

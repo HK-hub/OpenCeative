@@ -19,7 +19,7 @@
 | 常量与配置规范 | `docs/standards/constants-and-config.md` | 评审、类型检查、配置校验测试 |
 | React 与 Electron 规范 | `docs/standards/react-electron.md` | ESLint、类型检查、安全清单 |
 | shadcn/ui 前端规范 | `docs/rules/frontend-ui.md`、`docs/standards/shadcn-ui.md` | 依赖检查、组件检索记录、主题/语言矩阵测试 |
-| SQLite 与迁移规范 | `docs/standards/sqlite.md` | 迁移文件评审、存储测试 |
+| SQLite 与迁移规范 | `docs/standards/sqlite.md`、`docs/adr/0003-seaorm-ddd-persistence.md` | 依赖图、仓储契约测试、分层扫描 |
 | 协议与兼容规范 | `docs/standards/protocol.md` | schema 生成与漂移检查 |
 | 测试规范 | `docs/standards/testing.md` | Vitest、Playwright、Cargo test |
 | 安全与凭据规范 | `docs/standards/security.md` | 密钥扫描、安全评审 |
@@ -44,3 +44,4 @@
 12. **MUST** 首期支持 Light/Dark 主题与 `zh-CN` / `en-US` 切换，并覆盖全部用户可见文案与状态。
 13. **MUST** 为模块、公开 API、复杂状态/并发/事务/安全逻辑编写中文注释，说明意图、不变量、失败语义与边界；禁止逐行复述代码、过时注释与注释掉的旧代码。
 14. **MUST** 将领域标识、协议方法/能力名、插件/模式/工具 ID 抽为常量或枚举，将预算、超时、分页、重试等可调参数抽为带类型和校验的配置/Agent Settings；禁止在生产逻辑中散落魔法字符串和魔法数字。
+15. **MUST** 所有数据库操作采用 SeaORM + DDD：`domain::repositories` 定义接口，`infrastructure::persistence` 内严格区分 entities、mappers、repositories；禁止在仓储之外写 SQL 或引用 ORM/连接类型；迁移用 sea-query DDL Builder 向前追加。

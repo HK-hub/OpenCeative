@@ -5,13 +5,16 @@ use serde_json::Value;
 
 use crate::{
     AgentRunStep, ApprovalRequest, ApprovalRespondParams, ApprovalRespondResult, Compaction,
-    ControllerClaimParams, ControllerClaimResult, ControllerMutationResult,
-    ControllerReleaseParams, ControllerTransferParams, CreateSessionParams, Event, HealthResult,
-    InitializeParams, InitializeResult, ListEventsParams, ListEventsResult, MessageNode,
-    ModeCapabilityPack, PluginDescriptor, Project, ProjectAddParams, ProjectListResult,
-    RpcNotification, RpcRequest, RpcResponse, Session, SessionCompactParams, SessionCompactResult,
-    SessionCreateResult, SessionIdParams, SessionListResult, ToolCall, ToolTicket,
-    TurnCancelParams, TurnCancelResult, TurnStartParams, TurnStartResult,
+    ConfigDefinitionDto, ConfigGetParams, ConfigHistoryEntryDto, ConfigHistoryParams,
+    ConfigHistoryResult, ConfigListParams, ConfigListResult, ConfigResolvedDto, ConfigSetParams,
+    ConfigUnsetParams, ConfigUnsetResult, ConfigValueDto, ControllerClaimParams,
+    ControllerClaimResult, ControllerMutationResult, ControllerReleaseParams,
+    ControllerTransferParams, CreateSessionParams, Event, HealthResult, InitializeParams,
+    InitializeResult, ListEventsParams, ListEventsResult, MessageNode, ModeCapabilityPack,
+    PluginDescriptor, Project, ProjectAddParams, ProjectListResult, RpcNotification, RpcRequest,
+    RpcResponse, Session, SessionCompactParams, SessionCompactResult, SessionCreateResult,
+    SessionIdParams, SessionListResult, ToolCall, ToolTicket, TurnCancelParams, TurnCancelResult,
+    TurnStartParams, TurnStartResult,
 };
 
 /// 包含全部公开协议 DTO 的聚合 Schema 根。
@@ -96,6 +99,30 @@ pub struct ProtocolSchema {
     pub session_compact_params: SessionCompactParams,
     /// `session.compact` 返回结果。
     pub session_compact_result: SessionCompactResult,
+    /// `config.list` 请求参数。
+    pub config_list_params: ConfigListParams,
+    /// 配置定义 DTO。
+    pub config_definition: ConfigDefinitionDto,
+    /// `config.list` 返回结果。
+    pub config_list_result: ConfigListResult,
+    /// `config.get` 请求参数。
+    pub config_get_params: ConfigGetParams,
+    /// 解析后的有效配置。
+    pub config_resolved: ConfigResolvedDto,
+    /// `config.set` 请求参数。
+    pub config_set_params: ConfigSetParams,
+    /// 配置覆盖值 DTO。
+    pub config_value: ConfigValueDto,
+    /// `config.unset` 请求参数。
+    pub config_unset_params: ConfigUnsetParams,
+    /// `config.unset` 返回结果。
+    pub config_unset_result: ConfigUnsetResult,
+    /// `config.history` 请求参数。
+    pub config_history_params: ConfigHistoryParams,
+    /// 配置历史记录 DTO。
+    pub config_history_entry: ConfigHistoryEntryDto,
+    /// `config.history` 返回结果。
+    pub config_history_result: ConfigHistoryResult,
 }
 
 /// 生成聚合后的协议 JSON Schema。

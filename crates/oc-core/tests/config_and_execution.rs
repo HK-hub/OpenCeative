@@ -14,8 +14,15 @@ use oc_core::harness::{
 };
 use oc_core::{
     ConfigError, ConfigFilter, ConfigHistoryEntry, ConfigResolver, ConfigScopeType, ConfigService,
-    ConfigValueType, ConfigWrite, DefaultConfigValidator, EffectiveScope,
-    KEY_EXECUTION_ENVIRONMENT, ResolvedConfig, Store, clamp_history_limit, parse_user_config_value,
+    ConfigValueType, ConfigWrite, ConnectionState, CoreService, DefaultConfigValidator,
+    EffectiveScope, KEY_EXECUTION_ENVIRONMENT, ResolvedConfig, Store, clamp_history_limit,
+    parse_user_config_value,
+};
+use oc_protocol::{
+    ClientInfo, ConfigGetParams, ConfigHistoryParams, ConfigHistoryResult, ConfigListParams,
+    ConfigListResult, ConfigResolvedDto, ConfigSetParams, ConfigUnsetParams, ConfigUnsetResult,
+    ConfigValueDto, InitializeParams, JsonRpcErrorCode, PROTOCOL_VERSION, RequestId, RpcRequest,
+    capabilities, methods,
 };
 use serde_json::{Value, json};
 
@@ -103,9 +110,12 @@ async fn seeded_definitions_are_queryable_by_category_and_tag() {
         })
         .await
         .expect("按标签过滤");
-    assert_eq!(credential.len(), 1);
-    assert_eq!(credential[0].config_key, SEED_OPENAI_KEY);
-    assert!(credential[0].is_secret_ref);
+    assert!(
+        credential
+            .iter()
+            .any(|definition| definition.config_key == SEED_OPENAI_KEY)
+    );
+    assert!(credential.iter().all(|definition| definition.is_secret_ref));
 
     let missing = service
         .get_definition("does.not.exist")
@@ -644,4 +654,188 @@ async fn config_resolver_trait_object_returns_typed_snapshot() {
     assert_eq!(resolved.definition.config_key, SEED_EXECUTION_ENVIRONMENT);
     assert_eq!(resolved.value, json!("native"));
     assert_eq!(resolved.source_version, None);
+}
+
+async fn initialized_state(service: &CoreService) -> ConnectionState {
+    let mut state = ConnectionState::default();
+    let response = service
+        .handle(
+            &mut state,
+            RpcRequest::from_params(
+                RequestId::Integer(1),
+                methods::INITIALIZE,
+                &InitializeParams {
+                    protocol_version: PROTOCOL_VERSION.to_owned(),
+                    client: ClientInfo {
+                        name: "config-rpc-test".to_owned(),
+                        version: "0.1.0".to_owned(),
+                    },
+                    capabilities: vec![capabilities::CONFIG_MANAGE.to_owned()],
+                    auth_token: "secret-token".to_owned(),
+                },
+            )
+            .expect("初始化请求"),
+        )
+        .await;
+    assert!(response.error.is_none());
+    state
+}
+
+#[tokio::test]
+async fn config_rpc_roundtrip_exposes_definitions_values_and_history() {
+    let store = Store::open_in_memory().await.expect("内存库");
+    let service = CoreService::new(store, "secret-token", "0.1.0").expect("创建服务");
+    let mut state = initialized_state(&service).await;
+
+    let list = service
+        .handle(
+            &mut state,
+            RpcRequest::from_params(
+                RequestId::Integer(2),
+                methods::CONFIG_LIST,
+                &ConfigListParams {
+                    category: Some("execution".to_owned()),
+                    tag: None,
+                },
+            )
+            .expect("list 请求"),
+        )
+        .await;
+    let list: ConfigListResult =
+        serde_json::from_value(list.result.expect("list 成功")).expect("解析 list");
+    assert!(
+        list.definitions
+            .iter()
+            .any(|definition| definition.config_key == KEY_EXECUTION_ENVIRONMENT)
+    );
+
+    let set = service
+        .handle(
+            &mut state,
+            RpcRequest::from_params(
+                RequestId::Integer(3),
+                methods::CONFIG_SET,
+                &ConfigSetParams {
+                    config_key: KEY_EXECUTION_ENVIRONMENT.to_owned(),
+                    scope_type: "user".to_owned(),
+                    scope_id: String::new(),
+                    value: json!("sandboxed"),
+                    expected_version: None,
+                    actor: "rpc-test".to_owned(),
+                    reason: Some("RPC 切换".to_owned()),
+                },
+            )
+            .expect("set 请求"),
+        )
+        .await;
+    let stored: ConfigValueDto =
+        serde_json::from_value(set.result.expect("set 成功")).expect("解析 set");
+    assert_eq!(stored.version, 1);
+    assert_eq!(stored.value, json!("sandboxed"));
+
+    let get = service
+        .handle(
+            &mut state,
+            RpcRequest::from_params(
+                RequestId::Integer(4),
+                methods::CONFIG_GET,
+                &ConfigGetParams {
+                    config_key: KEY_EXECUTION_ENVIRONMENT.to_owned(),
+                    ..ConfigGetParams::default()
+                },
+            )
+            .expect("get 请求"),
+        )
+        .await;
+    let resolved: ConfigResolvedDto =
+        serde_json::from_value(get.result.expect("get 成功")).expect("解析 get");
+    assert_eq!(resolved.value, json!("sandboxed"));
+    assert_eq!(resolved.source_scope_type.as_deref(), Some("user"));
+    assert_eq!(resolved.source_version, Some(1));
+
+    let conflict = service
+        .handle(
+            &mut state,
+            RpcRequest::from_params(
+                RequestId::Integer(5),
+                methods::CONFIG_SET,
+                &ConfigSetParams {
+                    config_key: KEY_EXECUTION_ENVIRONMENT.to_owned(),
+                    scope_type: "user".to_owned(),
+                    scope_id: String::new(),
+                    value: json!("native"),
+                    expected_version: Some(9),
+                    actor: "rpc-test".to_owned(),
+                    reason: None,
+                },
+            )
+            .expect("conflict 请求"),
+        )
+        .await;
+    assert_eq!(
+        conflict.error.expect("版本冲突").code,
+        JsonRpcErrorCode::CONFLICT
+    );
+
+    let invalid = service
+        .handle(
+            &mut state,
+            RpcRequest::from_params(
+                RequestId::Integer(6),
+                methods::CONFIG_SET,
+                &ConfigSetParams {
+                    config_key: KEY_EXECUTION_ENVIRONMENT.to_owned(),
+                    scope_type: "user".to_owned(),
+                    scope_id: String::new(),
+                    value: json!("docker"),
+                    expected_version: None,
+                    actor: "rpc-test".to_owned(),
+                    reason: None,
+                },
+            )
+            .expect("invalid 请求"),
+        )
+        .await;
+    assert_eq!(
+        invalid.error.expect("非法值").code,
+        JsonRpcErrorCode::INVALID_PARAMS
+    );
+
+    let history = service
+        .handle(
+            &mut state,
+            RpcRequest::from_params(
+                RequestId::Integer(7),
+                methods::CONFIG_HISTORY,
+                &ConfigHistoryParams {
+                    config_key: KEY_EXECUTION_ENVIRONMENT.to_owned(),
+                    limit: None,
+                },
+            )
+            .expect("history 请求"),
+        )
+        .await;
+    let history: ConfigHistoryResult =
+        serde_json::from_value(history.result.expect("history 成功")).expect("解析 history");
+    assert_eq!(history.entries.len(), 1);
+    assert_eq!(history.entries[0].actor, "rpc-test");
+
+    let unset = service
+        .handle(
+            &mut state,
+            RpcRequest::from_params(
+                RequestId::Integer(8),
+                methods::CONFIG_UNSET,
+                &ConfigUnsetParams {
+                    config_key: KEY_EXECUTION_ENVIRONMENT.to_owned(),
+                    scope_type: "user".to_owned(),
+                    scope_id: String::new(),
+                },
+            )
+            .expect("unset 请求"),
+        )
+        .await;
+    let unset: ConfigUnsetResult =
+        serde_json::from_value(unset.result.expect("unset 成功")).expect("解析 unset");
+    assert!(unset.removed);
 }

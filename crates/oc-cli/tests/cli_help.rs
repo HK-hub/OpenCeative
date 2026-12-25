@@ -112,8 +112,16 @@ fn config_list_supports_category_and_tag_filters() {
         "credential",
     ]));
     let credential_definitions = credential.as_array().expect("标签过滤输出数组");
-    assert_eq!(credential_definitions.len(), 1);
-    assert_eq!(credential_definitions[0]["config_key"], SEED_CREDENTIAL_KEY);
+    assert!(
+        credential_definitions
+            .iter()
+            .any(|definition| definition["config_key"] == SEED_CREDENTIAL_KEY)
+    );
+    assert!(
+        credential_definitions
+            .iter()
+            .all(|definition| definition["is_secret_ref"] == true)
+    );
 }
 
 #[test]

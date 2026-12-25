@@ -243,6 +243,414 @@
       ],
       "type": "object"
     },
+    "ConfigDefinitionDto": {
+      "description": "协议暴露的配置定义 DTO。",
+      "properties": {
+        "category": {
+          "description": "分类。",
+          "type": "string"
+        },
+        "config_key": {
+          "description": "配置键。",
+          "type": "string"
+        },
+        "constraints": {
+          "description": "约束条件。"
+        },
+        "created_at_ms": {
+          "description": "创建时间，UTC Unix 毫秒。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "default_value": {
+          "description": "默认值。"
+        },
+        "description": {
+          "description": "中文说明。",
+          "type": "string"
+        },
+        "is_editable": {
+          "description": "是否允许用户修改。",
+          "type": "boolean"
+        },
+        "is_secret_ref": {
+          "description": "是否为凭据引用。",
+          "type": "boolean"
+        },
+        "tags": {
+          "description": "标签列表。",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "updated_at_ms": {
+          "description": "更新时间，UTC Unix 毫秒。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "value_type": {
+          "description": "值类型字符串。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "config_key",
+        "category",
+        "tags",
+        "value_type",
+        "default_value",
+        "description",
+        "constraints",
+        "is_secret_ref",
+        "is_editable",
+        "created_at_ms",
+        "updated_at_ms"
+      ],
+      "type": "object"
+    },
+    "ConfigGetParams": {
+      "description": "`config.get` 请求参数；上下文参数用于计算作用域优先级。",
+      "properties": {
+        "agent_profile": {
+          "description": "当前 Agent Profile ID。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "config_key": {
+          "description": "配置键。",
+          "type": "string"
+        },
+        "mode": {
+          "description": "当前模式 ID。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "project_id": {
+          "description": "当前项目 ID。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "session_id": {
+          "description": "当前会话 ID。",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "config_key"
+      ],
+      "type": "object"
+    },
+    "ConfigHistoryEntryDto": {
+      "description": "配置历史记录 DTO。",
+      "properties": {
+        "actor": {
+          "description": "操作者。",
+          "type": "string"
+        },
+        "config_key": {
+          "description": "配置键。",
+          "type": "string"
+        },
+        "created_at_ms": {
+          "description": "变更时间，UTC Unix 毫秒。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "description": "历史记录 ID。",
+          "type": "string"
+        },
+        "new_value": {
+          "description": "变更后值。"
+        },
+        "old_value": {
+          "description": "变更前值。"
+        },
+        "reason": {
+          "description": "变更说明。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scope_id": {
+          "description": "作用域 ID。",
+          "type": "string"
+        },
+        "scope_type": {
+          "description": "作用域类型。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "config_key",
+        "scope_type",
+        "scope_id",
+        "actor",
+        "created_at_ms"
+      ],
+      "type": "object"
+    },
+    "ConfigHistoryParams": {
+      "description": "`config.history` 请求参数。",
+      "properties": {
+        "config_key": {
+          "description": "配置键。",
+          "type": "string"
+        },
+        "limit": {
+          "description": "最多返回条数；`None` 使用默认上限。",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "config_key"
+      ],
+      "type": "object"
+    },
+    "ConfigHistoryResult": {
+      "description": "`config.history` 返回结果。",
+      "properties": {
+        "entries": {
+          "description": "历史记录列表（最新在前）。",
+          "items": {
+            "$ref": "#/$defs/ConfigHistoryEntryDto"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "entries"
+      ],
+      "type": "object"
+    },
+    "ConfigListParams": {
+      "description": "`config.list` 请求参数。",
+      "properties": {
+        "category": {
+          "description": "按分类过滤。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tag": {
+          "description": "按标签过滤。",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "ConfigListResult": {
+      "description": "`config.list` 返回结果。",
+      "properties": {
+        "definitions": {
+          "description": "配置定义列表。",
+          "items": {
+            "$ref": "#/$defs/ConfigDefinitionDto"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "definitions"
+      ],
+      "type": "object"
+    },
+    "ConfigResolvedDto": {
+      "description": "解析后的有效配置 DTO。",
+      "properties": {
+        "definition": {
+          "$ref": "#/$defs/ConfigDefinitionDto",
+          "description": "配置定义。"
+        },
+        "source_scope_id": {
+          "description": "覆盖来源作用域 ID。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source_scope_type": {
+          "description": "覆盖来源作用域类型。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source_version": {
+          "description": "覆盖记录版本。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "value": {
+          "description": "最终生效值。"
+        }
+      },
+      "required": [
+        "definition",
+        "value"
+      ],
+      "type": "object"
+    },
+    "ConfigSetParams": {
+      "description": "`config.set` 请求参数。",
+      "properties": {
+        "actor": {
+          "default": "rpc",
+          "description": "操作者标识。",
+          "type": "string"
+        },
+        "config_key": {
+          "description": "配置键。",
+          "type": "string"
+        },
+        "expected_version": {
+          "description": "乐观并发期望版本。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "reason": {
+          "description": "变更说明。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scope_id": {
+          "default": "",
+          "description": "作用域 ID；user 为空字符串。",
+          "type": "string"
+        },
+        "scope_type": {
+          "description": "作用域类型：user/project/mode/agent_profile/session。",
+          "type": "string"
+        },
+        "value": {
+          "description": "新值。"
+        }
+      },
+      "required": [
+        "config_key",
+        "scope_type",
+        "value"
+      ],
+      "type": "object"
+    },
+    "ConfigUnsetParams": {
+      "description": "`config.unset` 请求参数。",
+      "properties": {
+        "config_key": {
+          "description": "配置键。",
+          "type": "string"
+        },
+        "scope_id": {
+          "default": "",
+          "description": "作用域 ID。",
+          "type": "string"
+        },
+        "scope_type": {
+          "description": "作用域类型。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "config_key",
+        "scope_type"
+      ],
+      "type": "object"
+    },
+    "ConfigUnsetResult": {
+      "description": "`config.unset` 返回结果。",
+      "properties": {
+        "removed": {
+          "description": "是否删除了已有覆盖值。",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "removed"
+      ],
+      "type": "object"
+    },
+    "ConfigValueDto": {
+      "description": "配置覆盖值 DTO。",
+      "properties": {
+        "config_key": {
+          "description": "配置键。",
+          "type": "string"
+        },
+        "created_at_ms": {
+          "description": "创建时间，UTC Unix 毫秒。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "scope_id": {
+          "description": "作用域 ID。",
+          "type": "string"
+        },
+        "scope_type": {
+          "description": "作用域类型。",
+          "type": "string"
+        },
+        "updated_at_ms": {
+          "description": "更新时间，UTC Unix 毫秒。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "value": {
+          "description": "JSON 值。"
+        },
+        "version": {
+          "description": "乐观并发版本。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "config_key",
+        "scope_type",
+        "scope_id",
+        "value",
+        "version",
+        "created_at_ms",
+        "updated_at_ms"
+      ],
+      "type": "object"
+    },
     "ControllerClaimParams": {
       "description": "申请 active controller 租约的参数。",
       "properties": {
@@ -518,8 +926,12 @@
           "description": "SQLite 存储是否完成初始化并可查询。",
           "type": "boolean"
         },
+        "execution_environment": {
+          "description": "数据库配置解析出的执行环境：`native` 或 `sandboxed`。",
+          "type": "string"
+        },
         "sandboxed": {
-          "description": "命令是否运行在 OS 沙箱中；v1 固定为 `false`。",
+          "description": "当前是否实际运行在可用的 OS 沙箱中。",
           "type": "boolean"
         },
         "session_count": {
@@ -537,7 +949,8 @@
         "status",
         "database_ready",
         "session_count",
-        "sandboxed"
+        "sandboxed",
+        "execution_environment"
       ],
       "type": "object"
     },
@@ -1487,6 +1900,54 @@
       "$ref": "#/$defs/Compaction",
       "description": "上下文压缩记录。"
     },
+    "config_definition": {
+      "$ref": "#/$defs/ConfigDefinitionDto",
+      "description": "配置定义 DTO。"
+    },
+    "config_get_params": {
+      "$ref": "#/$defs/ConfigGetParams",
+      "description": "`config.get` 请求参数。"
+    },
+    "config_history_entry": {
+      "$ref": "#/$defs/ConfigHistoryEntryDto",
+      "description": "配置历史记录 DTO。"
+    },
+    "config_history_params": {
+      "$ref": "#/$defs/ConfigHistoryParams",
+      "description": "`config.history` 请求参数。"
+    },
+    "config_history_result": {
+      "$ref": "#/$defs/ConfigHistoryResult",
+      "description": "`config.history` 返回结果。"
+    },
+    "config_list_params": {
+      "$ref": "#/$defs/ConfigListParams",
+      "description": "`config.list` 请求参数。"
+    },
+    "config_list_result": {
+      "$ref": "#/$defs/ConfigListResult",
+      "description": "`config.list` 返回结果。"
+    },
+    "config_resolved": {
+      "$ref": "#/$defs/ConfigResolvedDto",
+      "description": "解析后的有效配置。"
+    },
+    "config_set_params": {
+      "$ref": "#/$defs/ConfigSetParams",
+      "description": "`config.set` 请求参数。"
+    },
+    "config_unset_params": {
+      "$ref": "#/$defs/ConfigUnsetParams",
+      "description": "`config.unset` 请求参数。"
+    },
+    "config_unset_result": {
+      "$ref": "#/$defs/ConfigUnsetResult",
+      "description": "`config.unset` 返回结果。"
+    },
+    "config_value": {
+      "$ref": "#/$defs/ConfigValueDto",
+      "description": "配置覆盖值 DTO。"
+    },
     "controller_claim_params": {
       "$ref": "#/$defs/ControllerClaimParams",
       "description": "申请 controller 租约的参数。"
@@ -1658,7 +2119,19 @@
     "approval_respond_params",
     "approval_respond_result",
     "session_compact_params",
-    "session_compact_result"
+    "session_compact_result",
+    "config_list_params",
+    "config_definition",
+    "config_list_result",
+    "config_get_params",
+    "config_resolved",
+    "config_set_params",
+    "config_value",
+    "config_unset_params",
+    "config_unset_result",
+    "config_history_params",
+    "config_history_entry",
+    "config_history_result"
   ],
   "title": "ProtocolSchema",
   "type": "object"

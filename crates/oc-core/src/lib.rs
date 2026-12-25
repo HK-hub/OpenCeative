@@ -9,9 +9,12 @@
 mod config;
 pub mod config_system;
 mod constants;
+pub mod domain;
 pub mod harness;
+mod infrastructure;
 mod ipc;
 mod rpc;
+mod runtime_config;
 mod store;
 
 pub use config::{CoreConfig, CoreConfigError};
@@ -24,6 +27,11 @@ pub use config_system::{
 pub use constants::{
     DEFAULT_EVENT_PAGE_LIMIT, MAX_EVENT_PAGE_LIMIT, OS_SANDBOX_AVAILABLE, SUPPORTED_CAPABILITIES,
 };
+pub use domain::error::StoreError as PersistenceError;
+pub use domain::models::{OutboxEvent, RunSnapshot, SpillRef};
+pub use domain::repositories::Repositories;
+pub use infrastructure::persistence::SqliteDatabase;
 pub use ipc::{IpcError, serve};
 pub use rpc::{ConnectionState, CoreInitError, CoreService};
+pub use runtime_config::{RuntimeConfig, RuntimeConfigError};
 pub use store::{Store, StoreError};

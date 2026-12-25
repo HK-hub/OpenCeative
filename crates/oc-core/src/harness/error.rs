@@ -1,0 +1,94 @@
+//! Harness 运行时统一错误类型。
+//!
+//! 错误码只包含稳定分类，不携带密钥、prompt 原文或完整工具参数。
+
+use oc_agent::{AgentRunError, AgentSettingsError};
+
+use crate::domain::error::StoreError;
+use crate::harness::approval::ApprovalError;
+use crate::harness::compaction::CompactionError;
+use crate::harness::execution::ExecutionEnvironmentError;
+use crate::harness::provider::{ProviderError, ProviderErrorKind};
+use crate::harness::settings::HarnessSettingsError;
+
+/// Harness 执行错误。
+#[derive(Debug, thiserror::Error)]
+pub enum HarnessError {
+    /// 存储操作失败。
+    #[error("存储错误：{0}")]
+    Store(#[from] StoreError),
+    /// Agent 状态机拒绝迁移或预算耗尽。
+    #[error("Agent 状态机错误：{0}")]
+    Agent(#[from] AgentRunError),
+    /// AgentSettings 校验失败。
+    #[error("Agent 设置错误：{0}")]
+    AgentSettings(#[from] AgentSettingsError),
+    /// HarnessSettings 校验失败。
+    #[error("Harness 设置错误：{0}")]
+    Settings(#[from] HarnessSettingsError),
+    /// Provider 尚未配置。
+    #[error("尚未配置可用的模型 Provider")]
+    ProviderNotConfigured,
+    /// Provider 调用或协议解析失败。
+    #[error("Provider 错误：{0}")]
+    Provider(#[from] ProviderError),
+    /// 审批等待失败。
+    #[error("审批错误：{0}")]
+    Approval(#[from] ApprovalError),
+    /// 上下文压缩失败。
+    #[error("上下文压缩失败：{0}")]
+    Compaction(#[from] CompactionError),
+    /// 执行环境解析或能力检查失败。
+    #[error("执行环境错误：{0}")]
+    Execution(#[from] ExecutionEnvironmentError),
+    /// 工具上下文初始化失败。
+    #[error("工具上下文错误：{0}")]
+    ToolSetup(String),
+    /// 模型返回了空文本且没有工具调用。
+    #[error("模型返回空响应")]
+    EmptyModelResponse,
+    /// 会话已有运行中的 turn。
+    #[error("会话已有运行中的 turn")]
+    ActiveTurnExists,
+    /// 当前 turn 已收到取消信号。
+    #[error("turn 已取消")]
+    Cancelled,
+    /// 内部不变量或映射失败。
+    #[error("内部错误：{0}")]
+    Internal(String),
+}
+
+impl HarnessError {
+    /// 返回写入事件与 RPC 的稳定失败码。
+    pub fn failure_code(&self) -> &'static str {
+        match self {
+            Self::Store(_) => "store_error",
+            Self::Agent(AgentRunError::StepBudgetExhausted { .. }) => "step_budget_exhausted",
+            Self::Agent(_) => "agent_error",
+            Self::AgentSettings(_) => "agent_settings_error",
+            Self::Settings(_) => "harness_settings_error",
+            Self::ProviderNotConfigured => "provider_not_configured",
+            Self::Provider(error) => match error.kind() {
+                ProviderErrorKind::NotConfigured => "provider_not_configured",
+                ProviderErrorKind::Cancelled => "provider_cancelled",
+                ProviderErrorKind::Auth => "provider_auth",
+                ProviderErrorKind::InvalidRequest => "provider_invalid_request",
+                ProviderErrorKind::RateLimited => "provider_rate_limited",
+                ProviderErrorKind::Transient => "provider_transient",
+                ProviderErrorKind::ContextOverflow => "provider_context_overflow",
+                ProviderErrorKind::Protocol => "provider_protocol_error",
+            },
+            Self::Approval(ApprovalError::Cancelled) => "approval_cancelled",
+            Self::Approval(ApprovalError::Expired) => "approval_expired",
+            Self::Approval(_) => "approval_error",
+            Self::Compaction(CompactionError::Cancelled) => "cancelled",
+            Self::Compaction(_) => "compaction_error",
+            Self::Execution(_) => "execution_environment_error",
+            Self::ToolSetup(_) => "tool_setup_error",
+            Self::EmptyModelResponse => "empty_model_response",
+            Self::ActiveTurnExists => "active_turn_exists",
+            Self::Cancelled => "cancelled",
+            Self::Internal(_) => "internal_error",
+        }
+    }
+}

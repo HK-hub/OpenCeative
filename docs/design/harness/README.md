@@ -1,12 +1,22 @@
 # OpenCreative Harness 技术方案包
 
-> 状态：**已审核（2026-12-25）· H1 实施中**  
+> 状态：**已审核（2026-12-25）· H1–H5 核心运行时已实施，H6/H7 与扩展协议推进中**
 > 日期：2026-12-24  
 > 审核记录见 [REVIEW.md](./REVIEW.md)；按路线图 H1 开始实施，其他阶段逐阶段验收
 
 ## 说明
 
 本目录是对 Harness 工程所有组件、流程与算法的目标技术方案，不代表当前代码已经达到目标。当前 `oc-core` 中的实现视为“可运行参考实现”，审核前不继续扩展或重构。
+
+## 实施快照（2026-12-25）
+
+- **持久化**：全面迁移 SeaORM 2 + DDD（`domain::repositories` → `infrastructure::persistence::{entities,mappers,repositories,migrations}`），见 ADR-0003；配置/历史/Outbox、压缩/事件、会话/事件均事务原子写入；新增运行快照、Spill、审批持久化。
+- **Provider**：统一 `ProviderEvent` 流；`openai_chat`、`openai_responses`、`anthropic_messages` 三适配器；`HttpTransport` + SSE 解码器；`ProviderRegistry/Factory`、`ModelCatalog`、`RetryPolicy`/`RetryingProvider`（CLI 已装配）。
+- **工具与执行环境**：`ToolRegistry` 端口 + 10 个内置工具（新增 `glob`/`grep`）；`ToolExecutor` 管线（JSON Schema → 策略/护栏 → 审批 → 执行环境 → 结果治理）；所有工具经 `ExecutionEnvironmentResolver` 解析，`sandboxed` 不可用时 fail closed；工具输出溢出写入 Spill。
+- **策略/审批/凭据**：声明式规则（工具/路径前缀/命令前缀/作用域/优先级/义务）、`PolicyPipeline` + 路径/危险命令护栏；审批绑定 call_index/参数摘要/controller epoch/过期时间；`CredentialProvider`（env/file/composite）与脱敏。
+- **上下文/压缩**：`TokenEstimator`、`ContextFragmentProvider`、`ContextAssembler`、`CutPointSelector`（保护工具调用/结果对）、`SummaryGenerator`、`CompactionEngine`，Driver 与 `session.compact` 共用。
+- **运行时**：`AgentLoop`/`StateMachineAgentLoop`、`TurnCoordinator`、`RunSnapshot` 全流程保存与启动恢复；`TelemetrySink`（内存实现）已埋入 turn/model/tool；数据库配置中心已驱动 CLI 启动参数与 Provider/模型配置，`config.*` RPC 已提供。
+- **尚待后续阶段**：真实 OS 沙箱后端、PTY、MCP/ACP/Skills、并行工具调度、`UnitOfWork`/Projection、Outbox dispatcher、OTel/评测回放、子代理/Team。
 
 ## 方案清单
 

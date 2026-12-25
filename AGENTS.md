@@ -25,6 +25,7 @@
 15. 代码注释与文档不是可选项：模块、公开 API、复杂状态/并发/事务/安全逻辑必须有中文注释说明意图与不变量；遵守 `docs/standards/comments.md`，并保持 `missing_docs` 与 clippy 检查通过。
 16. 禁止在生产代码散落魔法字符串与魔法数字：领域标识/协议常量用 `const` 或枚举，可调参数进入带类型、带默认值、带校验的配置结构，并为未来 Agent Settings / 用户与项目覆盖预留边界；遵守 `docs/standards/constants-and-config.md`。
 17. 任何 Harness 组件、流程或算法的设计与修改，必须先有 `docs/design/harness/` 中经用户审核通过的技术方案；未审核前代码冻结。所有 Harness 组件边界、外部依赖与可替换算法必须通过 trait/port/strategy 抽象，详见 `docs/rules/harness-design-gate.md`。
+18. 所有数据库操作必须使用 SeaORM 实体与查询构建器，遵循 DDD 分层：应用层只依赖 `domain::repositories` 接口，`infrastructure::persistence` 内按 entities → mappers → repositories 组织；禁止在仓储层之外手写 SQL 或直接使用 ORM/连接类型，迁移使用 sea-query DDL Builder 向前追加，详见 `docs/adr/0003-seaorm-ddd-persistence.md`。
 
 ## 常用命令
 

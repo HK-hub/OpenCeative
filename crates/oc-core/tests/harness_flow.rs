@@ -6,8 +6,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use oc_core::harness::{
-    AgentDriver, AutoApprovalGateway, ChatProvider, ChatResponse, HarnessSettings, PolicyEngine,
-    ProviderToolCall, ToolRegistry,
+    AgentDriver, AutoApprovalGateway, ChatProvider, ChatResponse, HarnessSettings,
+    InMemoryToolRegistry, PolicyEngine, ProviderToolCall,
 };
 use oc_core::{ConnectionState, CoreService, Store};
 use oc_protocol::{
@@ -84,7 +84,7 @@ async fn driver_runs_read_tool_loop_and_persists_messages_and_events() {
     let driver = AgentDriver::new(
         store.clone(),
         provider_dyn,
-        Arc::new(ToolRegistry::builtin_code()),
+        Arc::new(InMemoryToolRegistry::builtin_code()),
         Arc::new(PolicyEngine::default_code()),
         Arc::new(AutoApprovalGateway::new(ApprovalDecision::Allow)),
         Arc::new(HarnessSettings::default()),
@@ -155,7 +155,7 @@ async fn driver_records_denied_write_without_touching_filesystem() {
     let driver = AgentDriver::new(
         store.clone(),
         provider_dyn,
-        Arc::new(ToolRegistry::builtin_code()),
+        Arc::new(InMemoryToolRegistry::builtin_code()),
         Arc::new(PolicyEngine::default_code()),
         Arc::new(AutoApprovalGateway::new(ApprovalDecision::Deny)),
         Arc::new(HarnessSettings::default()),
