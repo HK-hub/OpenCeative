@@ -127,6 +127,54 @@
       ],
       "type": "object"
     },
+    "ApprovalRespondParams": {
+      "description": "`approval.respond` 请求参数。",
+      "properties": {
+        "approval_id": {
+          "description": "审批请求标识。",
+          "type": "string"
+        },
+        "client_id": {
+          "description": "调用方客户端标识。",
+          "type": "string"
+        },
+        "decision": {
+          "$ref": "#/$defs/ApprovalDecision",
+          "description": "审批决定。"
+        },
+        "lease_epoch": {
+          "description": "调用方当前持有的 controller 租约 epoch。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "session_id": {
+          "description": "目标会话标识。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "approval_id",
+        "client_id",
+        "lease_epoch",
+        "decision"
+      ],
+      "type": "object"
+    },
+    "ApprovalRespondResult": {
+      "description": "`approval.respond` 返回结果。",
+      "properties": {
+        "resolved": {
+          "description": "是否成功找到并解决待审批请求。",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "resolved"
+      ],
+      "type": "object"
+    },
     "ApprovalRisk": {
       "description": "人工审批工具调用时展示的风险级别。",
       "oneOf": [
@@ -410,6 +458,56 @@
           "const": "controller_transferred",
           "description": "Active controller 已将租约移交给另一客户端。",
           "type": "string"
+        },
+        {
+          "const": "turn_started",
+          "description": "已启动一轮 Agent turn。",
+          "type": "string"
+        },
+        {
+          "const": "assistant_message",
+          "description": "模型返回了助手消息。",
+          "type": "string"
+        },
+        {
+          "const": "tool_call_started",
+          "description": "工具开始执行。",
+          "type": "string"
+        },
+        {
+          "const": "tool_call_completed",
+          "description": "工具执行完成或失败。",
+          "type": "string"
+        },
+        {
+          "const": "approval_requested",
+          "description": "需要人审批高风险工具调用。",
+          "type": "string"
+        },
+        {
+          "const": "approval_resolved",
+          "description": "人已对审批请求作出决定。",
+          "type": "string"
+        },
+        {
+          "const": "turn_completed",
+          "description": "Turn 已正常完成。",
+          "type": "string"
+        },
+        {
+          "const": "turn_failed",
+          "description": "Turn 因错误失败。",
+          "type": "string"
+        },
+        {
+          "const": "turn_cancelled",
+          "description": "Turn 被用户或调度器取消。",
+          "type": "string"
+        },
+        {
+          "const": "context_compacted",
+          "description": "会话上下文被压缩为新的追加式摘要。",
+          "type": "string"
         }
       ]
     },
@@ -563,6 +661,88 @@
         "requires_snapshot"
       ],
       "type": "object"
+    },
+    "MessageNode": {
+      "description": "持久化的会话消息节点。",
+      "properties": {
+        "content": {
+          "description": "文本内容。",
+          "type": "string"
+        },
+        "created_at_ms": {
+          "description": "创建时间，UTC Unix 毫秒。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "description": "稳定消息标识。",
+          "type": "string"
+        },
+        "parent_id": {
+          "description": "父消息标识；线性会话时为上一条消息。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "role": {
+          "$ref": "#/$defs/MessageRole",
+          "description": "消息角色。"
+        },
+        "session_id": {
+          "description": "消息所属会话。",
+          "type": "string"
+        },
+        "tool_call_id": {
+          "description": "工具结果消息关联的工具调用标识。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tool_calls": {
+          "description": "助手消息中的工具调用声明。",
+          "items": {
+            "$ref": "#/$defs/ToolCallSpec"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "session_id",
+        "role",
+        "content",
+        "tool_calls",
+        "created_at_ms"
+      ],
+      "type": "object"
+    },
+    "MessageRole": {
+      "description": "会话消息角色。",
+      "oneOf": [
+        {
+          "const": "system",
+          "description": "系统提示消息。",
+          "type": "string"
+        },
+        {
+          "const": "user",
+          "description": "用户输入消息。",
+          "type": "string"
+        },
+        {
+          "const": "assistant",
+          "description": "助手回复消息。",
+          "type": "string"
+        },
+        {
+          "const": "tool",
+          "description": "工具执行结果消息。",
+          "type": "string"
+        }
+      ]
     },
     "ModeCapabilityPack": {
       "description": "编译期插件提供的声明式能力包。",
@@ -882,6 +1062,70 @@
       ],
       "type": "object"
     },
+    "SessionCompactParams": {
+      "description": "`session.compact` 请求参数。",
+      "properties": {
+        "client_id": {
+          "description": "调用方客户端标识。",
+          "type": "string"
+        },
+        "instructions": {
+          "description": "可选压缩指引，例如重点关注的文件或任务。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "lease_epoch": {
+          "description": "调用方当前持有的 controller 租约 epoch。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "session_id": {
+          "description": "目标会话标识。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "client_id",
+        "lease_epoch"
+      ],
+      "type": "object"
+    },
+    "SessionCompactResult": {
+      "description": "`session.compact` 返回结果。",
+      "properties": {
+        "compacted": {
+          "description": "是否实际生成了压缩摘要。",
+          "type": "boolean"
+        },
+        "first_kept_message_id": {
+          "description": "保留消息段的起始消息标识。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "summary": {
+          "description": "新摘要文本；未压缩时为空字符串。",
+          "type": "string"
+        },
+        "tokens_before": {
+          "description": "压缩前估算的上下文 token 数。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "compacted",
+        "summary",
+        "tokens_before"
+      ],
+      "type": "object"
+    },
     "SessionController": {
       "description": "标识会话唯一 active controller 的租约。",
       "properties": {
@@ -983,6 +1227,29 @@
       ],
       "type": "object"
     },
+    "ToolCallSpec": {
+      "description": "Provider 协议无关的工具调用声明。",
+      "properties": {
+        "arguments": {
+          "description": "原始 JSON 参数字符串，执行前必须校验。",
+          "type": "string"
+        },
+        "id": {
+          "description": "Provider 返回的调用标识，用于关联工具结果消息。",
+          "type": "string"
+        },
+        "name": {
+          "description": "工具名称。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "arguments"
+      ],
+      "type": "object"
+    },
     "ToolStatus": {
       "description": "已记录工具调用的生命周期状态。",
       "oneOf": [
@@ -1055,6 +1322,124 @@
       ],
       "type": "object"
     },
+    "TurnCancelParams": {
+      "description": "`turn.cancel` 请求参数。",
+      "properties": {
+        "client_id": {
+          "description": "调用方客户端标识。",
+          "type": "string"
+        },
+        "lease_epoch": {
+          "description": "调用方当前持有的 controller 租约 epoch。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "session_id": {
+          "description": "目标会话标识。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "client_id",
+        "lease_epoch"
+      ],
+      "type": "object"
+    },
+    "TurnCancelResult": {
+      "description": "`turn.cancel` 返回结果。",
+      "properties": {
+        "cancel_requested": {
+          "description": "是否存在运行中的 turn 并已发送取消信号。",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "cancel_requested"
+      ],
+      "type": "object"
+    },
+    "TurnResultStatus": {
+      "description": "Turn 的最终状态。",
+      "oneOf": [
+        {
+          "const": "completed",
+          "description": "正常完成。",
+          "type": "string"
+        },
+        {
+          "const": "cancelled",
+          "description": "被取消。",
+          "type": "string"
+        }
+      ]
+    },
+    "TurnStartParams": {
+      "description": "`turn.start` 请求参数。",
+      "properties": {
+        "client_id": {
+          "description": "调用方客户端标识。",
+          "type": "string"
+        },
+        "lease_epoch": {
+          "description": "调用方当前持有的 controller 租约 epoch。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "prompt": {
+          "description": "用户输入提示词。",
+          "type": "string"
+        },
+        "session_id": {
+          "description": "目标会话标识。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "client_id",
+        "lease_epoch",
+        "prompt"
+      ],
+      "type": "object"
+    },
+    "TurnStartResult": {
+      "description": "`turn.start` 成功返回结果。",
+      "properties": {
+        "final_response": {
+          "description": "助手最终回复；取消时为空字符串。",
+          "type": "string"
+        },
+        "model_calls": {
+          "description": "本次 run 消耗的模型调用次数。",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "run_id": {
+          "description": "本次 Agent run 标识。",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/TurnResultStatus",
+          "description": "Turn 最终状态。"
+        },
+        "turn_id": {
+          "description": "所属 turn 标识。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "turn_id",
+        "status",
+        "final_response",
+        "model_calls"
+      ],
+      "type": "object"
+    },
     "WorktreeRef": {
       "description": "创建会话时可选绑定的 Git worktree 信息。",
       "properties": {
@@ -1089,6 +1474,14 @@
     "approval_request": {
       "$ref": "#/$defs/ApprovalRequest",
       "description": "待处理或已处理的审批请求。"
+    },
+    "approval_respond_params": {
+      "$ref": "#/$defs/ApprovalRespondParams",
+      "description": "`approval.respond` 请求参数。"
+    },
+    "approval_respond_result": {
+      "$ref": "#/$defs/ApprovalRespondResult",
+      "description": "`approval.respond` 返回结果。"
     },
     "compaction": {
       "$ref": "#/$defs/Compaction",
@@ -1142,6 +1535,10 @@
       "$ref": "#/$defs/ListEventsResult",
       "description": "`event.list` 返回结果。"
     },
+    "message_node": {
+      "$ref": "#/$defs/MessageNode",
+      "description": "会话消息节点。"
+    },
     "mode_capability_pack": {
       "$ref": "#/$defs/ModeCapabilityPack",
       "description": "插件注册的模式能力包声明。"
@@ -1178,6 +1575,14 @@
       "$ref": "#/$defs/Session",
       "description": "Core 持久化的会话状态。"
     },
+    "session_compact_params": {
+      "$ref": "#/$defs/SessionCompactParams",
+      "description": "`session.compact` 请求参数。"
+    },
+    "session_compact_result": {
+      "$ref": "#/$defs/SessionCompactResult",
+      "description": "`session.compact` 返回结果。"
+    },
     "session_create_result": {
       "$ref": "#/$defs/SessionCreateResult",
       "description": "`session.create` 返回结果。"
@@ -1197,6 +1602,22 @@
     "tool_ticket": {
       "$ref": "#/$defs/ToolTicket",
       "description": "单次使用的工具执行 ticket。"
+    },
+    "turn_cancel_params": {
+      "$ref": "#/$defs/TurnCancelParams",
+      "description": "`turn.cancel` 请求参数。"
+    },
+    "turn_cancel_result": {
+      "$ref": "#/$defs/TurnCancelResult",
+      "description": "`turn.cancel` 返回结果。"
+    },
+    "turn_start_params": {
+      "$ref": "#/$defs/TurnStartParams",
+      "description": "`turn.start` 请求参数。"
+    },
+    "turn_start_result": {
+      "$ref": "#/$defs/TurnStartResult",
+      "description": "`turn.start` 返回结果。"
     }
   },
   "required": [
@@ -1228,7 +1649,16 @@
     "tool_ticket",
     "agent_run_step",
     "mode_capability_pack",
-    "plugin_descriptor"
+    "plugin_descriptor",
+    "message_node",
+    "turn_start_params",
+    "turn_start_result",
+    "turn_cancel_params",
+    "turn_cancel_result",
+    "approval_respond_params",
+    "approval_respond_result",
+    "session_compact_params",
+    "session_compact_result"
   ],
   "title": "ProtocolSchema",
   "type": "object"

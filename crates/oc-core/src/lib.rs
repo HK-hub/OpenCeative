@@ -7,15 +7,23 @@
 #![forbid(unsafe_code)]
 
 mod config;
+pub mod config_system;
 mod constants;
+pub mod harness;
 mod ipc;
 mod rpc;
 mod store;
 
 pub use config::{CoreConfig, CoreConfigError};
+pub use config_system::{
+    ConfigDefinition, ConfigError, ConfigFilter, ConfigHistoryEntry, ConfigResolver,
+    ConfigScopeType, ConfigService, ConfigStore, ConfigValidator, ConfigValue, ConfigValueType,
+    ConfigWrite, DefaultConfigValidator, EffectiveScope, KEY_EXECUTION_ENVIRONMENT, ResolvedConfig,
+    clamp_history_limit, parse_user_config_value,
+};
 pub use constants::{
     DEFAULT_EVENT_PAGE_LIMIT, MAX_EVENT_PAGE_LIMIT, OS_SANDBOX_AVAILABLE, SUPPORTED_CAPABILITIES,
 };
 pub use ipc::{IpcError, serve};
-pub use rpc::{ConnectionState, CoreService};
+pub use rpc::{ConnectionState, CoreInitError, CoreService};
 pub use store::{Store, StoreError};

@@ -7,7 +7,7 @@
 #![forbid(unsafe_code)]
 
 use oc_plugin_api::{Plugin, PluginError, PluginRegistryBuilder};
-use oc_protocol::{ModeCapabilityPack, PluginDescriptor};
+use oc_protocol::{ModeCapabilityPack, PluginDescriptor, tools};
 
 const PLUGIN_ID: &str = "oc-plugin-code";
 const PLUGIN_DESCRIPTION: &str = "第一方 code 模式能力包";
@@ -17,18 +17,18 @@ const UI_SURFACE_CODE_WORKBENCH: &str = "code-workbench";
 
 /// code 模式 v1 暴露的完整内置工具集合。
 pub const CODE_TOOLS: [&str; 12] = [
-    "read_file",
-    "write_file",
-    "edit_file",
-    "delete_file",
-    "move_file",
-    "list_dir",
-    "glob",
-    "grep",
-    "run_command",
-    "web_fetch",
-    "web_search",
-    "todo_write",
+    tools::READ_FILE,
+    tools::WRITE_FILE,
+    tools::EDIT_FILE,
+    tools::DELETE_FILE,
+    tools::MOVE_FILE,
+    tools::LIST_DIR,
+    tools::GLOB,
+    tools::GREP,
+    tools::RUN_COMMAND,
+    tools::WEB_FETCH,
+    tools::WEB_SEARCH,
+    tools::TODO_WRITE,
 ];
 
 /// 注册 code 模式能力包的编译期插件。

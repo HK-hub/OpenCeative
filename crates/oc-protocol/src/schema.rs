@@ -4,12 +4,14 @@ use schemars::{JsonSchema, schema_for};
 use serde_json::Value;
 
 use crate::{
-    AgentRunStep, ApprovalRequest, Compaction, ControllerClaimParams, ControllerClaimResult,
-    ControllerMutationResult, ControllerReleaseParams, ControllerTransferParams,
-    CreateSessionParams, Event, HealthResult, InitializeParams, InitializeResult, ListEventsParams,
-    ListEventsResult, ModeCapabilityPack, PluginDescriptor, Project, ProjectAddParams,
-    ProjectListResult, RpcNotification, RpcRequest, RpcResponse, Session, SessionCreateResult,
-    SessionIdParams, SessionListResult, ToolCall, ToolTicket,
+    AgentRunStep, ApprovalRequest, ApprovalRespondParams, ApprovalRespondResult, Compaction,
+    ControllerClaimParams, ControllerClaimResult, ControllerMutationResult,
+    ControllerReleaseParams, ControllerTransferParams, CreateSessionParams, Event, HealthResult,
+    InitializeParams, InitializeResult, ListEventsParams, ListEventsResult, MessageNode,
+    ModeCapabilityPack, PluginDescriptor, Project, ProjectAddParams, ProjectListResult,
+    RpcNotification, RpcRequest, RpcResponse, Session, SessionCompactParams, SessionCompactResult,
+    SessionCreateResult, SessionIdParams, SessionListResult, ToolCall, ToolTicket,
+    TurnCancelParams, TurnCancelResult, TurnStartParams, TurnStartResult,
 };
 
 /// 包含全部公开协议 DTO 的聚合 Schema 根。
@@ -76,6 +78,24 @@ pub struct ProtocolSchema {
     pub mode_capability_pack: ModeCapabilityPack,
     /// 插件身份与版本元数据。
     pub plugin_descriptor: PluginDescriptor,
+    /// 会话消息节点。
+    pub message_node: MessageNode,
+    /// `turn.start` 请求参数。
+    pub turn_start_params: TurnStartParams,
+    /// `turn.start` 返回结果。
+    pub turn_start_result: TurnStartResult,
+    /// `turn.cancel` 请求参数。
+    pub turn_cancel_params: TurnCancelParams,
+    /// `turn.cancel` 返回结果。
+    pub turn_cancel_result: TurnCancelResult,
+    /// `approval.respond` 请求参数。
+    pub approval_respond_params: ApprovalRespondParams,
+    /// `approval.respond` 返回结果。
+    pub approval_respond_result: ApprovalRespondResult,
+    /// `session.compact` 请求参数。
+    pub session_compact_params: SessionCompactParams,
+    /// `session.compact` 返回结果。
+    pub session_compact_result: SessionCompactResult,
 }
 
 /// 生成聚合后的协议 JSON Schema。

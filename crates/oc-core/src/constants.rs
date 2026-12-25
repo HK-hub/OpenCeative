@@ -15,11 +15,14 @@ pub const MAX_EVENT_PAGE_LIMIT: u32 = 1_000;
 pub const OS_SANDBOX_AVAILABLE: bool = false;
 
 /// Core 在握手阶段声明支持的能力列表。
-pub const SUPPORTED_CAPABILITIES: [&str; 4] = [
+pub const SUPPORTED_CAPABILITIES: [&str; 7] = [
     capabilities::EVENTS_CURSOR,
     capabilities::CONTROLLER_LEASE,
     capabilities::PROJECT_MANAGE,
     capabilities::SESSION_MANAGE,
+    capabilities::AGENT_TURN,
+    capabilities::TOOL_APPROVAL,
+    capabilities::CONTEXT_COMPACTION,
 ];
 
 pub(crate) mod event_kind {
@@ -27,6 +30,16 @@ pub(crate) mod event_kind {
     pub(crate) const CONTROLLER_CLAIMED: &str = "controller_claimed";
     pub(crate) const CONTROLLER_RELEASED: &str = "controller_released";
     pub(crate) const CONTROLLER_TRANSFERRED: &str = "controller_transferred";
+    pub(crate) const TURN_STARTED: &str = "turn_started";
+    pub(crate) const ASSISTANT_MESSAGE: &str = "assistant_message";
+    pub(crate) const TOOL_CALL_STARTED: &str = "tool_call_started";
+    pub(crate) const TOOL_CALL_COMPLETED: &str = "tool_call_completed";
+    pub(crate) const APPROVAL_REQUESTED: &str = "approval_requested";
+    pub(crate) const APPROVAL_RESOLVED: &str = "approval_resolved";
+    pub(crate) const TURN_COMPLETED: &str = "turn_completed";
+    pub(crate) const TURN_FAILED: &str = "turn_failed";
+    pub(crate) const TURN_CANCELLED: &str = "turn_cancelled";
+    pub(crate) const CONTEXT_COMPACTED: &str = "context_compacted";
 }
 
 pub(crate) mod event_payload {
@@ -36,6 +49,28 @@ pub(crate) mod event_payload {
     pub(crate) const LEASE_EPOCH: &str = "lease_epoch";
     pub(crate) const FROM_CLIENT_ID: &str = "from_client_id";
     pub(crate) const TO_CLIENT_ID: &str = "to_client_id";
+    pub(crate) const RUN_ID: &str = "run_id";
+    pub(crate) const TURN_ID: &str = "turn_id";
+    pub(crate) const REASON: &str = "reason";
+    pub(crate) const CONTENT: &str = "content";
+    pub(crate) const MODEL_CALLS: &str = "model_calls";
+    pub(crate) const TOOL_CALL_ID: &str = "tool_call_id";
+    pub(crate) const TOOL_NAME: &str = "tool_name";
+    pub(crate) const STATUS: &str = "status";
+    pub(crate) const APPROVAL_ID: &str = "approval_id";
+    pub(crate) const RISK: &str = "risk";
+    pub(crate) const SUMMARY: &str = "summary";
+    pub(crate) const DECISION: &str = "decision";
+    pub(crate) const COMPACTION_ID: &str = "compaction_id";
+    pub(crate) const FIRST_KEPT_MESSAGE_ID: &str = "first_kept_message_id";
+    pub(crate) const TOKENS_BEFORE: &str = "tokens_before";
+}
+
+pub(crate) mod message_role {
+    pub(crate) const SYSTEM: &str = "system";
+    pub(crate) const USER: &str = "user";
+    pub(crate) const ASSISTANT: &str = "assistant";
+    pub(crate) const TOOL: &str = "tool";
 }
 
 pub(crate) mod error_message {
@@ -48,4 +83,9 @@ pub(crate) mod error_message {
     pub(crate) const INTERNAL_ERROR: &str = "Core 内部错误";
     pub(crate) const NOT_FOUND: &str = "目标资源不存在";
     pub(crate) const RESULT_SERIALIZATION_FAILED: &str = "结果序列化失败";
+    pub(crate) const CONTROLLER_REQUIRED: &str = "调用方不持有有效的 controller 租约";
+    pub(crate) const PROVIDER_NOT_CONFIGURED: &str = "尚未配置可用的模型 Provider";
+    pub(crate) const PROVIDER_FAILED: &str = "模型 Provider 调用失败";
+    pub(crate) const TURN_CONFLICT: &str = "会话已有运行中的 turn";
+    pub(crate) const TURN_FAILED: &str = "turn 执行失败";
 }

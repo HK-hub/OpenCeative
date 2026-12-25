@@ -1,0 +1,111 @@
+# 03 Agent Loop 与运行时
+
+> 状态：已审核（2026-12-25）
+
+## 1. 目标与非目标
+
+目标：定义可替换的 Agent Loop、Turn 协调、预算、取消、重试、恢复与调度边界；确保所有运行时算法通过接口注入。
+
+非目标：不在本层实现 Provider/工具具体逻辑；不在 v1 引入多代理/团队自动编排（由上层 Orchestrator 调用 `AgentLoop`）。
+
+## 2. 主流实现对比
+
+| 项目 | Loop/Coordinator | 状态与恢复 | 关键模式 | 采用/拒绝 |
+|---|---|---|---|---|
+| rig | `AgentRun::next_step()` 纯状态机 + driver | run 可序列化，跨版本不保证 | State Machine + Driver + Ticket | 采用状态机与 ticket；定义自己的版本与恢复策略 |
+| OpenCode | `SessionRunner` drain/step/attempt，Outcome 驱动 | 快照、队列、重试与溢出恢复 | Outcome ADT + Effect Services | 采用 Outcome 分类与恢复分支；拒绝 Effect 绑定 |
+| Pi | `agentLoop` 事件流 + `agent-loop.ts` | 消息/compaction 持久化 | Event Stream + Hook | 采用事件流与钩子；拒绝把存储混入 loop |
+| Goose | `StateMachine` 组合 `Operation`/`Inference` + effects | effect handler 可替换 | Step Pipeline + Effects | 采用显式步骤/副作用；控制抽象层数 |
+| DeepSeek Harness | `dsh-agent-loop` 可替换；agent 服务独立 | session 数据面独立 | Capability Seam | 采用可替换 loop 与依赖注入 |
+| Codex | agent host/control 协调 + turn 状态 | rollout/state | Orchestrator + Policy | 采用 turn/并发控制；拒绝大而全控制面 |
+
+## 3. 理论与行业依据
+
+- ReAct（arXiv:2210.03629）：推理与行动交替，Observation 回灌是 loop 的基础抽象；
+- CoALA（arXiv:2309.02427）：把决策循环、工作/情景/语义/程序记忆与动作空间模块化；
+- AI Agents That Matter（arXiv:2407.01502）：loop 质量不能只看成功率，必须控制成本、步数与评估口径；
+- Anthropic《Building effective agents》：优先简单可组合模式；只有必要时才引入动态自主循环；
+- 12-Factor Agents：明确所有权、状态可序列化、错误可恢复、人类可干预。
+
+## 4. 目标架构与接口
+
+```text
+TurnCoordinator (lease/队列/并发/恢复)
+    └── AgentLoop (port)
+          ├── AgentRunStateMachine (domain, 无 IO)
+          ├── ContextAssembler (port)
+          ├── CompactionEngine (port)
+          ├── ChatProvider (port)
+          ├── ToolExecutor (port)
+          ├── PolicyEvaluator / ApprovalGateway (port)
+          ├── EventPublisher / RunSnapshotStore (port)
+          └── RetryPolicy / BudgetManager / Clock / IdGenerator (port)
+```
+
+```rust
+pub trait AgentLoop: Send + Sync {
+    fn run(&self, request: LoopRequest, cancel: CancelToken) -> BoxFuture<Result<LoopOutcome, LoopError>>;
+}
+
+pub trait TurnCoordinator: Send + Sync {
+    fn begin_turn(&self, request: TurnRequest) -> Result<TurnHandle, TurnError>;
+    fn cancel_turn(&self, session: &SessionId) -> Result<bool, TurnError>;
+    fn recover_turns(&self) -> BoxFuture<Result<RecoveryReport, TurnError>>;
+}
+
+pub trait RunStore: Send + Sync {
+    fn save_snapshot(&self, snapshot: &RunSnapshot) -> Result<(), StoreError>;
+    fn load_snapshot(&self, run: &RunId) -> Result<Option<RunSnapshot>, StoreError>;
+}
+
+pub enum LoopOutcome { Completed(TurnResult), Cancelled(TurnResult), NeedsInput(InputRequest), Failed(LoopErrorKind) }
+```
+
+所有策略必须接口化：
+
+- `LoopStrategy`（标准循环/规划执行/团队模式适配）——v1 默认标准循环；
+- `BudgetManager`（模型步数、工具调用数、token/成本、墙钟时间、最大输出）；
+- `RetryPolicy` + `BackoffStrategy`（仅对可重试错误；副作用工具默认不重试）；
+- `ToolSchedulingPolicy`（顺序/安全并发/依赖图）；
+- `RecoveryPolicy`（未完成 turn 的恢复：安全续跑/要求确认/终止）；
+- `RunIdGenerator`、`Clock`、`CancelToken`。
+
+## 5. 核心流程
+
+1. `TurnCoordinator` 校验 controller、创建 `TurnHandle`、持久化 `TurnStarted` 与初始快照；
+2. `AgentLoop` 驱动 `AgentRunStateMachine`：
+   - `CallModel`：`ContextAssembler.assemble()` → 预算/压缩 → `ChatProvider.stream()` 归一化 → 记录快照；
+   - 若响应含 tool calls：生成 `ToolTicket` → `ToolExecutor.execute_batch()`（策略/审批/沙箱/并发控制）→ 工具消息回灌；
+   - 若完成：`TurnCompleted`；若取消/失败：对应事件与快照；
+3. 每一步落盘 `RunSnapshot` + `Event`（同一事务/Outbox），进程崩溃后 `recover_turns()` 读取未完成 run：
+   - 模型请求未落结果：重新请求或标记未知；
+   - 工具已开始但结果未落：按幂等/不幂等策略决定重试/人工确认；
+4. `Steer/Follow-up`（后续扩展）通过队列在安全边界注入，不打断正在进行的原子工具批。
+
+## 6. 重试、取消与并发
+
+- 错误分类：`Transient`（网络/429/5xx）、`RateLimited`、`ContextOverflow`（触发压缩或明确失败）、`Auth`（不重试）、`Policy/Approval`、`Tool`、`Cancelled`、`Internal`；
+- 退避采用指数 + 全抖动 + 上限 + deadline 感知；总尝试次数与耗时都计入预算；
+- 取消：`CancelToken` 可克隆，传入 Provider 流、工具进程、审批、压缩；任何等待点必须响应；
+- 并发：会话级单活跃 turn；工具批受 `ToolSchedulingPolicy` 约束；不同会话可受全局/Provider 级 semaphore 限制；
+- 背压：流式事件与工具输出有界队列，慢客户端断开而不是阻塞 loop；
+- 幂等：事件按 `(run_id, step, kind)` 幂等；非幂等工具在恢复时不得自动重放（需重新审批/确认）。
+
+## 7. 可观测与评测
+
+- 每个 turn/step 有 OTel span（`gen_ai.operation.name` 等 GenAI 语义属性），记录模型步数、工具次数、token、耗时、重试原因、压缩次数、成本；
+- 评测指标：任务成功率、步数分布、成本、延迟、取消恢复率、审批正确率；
+- 测试：纯状态机性质测试、故障注入（429/超时/流中断/工具不幂等）、恢复回放、并发与取消竞态、长期会话压测。
+
+## 8. 当前实现差距
+
+- `AgentDriver` 具体 struct 直接依赖 `Store`/`ToolRegistry`/`PolicyEngine`/`HarnessSettings`；无 `AgentLoop`/`TurnCoordinator` port；
+- 无 `RunSnapshotStore`、恢复流程、重试/退避、预算 manager、调度策略、并发限流；
+- `TurnRegistry` 仅内存；压缩/审批直接内联；`record_tool_event` 参数过多。
+
+## 9. 重构验收
+
+- `AgentDriver` 拆为 `StateMachineAgentLoop` 适配器，所有依赖经由 port 注入；
+- 引入 `RunSnapshot` 与恢复测试（模拟中途崩溃后可恢复/安全终止）；
+- Provider/工具/审批/压缩/重试策略均可在测试中替换，不修改 loop 代码；
+- 通过取消竞态、重试、预算、并发、恢复和性能基准测试；定义兼容策略（snapshot version + migration）。

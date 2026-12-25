@@ -189,6 +189,11 @@ impl AgentRun {
         &self.phase
     }
 
+    /// 返回本次运行已经消耗的模型调用次数。
+    pub fn model_calls(&self) -> u32 {
+        self.model_calls
+    }
+
     /// 推进状态机并返回下一步动作。
     ///
     /// - `Ready` 会校验预算并产生 `CallModel`；

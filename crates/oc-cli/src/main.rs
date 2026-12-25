@@ -1,21 +1,33 @@
 //! OpenCreative Core 命令行入口。
 //!
-//! 当前阶段只提供 `serve` 子命令：加载或创建 SQLite 数据库，启动本地 IPC
-//! 服务并等待客户端附着。认证 Token 仅通过命令行参数或环境变量传入，
-//! 不会写入日志或数据库。
+//! 提供两类子命令：`serve` 加载或创建 SQLite 数据库并启动本地 IPC 服务；
+//! `config` 通过数据库配置中心完成定义查询、作用域覆盖、审计历史管理，
+//! 与未来 GUI/SDK 共用同一套校验与解析逻辑。认证 Token 仅通过命令行参数
+//! 或环境变量传入，不会写入日志或数据库。
 
 #![forbid(unsafe_code)]
+
+mod config_cmd;
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use clap::{Args, Parser, Subcommand};
+use oc_core::harness::settings::DEFAULT_MODEL_ID;
+use oc_core::harness::{
+    ChatProvider, HarnessSettings, OpenAiChatConfig, OpenAiChatProvider, UnconfiguredProvider,
+};
 use oc_core::{CoreService, Store, serve};
 
 const ENV_ENDPOINT: &str = "OPENCREATIVE_ENDPOINT";
-const ENV_DATABASE: &str = "OPENCREATIVE_DATABASE";
+pub(crate) const ENV_DATABASE: &str = "OPENCREATIVE_DATABASE";
 const ENV_TOKEN: &str = "OPENCREATIVE_TOKEN";
+const ENV_MODEL: &str = "OPENCREATIVE_MODEL";
+const ENV_BASE_URL: &str = "OPENCREATIVE_BASE_URL";
+const ENV_OPENAI_API_KEY: &str = "OPENAI_API_KEY";
 const SERVER_STARTED_MESSAGE: &str = "OpenCreative Core 已启动，等待本地 IPC 连接";
+const UNCONFIGURED_PROVIDER_MESSAGE: &str =
+    "未检测到 OPENAI_API_KEY，Core 将以未配置 Provider 模式启动";
 const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Debug, Parser)]
@@ -33,6 +45,8 @@ struct Cli {
 enum Command {
     /// 启动本地 Core JSON-RPC 服务。
     Serve(ServeArgs),
+    /// 管理数据库配置中心（定义、作用域覆盖与审计历史）。
+    Config(config_cmd::ConfigArgs),
 }
 
 #[derive(Debug, Args)]
@@ -64,6 +78,25 @@ struct ServeArgs {
         help = "本地 IPC 认证 Token（不要写入命令历史或日志）"
     )]
     token: String,
+
+    /// 默认模型标识。
+    #[arg(
+        long,
+        env = ENV_MODEL,
+        default_value = DEFAULT_MODEL_ID,
+        value_name = "MODEL",
+        help = "默认模型标识"
+    )]
+    model: String,
+
+    /// 可选 OpenAI 兼容端点 base URL。
+    #[arg(
+        long,
+        env = ENV_BASE_URL,
+        value_name = "URL",
+        help = "OpenAI 兼容端点 base URL（默认官方端点）"
+    )]
+    base_url: Option<String>,
 }
 
 #[tokio::main]
@@ -71,15 +104,35 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cli = Cli::parse();
     match cli.command {
         Command::Serve(args) => run_serve(args).await,
+        Command::Config(args) => config_cmd::run(args).await,
     }
 }
 
 async fn run_serve(args: ServeArgs) -> Result<(), Box<dyn std::error::Error>> {
     let store = Store::open(&args.database).await?;
-    let service = Arc::new(CoreService::new(
+    let settings = HarnessSettings {
+        default_model: args.model.clone(),
+        ..HarnessSettings::default()
+    };
+    let provider: Arc<dyn ChatProvider> = match std::env::var(ENV_OPENAI_API_KEY) {
+        Ok(api_key) if !api_key.trim().is_empty() => {
+            let mut config = OpenAiChatConfig::new(api_key);
+            if let Some(base_url) = &args.base_url {
+                config = config.with_base_url(base_url.clone());
+            }
+            Arc::new(OpenAiChatProvider::new(config)?)
+        }
+        _ => {
+            eprintln!("{UNCONFIGURED_PROVIDER_MESSAGE}");
+            Arc::new(UnconfiguredProvider)
+        }
+    };
+    let service = Arc::new(CoreService::with_provider_and_settings(
         store,
         args.token,
         SERVER_VERSION.to_owned(),
+        provider,
+        settings,
     )?);
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
     let endpoint = args.endpoint;

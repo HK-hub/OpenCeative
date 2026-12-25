@@ -21,6 +21,10 @@
 
 已落地：`oc-protocol`、`oc-agent`、`oc-plugin-api`、`oc-core`、`oc-client`、`oc-cli`、`xtask` 与 `oc-plugin-code`；协议 JSON Schema 已生成；本地 IPC、SQLite 单写者存储、controller 租约、事件游标、CLI 与统一检查均有测试覆盖。客户端代码保持未实现。
 
+服务端 Harness 首批也已落地（2026-12-24）：`AgentDriver`、`ChatProvider` 端口与 Mock/OpenAI Chat SSE 适配器、首批本地工具注册表、`PolicyEngine`、`ApprovalBroker`、`turn.start`/`turn.cancel`/`approval.respond`、消息与 turn/审批事件持久化；详见 `docs/research/20261224-harness-agent-loop.md`。
+
+长会话上下文压缩与 CLI 真实 Provider 配置也已接入：自动阈值 + `session.compact` 手动压缩、`ContextCompacted` 事件与上下文投影、`--model`/`--base-url`/`OPENAI_API_KEY`；详见 `docs/research/20261224-context-compaction.md`。
+
 ## 3. Phase 2：首个 Code Alpha（原型评审后）
 
 - 会话创建：选择项目目录，可选 Git 分支/worktree，固定 cwd。

@@ -1,0 +1,92 @@
+# 04 Provider 与模型系统
+
+> 状态：已审核（2026-12-25）
+
+## 1. 目标与非目标
+
+目标：模型能力发现、目录、协议适配、流式归一化、结构化输出、工具调用、推理、多模态、用量成本、重试限流全部可替换、可观测、可回放。v1 首批协议：openai_chat、openai_responses、anthropic_messages。
+
+非目标：不实现自研推理引擎；本地模型通过 OpenAI 兼容或独立 Provider 适配；不在 Provider 层处理权限或 Agent 决策。
+
+## 2. 主流对比
+
+| 项目 | 抽象结构 | 流式/工具调用 | 启示 |
+|---|---|---|---|
+| rig | `rig-core` completion/client/catalog/serve；Provider 工厂 + 模型目录 | typed completion + streamed/tool events | 目录、capability 与 wire adapter 分离 |
+| Codex | `codex-api`（endpoint/sse）+ `codex-client` + provider settings/capabilities | SSE eventsource、Responses/WebSocket 路径 | 能力表显式；按协议/端点分模块 |
+| OpenCode | `AI.Service` + `protocols/*` + catalog/classify | 协议文件化，事件归一化 | 一个 wire protocol 一个 adapter，厂商只是目录配置 |
+| Pi | `pi-ai`：provider（auth/catalog）与 API implementation（anthropic-messages/openai-completions/openai-responses）分离 | 统一 stream 事件 | 采用 provider vs API implementation 分离；支持 handoff |
+| Goose | `oi-kit-providers` 多厂商 + `oi-kit-provider-types` | 流式消息/Usage | 能力类型独立于厂商实现 |
+| DeepSeek Harness | `llm` 能力族：Service Definition + provider adapters | capability seam | LLM 能力独立成族，可按需订阅 |
+
+## 3. 理论/规范依据
+
+- OpenTelemetry GenAI 语义约定（`gen_ai.*`，Development 状态）：统一 span/metrics 属性，注意跟踪规范演进；
+- JSON Schema / 结构化输出约束：工具参数与 structured output schema 必须严格校验；
+- "Lost in the Middle"（arXiv:2307.03172）：上下文位置影响利用，目录需提供上下文窗口与缓存能力；
+- AI Agents That Matter（arXiv:2407.01502）：成本必须与成功率一起度量，Provider 层记录真实/估算成本；
+- OWASP LLM Top 10：防止提示注入通过 Provider 输出进入工具执行（与策略/工具层联动）。
+
+## 4. 目标架构与接口
+
+```text
+ProviderRegistry ──> ProviderFactory ──> ChatProvider (port)
+ChatProvider ──> ProtocolAdapter(port) ──> HttpTransport(port)
+ProviderCatalog/ModelCatalog(port) ──> Capability { tools, streaming, vision, reasoning, json_schema, cache, context_window, max_output, cost }
+ChatProvider ──> RetryPolicy / RateLimiter / CircuitBreaker / Clock
+ChatProvider ──> ProviderEventStream (DeltaText/DeltaReasoning/ToolCallDelta/Usage/Finish/Error)
+```
+
+```rust
+pub trait ChatProvider: Send + Sync {
+    fn capabilities(&self, model: &ModelId) -> Result<ModelCapabilities, ProviderError>;
+    fn stream(&self, request: ChatRequest, cancel: CancelToken) -> BoxFuture<Result<ProviderStream, ProviderError>>;
+}
+
+pub trait ProviderFactory: Send + Sync {
+    fn create(&self, config: &ProviderConfig) -> Result<Arc<dyn ChatProvider>, ProviderError>;
+}
+pub trait ModelCatalog: Send + Sync {
+    fn list(&self, filter: &ModelFilter) -> Result<Vec<ModelDescriptor>, CatalogError>;
+    fn resolve(&self, alias: &ModelAlias) -> Result<ResolvedModel, CatalogError>;
+}
+pub trait HttpTransport: Send + Sync {
+    fn send(&self, request: TransportRequest, cancel: CancelToken) -> BoxFuture<Result<TransportStream, TransportError>>;
+}
+```
+
+策略接口：`RetryPolicy`、`BackoffStrategy`、`RateLimiter`、`CircuitBreaker`、`ToolCallAccumulator`（流式拼接）、`UsageNormalizer`、`CostCalculator`、`CredentialProvider`、`ProviderEventSink`。
+
+## 5. 流式归一化算法
+
+- 统一事件：`ResponseStarted`、`TextDelta`、`ReasoningDelta`、`ToolCallStarted/Delta/Completed`、`UsageReported`、`ResponseCompleted`、`ResponseFailed`；
+- 每个 adapter 维护 accumulator：按 index/id 累积 tool name/arguments，最终校验 JSON；
+- 流结束前无 `Done` 但有终止标记时按协议处理；中断/取消返回分类错误，不伪造完成；
+- 超额输出、长度截断、空响应、工具参数非法成为显式 Outcome；
+- 非流式 Provider 可包装为一次性事件流，保持上层统一。
+
+## 6. 重试与降级
+
+- 错误分类：Auth（不重试）、InvalidRequest（不重试）、RateLimit（读 Retry-After）、Transient（指数退避+抖动）、ContextOverflow（交上层压缩或显式失败）、Cancelled、ProviderInternal；
+- 重试不发生在已产生部分外部副作用之后；流式请求重试需从头且不能重复消费工具；
+- 模型 fallback 仅由配置显式启用（如主模型不可用时切备用），必须记录 `provider/model` 与降级事件，默认不静默切换；
+- 限流支持全局/Provider/模型/凭据维度；与预算/deadline 联动。
+
+## 7. 工业级要求
+
+- API Key 不进入日志/事件/错误；配置 `Debug` 脱敏；凭据引用来自 `CredentialProvider`；
+- HTTP 连接池、超时（连接/首字节/总时长/空闲）、响应体大小上限、取消传播；
+- SSE 解析严格 UTF-8、帧上限、事件级错误、最大缓冲；
+- 用量与成本：provider-reported 与 catalog 估算分离并标注来源；
+- 契约测试：每种协议用录制 SSE fixture 测文本、思考、并行工具、分片参数、usage、错误、取消、空响应；
+- 可观测：OTel GenAI 属性（provider/model/operation/token usage），trace 不含 prompt 原文或按脱敏策略。
+
+## 8. 当前差距与验收
+
+当前仅 `openai_chat` 适配器、请求/整体响应、无事件流输出、无 catalog/capability、无重试/限流/circuit、HTTP+SSE 耦合在 provider、无 anthropic/responses、无成本/结构化输出/推理字段。
+
+验收：
+- 三个协议 adapter 共用统一事件流与契约测试；
+- 重试/限流/取消/超时/SSE 分片边界测试通过；
+- 目录可声明模型上下文/能力/成本，Driver 不出现厂商 if/else；
+- 切换 Provider/模型不修改 loop、tool、RPC 代码；日志脱敏审计通过。

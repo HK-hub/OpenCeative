@@ -15,13 +15,16 @@ pub use jsonrpc::{
 };
 pub use schema::{ProtocolSchema, schema_bundle};
 pub use types::{
-    AgentRunStep, ApprovalDecision, ApprovalRequest, ApprovalRisk, ClientInfo, Compaction,
-    ControllerClaimParams, ControllerClaimResult, ControllerMutationResult,
-    ControllerReleaseParams, ControllerTransferParams, CreateSessionParams, Event, EventKind,
-    HealthResult, InitializeParams, InitializeResult, ListEventsParams, ListEventsResult,
-    ModeCapabilityPack, PluginDescriptor, Project, ProjectAddParams, ProjectListResult,
-    RuntimeStatus, Session, SessionController, SessionCreateResult, SessionIdParams,
-    SessionListResult, ToolCall, ToolStatus, ToolTicket, WorktreeRef,
+    AgentRunStep, ApprovalDecision, ApprovalRequest, ApprovalRespondParams, ApprovalRespondResult,
+    ApprovalRisk, ClientInfo, Compaction, ControllerClaimParams, ControllerClaimResult,
+    ControllerMutationResult, ControllerReleaseParams, ControllerTransferParams,
+    CreateSessionParams, Event, EventKind, HealthResult, InitializeParams, InitializeResult,
+    ListEventsParams, ListEventsResult, MessageNode, MessageRole, ModeCapabilityPack,
+    PluginDescriptor, Project, ProjectAddParams, ProjectListResult, RuntimeStatus, Session,
+    SessionCompactParams, SessionCompactResult, SessionController, SessionCreateResult,
+    SessionIdParams, SessionListResult, ToolCall, ToolCallSpec, ToolStatus, ToolTicket,
+    TurnCancelParams, TurnCancelResult, TurnResultStatus, TurnStartParams, TurnStartResult,
+    WorktreeRef,
 };
 
 /// 在 `initialize` 握手阶段协商的协议版本标识。
@@ -37,6 +40,40 @@ pub mod capabilities {
     pub const PROJECT_MANAGE: &str = "project.manage";
     /// 客户端可创建与查询会话。
     pub const SESSION_MANAGE: &str = "session.manage";
+    /// 客户端可以启动 Agent turn 并接收 turn 结果。
+    pub const AGENT_TURN: &str = "agent.turn";
+    /// 客户端可以响应工具审批请求。
+    pub const TOOL_APPROVAL: &str = "tool.approval";
+    /// Core 支持将长会话压缩为追加式摘要事件。
+    pub const CONTEXT_COMPACTION: &str = "context.compaction";
+}
+
+/// 内置工具名称，策略、注册表与插件必须引用同一组常量。
+pub mod tools {
+    /// 读取工作区文件。
+    pub const READ_FILE: &str = "read_file";
+    /// 创建或覆盖工作区文件。
+    pub const WRITE_FILE: &str = "write_file";
+    /// 按精确文本替换编辑文件。
+    pub const EDIT_FILE: &str = "edit_file";
+    /// 删除单个文件。
+    pub const DELETE_FILE: &str = "delete_file";
+    /// 移动或重命名文件。
+    pub const MOVE_FILE: &str = "move_file";
+    /// 列出目录内容。
+    pub const LIST_DIR: &str = "list_dir";
+    /// 按模式匹配路径。
+    pub const GLOB: &str = "glob";
+    /// 在工作区中检索文本。
+    pub const GREP: &str = "grep";
+    /// 启动本地进程执行命令。
+    pub const RUN_COMMAND: &str = "run_command";
+    /// 获取指定 URL 内容。
+    pub const WEB_FETCH: &str = "web_fetch";
+    /// 搜索公开网页。
+    pub const WEB_SEARCH: &str = "web_search";
+    /// 维护会话任务清单。
+    pub const TODO_WRITE: &str = "todo_write";
 }
 
 /// 协议暴露的稳定 JSON-RPC 方法名。
@@ -63,4 +100,12 @@ pub mod methods {
     pub const SESSION_CONTROLLER_TRANSFER: &str = "session.controller.transfer";
     /// 读取游标之后的会话事件。
     pub const EVENT_LIST: &str = "event.list";
+    /// 启动一轮 Agent 执行并等待完成。
+    pub const TURN_START: &str = "turn.start";
+    /// 取消指定会话中正在执行的 turn。
+    pub const TURN_CANCEL: &str = "turn.cancel";
+    /// 响应待处理工具审批请求。
+    pub const APPROVAL_RESPOND: &str = "approval.respond";
+    /// 手动压缩会话上下文。
+    pub const SESSION_COMPACT: &str = "session.compact";
 }

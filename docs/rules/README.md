@@ -26,6 +26,7 @@
 | Git 与评审规范 | `docs/standards/git.md` | PR 模板、CI 必过项 |
 | 参考项目调研前置 | `docs/rules/reference-research.md`、`docs/standards/research.md` | 调研记录、对比表、选项式确认 |
 | 完成定义 | `docs/rules/definition-of-done.md` | 评审清单 |
+| Harness 技术方案审核门禁 | `docs/rules/harness-design-gate.md`、`docs/design/harness/` | 用户审核状态、方案完整性检查 |
 
 ## 基线规则
 

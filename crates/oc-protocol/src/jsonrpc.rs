@@ -147,4 +147,12 @@ impl JsonRpcErrorCode {
     pub const PROTOCOL_VERSION_MISMATCH: i32 = -32002;
     /// 请求的项目、会话或事件流不存在。
     pub const NOT_FOUND: i32 = -32004;
+    /// 当前状态不允许该操作，例如会话已有运行中的 turn。
+    pub const CONFLICT: i32 = -32009;
+    /// Core 尚未配置可用的 Provider。
+    pub const PROVIDER_NOT_CONFIGURED: i32 = -32010;
+    /// Provider 调用失败或返回无法解析的数据。
+    pub const PROVIDER_ERROR: i32 = -32011;
+    /// Agent turn 因预算、协议或内部错误失败。
+    pub const TURN_FAILED: i32 = -32012;
 }
