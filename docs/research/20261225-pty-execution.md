@@ -5,6 +5,7 @@
 - 关联规则：`AGENTS.md` 第 9/10 节、`docs/rules/reference-research.md`
 - 决策：复用架构选型已确定的 `portable-pty 0.9.0`（MIT，wezterm 跨平台 PTY 抽象），在 `ExecutionEnvironment` 上新增 `ExecutionMode::{Pipe, Pty(TerminalSize)}`；`NativeExecutionEnvironment` 支持真实本机 PTY，`ExecutionHandle` 暴露 `write_stdin` / `resize` / `wait` / `terminate`；`run_command` 支持 `mode=pty`、初始 `stdin` 与终端尺寸；Unix 通过进程组终止，Windows ConPTY 使用 `portable-pty` 生命周期管理并补无头终端查询应答。禁止自写 Unix openpty/Windows ConPTY 绑定。
 - 补充决策（终端 shell 可配置）：新增 `tools.command_shell`（`default | bash | cmd | powershell7 | powershell`）与 `tools.command_shell_path`（可选绝对路径/可执行文件名覆盖）配置；Windows 默认按 PowerShell 7 → Windows PowerShell → cmd 解析，macOS/Linux 默认使用 `$SHELL`（回退 zsh/bash/sh）。解析逻辑以 `ShellResolver` 端口抽象，工具层只通过端口获取 `ResolvedShell`；`run_command` 新增互斥的 `command` 参数，经配置 shell 执行命令字符串，`program` 仍保持直接 argv 执行。
+- 后续加固（2026-12-25 复核）：外部 `portable-pty 0.9.0` 使用项目普遍遇到阻塞写挂死、终端查询无人应答、ConPTY 关闭阻塞、macOS 并发 `openpty`、`take_writer` 析构注入 EOF、进程树清理与终端环境泄漏。本项目已完成低风险加固：`vt100 0.18.1` 回调查询应答、命名 OS 线程隔离阻塞 IO、非阻塞输入队列与应答、创建串行化、环境变量净化、Windows 关闭线程；Windows Job Object 与 Unix fd 级 writer 适配留作后续 ADR。
 
 ## 1. 问题与约束
 
@@ -70,7 +71,8 @@
 |---|---|---|---|
 | 跨平台 PTY | `portable-pty` | `0.9.0`，MIT，wezterm 项目维护，Codex 已采用；覆盖 Unix openpty 与 Windows ConPTY | **采用**；隔离平台差异，避免自写 FFI。 |
 | Unix 进程组信号 | `nix` | `0.32.0`（已在依赖图），MIT；安全封装 `killpg` | **采用**仅 Unix target；用于终止 PTY 进程组。 |
-| 异步/阻塞桥接 | `tokio`（已有） | `spawn_blocking` + mpsc + watch | **采用**；`portable-pty` 的读写/等待为阻塞 API，用 `spawn_blocking` 桥接，不阻塞运行时。 |
+| PTY 阻塞 IO 桥接 | 命名 OS 线程 + `tokio::sync` 通道 | 参考 OpenCode/agent-link/gPTY/pilotty；线程 detach，不用 Tokio 阻塞池 | **采用**；避免 writer/reader 卡死后拖住 Runtime 关闭或阻塞池 |
+| 无头终端查询应答 | `vt100` | `0.18.1`，MIT，Agent 终端/测试项目广泛使用（agent-link/termwright/pilotty） | **采用**；回调处理 DA1/DSR/CPR/DECRQM/Kitty/OSC，替代手写序列解析 |
 | 自建 PTY（Pi/rig） | `rustix` + 平台 FFI/ConPTY 资源 | 实现成本与跨平台回归高 | 不采用；由 `portable-pty` 承担。 |
 | Node PTY | `node-pty` / `@lydell/node-pty` | 需 Node 运行时与原生预编译包 | 不采用；Core 为单一 Rust 二进制。 |
 
@@ -115,8 +117,47 @@
 - 新增 `harness/terminal/`：`TerminalShell`/`ShellFlavor`/`ResolvedShell` DTO，`ShellResolver` 端口，`SystemShellResolver` 默认实现，平台算法拆到 `platform_windows.rs`/`platform_unix.rs`，探测能力抽象为 `ShellProbe` 以支持跨平台单测替身。
 - 配置种子：`tools.command_shell`（enum，默认 `default`）与 `tools.command_shell_path`（path，默认空串，最大 1024 字符），经 `RuntimeConfig` 进入 `HarnessSettings`；`run_command` 的 `command` 参数使用该解析结果，`program` 继续直接 argv 执行。
 - 校验：枚举值在配置写入时按 `allowed_values` 拒绝；路径在 `HarnessSettings::validate` 拒绝空串/控制字符/超长/带目录相对路径；显式 `powershell7` 不存在时不降级。
-- 无头 PTY 修复：Windows ConPTY 启动会发 `CSI 6n`/`CSI c` 查询，新增 `TerminalQueryResponder` 自动回复 `CSI 1;1R`/`CSI ?1;2c`（兼容跨块拆分）；输入归一化 CR/LF 与退格；子进程退出后先关闭 ConPTY/释放 slave，再短时排空输出；Windows `portable-pty 0.9.0` killer 返回值反转问题按 best-effort 处理并记录原因。
+- 无头 PTY 修复：Windows ConPTY 启动会发 `CSI 6n`/`CSI c` 查询；后续加固已改为 `vt100 0.18.1` 回调回答 DA1/DSR/CPR/DECRQM/Kitty/窗口尺寸/OSC（见 2.5），输入归一化 CR/LF 与退格；Windows 退出后在独立线程关闭 ConPTY 并由 reader 排空；`portable-pty 0.9.0` killer 返回值反转问题按兼容语义处理并记录原因。
 - 新增配置 `tools.command_pty_max_capture_bytes`（默认 8 MiB，范围 1 KiB..64 MiB）替代硬编码捕获上限；超限输出在结果末尾追加可见截断提示，再进入统一 `ToolResultPolicy`。
+
+### 2.5 portable-pty 生态复核与隐藏问题矩阵（外部项目）
+
+> 二手结论经源码核对后的修正：
+>
+> 1. **Codex 直接依赖 `portable-pty 0.9.0`**：`references/codex/codex-rs/Cargo.toml:476` 固定版本；Unix 走 `native_pty_system()`，Windows 将 WezTerm 的 ConPTY 实现复制进 `utils/pty/src/win/` 并增加 Job Object、后代保留与 `ReleasePseudoConsole`。
+> 2. **OpenCode 的 Rust `process-daemon` 直接依赖 `portable-pty = "0.9.0"`**：见 `references/opencode/packages/process-daemon/Cargo.toml`，不是仅使用 Node `node-pty`。
+> 3. **`stitch-pty` 不依赖 `portable-pty`**：其 `Cargo.toml` 无该依赖，README 说明只借鉴 portable-pty 0.9.0 的模式与思路并重写为 tokio 异步实现。
+> 4. `termwright` 用 `portable-pty 0.8 + vt100 0.15`；`agent-link`、`pilotty`、`gPTY` 用 `portable-pty 0.9`；`gPTY` 为 GPL-3.0，只借鉴设计、不复制代码。
+
+| 项目（证据） | 实际实现 | 处理方式 | 本项目采纳/不采纳 |
+|---|---|---|---|
+| **Codex**（`codex-rs/Cargo.toml:476`、`utils/pty/Cargo.toml`、`utils/pty/src/{pty,process,win/*}.rs`、`windows_tests.rs`、`win/psuedocon_tests.rs`） | `portable-pty 0.9.0`；Unix 用 native PTY；Windows 维护 WezTerm 派生 ConPTY | Job Object 原子入组杀整树；正常退出 `preserve_descendants`；Win11 24H2 调用 `ReleasePseudoConsole`；创建句柄保留到客户端附着；测试显式回复 `CSI 6n`/`CSI c` | 采纳测试查询应答、关闭排空与句柄保留顺序；Job Object/定制 ConPTY 需独立平台 adapter + ADR |
+| **OpenCode Rust daemon**（`packages/process-daemon/Cargo.toml`、`src/service.rs`、`src/service/windows.rs`、`tests/runtime.rs`） | `portable-pty 0.9.0` + `libghostty` VT + actor/replay/attach；reader/writer/wait 独立线程 | Windows `wait_and_close` 用 `WaitForSingleObject` 判定退出并接管唯一 master 关闭；停止后 reader 继续排空丢弃；应答经有界队列；明确记录 **Linux 阻塞写挂死未修复** | 采纳 reader 永不阻塞、关闭阶段丢弃应答、Windows 关闭独立线程、环境变量清理；不引入 ghostty FFI 与持久 actor（后续 Terminal Service） |
+| **agent-link**（`0.5.0`；`Cargo.toml`、`src/pty/{session,child,conpty,input}.rs`、`src/screen/tap.rs`、`src/proc/job.rs`、`tests/pty_roundtrip.rs`） | `portable-pty 0.9` + `vt100 0.16` + `windows-sys` Job Object；Unix 进程组/前台组双杀；`waitid(WNOWAIT)` 保留 PID；teardown 线程只 detach | 文档明确 `take_writer` 在 Unix drop 时输入 Enter + VEOF，因此 Unix 改为 `dup` master fd；macOS 并发 `openpty` 偶发 `Unknown error: -6` 要求串行化；输入字节/chunk 限额 + `try_send`；屏幕应答 `try_send`；Windows 自建 ConPTY 避免参数进日志 | **重点借鉴并落地**：命名 OS 线程、非阻塞输入/应答、停止后继续排空、创建串行化、环境净化、`vt100` 回调；**待 ADR**：Unix fd dup 与 Windows Job Object |
+| **termwright**（`Cargo.toml`、`src/terminal.rs`、`src/terminal/{csi,osc}.rs`） | `portable-pty 0.8` + `vt100 0.15`；reader 内直接锁 writer 写回应 | CSI 处理 `6n`/`?6n` 并按真实光标回复；OSC 10/11/12 支持颜色设置与查询（BEL/ST）；writer 共享 mutex，阻塞写会卡 reader | 采纳 CPR/OSC 查询思路；改用 `vt100 0.18` 回调 + 非阻塞应答，避免 writer 阻塞 reader |
+| **pilotty**（`Cargo.toml`、`crates/pilotty-cli/src/daemon/pty.rs`、`session.rs`） | `portable-pty 0.9` + `vt100 0.16`；reader/writer 线程 + tokio channel | `Drop` 明确不 join（read/write 都可能卡住）；测试覆盖根进程退出但后代持 PTY 时仍发布退出状态 | 采纳 detach 与退出码不依赖 EOF 语义；其 `blocking_send` writer 可能挂死调用方，本项目改为 `try_send` |
+| **gPTY**（`crates/gpty-core/src/{pty,engine}.rs`；GPL-3.0） | `portable-pty 0.9` + `alacritty_terminal 0.26`；每 PTY 独立 OS 线程 | 明确注释：`try_clone_reader`/`take_writer` 必须先于 `spawn_command`，否则失败留孤儿；`EXIT_DRAIN_QUIET_MS=500` 与退出码轮询解决 ConPTY 不 EOF/后代持 PTY 卡 running；队列满返回 `WouldBlock` | 采纳先取 reader/writer、退出排空、退出码独立判定；GPL-3.0 不复制代码 |
+| **WezTerm / portable-pty 上游**（crates.io 0.9.0；WezTerm main `pty/src/win/mod.rs`） | 0.9.0 为最新 crates.io 版本；Unix `UnixMasterWriter::Drop` 主动写 `\n` + VEOF；Windows 输出需 ClosePseudoConsole 才 EOF | main 已修复 `WinChildKiller` 返回值判断反转，但 0.9.0 发布包仍有该 bug；无内置终端查询应答 | 保留 0.9.0 兼容处理；单次命令在子进程退出后关闭 writer 规避 EOT；持久终端需 fd dup 适配 |
+| **stitch-pty**（`Cargo.toml`、`README.md`、`src/{platform,session}.rs`） | 不依赖 portable-pty；tokio + nix + windows 自建 PTY 与 VT；MIT/Apache-2.0 | 借鉴 portable-pty 的 `ChildKiller`/`ExitStatus`/`ArgvQuote`/`SafeAttributeList` 模式并重写；提供 `expect`/正则/超时/屏幕状态 | 不采用自建 PTY；其 PTY + VT + 超时匹配分层作为后续自动化参考 |
+| **testty / agentty 测试设施**（公开源码/文档片段） | 测试驱动应答 DA1（`\x1b[?1;2c`）并过滤子进程查询 | crossterm 等会发 DA1/能力查询，无回应时回退慢或超时 | 采纳 DA1/DSR/CPR/DECRQM/Kitty/OSC 查询覆盖 |
+| **fno-agent（Footnote 子模块，docs.rs 源码）** | `portable-pty` spawn/take_writer；worker 持有 master 支持重连 | 文档记录 `take_writer` drop 发送 EOT 会杀掉子进程 stdin，改用 keeper 持有；`FORK_LOCK` 串行化 PTY fork 规避 `close_random_fds` 分配竞态 | 采纳创建串行化；持久会话由长期 owner 持有 writer/master |
+| **script-kit-next / Zellij** | script-kit-next 本次浅克隆工作树不完整，未作源码证据；Zellij 不使用 portable-pty | 不纳入选型依据 | 排除 |
+
+**隐藏问题 → 本项目处理矩阵**：
+
+| 隐藏问题 | 证据 | 本轮处理 | 剩余风险/后续 |
+|---|---|---|---|
+| Linux/Unix 阻塞 `write_all` 在子进程退出后可能不返回 | OpenCode `tests/runtime.rs:352` 记录未修复；pilotty/gPTY/agent-link 均独立线程且不 join | writer 改命名 OS 线程（detach）；`write_stdin` 用 `try_send`，队列满即报错 | 线程可能滞留至 PTY 关闭；持久终端需 fd dup/非阻塞 I/O |
+| reader 阻塞在应答/发布队列，导致 ClosePseudoConsole 死锁 | OpenCode `forward_replies` + closing 丢弃；agent-link `try_send` | reader 只捕获与 `vt100` 解析；应答 `try_send` 满/停止即丢；teardown 后继续读取丢弃到 EOF | 无 |
+| 手写应答仅覆盖 `6n`/`c`，crossterm/ConPTY/OSC 探针仍卡住 | agent-link `screen/tap.rs`；termwright `csi.rs`/`osc.rs`；testty DA1 | `vt100 0.18.1` 回调：DA1、DSR 5n、CPR 6n/`?6n`、DECRQM 2026、Kitty `?u`、窗口尺寸 `18t`、OSC 10/11/12；跨块拆分与尺寸同步 | 未实现 DA2 等极少数查询，可按需扩展 |
+| Windows ConPTY 关闭阻塞 async worker | OpenCode `service/windows.rs` | master/slave 关闭放独立 `oc-pty-close` 线程，reader 并行排空 | 关闭线程不 join，异常阻塞仅遗留后台线程 |
+| macOS 并发 `openpty` 失败、Unix fork 竞态 | agent-link 文档；fno 文档 `FORK_LOCK` | `openpty` + 取 reader/writer + `spawn_command` 由进程级互斥锁串行；启动放 `spawn_blocking` | 仅覆盖创建短窗口 |
+| 先 spawn 再取 reader/writer，失败留孤儿 | gPTY `pty.rs` 注释 | 先 `try_clone_reader`/`take_writer` 再 `spawn_command`；线程创建失败显式 kill + wait | 无 |
+| 终端身份环境变量泄漏 | OpenCode/agent-link/gPTY/termwright | 移除已知身份变量与前缀，强制 `TERM=xterm-256color`、`COLORTERM=truecolor` | 未移除 `NO_COLOR` |
+| `portable-pty 0.9.0` Windows killer 返回值反转 | 0.9.0 源码 vs WezTerm main 修复 | 保留取反语义兼容并幂等化终止 | 升级含修复版本后移除 |
+| Windows 仅杀根进程，脱离控制台的孙进程可能存活 | Codex/agent-link Job Object；OpenCode ConPTY 关闭 | 当前依赖 killer + 关闭 ConPTY | **待 ADR**：独立平台 adapter 实现 Job Object/`taskkill` 兜底 |
+| Unix `take_writer` drop 注入换行 + VEOF | agent-link `pty_writer` 注释；portable-pty `UnixMasterWriter::Drop`；fno 文档 | 一次性命令在子进程退出后关闭 writer，影响可控 | **待 ADR**：持久 Terminal Service 用独立平台 adapter `dup` master fd |
+| 根进程退出但后代持 PTY 导致永不 EOF | gPTY `EXIT_DRAIN_QUIET_MS`；pilotty 测试 | `wait` 以退出码为准，reader 仅 500ms 排空；Unix 超时清理进程组；Windows 关闭 ConPTY | Windows 后代 Job 清理依赖后续 adapter |
 
 ## 3. 方案选项
 
@@ -163,10 +204,12 @@ impl ExecutionHandle {
 ```
 
 - `Pipe`：保持 `tokio::process::Child`，stdin 设为 piped 以支持 `write_stdin`；`wait` 前关闭 stdin、超时/取消 `kill_on_drop`。
-- `Pty`：`portable-pty::native_pty_system().openpty(size)` → `CommandBuilder`（继承环境、默认 `TERM=xterm-256color`、设置 cwd/args）→ `spawn_command`；保留 master（resize）、writer channel（输入）、killer（终止）；Unix 关闭父进程 slave，Windows 保留 slave 直到进程结束。
-- 读取线程通过 `spawn_blocking` 读取 master 输出并写入有界缓冲区（8 MiB cap）；`wait` 在子进程退出后短暂等待 reader（250ms）排空，不等待持 slave 的后代无限阻塞。
-- `wait` 使用单一 `timeout_ms` 预算；取消/超时调用 `terminate`（Unix `killpg` + child killer；Windows child killer），并在短 grace（500ms）尝试回收子进程。
-- `Drop` 对未结束的 PTY 触发终止，避免孤儿进程；正常 `wait` 完成后 disarm killer，避免误杀复用 pid/pgid。
+- `Pty`：进程级互斥串行 `openpty`；先 `try_clone_reader`/`take_writer` 再 `spawn_command`；净化终端身份环境并强制 `TERM=xterm-256color`、`COLORTERM=truecolor`；保留 master（resize）、输入队列、killer；Unix 关闭父进程 slave，Windows 保留 slave 到关闭。
+- reader/writer/waiter 全部使用命名 OS 线程（`oc-pty-reader`/`oc-pty-writer`/`oc-pty-wait`），不占 Tokio 阻塞池、不 join；reader 持续排空至 EOF，teardown 后丢弃输出与应答。
+- `TerminalQueryModel` 基于 `vt100 0.18.1`：DA1、DSR 5n、CPR 6n/`?6n`、DECRQM 2026、Kitty `?u`、窗口尺寸 `18t`、OSC 10/11/12；应答有界 `try_send` 满/停止即丢；resize 同步 parser 尺寸。
+- 有界输出捕获（配置化上限）；`wait` 以子进程退出状态为准，退出后 Windows 在独立 `oc-pty-close` 线程关闭 ConPTY，reader 并行排空 500ms。
+- `wait` 使用单一 `timeout_ms` 预算；取消/超时调用 `terminate`（Unix 进程组 + 单进程兜底；Windows 兼容 killer），短 grace（500ms）等待退出信号；线程始终 detach。
+- `Drop` 对未结束的 PTY 触发终止；正常 `wait` 完成后 disarm killer，避免误杀复用 pid/pgid。
 
 ### 4.2 工具与配置
 
@@ -191,6 +234,7 @@ impl ExecutionHandle {
 3. PTY 输出捕获有界；最终输出仍进入 `ToolResultPolicy` 截断/Spill。
 4. 取消、超时、Drop 都必须终止进程；Unix 终止进程组，避免后台子进程泄漏。
 5. `write_stdin` 输入仅存在于内存，不写入日志/事件；不记录 PTY 原始输入。
+6. 终端查询应答永不阻塞 reader，停止后丢弃应答；子进程环境不继承宿主终端身份变量。
 
 ## 5. 测试与验收
 
@@ -200,6 +244,7 @@ impl ExecutionHandle {
 - 工具契约：`run_command` 的 `mode=pty`、非法尺寸、Pipe 下传 cols/rows、`stdin` 写入均覆盖；统一审批/截断不回归。
 - shell 契约：Windows 四种 shell + default 的平台解析、Unix `$SHELL` 回退、显式路径覆盖与不降级规则、参数风格、跨平台替身测试均覆盖；配置写入拒绝非法枚举，运行时拒绝非法路径；`run_command` 的 `command` 模式经配置 shell 实际执行（配置中心 → `RuntimeConfig` → PTY）。
 - 配置：baseline 包含 5 条终端/PTY 配置种子，默认值与 `HarnessSettings::default()` 一致，范围/枚举/路径校验有效。
+- 加固契约：`vt100` 查询应答单测覆盖 DA1/DSR/CPR/DECRQM/Kitty/窗口尺寸/OSC 与跨块拆分；集成测试覆盖环境净化、并发 PTY 创建、阻塞输入不阻塞 teardown、终止/取消不悬挂。
 - 全量：`cargo fmt`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`、`cargo xtask schema --check`、`cargo xtask check`。
 
 ## 6. 不采纳项与后续
@@ -207,3 +252,4 @@ impl ExecutionHandle {
 - 暂不实现持久多会话终端注册表、RPC 终端流、TUI 终端 dock/回放；在客户端协议阶段基于本执行句柄扩展。
 - 不实现 SSH/远端 PTY、终端屏幕解析/ANSI 渲染、鼠标/前台进程查询；由后续 Terminal Service 与 UI 消费层负责。
 - 不将 `portable-pty` 或平台命令 builder 泄漏到工具层；不引入 Node `node-pty`。
+- 待 ADR：独立平台 adapter 实现 Windows Job Object 进程树清理与 Unix writer fd dup（解决 `take_writer` 析构注入 EOF）；持久 Terminal Service 的 actor/replay/attach 参考 OpenCode 与 agent-link。

@@ -275,3 +275,99 @@ async fn pty_capture_limit_truncates_output_with_visible_notice() {
         output.content
     );
 }
+
+fn terminal_env_command() -> (String, Vec<String>) {
+    #[cfg(windows)]
+    {
+        (
+            "cmd".to_owned(),
+            vec!["/C".to_owned(), "echo %TERM% %COLORTERM%".to_owned()],
+        )
+    }
+    #[cfg(not(windows))]
+    {
+        (
+            "/bin/sh".to_owned(),
+            vec![
+                "-c".to_owned(),
+                "printf '%s %s' \"$TERM\" \"$COLORTERM\"".to_owned(),
+            ],
+        )
+    }
+}
+
+#[tokio::test]
+async fn pty_injects_headless_terminal_environment() {
+    let environment = NativeExecutionEnvironment;
+    let (program, args) = terminal_env_command();
+    let prepared = environment
+        .prepare(pty_request(program, args, 10_000))
+        .expect("准备环境命令");
+    let (_tx, cancel) = watch::channel(false);
+    let handle = environment
+        .spawn(prepared, cancel.clone())
+        .await
+        .expect("启动环境命令");
+    let output = handle.wait(cancel).await.expect("环境命令结束");
+    assert!(output.success);
+    assert!(
+        output.stdout.contains("xterm-256color") && output.stdout.contains("truecolor"),
+        "PTY 应注入终端环境：{:?}",
+        output.stdout
+    );
+}
+
+#[tokio::test]
+async fn concurrent_pty_spawns_are_serialized_and_succeed() {
+    let mut tasks = Vec::new();
+    for index in 0..4 {
+        tasks.push(tokio::spawn(async move {
+            let environment = NativeExecutionEnvironment;
+            let (program, args) = platform_command(&format!("PARALLEL_{index}"));
+            let prepared = environment
+                .prepare(pty_request(program, args, 10_000))
+                .expect("准备并发命令");
+            let (_tx, cancel) = watch::channel(false);
+            let handle = environment
+                .spawn(prepared, cancel.clone())
+                .await
+                .expect("并发启动 PTY");
+            let output = handle.wait(cancel).await.expect("并发等待 PTY");
+            (index, output)
+        }));
+    }
+    for task in tasks {
+        let (index, output) = task.await.expect("并发任务完成");
+        assert!(
+            output.stdout.contains(&format!("PARALLEL_{index}")),
+            "并发 PTY 输出应包含标记：{:?}",
+            output.stdout
+        );
+    }
+}
+
+#[tokio::test]
+async fn blocked_pty_input_does_not_block_teardown() {
+    let environment = NativeExecutionEnvironment;
+    let (program, args) = long_running_command();
+    let prepared = environment
+        .prepare(pty_request(program, args, 30_000))
+        .expect("准备阻塞输入命令");
+    let (_tx, cancel) = watch::channel(false);
+    let mut handle = environment
+        .spawn(prepared, cancel.clone())
+        .await
+        .expect("启动阻塞输入命令");
+    let input = vec![b'x'; 256 * 1024];
+    tokio::time::timeout(Duration::from_secs(2), handle.write_stdin(&input))
+        .await
+        .expect("write_stdin 不应阻塞调用方")
+        .expect("输入应入队");
+    handle.terminate().expect("终止命令");
+    let result = tokio::time::timeout(Duration::from_secs(5), handle.wait(cancel))
+        .await
+        .expect("终止后 wait 不应悬挂");
+    if let Ok(output) = result {
+        assert!(!output.success);
+    }
+}

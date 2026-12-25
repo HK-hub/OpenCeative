@@ -106,7 +106,7 @@
 3. 选择顺序：官方 SDK > 主流高 star 社区 crate > 轻量自研适配层；自研只保留配置模型、领域编排、错误分类、缓存与 port 适配，禁止重复实现协议帧、握手、传输、解析、匹配、Schema 校验、密钥存储/加密、重试与调度框架、密钥安全能力。新增通用依赖或自研模块前必须提交对比表，说明候选组件、版本、许可证、维护状态、生产使用证据与不选原因；不得以“依赖太重/先写个 demo”为理由跳过成熟方案。
 4. 仅在无可用组件、许可证/安全不合规、依赖过重或抽象严重错配时允许自研；必须记录替代方案与风险并通过 ADR。
 5. 依赖版本统一在 workspace `Cargo.toml` 固定；升级依赖单独提交并跑全量回归；禁止复制第三方源码进产品。
-6. 已落地示例：MCP 使用官方 `rmcp`；JSON Schema 使用 `jsonschema`；grep/glob 使用 ripgrep 引擎 `ignore` + `grep-searcher` + `grep-regex`；SSE 使用 `sse-stream`；IPC 行帧使用 `tokio-util` `LinesCodec`；PTY 使用 `portable-pty`、PATH 可执行文件发现使用 `which`；密钥包装使用 `secrecy`；数据库使用 SeaORM。
+6. 已落地示例：MCP 使用官方 `rmcp`；JSON Schema 使用 `jsonschema`；grep/glob 使用 ripgrep 引擎 `ignore` + `grep-searcher` + `grep-regex`；SSE 使用 `sse-stream`；IPC 行帧使用 `tokio-util` `LinesCodec`；PTY 使用 `portable-pty`、无头终端查询应答使用 `vt100`、PATH 可执行文件发现使用 `which`；密钥包装使用 `secrecy`；数据库使用 SeaORM。
 
 ## 11. 工具、执行与安全（强制）
 

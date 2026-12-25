@@ -58,6 +58,7 @@ scraper = { version = "=0.29.0", default-features = false, features = ["errors"]
 portable-pty = "=0.9.0"
 nix = "=0.32.0"
 which = "=8.0.7"
+vt100 = "=0.18.1"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -96,7 +96,15 @@ impl ExecutionEnvironment for NativeExecutionEnvironment {
             let request = prepared.request;
             match request.mode {
                 ExecutionMode::Pipe => spawn_pipe(request).map(ExecutionHandle::pipe),
-                ExecutionMode::Pty(_) => pty::spawn(request).map(ExecutionHandle::pty),
+                ExecutionMode::Pty(_) => {
+                    let handle = tokio::task::spawn_blocking(move || pty::spawn(request))
+                        .await
+                        .map_err(|error| {
+                            ExecutionEnvironmentError::Io(format!("PTY 启动任务失败：{error}"))
+                        })?
+                        .map(ExecutionHandle::pty)?;
+                    Ok(handle)
+                }
             }
         })
     }

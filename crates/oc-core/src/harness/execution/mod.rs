@@ -16,6 +16,8 @@ mod types;
 pub use environment::ExecutionEnvironment;
 pub use handle::ExecutionHandle;
 pub use native::NativeExecutionEnvironment;
+#[cfg(test)]
+pub(crate) use pty::TerminalQueryModel;
 pub use resolver::{ExecutionEnvironmentRegistry, ExecutionEnvironmentResolver};
 pub use sandboxed::SandboxedExecutionEnvironment;
 pub use types::{
