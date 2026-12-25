@@ -5,7 +5,9 @@ use std::sync::Mutex;
 
 use super::error::ProviderError;
 use super::trait_def::ChatProvider;
-use super::types::{ChatRequest, ChatResponse, ProviderEvent, ProviderFuture, ProviderStream};
+use super::types::{
+    ChatRequest, ChatResponse, ProviderEvent, ProviderFuture, ProviderStream, ReasoningKind,
+};
 use crate::harness::execution::CancelToken;
 
 /// 用于确定性测试与录制的脚本化 Provider。
@@ -66,8 +68,21 @@ impl ChatProvider for MockProvider {
             events.push(Ok(ProviderEvent::ResponseStarted {
                 model: request.model,
             }));
+            for (index, block) in response.reasoning.into_iter().enumerate() {
+                events.push(Ok(ProviderEvent::ReasoningStarted {
+                    index,
+                    item_id: block.provider_item_id.clone(),
+                }));
+                if block.kind == ReasoningKind::Text && !block.text.is_empty() {
+                    events.push(Ok(ProviderEvent::ReasoningDelta {
+                        index,
+                        delta: block.text.clone(),
+                    }));
+                }
+                events.push(Ok(ProviderEvent::ReasoningCompleted { index, block }));
+            }
             if let Some(content) = response.content {
-                events.push(Ok(ProviderEvent::TextDelta(content)));
+                events.push(Ok(ProviderEvent::TextDelta { delta: content }));
             }
             for (index, call) in response.tool_calls.into_iter().enumerate() {
                 events.push(Ok(ProviderEvent::ToolCallStarted {
@@ -81,7 +96,9 @@ impl ChatProvider for MockProvider {
                 }));
                 events.push(Ok(ProviderEvent::ToolCallCompleted { index, call }));
             }
-            events.push(Ok(ProviderEvent::UsageReported(response.usage)));
+            events.push(Ok(ProviderEvent::UsageReported {
+                usage: response.usage,
+            }));
             events.push(Ok(ProviderEvent::ResponseCompleted {
                 finish_reason: None,
             }));

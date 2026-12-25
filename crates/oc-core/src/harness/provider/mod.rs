@@ -5,6 +5,7 @@
 //! 首批协议：`openai_chat`、`openai_responses`、`anthropic_messages`。
 
 mod anthropic;
+mod cassette;
 mod catalog;
 mod config;
 mod error;
@@ -20,6 +21,10 @@ pub(crate) mod transport;
 mod types;
 
 pub use anthropic::{AnthropicConfig, AnthropicMessagesProvider};
+pub use cassette::{
+    CASSETTE_VERSION, Cassette, CassetteError, CassetteFuture, CassetteId, CassetteInteraction,
+    CassetteOutcome, CassetteProvider, CassetteStore, FileCassetteStore, InMemoryCassetteStore,
+};
 pub use catalog::{
     CatalogError, ModelCapabilities, ModelCatalog, ModelDescriptor, StaticModelCatalog,
     default_capabilities,
@@ -33,12 +38,13 @@ pub use registry::{ProviderFactory, ProviderRegistry, UnconfiguredProvider};
 pub use resilience::{
     AtomicCircuitBreaker, CatalogCostCalculator, CircuitBreaker, CircuitBreakerSettings,
     CircuitBreakerState, CircuitBreakingProvider, CircuitKey, CircuitOutcome, CircuitPermit,
-    CircuitSnapshot, CostCalculator, CostEstimate, CostLedger, CostRecorder, CostSource,
-    CostSummary, GovernorRateLimiter, InMemoryCostLedger, ModelCostSummary, NoopCircuitBreaker,
-    NoopRateLimiter, ProviderIdentity, ProviderResilienceSettings, ProviderResilienceSettingsError,
-    RateLimitDimension, RateLimitKey, RateLimitSettings, RateLimitedProvider, RateLimiter,
-    RetrySettings, build_default_cost_recorder, build_rate_limiter, build_resilient_provider,
-    rate_limit_keys,
+    CircuitSnapshot, CostCalculator, CostError, CostEstimate, CostFuture, CostLedger,
+    CostRecordRequest, CostRecorder, CostSource, CostSummary, GovernorRateLimiter,
+    InMemoryCostLedger, ModelCostSummary, NoopCircuitBreaker, NoopRateLimiter, ProviderIdentity,
+    ProviderResilienceSettings, ProviderResilienceSettingsError, RateLimitDimension, RateLimitKey,
+    RateLimitSettings, RateLimitedProvider, RateLimiter, RepositoryCostLedger, RetrySettings,
+    aggregate_records, build_persistent_cost_recorder, build_rate_limiter,
+    build_resilient_provider, rate_limit_keys,
 };
 pub use retry::{ExponentialBackoffRetry, RetryPolicy, RetryingProvider};
 pub use trait_def::{ChatProvider, collect_response};
@@ -48,5 +54,6 @@ pub use transport::{
 };
 pub use types::{
     ChatMessage, ChatRequest, ChatResponse, ChatRole, ProviderEvent, ProviderFuture,
-    ProviderStream, ProviderToolCall, TokenUsage, ToolDefinition,
+    ProviderStream, ProviderToolCall, ReasoningBlock, ReasoningKind, StructuredOutputSpec,
+    TokenUsage, ToolDefinition,
 };

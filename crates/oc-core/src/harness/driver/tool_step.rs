@@ -3,10 +3,11 @@
 use std::path::PathBuf;
 
 use oc_agent::{AgentRun, ToolResult};
-use oc_protocol::{MessageRole, Session, ToolTicket};
+use oc_protocol::{Session, ToolTicket};
 use tokio::sync::watch;
 
 use crate::config_system::EffectiveScope;
+use crate::domain::models::MessageDraft;
 use crate::harness::error::HarnessError;
 use crate::harness::policy::PolicyScope;
 use crate::harness::provider::ProviderToolCall;
@@ -26,6 +27,11 @@ impl StateMachineAgentLoop {
         tickets: Vec<ToolTicket>,
         cancel: watch::Receiver<bool>,
     ) -> Result<(), HarnessError> {
+        self.budget
+            .check_wall_time(state.meta.run_id, self.clock.now_ms())?;
+        let count = u32::try_from(tickets.len())
+            .map_err(|_| HarnessError::Internal("工具调用数量超过 u32 上限".to_owned()))?;
+        self.budget.reserve_tool_calls(state.meta.run_id, count)?;
         for ticket in tickets {
             if *cancel.borrow() {
                 return Err(HarnessError::Cancelled);
@@ -52,13 +58,11 @@ impl StateMachineAgentLoop {
         let request = self.build_tool_request(state.session, state.meta, &ticket, &call);
         let record = self.executor.execute(request, cancel).await?;
         self.messages
-            .append_message(
-                &state.session.id,
-                MessageRole::Tool,
+            .append_message(MessageDraft::tool(
+                state.session.id.clone(),
                 record.output.content.clone(),
-                Vec::new(),
-                Some(call.id.clone()),
-            )
+                call.id.clone(),
+            ))
             .await?;
         run.record_tool_result(ToolResult {
             ticket_id: ticket.id,
@@ -70,7 +74,10 @@ impl StateMachineAgentLoop {
             .retain(|pending| pending.id != call.id);
         let pending = state.pending_tool_calls.clone();
         let snapshot = self.build_snapshot(state.meta, run, pending);
-        self.save_snapshot(snapshot).await
+        self.save_snapshot(snapshot).await?;
+        self.budget
+            .check_wall_time(state.meta.run_id, self.clock.now_ms())?;
+        Ok(())
     }
 
     fn build_tool_request(

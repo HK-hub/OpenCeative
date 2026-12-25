@@ -3,12 +3,13 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::domain::models::{CostQuery, ModelCallKind};
 use crate::harness::clock::{ManualClock, SystemClock};
 use crate::harness::provider::{
     AtomicCircuitBreaker, CatalogCostCalculator, CircuitBreaker, CircuitBreakerSettings,
-    CircuitBreakerState, CircuitKey, CircuitOutcome, CostCalculator, CostLedger, CostRecorder,
-    CostSource, GovernorRateLimiter, InMemoryCostLedger, ModelCapabilities, ModelCatalog,
-    ModelDescriptor, ProviderIdentity, ProviderProtocol, ProviderResilienceSettings,
+    CircuitBreakerState, CircuitKey, CircuitOutcome, CostCalculator, CostLedger, CostRecordRequest,
+    CostRecorder, CostSource, GovernorRateLimiter, InMemoryCostLedger, ModelCapabilities,
+    ModelCatalog, ModelDescriptor, ProviderIdentity, ProviderProtocol, ProviderResilienceSettings,
     ProviderResilienceSettingsError, RateLimitDimension, RateLimitKey, RateLimitSettings,
     RateLimiter, RetrySettings, StaticModelCatalog, TokenUsage,
 };
@@ -309,8 +310,8 @@ fn catalog_cost_calculator_handles_zero_price_and_saturates_overflow() {
     assert_eq!(overflow.total_cost_micros, u64::MAX);
 }
 
-#[test]
-fn cost_recorder_accumulates_ledger_and_emits_telemetry() {
+#[tokio::test]
+async fn cost_recorder_accumulates_ledger_and_emits_telemetry() {
     let telemetry: Arc<dyn TelemetrySink> = Arc::new(InMemoryTelemetry::new());
     let catalog: Arc<dyn ModelCatalog> = Arc::new(StaticModelCatalog::builtin());
     let ledger: Arc<dyn CostLedger> = Arc::new(InMemoryCostLedger::default());
@@ -319,21 +320,33 @@ fn cost_recorder_accumulates_ledger_and_emits_telemetry() {
         Arc::clone(&ledger),
         Arc::clone(&telemetry),
     );
-    recorder.record(
-        "gpt-4o-mini",
-        TokenUsage {
-            input_tokens: 1_000,
-            output_tokens: 500,
+    let request = |id: &str, model: &str, input_tokens, output_tokens| CostRecordRequest {
+        id: id.to_owned(),
+        project_id: "project".to_owned(),
+        session_id: "session".to_owned(),
+        run_id: None,
+        turn_id: None,
+        kind: ModelCallKind::Conversation,
+        model: model.to_owned(),
+        usage: TokenUsage {
+            input_tokens,
+            output_tokens,
         },
-    );
-    recorder.record(
-        "missing-model",
-        TokenUsage {
-            input_tokens: 100,
-            output_tokens: 100,
-        },
-    );
-    let summary = recorder.summary();
+        latency_ms: 1,
+        created_at_ms: 1,
+    };
+    recorder
+        .record(request("call-1", "gpt-4o-mini", 1_000, 500))
+        .await
+        .expect("记录目录模型账单");
+    recorder
+        .record(request("call-2", "missing-model", 100, 100))
+        .await
+        .expect("记录未知模型账单");
+    let summary = recorder
+        .summary(CostQuery::default())
+        .await
+        .expect("汇总账单");
     assert_eq!(summary.requests, 2);
     assert_eq!(summary.total_cost_micros, 450);
     assert_eq!(summary.catalog_priced_requests, 1);

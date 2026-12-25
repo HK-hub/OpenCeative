@@ -10,15 +10,15 @@ use sea_orm::{ConnectOptions, Database, DatabaseConnection};
 use crate::domain::error::StoreError;
 use crate::domain::repositories::{
     ApprovalRepository, CompactionRepository, ConfigRepository, ControllerLeaseRepository,
-    EventRepository, MessageRepository, OutboxRepository, ProjectRepository, Repositories,
-    RunSnapshotRepository, SessionRepository, SpillRepository,
+    EventRepository, MessageRepository, ModelCallRepository, OutboxRepository, ProjectRepository,
+    Repositories, RunSnapshotRepository, SessionRepository, SpillRepository,
 };
 
 use super::repositories::{
     SqliteApprovalRepository, SqliteCompactionRepository, SqliteConfigRepository,
     SqliteControllerLeaseRepository, SqliteEventRepository, SqliteMessageRepository,
-    SqliteOutboxRepository, SqliteProjectRepository, SqliteRunSnapshotRepository,
-    SqliteSessionRepository, SqliteSpillRepository,
+    SqliteModelCallRepository, SqliteOutboxRepository, SqliteProjectRepository,
+    SqliteRunSnapshotRepository, SqliteSessionRepository, SqliteSpillRepository,
 };
 
 const SQLITE_MEMORY_URL: &str = "sqlite::memory:";
@@ -89,6 +89,7 @@ impl SqliteDatabase {
 }
 
 fn build_repositories(connection: DatabaseConnection) -> Repositories {
+    let model_call_connection = connection.clone();
     Repositories {
         projects: Arc::new(SqliteProjectRepository::new(connection.clone()))
             as Arc<dyn ProjectRepository>,
@@ -112,5 +113,7 @@ fn build_repositories(connection: DatabaseConnection) -> Repositories {
             as Arc<dyn OutboxRepository>,
         approvals: Arc::new(SqliteApprovalRepository::new(connection))
             as Arc<dyn ApprovalRepository>,
+        model_calls: Arc::new(SqliteModelCallRepository::new(model_call_connection))
+            as Arc<dyn ModelCallRepository>,
     }
 }

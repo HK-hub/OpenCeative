@@ -1,8 +1,8 @@
 //! 对话历史片段提供者：按压缩切点投影消息与工具调用。
 
-use oc_protocol::MessageRole;
+use oc_protocol::{MessageNode, MessageReasoningBlock, MessageReasoningKind, MessageRole};
 
-use crate::harness::provider::{ChatMessage, ProviderToolCall};
+use crate::harness::provider::{ChatMessage, ProviderToolCall, ReasoningBlock, ReasoningKind};
 
 use super::super::index::compaction_start_index;
 use super::super::ports::ContextFragmentProvider;
@@ -32,7 +32,7 @@ impl ContextFragmentProvider for ConversationFragment {
     }
 }
 
-fn project_message(node: &oc_protocol::MessageNode) -> Option<ChatMessage> {
+fn project_message(node: &MessageNode) -> Option<ChatMessage> {
     match node.role {
         MessageRole::System => None,
         MessageRole::User => Some(ChatMessage::user(node.content.clone())),
@@ -44,7 +44,7 @@ fn project_message(node: &oc_protocol::MessageNode) -> Option<ChatMessage> {
     }
 }
 
-fn project_assistant(node: &oc_protocol::MessageNode) -> ChatMessage {
+fn project_assistant(node: &MessageNode) -> ChatMessage {
     let content = if node.content.is_empty() {
         None
     } else {
@@ -59,5 +59,19 @@ fn project_assistant(node: &oc_protocol::MessageNode) -> ChatMessage {
             arguments: call.arguments.clone(),
         })
         .collect();
-    ChatMessage::assistant(content, tool_calls)
+    let reasoning = node.reasoning.iter().map(project_reasoning).collect();
+    ChatMessage::assistant_with_reasoning(content, tool_calls, reasoning)
+}
+
+fn project_reasoning(block: &MessageReasoningBlock) -> ReasoningBlock {
+    ReasoningBlock {
+        kind: match block.kind {
+            MessageReasoningKind::Text => ReasoningKind::Text,
+            MessageReasoningKind::Redacted => ReasoningKind::Redacted,
+        },
+        text: block.text.clone(),
+        signature: block.signature.clone(),
+        encrypted_content: block.encrypted_content.clone(),
+        provider_item_id: block.provider_item_id.clone(),
+    }
 }

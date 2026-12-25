@@ -1,16 +1,20 @@
 //! System/健康检查 RPC 处理器。
 
 use oc_protocol::{
-    HealthResult, InitializeParams, InitializeResult, JsonRpcErrorCode, RequestId, RpcResponse,
-    RuntimeStatus,
+    HealthResult, InitializeParams, InitializeResult, JsonRpcErrorCode, ModelCostSummaryDto,
+    RequestId, RpcResponse, RuntimeCostParams, RuntimeCostResult, RuntimeStatus,
 };
 use serde_json::Value;
 
 use crate::SUPPORTED_CAPABILITIES;
 use crate::config_system::{ConfigResolver, EffectiveScope, KEY_EXECUTION_ENVIRONMENT};
 use crate::constants::error_message;
+use crate::domain::models::CostQuery;
+use crate::harness::provider::CostSummary;
 
-use super::super::constants::{EXECUTION_ENVIRONMENT_NATIVE, EXECUTION_ENVIRONMENT_SANDBOXED};
+use super::super::constants::{
+    COST_QUERY_ERROR_LOG, EXECUTION_ENVIRONMENT_NATIVE, EXECUTION_ENVIRONMENT_SANDBOXED,
+};
 use super::super::response::{parse_params, rpc_error, rpc_success, store_error_response};
 use super::super::service::CoreService;
 use super::super::state::ConnectionState;
@@ -83,5 +87,56 @@ impl CoreService {
                 execution_environment: configured,
             },
         )
+    }
+
+    pub(in crate::rpc) async fn handle_cost(
+        &self,
+        id: RequestId,
+        params: Option<Value>,
+    ) -> RpcResponse {
+        let params: RuntimeCostParams = match parse_params(id.clone(), params) {
+            Ok(params) => params,
+            Err(response) => return *response,
+        };
+        let query = CostQuery {
+            project_id: params.project_id,
+            session_id: params.session_id,
+            model: params.model,
+            from_ms: params.from_ms,
+            to_ms: params.to_ms,
+        };
+        match self.cost_summary(query).await {
+            Ok(summary) => rpc_success(id, &cost_result(summary)),
+            Err(error) => {
+                tracing::error!(error = %error, "{COST_QUERY_ERROR_LOG}");
+                rpc_error(
+                    id,
+                    JsonRpcErrorCode::INTERNAL_ERROR,
+                    error_message::INTERNAL_ERROR,
+                )
+            }
+        }
+    }
+}
+
+fn cost_result(summary: CostSummary) -> RuntimeCostResult {
+    RuntimeCostResult {
+        requests: summary.requests,
+        input_tokens: summary.input_tokens,
+        output_tokens: summary.output_tokens,
+        total_cost_micros: summary.total_cost_micros,
+        catalog_priced_requests: summary.catalog_priced_requests,
+        unknown_pricing_requests: summary.unknown_pricing_requests,
+        by_model: summary
+            .by_model
+            .into_values()
+            .map(|entry| ModelCostSummaryDto {
+                model: entry.model,
+                requests: entry.requests,
+                input_tokens: entry.input_tokens,
+                output_tokens: entry.output_tokens,
+                total_cost_micros: entry.total_cost_micros,
+            })
+            .collect(),
     }
 }

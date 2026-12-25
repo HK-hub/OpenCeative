@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use oc_protocol::{
     Compaction, ControllerClaimResult, ControllerMutationResult, CreateSessionParams, Event,
-    EventKind, ListEventsResult, MessageNode, MessageRole, Project, Session, ToolCallSpec,
+    EventKind, ListEventsResult, MessageNode, Project, Session,
 };
 use serde_json::Value;
 
@@ -19,8 +19,10 @@ use crate::config_system::{
 };
 use crate::domain::error::StoreError;
 use crate::domain::models::{
-    ApprovalRecord, ApprovalResolution, OutboxEvent, RunSnapshot, SpillRef,
+    ApprovalRecord, ApprovalResolution, CostQuery, MessageDraft, ModelCallRecord, OutboxEvent,
+    RunSnapshot, SpillRef,
 };
+use crate::harness::provider::CostSummary;
 
 /// 仓储端口异步结果类型。
 pub type RepoFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -89,11 +91,7 @@ pub trait MessageRepository: Send + Sync {
     /// 追加一条消息。
     fn append_message(
         &self,
-        session_id: &str,
-        role: MessageRole,
-        content: String,
-        tool_calls: Vec<ToolCallSpec>,
-        tool_call_id: Option<String>,
+        draft: MessageDraft,
     ) -> RepoFuture<'_, Result<MessageNode, StoreError>>;
     /// 按写入顺序读取会话全部消息。
     fn list_messages(
@@ -228,6 +226,19 @@ pub trait ApprovalRepository: Send + Sync {
     ) -> RepoFuture<'_, Result<Vec<ApprovalRecord>, StoreError>>;
 }
 
+/// 模型调用账单仓储接口。
+pub trait ModelCallRepository: Send + Sync {
+    /// 追加一条模型调用账单；账单只追加不改写。
+    fn record(&self, record: ModelCallRecord) -> RepoFuture<'_, Result<(), StoreError>>;
+    /// 按过滤条件汇总模型调用成本。
+    fn summary(&self, query: CostQuery) -> RepoFuture<'_, Result<CostSummary, StoreError>>;
+    /// 按写入顺序列出单个会话的账单明细。
+    fn list_by_session(
+        &self,
+        session_id: &str,
+    ) -> RepoFuture<'_, Result<Vec<ModelCallRecord>, StoreError>>;
+}
+
 /// 仓储集合：由组合根装配，应用层按需注入单个接口或整体使用。
 #[derive(Clone)]
 pub struct Repositories {
@@ -253,4 +264,6 @@ pub struct Repositories {
     pub outbox: Arc<dyn OutboxRepository>,
     /// 审批记录仓储。
     pub approvals: Arc<dyn ApprovalRepository>,
+    /// 模型调用账单仓储。
+    pub model_calls: Arc<dyn ModelCallRepository>,
 }

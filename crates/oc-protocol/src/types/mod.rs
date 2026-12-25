@@ -5,6 +5,7 @@
 
 mod agent;
 mod config;
+mod cost;
 mod event;
 mod session;
 mod system;
@@ -12,13 +13,15 @@ mod tool;
 mod turn;
 
 pub use agent::{
-    AgentRunStep, MessageNode, MessageRole, ModeCapabilityPack, PluginDescriptor, ToolCallSpec,
+    AgentRunStep, MessageNode, MessageReasoningBlock, MessageReasoningKind, MessageRole,
+    ModeCapabilityPack, PluginDescriptor, ToolCallSpec,
 };
 pub use config::{
     ConfigDefinitionDto, ConfigGetParams, ConfigHistoryEntryDto, ConfigHistoryParams,
     ConfigHistoryResult, ConfigListParams, ConfigListResult, ConfigResolvedDto, ConfigSetParams,
     ConfigUnsetParams, ConfigUnsetResult, ConfigValueDto, DEFAULT_CONFIG_ACTOR,
 };
+pub use cost::{ModelCostSummaryDto, RuntimeCostParams, RuntimeCostResult};
 pub use event::{Event, EventKind, ListEventsParams, ListEventsResult};
 pub use session::{
     ControllerClaimParams, ControllerClaimResult, ControllerMutationResult,

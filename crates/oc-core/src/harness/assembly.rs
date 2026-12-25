@@ -5,6 +5,7 @@ use std::sync::Arc;
 use crate::config_system::{ConfigResolver, ConfigService, DefaultConfigValidator};
 use crate::domain::repositories::Repositories;
 use crate::harness::approval::ApprovalGateway;
+use crate::harness::budget::{BudgetManager, InMemoryBudgetManager};
 use crate::harness::clock::{Clock, IdGenerator, SystemClock, UuidIdGenerator};
 use crate::harness::compaction::{
     CompactionEngine, DefaultCompactionEngine, ProviderSummaryGenerator,
@@ -18,7 +19,7 @@ use crate::harness::execution::{ExecutionEnvironmentRegistry, ExecutionEnvironme
 use crate::harness::policy::{
     PolicyEvaluator, PolicyPipeline, RulePolicyEvaluator, default_code_rules,
 };
-use crate::harness::provider::{ChatProvider, CostRecorder, build_default_cost_recorder};
+use crate::harness::provider::{ChatProvider, CostRecorder, build_persistent_cost_recorder};
 use crate::harness::settings::{HarnessSettings, HarnessSettingsError};
 use crate::harness::telemetry::{InMemoryTelemetry, TelemetrySink};
 use crate::harness::tool_executor::{
@@ -58,6 +59,8 @@ pub struct Harness {
     pub environment_resolver: Arc<ExecutionEnvironmentResolver>,
     /// Provider 成本记账器（计算、账本累计与遥测）。
     pub cost_recorder: Arc<CostRecorder>,
+    /// Agent run 预算管理器。
+    pub budget: Arc<dyn BudgetManager>,
 }
 
 struct RuntimeDefaults {
@@ -85,7 +88,10 @@ impl RuntimeDefaults {
             Arc::new(ProviderSummaryGenerator::new(Arc::clone(provider))),
             Arc::clone(&clock),
         ));
-        let cost_recorder = build_default_cost_recorder(Arc::clone(&telemetry));
+        let cost_recorder = build_persistent_cost_recorder(
+            Arc::clone(&telemetry),
+            repositories.model_calls.clone(),
+        );
         Self {
             clock,
             ids,
@@ -138,6 +144,7 @@ impl Harness {
             repositories.events.clone(),
             Arc::clone(&runtime.clock),
         ));
+        let budget: Arc<dyn BudgetManager> = Arc::new(InMemoryBudgetManager::default());
         Ok(Self {
             provider,
             tools,
@@ -153,6 +160,7 @@ impl Harness {
             repositories,
             environment_resolver,
             cost_recorder: Arc::clone(&runtime.cost_recorder),
+            budget,
         })
     }
 }

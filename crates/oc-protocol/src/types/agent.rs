@@ -66,6 +66,31 @@ pub enum MessageRole {
     Tool,
 }
 
+/// 消息中 reasoning 块的类别。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MessageReasoningKind {
+    /// 可见思考或摘要文本。
+    Text,
+    /// 厂商脱敏后的不透明 thinking 块。
+    Redacted,
+}
+
+/// 可持久化的 Provider reasoning 块。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct MessageReasoningBlock {
+    /// 块类别。
+    pub kind: MessageReasoningKind,
+    /// 可见文本；脱敏块为空。
+    pub text: String,
+    /// Anthropic thinking 签名。
+    pub signature: Option<String>,
+    /// OpenAI Responses encrypted_content 或 Anthropic redacted data。
+    pub encrypted_content: Option<String>,
+    /// Provider 分配的 reasoning item 标识。
+    pub provider_item_id: Option<String>,
+}
+
 /// Provider 协议无关的工具调用声明。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ToolCallSpec {
@@ -90,6 +115,8 @@ pub struct MessageNode {
     pub role: MessageRole,
     /// 文本内容。
     pub content: String,
+    /// 助手消息携带的 reasoning 历史，用于跨轮透传。
+    pub reasoning: Vec<MessageReasoningBlock>,
     /// 助手消息中的工具调用声明。
     pub tool_calls: Vec<ToolCallSpec>,
     /// 工具结果消息关联的工具调用标识。

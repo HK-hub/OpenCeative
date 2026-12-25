@@ -115,4 +115,6 @@ pub enum LoopOutcome { Completed(TurnResult), Cancelled(TurnResult), NeedsInput(
 - `TurnRegistry` 实现 `TurnCoordinator`，支持取消与 `recover_turns()`：未完成快照被标记终止并追加 `TurnFailed(recovered_after_crash)`，不自动重放非幂等工具；
 - Driver 在每个关键步骤保存 `RunSnapshot`（含 phase、model_calls、pending_tool_calls），完成/取消/失败写入终态；
 - 已有 turn/model 级 span 与 token/latency/成本指标；重试由 `RetryingProvider` 承担；`CostRecorder` 在模型步与压缩摘要后累计 `CostLedger` 并上报 `tokens.cost_micros`（来源区分目录估算/未知模型）；
-- 待补：`LoopStrategy` 多策略、`BudgetManager`（工具/token/成本/墙钟预算）、`ToolSchedulingPolicy` 并发批次、显式 `RecoveryPolicy` 配置与回放基准。
+- **预算硬限制（2026-12-25）**：新增 `BudgetManager` 端口与 `InMemoryBudgetManager`，覆盖工具调用、总 token、输出 token、估算成本与墙钟时间；模型步数仍由纯状态机 `AgentRun` 强制。模型调用前检查已用预算并以剩余墙钟作为 Tokio timeout，响应落账后立即扣减并检查，工具批执行前一次性预占额度，工具执行后复查墙钟；任一超限写入稳定失败码并终止 turn。`RunSnapshot` 升级为版本 2，持久化 `tool_calls/total_tokens/output_tokens/cost_micros`；5 条新预算配置进入单一 baseline，由 `RuntimeConfig` 解析并做跨字段校验；
+- **持久化账单联动（2026-12-25）**：`CostLedger` 改为异步端口，生产装配 `RepositoryCostLedger` 将每次模型/压缩摘要调用写入 `model_calls` 表；`CostRecorder` 返回估算结果供预算检查，`CoreService::cost_summary(query)` 与 `runtime.cost` RPC 提供持久化查询；
+- 待补：`LoopStrategy` 多策略、`ToolSchedulingPolicy` 并发批次、显式 `RecoveryPolicy` 配置与回放基准。

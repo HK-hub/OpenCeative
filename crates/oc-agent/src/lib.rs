@@ -12,6 +12,10 @@ mod state_machine;
 mod types;
 
 pub use error::AgentRunError;
-pub use settings::{AgentRunConfig, AgentSettings, AgentSettingsError, DEFAULT_MAX_MODEL_CALLS};
+pub use settings::{
+    AgentRunConfig, AgentSettings, AgentSettingsError, DEFAULT_MAX_COST_MICROS,
+    DEFAULT_MAX_MODEL_CALLS, DEFAULT_MAX_OUTPUT_TOKENS, DEFAULT_MAX_TOOL_CALLS,
+    DEFAULT_MAX_TOTAL_TOKENS, DEFAULT_MAX_WALL_TIME_MS,
+};
 pub use state_machine::AgentRun;
 pub use types::{RunPhase, ToolResult};

@@ -24,6 +24,15 @@ impl CostSource {
             Self::UnknownModel => "unknown_model",
         }
     }
+
+    /// 从持久化字符串解析来源。
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "catalog" => Some(Self::Catalog),
+            "unknown_model" => Some(Self::UnknownModel),
+            _ => None,
+        }
+    }
 }
 
 /// 一次模型调用的成本估算；金额使用微美元整数（1e-6 USD）。
@@ -41,6 +50,8 @@ pub struct CostEstimate {
     pub total_cost_micros: u64,
     /// 估算来源。
     pub source: CostSource,
+    /// 模型目录解析出的 Provider 协议标识；未知模型为 `None`。
+    pub provider: Option<String>,
 }
 
 /// 成本计算端口。
@@ -76,6 +87,7 @@ impl CostCalculator for CatalogCostCalculator {
                     output_cost_micros,
                     total_cost_micros: input_cost_micros.saturating_add(output_cost_micros),
                     source: CostSource::Catalog,
+                    provider: Some(descriptor.provider.as_str().to_owned()),
                 }
             }
             Err(_) => CostEstimate {
@@ -85,6 +97,7 @@ impl CostCalculator for CatalogCostCalculator {
                 output_cost_micros: 0,
                 total_cost_micros: 0,
                 source: CostSource::UnknownModel,
+                provider: None,
             },
         }
     }

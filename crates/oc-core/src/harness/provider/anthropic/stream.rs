@@ -5,15 +5,20 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 
 use crate::harness::provider::sse::{SseEvent, SseParser};
-use crate::harness::provider::{ProviderError, ProviderEvent, ProviderToolCall, TokenUsage};
+use crate::harness::provider::{
+    ProviderError, ProviderEvent, ProviderToolCall, ReasoningBlock, TokenUsage,
+};
 
 const BLOCK_TYPE_TEXT: &str = "text";
+const BLOCK_TYPE_THINKING: &str = "thinking";
+const BLOCK_TYPE_REDACTED_THINKING: &str = "redacted_thinking";
 const BLOCK_TYPE_TOOL_USE: &str = "tool_use";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum BlockKind {
     Text,
     Thinking,
+    Redacted,
     ToolUse,
 }
 
@@ -23,6 +28,9 @@ struct PendingBlock {
     id: String,
     name: String,
     arguments: String,
+    text: String,
+    signature: String,
+    encrypted_content: String,
 }
 
 #[derive(Debug, Default)]
@@ -46,7 +54,9 @@ impl AnthropicParser {
 
     fn report_usage_if_needed(&mut self, output: &mut Vec<ProviderEvent>) {
         if !self.usage_reported {
-            output.push(ProviderEvent::UsageReported(self.usage()));
+            output.push(ProviderEvent::UsageReported {
+                usage: self.usage(),
+            });
             self.usage_reported = true;
         }
     }
@@ -60,33 +70,55 @@ impl AnthropicParser {
         }
     }
 
-    fn complete_tool_block(
+    fn complete_block(
         index: usize,
         block: PendingBlock,
-    ) -> Result<ProviderEvent, ProviderError> {
-        if block.kind != BlockKind::ToolUse {
-            return Ok(ProviderEvent::ResponseCompleted {
-                finish_reason: None,
-            });
+    ) -> Result<Option<ProviderEvent>, ProviderError> {
+        match block.kind {
+            BlockKind::Text => Ok(None),
+            BlockKind::Thinking => {
+                if block.text.is_empty() && block.signature.is_empty() {
+                    return Ok(None);
+                }
+                let mut completed = ReasoningBlock::text(block.text);
+                if !block.signature.is_empty() {
+                    completed = completed.with_signature(block.signature);
+                }
+                Ok(Some(ProviderEvent::ReasoningCompleted {
+                    index,
+                    block: completed,
+                }))
+            }
+            BlockKind::Redacted => {
+                if block.encrypted_content.is_empty() {
+                    return Ok(None);
+                }
+                Ok(Some(ProviderEvent::ReasoningCompleted {
+                    index,
+                    block: ReasoningBlock::redacted(block.encrypted_content),
+                }))
+            }
+            BlockKind::ToolUse => {
+                if block.name.trim().is_empty() {
+                    return Err(ProviderError::Protocol(format!(
+                        "Anthropic 工具调用缺少名称（index={index}）"
+                    )));
+                }
+                let arguments = if block.arguments.trim().is_empty() {
+                    "{}".to_owned()
+                } else {
+                    block.arguments
+                };
+                Ok(Some(ProviderEvent::ToolCallCompleted {
+                    index,
+                    call: ProviderToolCall {
+                        id: block.id,
+                        name: block.name,
+                        arguments,
+                    },
+                }))
+            }
         }
-        if block.name.trim().is_empty() {
-            return Err(ProviderError::Protocol(format!(
-                "Anthropic 工具调用缺少名称（index={index}）"
-            )));
-        }
-        let arguments = if block.arguments.trim().is_empty() {
-            "{}".to_owned()
-        } else {
-            block.arguments
-        };
-        Ok(ProviderEvent::ToolCallCompleted {
-            index,
-            call: ProviderToolCall {
-                id: block.id,
-                name: block.name,
-                arguments,
-            },
-        })
     }
 
     fn on_message_start(&mut self, value: &Value) {
@@ -126,12 +158,63 @@ impl AnthropicParser {
                         id: id.clone(),
                         name: name.clone(),
                         arguments: String::new(),
+                        text: String::new(),
+                        signature: String::new(),
+                        encrypted_content: String::new(),
                     },
                 );
                 output.push(ProviderEvent::ToolCallStarted { index, id, name });
             }
-            "thinking" => {
-                self.insert_empty_block(index, BlockKind::Thinking);
+            BLOCK_TYPE_THINKING => {
+                let text = block
+                    .get("thinking")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned();
+                let signature = block
+                    .get("signature")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned();
+                self.blocks.insert(
+                    index,
+                    PendingBlock {
+                        kind: BlockKind::Thinking,
+                        id: String::new(),
+                        name: String::new(),
+                        arguments: String::new(),
+                        text,
+                        signature,
+                        encrypted_content: String::new(),
+                    },
+                );
+                output.push(ProviderEvent::ReasoningStarted {
+                    index,
+                    item_id: None,
+                });
+            }
+            BLOCK_TYPE_REDACTED_THINKING => {
+                let data = block
+                    .get("data")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned();
+                self.blocks.insert(
+                    index,
+                    PendingBlock {
+                        kind: BlockKind::Redacted,
+                        id: String::new(),
+                        name: String::new(),
+                        arguments: String::new(),
+                        text: String::new(),
+                        signature: String::new(),
+                        encrypted_content: data,
+                    },
+                );
+                output.push(ProviderEvent::ReasoningStarted {
+                    index,
+                    item_id: None,
+                });
             }
             _ => self.insert_empty_block(index, BlockKind::Text),
         }
@@ -145,6 +228,9 @@ impl AnthropicParser {
                 id: String::new(),
                 name: String::new(),
                 arguments: String::new(),
+                text: String::new(),
+                signature: String::new(),
+                encrypted_content: String::new(),
             },
         );
     }
@@ -159,14 +245,33 @@ impl AnthropicParser {
         {
             "text_delta" => push_non_empty(
                 delta.get("text").and_then(Value::as_str),
-                |text| ProviderEvent::TextDelta(text.to_owned()),
+                |text| ProviderEvent::TextDelta {
+                    delta: text.to_owned(),
+                },
                 output,
             ),
-            "thinking_delta" => push_non_empty(
-                delta.get("thinking").and_then(Value::as_str),
-                |thinking| ProviderEvent::ReasoningDelta(thinking.to_owned()),
-                output,
-            ),
+            "thinking_delta" => {
+                if let Some(thinking) = delta.get("thinking").and_then(Value::as_str)
+                    && !thinking.is_empty()
+                {
+                    self.ensure_thinking_block(index, output);
+                    if let Some(block) = self.blocks.get_mut(&index) {
+                        block.text.push_str(thinking);
+                    }
+                    output.push(ProviderEvent::ReasoningDelta {
+                        index,
+                        delta: thinking.to_owned(),
+                    });
+                }
+            }
+            "signature_delta" => {
+                if let Some(signature) = delta.get("signature").and_then(Value::as_str)
+                    && let Some(block) = self.blocks.get_mut(&index)
+                    && block.kind == BlockKind::Thinking
+                {
+                    block.signature.push_str(signature);
+                }
+            }
             "input_json_delta" => {
                 if let Some(partial) = delta.get("partial_json").and_then(Value::as_str)
                     && let Some(block) = self.blocks.get_mut(&index)
@@ -190,11 +295,22 @@ impl AnthropicParser {
     ) -> Result<(), ProviderError> {
         let index = value.get("index").and_then(Value::as_u64).unwrap_or(0) as usize;
         if let Some(block) = self.blocks.remove(&index)
-            && block.kind == BlockKind::ToolUse
+            && let Some(event) = Self::complete_block(index, block)?
         {
-            output.push(Self::complete_tool_block(index, block)?);
+            output.push(event);
         }
         Ok(())
+    }
+
+    fn ensure_thinking_block(&mut self, index: usize, output: &mut Vec<ProviderEvent>) {
+        if self.blocks.contains_key(&index) {
+            return;
+        }
+        self.insert_empty_block(index, BlockKind::Thinking);
+        output.push(ProviderEvent::ReasoningStarted {
+            index,
+            item_id: None,
+        });
     }
 
     fn on_message_delta(&mut self, value: &Value, output: &mut Vec<ProviderEvent>) {
@@ -250,14 +366,23 @@ impl SseParser for AnthropicParser {
         }
         let mut output = Vec::new();
         for (index, block) in std::mem::take(&mut self.blocks) {
-            if block.kind == BlockKind::ToolUse {
-                output.push(Self::complete_tool_block(index, block)?);
+            if let Some(event) = Self::complete_block(index, block)? {
+                output.push(event);
             }
         }
         self.report_usage_if_needed(&mut output);
         self.emit_completed(&mut output);
         Ok(output)
     }
+}
+
+fn stream_error(value: &Value) -> ProviderError {
+    let message = value
+        .get("error")
+        .and_then(|error| error.get("message"))
+        .and_then(Value::as_str)
+        .unwrap_or("未知错误");
+    ProviderError::Protocol(format!("Anthropic 流错误：{message}"))
 }
 
 fn push_non_empty(
@@ -270,13 +395,4 @@ fn push_non_empty(
     {
         output.push(map(text));
     }
-}
-
-fn stream_error(value: &Value) -> ProviderError {
-    let message = value
-        .get("error")
-        .and_then(|error| error.get("message"))
-        .and_then(Value::as_str)
-        .unwrap_or("未知错误");
-    ProviderError::Protocol(format!("Anthropic 流错误：{message}"))
 }

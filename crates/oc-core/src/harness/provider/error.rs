@@ -24,6 +24,8 @@ pub enum ProviderErrorKind {
     ContextOverflow,
     /// 协议解析失败或响应缺少必要字段。
     Protocol,
+    /// Cassette 录制、回放或请求匹配失败。
+    Cassette,
 }
 
 /// Provider 调用错误。
@@ -73,6 +75,9 @@ pub enum ProviderError {
     /// 协议不受支持。
     #[error("不支持的 Provider 协议：{0}")]
     UnsupportedProtocol(String),
+    /// Cassette 录制、回放或请求匹配失败。
+    #[error("Provider cassette 错误：{0}")]
+    Cassette(String),
 }
 
 impl ProviderError {
@@ -95,6 +100,7 @@ impl ProviderError {
             Self::InvalidRequest(_) => ProviderErrorKind::InvalidRequest,
             Self::ContextOverflow(_) => ProviderErrorKind::ContextOverflow,
             Self::Protocol(_) | Self::UnsupportedProtocol(_) => ProviderErrorKind::Protocol,
+            Self::Cassette(_) => ProviderErrorKind::Cassette,
         }
     }
 
@@ -126,6 +132,31 @@ impl ProviderError {
             ProviderErrorKind::Transient => "transient",
             ProviderErrorKind::ContextOverflow => "context_overflow",
             ProviderErrorKind::Protocol => "protocol",
+            ProviderErrorKind::Cassette => "cassette",
+        }
+    }
+
+    /// 按录制时的错误分类重建不含敏感正文的回放错误。
+    pub fn from_kind(kind: ProviderErrorKind) -> Self {
+        match kind {
+            ProviderErrorKind::NotConfigured => Self::NotConfigured,
+            ProviderErrorKind::Cancelled => Self::Cancelled,
+            ProviderErrorKind::Auth => Self::Auth("回放记录的认证失败".to_owned()),
+            ProviderErrorKind::InvalidRequest => {
+                Self::InvalidRequest("回放记录的请求无效".to_owned())
+            }
+            ProviderErrorKind::RateLimited => Self::RateLimited {
+                retry_after_ms: None,
+            },
+            ProviderErrorKind::CircuitOpen => Self::CircuitOpen {
+                retry_after_ms: None,
+            },
+            ProviderErrorKind::Transient => Self::Http("回放记录的瞬态错误".to_owned()),
+            ProviderErrorKind::ContextOverflow => {
+                Self::ContextOverflow("回放记录的上下文超限".to_owned())
+            }
+            ProviderErrorKind::Protocol => Self::Protocol("回放记录的协议错误".to_owned()),
+            ProviderErrorKind::Cassette => Self::Cassette("回放记录的 cassette 错误".to_owned()),
         }
     }
 }

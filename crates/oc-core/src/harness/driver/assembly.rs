@@ -6,6 +6,7 @@ use crate::config_system::{ConfigResolver, ConfigService, DefaultConfigValidator
 use crate::domain::repositories::Repositories;
 use crate::harness::Harness;
 use crate::harness::approval::ApprovalGateway;
+use crate::harness::budget::{BudgetManager, InMemoryBudgetManager};
 use crate::harness::clock::{Clock, IdGenerator, SystemClock, UuidIdGenerator};
 use crate::harness::compaction::{
     CompactionEngine, DefaultCompactionEngine, ProviderSummaryGenerator,
@@ -16,7 +17,7 @@ use crate::harness::context::{
 };
 use crate::harness::execution::{ExecutionEnvironmentRegistry, ExecutionEnvironmentResolver};
 use crate::harness::policy::{PolicyEvaluator, PolicyPipeline};
-use crate::harness::provider::{ChatProvider, CostRecorder, build_default_cost_recorder};
+use crate::harness::provider::{ChatProvider, CostRecorder, build_persistent_cost_recorder};
 use crate::harness::settings::HarnessSettings;
 use crate::harness::telemetry::{InMemoryTelemetry, TelemetrySink};
 use crate::harness::tool_executor::{
@@ -45,6 +46,7 @@ struct DriverRuntime {
     context: Arc<dyn ContextAssembler>,
     compaction: Arc<dyn CompactionEngine>,
     cost_recorder: Arc<CostRecorder>,
+    budget: Arc<dyn BudgetManager>,
 }
 
 impl DriverRuntime {
@@ -63,7 +65,11 @@ impl DriverRuntime {
             Arc::new(ProviderSummaryGenerator::new(Arc::clone(provider))),
             Arc::clone(&clock),
         ));
-        let cost_recorder = build_default_cost_recorder(Arc::clone(&telemetry));
+        let cost_recorder = build_persistent_cost_recorder(
+            Arc::clone(&telemetry),
+            repositories.model_calls.clone(),
+        );
+        let budget: Arc<dyn BudgetManager> = Arc::new(InMemoryBudgetManager::default());
         Self {
             clock,
             ids,
@@ -71,6 +77,7 @@ impl DriverRuntime {
             context,
             compaction,
             cost_recorder,
+            budget,
         }
     }
 }
@@ -113,6 +120,7 @@ impl StateMachineAgentLoop {
             ids: runtime.ids,
             telemetry: runtime.telemetry,
             cost_recorder: runtime.cost_recorder,
+            budget: runtime.budget,
         }
     }
 
@@ -134,6 +142,7 @@ impl StateMachineAgentLoop {
             ids: Arc::clone(&harness.ids),
             telemetry: Arc::clone(&harness.telemetry),
             cost_recorder: Arc::clone(&harness.cost_recorder),
+            budget: Arc::clone(&harness.budget),
         }
     }
 }

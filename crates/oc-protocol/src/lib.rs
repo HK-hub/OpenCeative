@@ -22,15 +22,17 @@ pub use types::{
     ConfigValueDto, ControllerClaimParams, ControllerClaimResult, ControllerMutationResult,
     ControllerReleaseParams, ControllerTransferParams, CreateSessionParams, DEFAULT_CONFIG_ACTOR,
     Event, EventKind, HealthResult, InitializeParams, InitializeResult, ListEventsParams,
-    ListEventsResult, MessageNode, MessageRole, ModeCapabilityPack, PluginDescriptor, Project,
-    ProjectAddParams, ProjectListResult, RuntimeStatus, Session, SessionCompactParams,
-    SessionCompactResult, SessionController, SessionCreateResult, SessionIdParams,
-    SessionListResult, ToolCall, ToolCallSpec, ToolStatus, ToolTicket, TurnCancelParams,
-    TurnCancelResult, TurnResultStatus, TurnStartParams, TurnStartResult, WorktreeRef,
+    ListEventsResult, MessageNode, MessageReasoningBlock, MessageReasoningKind, MessageRole,
+    ModeCapabilityPack, ModelCostSummaryDto, PluginDescriptor, Project, ProjectAddParams,
+    ProjectListResult, RuntimeCostParams, RuntimeCostResult, RuntimeStatus, Session,
+    SessionCompactParams, SessionCompactResult, SessionController, SessionCreateResult,
+    SessionIdParams, SessionListResult, ToolCall, ToolCallSpec, ToolStatus, ToolTicket,
+    TurnCancelParams, TurnCancelResult, TurnResultStatus, TurnStartParams, TurnStartResult,
+    WorktreeRef,
 };
 
 /// 在 `initialize` 握手阶段协商的协议版本标识。
-pub const PROTOCOL_VERSION: &str = "2026-12-24";
+pub const PROTOCOL_VERSION: &str = "2026-12-25";
 
 /// 本地 IPC 单帧（换行分隔 JSON-RPC）最大字节数。
 ///
@@ -56,6 +58,8 @@ pub mod capabilities {
     pub const CONTEXT_COMPACTION: &str = "context.compaction";
     /// 客户端可读写数据库配置中心。
     pub const CONFIG_MANAGE: &str = "config.manage";
+    /// 客户端可查询持久化模型调用账单。
+    pub const COST_LEDGER: &str = "cost.ledger";
 }
 
 /// 内置工具名称，策略、注册表与插件必须引用同一组常量。
@@ -128,4 +132,6 @@ pub mod methods {
     pub const CONFIG_UNSET: &str = "config.unset";
     /// 查询配置变更历史。
     pub const CONFIG_HISTORY: &str = "config.history";
+    /// 查询持久化模型调用成本汇总。
+    pub const RUNTIME_COST: &str = "runtime.cost";
 }

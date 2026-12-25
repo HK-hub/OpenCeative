@@ -16,6 +16,7 @@ fn message(id: &str, role: MessageRole, content: &str) -> MessageNode {
         parent_id: None,
         role,
         content: content.to_owned(),
+        reasoning: Vec::new(),
         tool_calls: Vec::new(),
         tool_call_id: None,
         created_at_ms: 0,

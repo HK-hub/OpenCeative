@@ -3,7 +3,7 @@
 //! 预算、超时、文件读取上限与输出截断阈值都属于可调配置，
 //! 后续可由用户设置、项目设置或 Agent Profile 覆盖。
 
-use oc_agent::AgentSettings;
+use oc_agent::{AgentSettings, AgentSettingsError};
 use serde::{Deserialize, Serialize};
 
 use crate::harness::execution::{
@@ -143,9 +143,7 @@ impl HarnessSettings {
         if self.system_prompt.trim().is_empty() {
             return Err(HarnessSettingsError::EmptySystemPrompt);
         }
-        if self.agent.max_model_calls == 0 {
-            return Err(HarnessSettingsError::ZeroModelBudget);
-        }
+        self.agent.validate()?;
         if self.command_timeout_ms == 0 {
             return Err(HarnessSettingsError::ZeroCommandTimeout);
         }
@@ -238,9 +236,9 @@ pub enum HarnessSettingsError {
     /// 系统提示词为空。
     #[error("system_prompt 不能为空")]
     EmptySystemPrompt,
-    /// 模型步数预算为 0。
-    #[error("agent.max_model_calls 必须大于 0")]
-    ZeroModelBudget,
+    /// Agent 预算设置无效。
+    #[error("Agent 预算设置无效：{0}")]
+    Agent(#[from] AgentSettingsError),
     /// 命令超时未配置。
     #[error("command_timeout_ms 必须大于 0")]
     ZeroCommandTimeout,

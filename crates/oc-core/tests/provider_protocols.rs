@@ -70,6 +70,7 @@ fn sample_request(model: &str) -> ChatRequest {
             description: "读取文件".to_owned(),
             parameters: json!({"type": "object"}),
         }],
+        structured_output: None,
     }
 }
 
@@ -175,6 +176,7 @@ async fn openai_chat_maps_rate_limit_status() {
                 model: "gpt-4o-mini".to_owned(),
                 messages: Vec::new(),
                 tools: Vec::new(),
+                structured_output: None,
             },
             cancel_rx,
         )
@@ -242,9 +244,9 @@ async fn openai_responses_stream_emits_text_tool_calls_usage_and_completion() {
     let mut completed = false;
     while let Some(event) = stream.next().await {
         match event.expect("事件解析成功") {
-            ProviderEvent::TextDelta(delta) => text.push_str(&delta),
+            ProviderEvent::TextDelta { delta } => text.push_str(&delta),
             ProviderEvent::ToolCallCompleted { call, .. } => calls.push(call),
-            ProviderEvent::UsageReported(reported) => usage = Some(reported),
+            ProviderEvent::UsageReported { usage: reported } => usage = Some(reported),
             ProviderEvent::ResponseCompleted { .. } => completed = true,
             _ => {}
         }
@@ -316,9 +318,9 @@ async fn anthropic_stream_emits_text_tool_calls_and_usage() {
     let mut completed = false;
     while let Some(event) = stream.next().await {
         match event.expect("事件解析成功") {
-            ProviderEvent::TextDelta(delta) => text.push_str(&delta),
+            ProviderEvent::TextDelta { delta } => text.push_str(&delta),
             ProviderEvent::ToolCallCompleted { call, .. } => calls.push(call),
-            ProviderEvent::UsageReported(reported) => usage = Some(reported),
+            ProviderEvent::UsageReported { usage: reported } => usage = Some(reported),
             ProviderEvent::ResponseCompleted { .. } => completed = true,
             _ => {}
         }

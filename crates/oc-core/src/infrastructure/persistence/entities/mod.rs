@@ -9,6 +9,7 @@ pub mod config_history;
 pub mod config_value;
 pub mod event;
 pub mod message;
+pub mod model_call;
 pub mod outbox_event;
 pub mod project;
 pub mod run_snapshot;

@@ -2,17 +2,18 @@
 
 use super::config::SeedConfig;
 use crate::config_system::{
-    KEY_AGENT_MAX_MODEL_CALLS, KEY_EXECUTION_ENVIRONMENT, KEY_EXECUTION_SANDBOX_FILESYSTEM,
-    KEY_HARNESS_AUTO_COMPACT, KEY_HARNESS_CONTEXT_WINDOW_TOKENS, KEY_HARNESS_DEFAULT_MODEL,
-    KEY_HARNESS_KEEP_RECENT_TOKENS, KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS,
-    KEY_HARNESS_RESERVE_TOKENS, KEY_HARNESS_SYSTEM_PROMPT,
+    KEY_AGENT_MAX_COST_MICROS, KEY_AGENT_MAX_MODEL_CALLS, KEY_AGENT_MAX_OUTPUT_TOKENS,
+    KEY_AGENT_MAX_TOOL_CALLS, KEY_AGENT_MAX_TOTAL_TOKENS, KEY_AGENT_MAX_WALL_TIME_MS,
+    KEY_EXECUTION_ENVIRONMENT, KEY_EXECUTION_SANDBOX_FILESYSTEM, KEY_HARNESS_AUTO_COMPACT,
+    KEY_HARNESS_CONTEXT_WINDOW_TOKENS, KEY_HARNESS_DEFAULT_MODEL, KEY_HARNESS_KEEP_RECENT_TOKENS,
+    KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS, KEY_HARNESS_RESERVE_TOKENS, KEY_HARNESS_SYSTEM_PROMPT,
 };
 
 pub(super) fn seeds() -> Vec<SeedConfig> {
     SEEDS.to_vec()
 }
 
-const SEEDS: [SeedConfig; 10] = [
+const SEEDS: [SeedConfig; 15] = [
     SeedConfig {
         key: KEY_EXECUTION_ENVIRONMENT,
         category: "execution",
@@ -101,6 +102,56 @@ const SEEDS: [SeedConfig; 10] = [
         default_value_json: "16",
         description: "单次 Agent run 允许的最大模型调用次数",
         constraints_json: r#"{"min":1,"max":256}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_AGENT_MAX_TOOL_CALLS,
+        category: "harness",
+        tags_json: r#"["agent","budget"]"#,
+        value_type: "integer",
+        default_value_json: "64",
+        description: "单次 Agent run 允许的最大工具调用总次数",
+        constraints_json: r#"{"min":1,"max":10000}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_AGENT_MAX_TOTAL_TOKENS,
+        category: "harness",
+        tags_json: r#"["agent","budget","token"]"#,
+        value_type: "integer",
+        default_value_json: "1000000",
+        description: "单次 Agent run 累计输入与输出 token 上限",
+        constraints_json: r#"{"min":1,"max":1000000000}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_AGENT_MAX_OUTPUT_TOKENS,
+        category: "harness",
+        tags_json: r#"["agent","budget","token"]"#,
+        value_type: "integer",
+        default_value_json: "200000",
+        description: "单次 Agent run 累计输出 token 上限",
+        constraints_json: r#"{"min":1,"max":1000000000}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_AGENT_MAX_COST_MICROS,
+        category: "harness",
+        tags_json: r#"["agent","budget","cost"]"#,
+        value_type: "integer",
+        default_value_json: "10000000",
+        description: "单次 Agent run 估算成本上限（micro-USD，默认 10 美元）",
+        constraints_json: r#"{"min":1,"max":1000000000000}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_AGENT_MAX_WALL_TIME_MS,
+        category: "harness",
+        tags_json: r#"["agent","budget","time"]"#,
+        value_type: "duration_ms",
+        default_value_json: "600000",
+        description: "单次 Agent run 墙钟时间上限（毫秒）",
+        constraints_json: r#"{"min":1,"max":86400000}"#,
         is_secret_ref: false,
     },
     SeedConfig {

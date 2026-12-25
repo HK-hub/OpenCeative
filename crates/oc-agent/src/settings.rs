@@ -4,6 +4,16 @@ use serde::{Deserialize, Serialize};
 
 /// 未显式配置时默认允许的最大模型调用次数。
 pub const DEFAULT_MAX_MODEL_CALLS: u32 = 16;
+/// 默认单 run 最大工具调用次数。
+pub const DEFAULT_MAX_TOOL_CALLS: u32 = 64;
+/// 默认单 run 输入+输出 token 上限。
+pub const DEFAULT_MAX_TOTAL_TOKENS: u64 = 1_000_000;
+/// 默认单 run 输出 token 上限。
+pub const DEFAULT_MAX_OUTPUT_TOKENS: u64 = 200_000;
+/// 默认单 run 估算成本上限（micro-USD，即 10 美元）。
+pub const DEFAULT_MAX_COST_MICROS: u64 = 10_000_000;
+/// 默认单 run 墙钟时间上限（毫秒）。
+pub const DEFAULT_MAX_WALL_TIME_MS: u64 = 600_000;
 
 /// 未来可由用户、项目或 Agent Profile 覆盖的 Agent 运行设置。
 ///
@@ -13,13 +23,56 @@ pub const DEFAULT_MAX_MODEL_CALLS: u32 = 16;
 pub struct AgentSettings {
     /// 单次 AgentRun 允许的最大模型调用次数。
     pub max_model_calls: u32,
+    /// 单次 AgentRun 允许的工具调用总次数。
+    pub max_tool_calls: u32,
+    /// 单次 AgentRun 累计输入+输出 token 上限。
+    pub max_total_tokens: u64,
+    /// 单次 AgentRun 累计输出 token 上限。
+    pub max_output_tokens: u64,
+    /// 单次 AgentRun 估算成本上限（micro-USD）。
+    pub max_cost_micros: u64,
+    /// 单次 AgentRun 墙钟时间上限（毫秒）。
+    pub max_wall_time_ms: u64,
 }
 
 impl Default for AgentSettings {
     fn default() -> Self {
         Self {
             max_model_calls: DEFAULT_MAX_MODEL_CALLS,
+            max_tool_calls: DEFAULT_MAX_TOOL_CALLS,
+            max_total_tokens: DEFAULT_MAX_TOTAL_TOKENS,
+            max_output_tokens: DEFAULT_MAX_OUTPUT_TOKENS,
+            max_cost_micros: DEFAULT_MAX_COST_MICROS,
+            max_wall_time_ms: DEFAULT_MAX_WALL_TIME_MS,
         }
+    }
+}
+
+impl AgentSettings {
+    /// 校验全部预算字段范围与跨字段约束。
+    pub fn validate(&self) -> Result<(), AgentSettingsError> {
+        if self.max_model_calls == 0 {
+            return Err(AgentSettingsError::ZeroMaxModelCalls);
+        }
+        if self.max_tool_calls == 0 {
+            return Err(AgentSettingsError::ZeroMaxToolCalls);
+        }
+        if self.max_total_tokens == 0 {
+            return Err(AgentSettingsError::ZeroMaxTotalTokens);
+        }
+        if self.max_output_tokens == 0 {
+            return Err(AgentSettingsError::ZeroMaxOutputTokens);
+        }
+        if self.max_output_tokens > self.max_total_tokens {
+            return Err(AgentSettingsError::OutputBudgetExceedsTotal);
+        }
+        if self.max_cost_micros == 0 {
+            return Err(AgentSettingsError::ZeroMaxCostMicros);
+        }
+        if self.max_wall_time_ms == 0 {
+            return Err(AgentSettingsError::ZeroMaxWallTimeMs);
+        }
+        Ok(())
     }
 }
 
@@ -61,9 +114,7 @@ impl AgentRunConfig {
         turn_id: impl Into<String>,
         settings: &AgentSettings,
     ) -> Result<Self, AgentSettingsError> {
-        if settings.max_model_calls == 0 {
-            return Err(AgentSettingsError::ZeroMaxModelCalls);
-        }
+        settings.validate()?;
         Ok(Self::new(
             run_id,
             session_id,
@@ -79,4 +130,22 @@ pub enum AgentSettingsError {
     /// 模型步数预算不能为 0。
     #[error("max_model_calls 必须大于 0")]
     ZeroMaxModelCalls,
+    /// 工具调用预算不能为 0。
+    #[error("max_tool_calls 必须大于 0")]
+    ZeroMaxToolCalls,
+    /// 总 token 预算不能为 0。
+    #[error("max_total_tokens 必须大于 0")]
+    ZeroMaxTotalTokens,
+    /// 输出 token 预算不能为 0。
+    #[error("max_output_tokens 必须大于 0")]
+    ZeroMaxOutputTokens,
+    /// 输出预算不能超过总 token 预算。
+    #[error("max_output_tokens 不能大于 max_total_tokens")]
+    OutputBudgetExceedsTotal,
+    /// 成本预算不能为 0。
+    #[error("max_cost_micros 必须大于 0")]
+    ZeroMaxCostMicros,
+    /// 墙钟预算不能为 0。
+    #[error("max_wall_time_ms 必须大于 0")]
+    ZeroMaxWallTimeMs,
 }

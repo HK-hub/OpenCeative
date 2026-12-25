@@ -9,6 +9,7 @@ mod compaction;
 mod config;
 mod event;
 mod message;
+mod model_call;
 mod project;
 mod run_snapshot;
 mod session;
@@ -21,6 +22,7 @@ pub(crate) use config::{
 };
 pub(crate) use event::{event_kind_to_str, event_to_domain};
 pub(crate) use message::{message_role_to_str, message_to_domain};
+pub(crate) use model_call::{model_call_to_domain, model_call_to_model};
 pub(crate) use project::project_to_domain;
 pub(crate) use run_snapshot::{run_snapshot_to_domain, run_snapshot_to_model};
 pub(crate) use session::session_to_domain;

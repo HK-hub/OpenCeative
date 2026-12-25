@@ -1,4 +1,4 @@
-//! Responses 流状态机：跟踪工具调用项、参数增量与完成状态。
+//! Responses 流状态机：跟踪工具调用项、reasoning 项与完成状态。
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -7,6 +7,9 @@ use serde_json::Value;
 use crate::harness::provider::{ProviderError, ProviderEvent, ProviderToolCall, TokenUsage};
 
 use super::super::ITEM_TYPE_FUNCTION_CALL;
+use super::reasoning::ReasoningAccumulator;
+
+const ITEM_TYPE_REASONING: &str = "reasoning";
 
 #[derive(Debug, Clone, Default)]
 struct PendingCall {
@@ -24,6 +27,7 @@ pub(crate) struct ResponsesParser {
     next_index: usize,
     pub(super) saw_payload: bool,
     completion_emitted: bool,
+    reasoning: ReasoningAccumulator,
 }
 
 impl ResponsesParser {
@@ -96,7 +100,15 @@ impl ResponsesParser {
 
     pub(super) fn on_output_item_added(&mut self, value: &Value, output: &mut Vec<ProviderEvent>) {
         let item = value.get("item").cloned().unwrap_or(Value::Null);
-        if item.get("type").and_then(Value::as_str) != Some(ITEM_TYPE_FUNCTION_CALL) {
+        let item_type = item.get("type").and_then(Value::as_str);
+        if item_type == Some(ITEM_TYPE_REASONING) {
+            let key = Self::item_key_from_item(value, &item);
+            let index = self.output_index(value);
+            let item_id = item.get("id").and_then(Value::as_str).map(str::to_owned);
+            self.reasoning.on_item_added(&key, index, item_id, output);
+            return;
+        }
+        if item_type != Some(ITEM_TYPE_FUNCTION_CALL) {
             return;
         }
         let key = Self::item_key_from_item(value, &item);
@@ -136,6 +148,24 @@ impl ResponsesParser {
         });
     }
 
+    pub(super) fn on_reasoning_delta(&mut self, value: &Value, output: &mut Vec<ProviderEvent>) {
+        let Some(delta) = value.get("delta").and_then(Value::as_str) else {
+            return;
+        };
+        let fallback_index = value
+            .get("output_index")
+            .and_then(Value::as_u64)
+            .map(|index| index as usize)
+            .unwrap_or_else(|| self.output_index(value));
+        let item_id = value
+            .get("item_id")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let key = Self::item_key(value).unwrap_or_else(|| format!("index:{fallback_index}"));
+        self.reasoning
+            .on_delta(&key, fallback_index, item_id, delta, output);
+    }
+
     pub(super) fn on_arguments_delta(&mut self, value: &Value, output: &mut Vec<ProviderEvent>) {
         let Some(key) = Self::item_key(value) else {
             return;
@@ -168,6 +198,16 @@ impl ResponsesParser {
         output: &mut Vec<ProviderEvent>,
     ) -> Result<(), ProviderError> {
         let item = value.get("item").cloned().unwrap_or(Value::Null);
+        if item.get("type").and_then(Value::as_str) == Some(ITEM_TYPE_REASONING) {
+            let index = self.output_index(value);
+            let key = item
+                .get("id")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+                .unwrap_or_else(|| format!("index:{index}"));
+            self.reasoning.complete_item(&key, index, &item, output);
+            return Ok(());
+        }
         if item.get("type").and_then(Value::as_str) != Some(ITEM_TYPE_FUNCTION_CALL) {
             return Ok(());
         }
@@ -182,22 +222,41 @@ impl ResponsesParser {
     }
 
     pub(super) fn on_response_completed(&mut self, value: &Value, output: &mut Vec<ProviderEvent>) {
-        if let Some(usage) = value
-            .get("response")
-            .and_then(|response| response.get("usage"))
+        let response = value.get("response");
+        if let Some(items) = response
+            .and_then(|response| response.get("output"))
+            .and_then(Value::as_array)
         {
-            output.push(ProviderEvent::UsageReported(TokenUsage {
-                input_tokens: usage
-                    .get("input_tokens")
-                    .and_then(Value::as_u64)
-                    .unwrap_or(0),
-                output_tokens: usage
-                    .get("output_tokens")
-                    .and_then(Value::as_u64)
-                    .unwrap_or(0),
-            }));
+            for (index, item) in items.iter().enumerate() {
+                if item.get("type").and_then(Value::as_str) == Some(ITEM_TYPE_REASONING) {
+                    let key = item
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .map(str::to_owned)
+                        .unwrap_or_else(|| format!("index:{index}"));
+                    self.reasoning.complete_item(&key, index, item, output);
+                }
+            }
+        }
+        if let Some(usage) = response.and_then(|response| response.get("usage")) {
+            output.push(ProviderEvent::UsageReported {
+                usage: TokenUsage {
+                    input_tokens: usage
+                        .get("input_tokens")
+                        .and_then(Value::as_u64)
+                        .unwrap_or(0),
+                    output_tokens: usage
+                        .get("output_tokens")
+                        .and_then(Value::as_u64)
+                        .unwrap_or(0),
+                },
+            });
         }
         self.emit_completed(None, output);
+    }
+
+    pub(super) fn complete_pending_reasoning(&mut self, output: &mut Vec<ProviderEvent>) {
+        self.reasoning.complete_pending(output);
     }
 
     fn output_index(&mut self, value: &Value) -> usize {

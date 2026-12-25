@@ -1,13 +1,17 @@
 //! 会话管理、列表与上下文压缩 RPC 处理器。
 
+use std::time::Instant;
+
 use oc_protocol::{
     CreateSessionParams, RequestId, RpcResponse, SessionCompactParams, SessionCompactResult,
     SessionCreateResult, SessionIdParams, SessionListResult,
 };
 use serde_json::Value;
 
+use crate::domain::models::ModelCallKind;
 use crate::harness::HarnessError;
 use crate::harness::compaction::{CompactionOutcome, CompactionPolicy, CompactionRequest};
+use crate::harness::provider::CostRecordRequest;
 
 use super::super::response::{
     harness_error_response, parse_params, rpc_success, store_error_response,
@@ -83,12 +87,46 @@ impl CoreService {
             return *response;
         }
         let (_cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
+        let session = match self
+            .repositories
+            .sessions
+            .get_session(&params.session_id)
+            .await
+        {
+            Ok(Some(session)) => session,
+            Ok(None) => {
+                return super::super::response::rpc_error(
+                    id,
+                    oc_protocol::JsonRpcErrorCode::NOT_FOUND,
+                    crate::constants::error_message::NOT_FOUND,
+                );
+            }
+            Err(error) => return store_error_response(id, error),
+        };
         let request = self.compaction_request(params.session_id, params.instructions);
+        let started = Instant::now();
         match self.harness.compaction.compact(request, cancel_rx).await {
             Ok(Some(outcome)) => {
-                self.harness
+                let latency_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+                if let Err(error) = self
+                    .harness
                     .cost_recorder
-                    .record(&self.harness.settings.default_model, outcome.summary_usage);
+                    .record(CostRecordRequest {
+                        id: self.harness.ids.new_id(),
+                        project_id: session.project_id,
+                        session_id: session.id,
+                        run_id: None,
+                        turn_id: None,
+                        kind: ModelCallKind::Compaction,
+                        model: self.harness.settings.default_model.clone(),
+                        usage: outcome.summary_usage,
+                        latency_ms,
+                        created_at_ms: self.harness.clock.now_ms(),
+                    })
+                    .await
+                {
+                    return harness_error_response(id, HarnessError::from(error));
+                }
                 rpc_success(id, &compact_result(outcome))
             }
             Ok(None) => rpc_success(id, &empty_compact_result()),

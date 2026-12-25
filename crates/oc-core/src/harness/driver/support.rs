@@ -29,14 +29,21 @@ impl StateMachineAgentLoop {
         run: &AgentRun,
         pending_tool_calls: Vec<ProviderToolCall>,
     ) -> RunSnapshot {
+        let now = self.clock.now_ms();
+        let budget = self.budget.snapshot(meta.run_id, now);
         RunSnapshot::new(
             meta.run_id,
             meta.session_id,
             meta.turn_id,
             phase_name(run.phase()),
-            run.model_calls(),
-            pending_tool_calls,
-            self.clock.now_ms(),
+            now,
+        )
+        .with_model_calls(run.model_calls(), pending_tool_calls)
+        .with_budget_usage(
+            budget.usage.tool_calls,
+            budget.usage.total_tokens,
+            budget.usage.output_tokens,
+            budget.usage.cost_micros,
         )
     }
 

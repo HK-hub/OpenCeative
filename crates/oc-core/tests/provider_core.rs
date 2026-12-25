@@ -13,12 +13,14 @@ use serde_json::json;
 async fn mock_provider_streams_normalized_events_and_records_requests() {
     let scripted = ChatResponse {
         content: Some("完成".to_owned()),
+        reasoning: Vec::new(),
         tool_calls: vec![ProviderToolCall {
             id: "call_1".to_owned(),
             name: "read_file".to_owned(),
             arguments: r#"{"path":"a.txt"}"#.to_owned(),
         }],
         usage: Default::default(),
+        structured_output: None,
     };
     let provider = Arc::new(MockProvider::new(vec![scripted.clone(), scripted]));
     let (_cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
@@ -26,6 +28,7 @@ async fn mock_provider_streams_normalized_events_and_records_requests() {
         model: "mock".to_owned(),
         messages: vec![ChatMessage::user("你好")],
         tools: Vec::new(),
+        structured_output: None,
     };
     let mut stream = provider
         .stream(request.clone(), cancel_rx.clone())
@@ -53,6 +56,7 @@ async fn unconfigured_provider_reports_not_configured() {
                 model: "test".to_owned(),
                 messages: Vec::new(),
                 tools: Vec::new(),
+                structured_output: None,
             },
             cancel_rx,
         )

@@ -1,13 +1,163 @@
 //! 持久化相关领域值对象。
 
-use oc_protocol::Compaction;
+use oc_protocol::{Compaction, MessageReasoningBlock, MessageRole, ToolCallSpec};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::harness::provider::CostSource;
 use crate::harness::provider::ProviderToolCall;
 
 /// 运行快照格式版本；加载未知版本时必须显式拒绝。
-pub const RUN_SNAPSHOT_VERSION: u32 = 1;
+pub const RUN_SNAPSHOT_VERSION: u32 = 2;
+
+/// 模型调用的业务类型。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ModelCallKind {
+    /// 普通对话/工具循环模型调用。
+    Conversation,
+    /// 上下文压缩摘要模型调用。
+    Compaction,
+}
+
+impl ModelCallKind {
+    /// 转换为数据库稳定字符串。
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Conversation => "conversation",
+            Self::Compaction => "compaction",
+        }
+    }
+
+    /// 从数据库字符串解析。
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "conversation" => Some(Self::Conversation),
+            "compaction" => Some(Self::Compaction),
+            _ => None,
+        }
+    }
+}
+
+/// 一次模型调用的持久化账单明细。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModelCallRecord {
+    /// 调用标识。
+    pub id: String,
+    /// 所属项目。
+    pub project_id: String,
+    /// 所属会话。
+    pub session_id: String,
+    /// 所属 run；手动压缩时可为空。
+    pub run_id: Option<String>,
+    /// 所属 turn；手动压缩时可为空。
+    pub turn_id: Option<String>,
+    /// 调用类型。
+    pub kind: ModelCallKind,
+    /// Provider 协议/实现标识。
+    pub provider: String,
+    /// 模型标识。
+    pub model: String,
+    /// 输入 token。
+    pub input_tokens: u64,
+    /// 输出 token。
+    pub output_tokens: u64,
+    /// 输入估算成本（micro-USD）。
+    pub input_cost_micros: u64,
+    /// 输出估算成本（micro-USD）。
+    pub output_cost_micros: u64,
+    /// 总估算成本（micro-USD）。
+    pub total_cost_micros: u64,
+    /// 成本来源。
+    pub cost_source: CostSource,
+    /// 模型调用耗时（毫秒）。
+    pub latency_ms: u64,
+    /// 创建时间，UTC Unix 毫秒。
+    pub created_at_ms: u64,
+}
+
+/// 账单汇总查询过滤条件。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CostQuery {
+    /// 限定项目。
+    pub project_id: Option<String>,
+    /// 限定会话。
+    pub session_id: Option<String>,
+    /// 限定模型。
+    pub model: Option<String>,
+    /// 起始时间（含），UTC Unix 毫秒。
+    pub from_ms: Option<u64>,
+    /// 结束时间（不含），UTC Unix 毫秒。
+    pub to_ms: Option<u64>,
+}
+
+/// 追加会话消息所需的领域输入。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MessageDraft {
+    /// 所属会话。
+    pub session_id: String,
+    /// 消息角色。
+    pub role: MessageRole,
+    /// 消息文本内容。
+    pub content: String,
+    /// 助手 reasoning 历史。
+    pub reasoning: Vec<MessageReasoningBlock>,
+    /// 助手工具调用。
+    pub tool_calls: Vec<ToolCallSpec>,
+    /// 工具结果关联的调用标识。
+    pub tool_call_id: Option<String>,
+}
+
+impl MessageDraft {
+    /// 创建普通文本消息草稿。
+    pub fn text(
+        session_id: impl Into<String>,
+        role: MessageRole,
+        content: impl Into<String>,
+    ) -> Self {
+        Self {
+            session_id: session_id.into(),
+            role,
+            content: content.into(),
+            reasoning: Vec::new(),
+            tool_calls: Vec::new(),
+            tool_call_id: None,
+        }
+    }
+
+    /// 创建助手消息草稿，可携带 reasoning 与工具调用。
+    pub fn assistant(
+        session_id: impl Into<String>,
+        content: impl Into<String>,
+        reasoning: Vec<MessageReasoningBlock>,
+        tool_calls: Vec<ToolCallSpec>,
+    ) -> Self {
+        Self {
+            session_id: session_id.into(),
+            role: MessageRole::Assistant,
+            content: content.into(),
+            reasoning,
+            tool_calls,
+            tool_call_id: None,
+        }
+    }
+
+    /// 创建工具结果消息草稿。
+    pub fn tool(
+        session_id: impl Into<String>,
+        content: impl Into<String>,
+        tool_call_id: impl Into<String>,
+    ) -> Self {
+        Self {
+            session_id: session_id.into(),
+            role: MessageRole::Tool,
+            content: content.into(),
+            reasoning: Vec::new(),
+            tool_calls: Vec::new(),
+            tool_call_id: Some(tool_call_id.into()),
+        }
+    }
+}
 
 /// 可恢复的 Agent run 快照。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,6 +174,14 @@ pub struct RunSnapshot {
     pub phase: String,
     /// 已消耗的模型调用次数。
     pub model_calls: u32,
+    /// 已预留/执行的工具调用次数。
+    pub tool_calls: u32,
+    /// 累计输入+输出 token。
+    pub total_tokens: u64,
+    /// 累计输出 token。
+    pub output_tokens: u64,
+    /// 累计估算成本（micro-USD）。
+    pub cost_micros: u64,
     /// 尚未完成的工具调用列表，用于崩溃后判断是否需要人工确认。
     pub pending_tool_calls: Vec<ProviderToolCall>,
     /// 运行是否已进入终态。
@@ -43,8 +201,6 @@ impl RunSnapshot {
         session_id: impl Into<String>,
         turn_id: impl Into<String>,
         phase: impl Into<String>,
-        model_calls: u32,
-        pending_tool_calls: Vec<ProviderToolCall>,
         now_ms: u64,
     ) -> Self {
         Self {
@@ -53,13 +209,43 @@ impl RunSnapshot {
             session_id: session_id.into(),
             turn_id: turn_id.into(),
             phase: phase.into(),
-            model_calls,
-            pending_tool_calls,
+            model_calls: 0,
+            tool_calls: 0,
+            total_tokens: 0,
+            output_tokens: 0,
+            cost_micros: 0,
+            pending_tool_calls: Vec::new(),
             completed: false,
             failure_reason: None,
             created_at_ms: now_ms,
             updated_at_ms: now_ms,
         }
+    }
+
+    /// 写入模型步数与待执行工具调用。
+    pub fn with_model_calls(
+        mut self,
+        model_calls: u32,
+        pending_tool_calls: Vec<ProviderToolCall>,
+    ) -> Self {
+        self.model_calls = model_calls;
+        self.pending_tool_calls = pending_tool_calls;
+        self
+    }
+
+    /// 写入预算用量快照。
+    pub fn with_budget_usage(
+        mut self,
+        tool_calls: u32,
+        total_tokens: u64,
+        output_tokens: u64,
+        cost_micros: u64,
+    ) -> Self {
+        self.tool_calls = tool_calls;
+        self.total_tokens = total_tokens;
+        self.output_tokens = output_tokens;
+        self.cost_micros = cost_micros;
+        self
     }
 
     /// 返回带终态标记的副本。

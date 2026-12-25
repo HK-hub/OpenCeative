@@ -79,6 +79,7 @@ impl SummaryGenerator for ProviderSummaryGenerator {
                     ChatMessage::user(user_content),
                 ],
                 tools: Vec::new(),
+                structured_output: None,
             };
             let response = self
                 .provider

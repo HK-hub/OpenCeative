@@ -6,6 +6,7 @@
 
 pub mod approval;
 mod assembly;
+pub mod budget;
 pub mod clock;
 pub mod compaction;
 pub mod context;
@@ -30,6 +31,10 @@ pub use approval::{
     DEFAULT_APPROVAL_TTL_MS,
 };
 pub use assembly::Harness;
+pub use budget::{
+    BudgetExceeded, BudgetKind, BudgetLimits, BudgetManager, BudgetSnapshot, BudgetUsage,
+    BudgetUsageUpdate, InMemoryBudgetManager,
+};
 pub use clock::{Clock, IdGenerator, ManualClock, SystemClock, UuidIdGenerator};
 pub use compaction::{
     CompactionEngine, CompactionError, CompactionFuture, CompactionOutcome, CompactionPolicy,
@@ -70,21 +75,25 @@ pub use policy::{
     PolicyScope, PolicySubject, RulePolicyEvaluator, default_code_rules, risk_label,
 };
 pub use provider::{
-    AnthropicConfig, AnthropicMessagesProvider, AtomicCircuitBreaker, ByteStream,
-    CatalogCostCalculator, CatalogError, ChatMessage, ChatProvider, ChatRequest, ChatResponse,
-    ChatRole, CircuitBreaker, CircuitBreakerSettings, CircuitBreakerState, CircuitBreakingProvider,
-    CircuitKey, CircuitOutcome, CircuitPermit, CircuitSnapshot, CostCalculator, CostEstimate,
-    CostLedger, CostRecorder, CostSource, CostSummary, ExponentialBackoffRetry,
-    GovernorRateLimiter, HttpTransport, InMemoryCostLedger, MockProvider, ModelCapabilities,
-    ModelCatalog, ModelCostSummary, ModelDescriptor, NoopCircuitBreaker, NoopRateLimiter,
-    OpenAiChatConfig, OpenAiChatProvider, OpenAiResponsesConfig, OpenAiResponsesProvider,
-    ProviderConfig, ProviderError, ProviderErrorKind, ProviderEvent, ProviderFactory,
-    ProviderFuture, ProviderIdentity, ProviderProtocol, ProviderRegistry,
-    ProviderResilienceSettings, ProviderResilienceSettingsError, ProviderStream, ProviderToolCall,
-    RateLimitDimension, RateLimitKey, RateLimitSettings, RateLimitedProvider, RateLimiter,
-    ReqwestTransport, RetryPolicy, RetrySettings, RetryingProvider, StaticModelCatalog, TokenUsage,
-    ToolDefinition, TransportError, TransportRequest, TransportResponse, UnconfiguredProvider,
-    build_default_cost_recorder, build_rate_limiter, build_resilient_provider, collect_response,
+    AnthropicConfig, AnthropicMessagesProvider, AtomicCircuitBreaker, ByteStream, CASSETTE_VERSION,
+    Cassette, CassetteError, CassetteFuture, CassetteId, CassetteInteraction, CassetteOutcome,
+    CassetteProvider, CassetteStore, CatalogCostCalculator, CatalogError, ChatMessage,
+    ChatProvider, ChatRequest, ChatResponse, ChatRole, CircuitBreaker, CircuitBreakerSettings,
+    CircuitBreakerState, CircuitBreakingProvider, CircuitKey, CircuitOutcome, CircuitPermit,
+    CircuitSnapshot, CostCalculator, CostError, CostEstimate, CostFuture, CostLedger,
+    CostRecordRequest, CostRecorder, CostSource, CostSummary, ExponentialBackoffRetry,
+    FileCassetteStore, GovernorRateLimiter, HttpTransport, InMemoryCassetteStore,
+    InMemoryCostLedger, MockProvider, ModelCapabilities, ModelCatalog, ModelCostSummary,
+    ModelDescriptor, NoopCircuitBreaker, NoopRateLimiter, OpenAiChatConfig, OpenAiChatProvider,
+    OpenAiResponsesConfig, OpenAiResponsesProvider, ProviderConfig, ProviderError,
+    ProviderErrorKind, ProviderEvent, ProviderFactory, ProviderFuture, ProviderIdentity,
+    ProviderProtocol, ProviderRegistry, ProviderResilienceSettings,
+    ProviderResilienceSettingsError, ProviderStream, ProviderToolCall, RateLimitDimension,
+    RateLimitKey, RateLimitSettings, RateLimitedProvider, RateLimiter, ReasoningBlock,
+    ReasoningKind, RepositoryCostLedger, ReqwestTransport, RetryPolicy, RetrySettings,
+    RetryingProvider, StaticModelCatalog, StructuredOutputSpec, TokenUsage, ToolDefinition,
+    TransportError, TransportRequest, TransportResponse, UnconfiguredProvider, aggregate_records,
+    build_persistent_cost_recorder, build_rate_limiter, build_resilient_provider, collect_response,
     default_capabilities, rate_limit_keys,
 };
 pub use search::{

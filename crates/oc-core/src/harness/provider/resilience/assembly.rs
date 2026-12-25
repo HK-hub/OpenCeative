@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use crate::domain::repositories::ModelCallRepository;
 use crate::harness::clock::Clock;
 use crate::harness::provider::{
     ChatProvider, ExponentialBackoffRetry, RetryPolicy, RetryingProvider,
@@ -10,7 +11,7 @@ use crate::harness::telemetry::TelemetrySink;
 
 use super::circuit::{AtomicCircuitBreaker, CircuitBreaker, CircuitBreakingProvider};
 use super::cost::{
-    CatalogCostCalculator, CostCalculator, CostLedger, CostRecorder, InMemoryCostLedger,
+    CatalogCostCalculator, CostCalculator, CostLedger, CostRecorder, RepositoryCostLedger,
 };
 use super::keys::ProviderIdentity;
 use super::rate_limit::{RateLimitedProvider, build_rate_limiter};
@@ -59,10 +60,13 @@ pub fn build_resilient_provider(
     Ok(provider)
 }
 
-/// 使用内置模型目录、进程内账本与给定遥测构造默认成本记账器。
-pub fn build_default_cost_recorder(telemetry: Arc<dyn TelemetrySink>) -> Arc<CostRecorder> {
+/// 使用内置模型目录、持久化账单仓储与给定遥测构造成本记账器。
+pub fn build_persistent_cost_recorder(
+    telemetry: Arc<dyn TelemetrySink>,
+    repository: Arc<dyn ModelCallRepository>,
+) -> Arc<CostRecorder> {
     let catalog: Arc<dyn ModelCatalog> = Arc::new(StaticModelCatalog::builtin());
     let calculator: Arc<dyn CostCalculator> = Arc::new(CatalogCostCalculator::new(catalog));
-    let ledger: Arc<dyn CostLedger> = Arc::new(InMemoryCostLedger::default());
+    let ledger: Arc<dyn CostLedger> = Arc::new(RepositoryCostLedger::new(repository));
     Arc::new(CostRecorder::new(calculator, ledger, telemetry))
 }

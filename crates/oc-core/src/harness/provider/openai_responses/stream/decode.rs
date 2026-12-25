@@ -35,7 +35,7 @@ impl SseParser for ResponsesParser {
             EVENT_RESPONSE_CREATED => {}
             EVENT_OUTPUT_TEXT_DELTA => push_text_delta(&value, &mut output),
             EVENT_REASONING_SUMMARY_DELTA | EVENT_REASONING_TEXT_DELTA => {
-                push_reasoning_delta(&value, &mut output);
+                self.on_reasoning_delta(&value, &mut output);
             }
             EVENT_OUTPUT_ITEM_ADDED => self.on_output_item_added(&value, &mut output),
             EVENT_FUNCTION_ARGUMENTS_DELTA => self.on_arguments_delta(&value, &mut output),
@@ -62,6 +62,7 @@ impl SseParser for ResponsesParser {
         for key in self.order.clone() {
             self.complete_call(&key, &mut output)?;
         }
+        self.complete_pending_reasoning(&mut output);
         self.emit_completed(None, &mut output);
         Ok(output)
     }
@@ -71,15 +72,9 @@ fn push_text_delta(value: &Value, output: &mut Vec<ProviderEvent>) {
     if let Some(delta) = value.get("delta").and_then(Value::as_str)
         && !delta.is_empty()
     {
-        output.push(ProviderEvent::TextDelta(delta.to_owned()));
-    }
-}
-
-fn push_reasoning_delta(value: &Value, output: &mut Vec<ProviderEvent>) {
-    if let Some(delta) = value.get("delta").and_then(Value::as_str)
-        && !delta.is_empty()
-    {
-        output.push(ProviderEvent::ReasoningDelta(delta.to_owned()));
+        output.push(ProviderEvent::TextDelta {
+            delta: delta.to_owned(),
+        });
     }
 }
 

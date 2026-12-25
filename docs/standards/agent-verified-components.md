@@ -26,7 +26,8 @@
 | 重试/退避 | Codex `async-utils/src/backoff.rs`；Goose `crates/oi-kit-provider-types/src/retry.rs`；Rig `provider_response.rs`；DeepSeek `retryIntervalsMs` | 领域策略 + `httpdate` | `RetryPolicy`/`ExponentialBackoffRetry` + `httpdate` | 未发现通用 Rust 重试 crate 能同时覆盖 Provider 分类与 Retry-After 截断 |
 | 限流 | OpenCode `packages/core/src/websearch.ts` cooldown map；DeepSeek retry intervals；Codex/Goose 无通用 Rust 限流 crate | 领域状态 + 高 star 组件 | `governor 0.10.4`（GCRA keyed） | 参考 Agent 均按 Provider 语义自管 cooldown；本项目用高 star GCRA 实现 keyed 限流 |
 | 熔断 | OpenCode per-provider cooldown；Codex/Goose/Pi 只有重试/延迟上限，无通用 Rust 熔断 crate | 领域状态机 | `atomic-circuit-breaker 16.0.0` | 参考 Agent 未使用通用熔断 crate；本项目选择锁自由状态机并记录候选对比 |
-| 成本/账单 | Pi `packages/ai/src/telemetry.ts`；OpenClaude `cost-tracker.ts`/`modelPricing`；Crush `sessions.sql.go`；Cline pricing 元数据；Claude Code 估算价 | 领域计价/累计 | `CostCalculator` + `CostLedger`（micro-USD） | 无跨 Agent 通用计费 crate；沿用 provider-reported usage + 目录定价分离 |
+| 成本/账单 | Pi `packages/ai/src/telemetry.ts`；OpenClaude `usage/ledger.ts`/`modelCost.ts`；Crush `stats.sql.go`；Cline pricing 元数据；Claude Code 估算价 | 领域计价/累计 + SeaORM 持久化 | `CostCalculator` + 异步 `CostLedger` + `model_calls` 仓储（micro-USD） | 无跨 Agent 通用计费 crate；沿用 provider-reported usage + 目录定价分离，预算硬限制由领域 `BudgetManager` 执行 |
+| Cassette 录制/回放 | Rig `rig-cassette`（HTTP/effect-log）+ `serde_yaml`/`axum`；Cline `vcr.ts` 基于全局 fetch；Crush Taskfile VCR | `serde_json` + Tokio 文件 IO | `CassetteStore`/`CassetteProvider`（Provider 端口级） | 不直接依赖 `rig-cassette`：其耦合 Rig HTTP client 与 replay server，抽象错配；吸收 replay 默认、严格匹配、脱敏、未消费校验思想 |
 | 恢复/状态机 | Rig `AgentRun` 可序列化状态机；Codex rollout/state；OpenCode snapshot/event；Pi JSONL；DeepSeek session 数据面 | `serde` + 仓储/事务 | `AgentRun` 纯状态机 + `RunSnapshot` + SeaORM | 无 drop-in Agent 恢复 crate；按参考模式自研领域编排边界 |
 
 ## 2. TypeScript/Go 参考组件（跨栈设计对照）

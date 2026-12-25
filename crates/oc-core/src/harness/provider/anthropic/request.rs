@@ -2,13 +2,18 @@
 
 use serde_json::{Value, json};
 
-use crate::harness::provider::{ChatRequest, ChatRole, ProviderError};
+use crate::harness::provider::{
+    ChatRequest, ChatRole, ProviderError, ReasoningBlock, ReasoningKind, StructuredOutputSpec,
+};
 
 const ROLE_USER: &str = "user";
 const ROLE_ASSISTANT: &str = "assistant";
 const BLOCK_TYPE_TEXT: &str = "text";
+const BLOCK_TYPE_THINKING: &str = "thinking";
+const BLOCK_TYPE_REDACTED_THINKING: &str = "redacted_thinking";
 const BLOCK_TYPE_TOOL_USE: &str = "tool_use";
 const BLOCK_TYPE_TOOL_RESULT: &str = "tool_result";
+const JSON_SCHEMA_TYPE: &str = "json_schema";
 
 #[derive(Debug, serde::Serialize)]
 pub(super) struct AnthropicRequest {
@@ -19,7 +24,21 @@ pub(super) struct AnthropicRequest {
     messages: Vec<AnthropicMessage>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     tools: Vec<AnthropicTool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    output_config: Option<AnthropicOutputConfig>,
     stream: bool,
+}
+
+#[derive(Debug, serde::Serialize)]
+struct AnthropicOutputConfig {
+    format: AnthropicOutputFormat,
+}
+
+#[derive(Debug, serde::Serialize)]
+struct AnthropicOutputFormat {
+    #[serde(rename = "type")]
+    kind: &'static str,
+    schema: Value,
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -75,14 +94,33 @@ impl AnthropicRequest {
                 input_schema: tool.parameters.clone(),
             })
             .collect();
+        let output_config = match &request.structured_output {
+            Some(spec) => {
+                spec.validate()?;
+                Some(AnthropicOutputConfig::from_spec(spec))
+            }
+            None => None,
+        };
         Ok(Self {
             model: request.model.clone(),
             max_tokens,
             system: (!system_parts.is_empty()).then(|| system_parts.join("\n\n")),
             messages,
             tools,
+            output_config,
             stream: true,
         })
+    }
+}
+
+impl AnthropicOutputConfig {
+    fn from_spec(spec: &StructuredOutputSpec) -> Self {
+        Self {
+            format: AnthropicOutputFormat {
+                kind: JSON_SCHEMA_TYPE,
+                schema: spec.schema.clone(),
+            },
+        }
     }
 }
 
@@ -91,6 +129,11 @@ fn push_assistant_blocks(
     messages: &mut Vec<AnthropicMessage>,
 ) -> Result<(), ProviderError> {
     let mut blocks = Vec::new();
+    for reasoning in &message.reasoning {
+        if let Some(block) = reasoning_block(reasoning) {
+            blocks.push(block);
+        }
+    }
     if let Some(content) = &message.content
         && !content.is_empty()
     {
@@ -114,6 +157,31 @@ fn push_assistant_blocks(
         push_block(messages, ROLE_ASSISTANT, block);
     }
     Ok(())
+}
+
+fn reasoning_block(reasoning: &ReasoningBlock) -> Option<Value> {
+    match reasoning.kind {
+        ReasoningKind::Text => {
+            if reasoning.text.is_empty() && reasoning.signature.is_none() {
+                return None;
+            }
+            Some(json!({
+                "type": BLOCK_TYPE_THINKING,
+                "thinking": reasoning.text,
+                "signature": reasoning.signature.clone().unwrap_or_default(),
+            }))
+        }
+        ReasoningKind::Redacted => reasoning
+            .encrypted_content
+            .as_ref()
+            .filter(|data| !data.is_empty())
+            .map(|data| {
+                json!({
+                    "type": BLOCK_TYPE_REDACTED_THINKING,
+                    "data": data,
+                })
+            }),
+    }
 }
 
 fn push_block(messages: &mut Vec<AnthropicMessage>, role: &'static str, block: Value) {

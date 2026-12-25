@@ -11,10 +11,11 @@ use crate::{
     ControllerClaimResult, ControllerMutationResult, ControllerReleaseParams,
     ControllerTransferParams, CreateSessionParams, Event, HealthResult, InitializeParams,
     InitializeResult, ListEventsParams, ListEventsResult, MessageNode, ModeCapabilityPack,
-    PluginDescriptor, Project, ProjectAddParams, ProjectListResult, RpcNotification, RpcRequest,
-    RpcResponse, Session, SessionCompactParams, SessionCompactResult, SessionCreateResult,
-    SessionIdParams, SessionListResult, ToolCall, ToolTicket, TurnCancelParams, TurnCancelResult,
-    TurnStartParams, TurnStartResult,
+    ModelCostSummaryDto, PluginDescriptor, Project, ProjectAddParams, ProjectListResult,
+    RpcNotification, RpcRequest, RpcResponse, RuntimeCostParams, RuntimeCostResult, Session,
+    SessionCompactParams, SessionCompactResult, SessionCreateResult, SessionIdParams,
+    SessionListResult, ToolCall, ToolTicket, TurnCancelParams, TurnCancelResult, TurnStartParams,
+    TurnStartResult,
 };
 
 /// 包含全部公开协议 DTO 的聚合 Schema 根。
@@ -123,6 +124,12 @@ pub struct ProtocolSchema {
     pub config_history_entry: ConfigHistoryEntryDto,
     /// `config.history` 返回结果。
     pub config_history_result: ConfigHistoryResult,
+    /// `runtime.cost` 请求参数。
+    pub runtime_cost_params: RuntimeCostParams,
+    /// 单个模型成本汇总。
+    pub model_cost_summary: ModelCostSummaryDto,
+    /// `runtime.cost` 返回结果。
+    pub runtime_cost_result: RuntimeCostResult,
 }
 
 /// 生成聚合后的协议 JSON Schema。

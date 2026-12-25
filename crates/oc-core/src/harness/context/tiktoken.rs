@@ -81,6 +81,22 @@ impl TokenEstimator for TiktokenTokenEstimator {
                 .saturating_add(self.count_tokens(&call.name))
                 .saturating_add(self.count_tokens(&call.arguments));
         }
+        for block in &message.reasoning {
+            tokens = tokens
+                .saturating_add(self.count_tokens(&block.text))
+                .saturating_add(
+                    block
+                        .signature
+                        .as_deref()
+                        .map_or(0, |value| self.count_tokens(value)),
+                )
+                .saturating_add(
+                    block
+                        .encrypted_content
+                        .as_deref()
+                        .map_or(0, |value| self.count_tokens(value)),
+                );
+        }
         tokens
     }
 

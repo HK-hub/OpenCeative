@@ -13,6 +13,7 @@ pub struct Model {
     pub content_json: String,
     pub created_at_ms: i64,
     pub tool_calls_json: String,
+    pub reasoning_json: String,
     pub tool_call_id: Option<String>,
 }
 

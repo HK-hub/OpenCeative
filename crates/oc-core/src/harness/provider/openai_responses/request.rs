@@ -2,9 +2,16 @@
 
 use serde_json::{Value, json};
 
-use crate::harness::provider::{ChatRequest, ChatRole};
+use crate::harness::provider::{
+    ChatRequest, ChatRole, ProviderError, ReasoningBlock, ReasoningKind, StructuredOutputSpec,
+};
 
 use super::ITEM_TYPE_FUNCTION_CALL;
+
+const ITEM_TYPE_REASONING: &str = "reasoning";
+const SUMMARY_TEXT_TYPE: &str = "summary_text";
+const INCLUDE_REASONING_CIPHERTEXT: &str = "reasoning.encrypted_content";
+const JSON_SCHEMA_TYPE: &str = "json_schema";
 
 #[derive(Debug, serde::Serialize)]
 pub(super) struct ResponsesRequest {
@@ -15,10 +22,13 @@ pub(super) struct ResponsesRequest {
     stream: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     instructions: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    text: Option<ResponsesText>,
+    include: Vec<&'static str>,
 }
 
 impl ResponsesRequest {
-    pub(super) fn from_chat_request(request: &ChatRequest) -> Self {
+    pub(super) fn from_chat_request(request: &ChatRequest) -> Result<Self, ProviderError> {
         let mut instructions = Vec::new();
         let mut input = Vec::new();
         for message in &request.messages {
@@ -43,17 +53,29 @@ impl ResponsesRequest {
             }
         }
         let tools = request.tools.iter().map(tool_to_value).collect();
-        Self {
+        let text = match &request.structured_output {
+            Some(spec) => {
+                spec.validate()?;
+                Some(ResponsesText::from_spec(spec))
+            }
+            None => None,
+        };
+        Ok(Self {
             model: request.model.clone(),
             input,
             tools,
             stream: true,
             instructions: (!instructions.is_empty()).then(|| instructions.join("\n\n")),
-        }
+            text,
+            include: vec![INCLUDE_REASONING_CIPHERTEXT],
+        })
     }
 }
 
 fn push_assistant_input(message: &crate::harness::provider::ChatMessage, input: &mut Vec<Value>) {
+    for block in &message.reasoning {
+        input.push(reasoning_item(block));
+    }
     if let Some(content) = &message.content
         && !content.is_empty()
     {
@@ -70,6 +92,54 @@ fn push_assistant_input(message: &crate::harness::provider::ChatMessage, input: 
             "arguments": call.arguments,
         }));
     }
+}
+
+#[derive(Debug, serde::Serialize)]
+struct ResponsesText {
+    format: ResponsesTextFormat,
+}
+
+impl ResponsesText {
+    fn from_spec(spec: &StructuredOutputSpec) -> Self {
+        Self {
+            format: ResponsesTextFormat {
+                kind: JSON_SCHEMA_TYPE,
+                name: spec.name.clone(),
+                description: spec.description.clone(),
+                schema: spec.schema.clone(),
+                strict: spec.strict,
+            },
+        }
+    }
+}
+
+#[derive(Debug, serde::Serialize)]
+struct ResponsesTextFormat {
+    #[serde(rename = "type")]
+    kind: &'static str,
+    name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    description: Option<String>,
+    schema: Value,
+    strict: bool,
+}
+
+fn reasoning_item(block: &ReasoningBlock) -> Value {
+    let mut item = serde_json::Map::new();
+    item.insert("type".to_owned(), json!(ITEM_TYPE_REASONING));
+    if let Some(id) = &block.provider_item_id {
+        item.insert("id".to_owned(), json!(id));
+    }
+    let summary = if block.kind == ReasoningKind::Text && !block.text.is_empty() {
+        vec![json!({"type": SUMMARY_TEXT_TYPE, "text": block.text})]
+    } else {
+        Vec::new()
+    };
+    item.insert("summary".to_owned(), Value::Array(summary));
+    if let Some(encrypted) = &block.encrypted_content {
+        item.insert("encrypted_content".to_owned(), json!(encrypted));
+    }
+    Value::Object(item)
 }
 
 fn tool_to_value(tool: &crate::harness::provider::ToolDefinition) -> Value {

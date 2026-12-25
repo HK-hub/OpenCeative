@@ -122,7 +122,7 @@ impl ChatProvider for OpenAiResponsesProvider {
             if request.model.trim().is_empty() {
                 return Err(ProviderError::Protocol("模型标识不能为空".to_owned()));
             }
-            let wire_request = ResponsesRequest::from_chat_request(&request);
+            let wire_request = ResponsesRequest::from_chat_request(&request)?;
             let body = request_body(&wire_request)?;
             let headers = vec![
                 (

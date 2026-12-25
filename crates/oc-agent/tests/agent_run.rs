@@ -159,6 +159,9 @@ fn default_agent_settings_supply_a_validated_budget() {
         AgentRunStep::CallModel { step: 1 }
     );
 
-    let invalid = AgentSettings { max_model_calls: 0 };
+    let invalid = AgentSettings {
+        max_model_calls: 0,
+        ..AgentSettings::default()
+    };
     assert!(AgentRunConfig::from_settings("run-3", "session-3", "turn-3", &invalid).is_err());
 }

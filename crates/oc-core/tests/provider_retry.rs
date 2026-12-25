@@ -31,7 +31,9 @@ impl ChatProvider for FlakyProvider {
                 Ok(ProviderEvent::ResponseStarted {
                     model: request.model,
                 }),
-                Ok(ProviderEvent::TextDelta("ok".to_owned())),
+                Ok(ProviderEvent::TextDelta {
+                    delta: "ok".to_owned(),
+                }),
                 Ok(ProviderEvent::ResponseCompleted {
                     finish_reason: None,
                 }),
@@ -93,6 +95,7 @@ async fn retrying_provider_retries_transient_error_and_succeeds() {
                 model: "mock".to_owned(),
                 messages: Vec::new(),
                 tools: Vec::new(),
+                structured_output: None,
             },
             cancel_rx,
         )
@@ -115,6 +118,7 @@ async fn retrying_provider_retries_transient_error_and_succeeds() {
                     model: "mock".to_owned(),
                     messages: Vec::new(),
                     tools: Vec::new(),
+                    structured_output: None,
                 },
                 cancel_rx,
             )

@@ -3,6 +3,7 @@
 //! 所有表结构与配置种子在同一个事务内创建；正式稳定前只维护本基线，
 //! 不再区分 v2/v3 等增量迁移。
 
+mod billing;
 mod config;
 mod conversation;
 mod core;
@@ -18,6 +19,7 @@ use super::seeds::{baseline_seeds, seed_configs};
 pub(super) async fn migrate(tx: &DatabaseTransaction) -> Result<(), StoreError> {
     core::create(tx).await?;
     conversation::create(tx).await?;
+    billing::create(tx).await?;
     runtime::create(tx).await?;
     config::create(tx).await?;
     run_state::create(tx).await?;

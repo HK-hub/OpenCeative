@@ -9,6 +9,7 @@ use std::time::Duration;
 use common::harness_support::{final_response, tool_response};
 use common::{TEST_AUTH_TOKEN, initialized_state, setup_session, temp_root};
 use oc_core::CoreService;
+use oc_core::domain::models::MessageDraft;
 use oc_core::harness::{ChatProvider, HarnessSettings};
 use oc_protocol::{
     ApprovalDecision, ApprovalRespondParams, ApprovalRespondResult, EventKind, MessageRole,
@@ -138,46 +139,38 @@ async fn rpc_compact_summarizes_old_messages_and_projects_context_for_next_turn(
     let long_old = "旧".repeat(200);
     repositories
         .messages
-        .append_message(
+        .append_message(MessageDraft::text(
             &session_id,
             MessageRole::User,
             format!("旧问题：{long_old}"),
-            Vec::new(),
-            None,
-        )
+        ))
         .await
         .expect("写入旧用户消息");
     repositories
         .messages
-        .append_message(
+        .append_message(MessageDraft::text(
             &session_id,
             MessageRole::Assistant,
             format!("旧回答：{long_old}"),
-            Vec::new(),
-            None,
-        )
+        ))
         .await
         .expect("写入旧助手消息");
     let kept_user = repositories
         .messages
-        .append_message(
+        .append_message(MessageDraft::text(
             &session_id,
             MessageRole::User,
-            "保留消息三".to_owned(),
-            Vec::new(),
-            None,
-        )
+            "保留消息三",
+        ))
         .await
         .expect("写入保留用户消息");
     repositories
         .messages
-        .append_message(
+        .append_message(MessageDraft::text(
             &session_id,
             MessageRole::Assistant,
-            "保留消息四".to_owned(),
-            Vec::new(),
-            None,
-        )
+            "保留消息四",
+        ))
         .await
         .expect("写入保留助手消息");
 

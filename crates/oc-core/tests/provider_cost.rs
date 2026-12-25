@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use common::{TEST_AUTH_TOKEN, initialized_state, setup_session, temp_root};
 use oc_core::CoreService;
+use oc_core::domain::models::{CostQuery, MessageDraft};
 use oc_core::harness::{ChatProvider, ChatResponse, HarnessSettings, MockProvider, TokenUsage};
 use oc_protocol::{
     MessageRole, RequestId, RpcRequest, SessionCompactParams, SessionCompactResult,
@@ -15,11 +16,13 @@ use oc_protocol::{
 fn response_with_usage(content: &str, input_tokens: u64, output_tokens: u64) -> ChatResponse {
     ChatResponse {
         content: Some(content.to_owned()),
+        reasoning: Vec::new(),
         tool_calls: Vec::new(),
         usage: TokenUsage {
             input_tokens,
             output_tokens,
         },
+        structured_output: None,
     }
 }
 
@@ -73,7 +76,10 @@ async fn driver_records_catalog_cost_for_model_calls() {
     let result = start_turn(&service, &session_id, lease_epoch, "你好").await;
     assert_eq!(result.status, TurnResultStatus::Completed);
 
-    let summary = service.cost_summary();
+    let summary = service
+        .cost_summary(CostQuery::default())
+        .await
+        .expect("查询账单汇总");
     assert_eq!(summary.requests, 1);
     assert_eq!(summary.input_tokens, 1_000);
     assert_eq!(summary.output_tokens, 500);
@@ -114,7 +120,10 @@ async fn unknown_model_usage_is_marked_without_fake_cost() {
     let result = start_turn(&service, &session_id, lease_epoch, "你好").await;
     assert_eq!(result.status, TurnResultStatus::Completed);
 
-    let summary = service.cost_summary();
+    let summary = service
+        .cost_summary(CostQuery::default())
+        .await
+        .expect("查询账单汇总");
     assert_eq!(summary.requests, 1);
     assert_eq!(summary.total_cost_micros, 0);
     assert_eq!(summary.catalog_priced_requests, 0);
@@ -141,7 +150,7 @@ async fn manual_compaction_summary_usage_is_recorded_in_cost_ledger() {
     ] {
         repositories
             .messages
-            .append_message(&session_id, role, content, Vec::new(), None)
+            .append_message(MessageDraft::text(&session_id, role, content))
             .await
             .expect("写入消息");
     }
@@ -185,7 +194,10 @@ async fn manual_compaction_summary_usage_is_recorded_in_cost_ledger() {
     assert!(compacted.compacted);
     assert_eq!(compacted.summary, "历史摘要");
 
-    let summary = service.cost_summary();
+    let summary = service
+        .cost_summary(CostQuery::default())
+        .await
+        .expect("查询账单汇总");
     assert_eq!(summary.requests, 1);
     assert_eq!(summary.input_tokens, 200);
     assert_eq!(summary.output_tokens, 100);

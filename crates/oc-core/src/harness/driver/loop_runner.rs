@@ -38,6 +38,8 @@ impl StateMachineAgentLoop {
             if *cancel.borrow() {
                 return Err(HarnessError::Cancelled);
             }
+            self.budget
+                .check_wall_time(state.meta.run_id, self.clock.now_ms())?;
             match run.next_step()? {
                 AgentRunStep::CallModel { .. } => {
                     self.model_step(&mut state, run, cancel.clone()).await?;

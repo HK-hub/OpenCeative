@@ -1,11 +1,14 @@
-//! 成本账本端口与进程内累计实现。
+//! 成本账本端口、汇总类型与测试用内存实现。
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 
-use super::calculator::{CostEstimate, CostSource};
+use crate::domain::models::{CostQuery, ModelCallRecord};
+
+use super::calculator::CostSource;
+use super::error::{CostError, CostFuture};
 
 /// 单个模型的累计成本明细。
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -43,35 +46,55 @@ pub struct CostSummary {
 
 /// 成本账本端口。
 pub trait CostLedger: Send + Sync {
-    /// 记录一次成本估算。
-    fn record(&self, estimate: &CostEstimate);
-    /// 返回当前累计快照。
-    fn summary(&self) -> CostSummary;
+    /// 追加一条模型调用账单。
+    fn record(&self, record: ModelCallRecord) -> CostFuture<'_, Result<(), CostError>>;
+    /// 按过滤条件汇总成本。
+    fn summary(&self, query: CostQuery) -> CostFuture<'_, Result<CostSummary, CostError>>;
 }
 
-/// 进程内成本账本；后续可替换为 SQLite 持久化实现。
+/// 进程内成本账本；仅用于白盒测试与临时替身，生产由持久化仓储实现。
 #[derive(Debug, Default)]
 pub struct InMemoryCostLedger {
-    summary: Mutex<CostSummary>,
+    records: Mutex<Vec<ModelCallRecord>>,
 }
 
 impl CostLedger for InMemoryCostLedger {
-    fn record(&self, estimate: &CostEstimate) {
-        let mut summary = self
-            .summary
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+    fn record(&self, record: ModelCallRecord) -> CostFuture<'_, Result<(), CostError>> {
+        Box::pin(async move {
+            self.records
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(record);
+            Ok(())
+        })
+    }
+
+    fn summary(&self, query: CostQuery) -> CostFuture<'_, Result<CostSummary, CostError>> {
+        Box::pin(async move {
+            let records = self
+                .records
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            Ok(aggregate_records(
+                records
+                    .iter()
+                    .filter(|record| matches_query(record, &query)),
+            ))
+        })
+    }
+}
+
+/// 将调用明细聚合为汇总；所有计数使用饱和加法。
+pub fn aggregate_records<'a>(records: impl Iterator<Item = &'a ModelCallRecord>) -> CostSummary {
+    let mut summary = CostSummary::default();
+    for record in records {
         summary.requests = summary.requests.saturating_add(1);
-        summary.input_tokens = summary
-            .input_tokens
-            .saturating_add(estimate.usage.input_tokens);
-        summary.output_tokens = summary
-            .output_tokens
-            .saturating_add(estimate.usage.output_tokens);
+        summary.input_tokens = summary.input_tokens.saturating_add(record.input_tokens);
+        summary.output_tokens = summary.output_tokens.saturating_add(record.output_tokens);
         summary.total_cost_micros = summary
             .total_cost_micros
-            .saturating_add(estimate.total_cost_micros);
-        match estimate.source {
+            .saturating_add(record.total_cost_micros);
+        match record.cost_source {
             CostSource::Catalog => {
                 summary.catalog_priced_requests = summary.catalog_priced_requests.saturating_add(1);
             }
@@ -82,27 +105,36 @@ impl CostLedger for InMemoryCostLedger {
         }
         let entry = summary
             .by_model
-            .entry(estimate.model.clone())
+            .entry(record.model.clone())
             .or_insert_with(|| ModelCostSummary {
-                model: estimate.model.clone(),
+                model: record.model.clone(),
                 ..ModelCostSummary::default()
             });
         entry.requests = entry.requests.saturating_add(1);
-        entry.input_tokens = entry
-            .input_tokens
-            .saturating_add(estimate.usage.input_tokens);
-        entry.output_tokens = entry
-            .output_tokens
-            .saturating_add(estimate.usage.output_tokens);
+        entry.input_tokens = entry.input_tokens.saturating_add(record.input_tokens);
+        entry.output_tokens = entry.output_tokens.saturating_add(record.output_tokens);
         entry.total_cost_micros = entry
             .total_cost_micros
-            .saturating_add(estimate.total_cost_micros);
+            .saturating_add(record.total_cost_micros);
     }
+    summary
+}
 
-    fn summary(&self) -> CostSummary {
-        self.summary
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
-    }
+fn matches_query(record: &ModelCallRecord, query: &CostQuery) -> bool {
+    query
+        .project_id
+        .as_deref()
+        .is_none_or(|value| record.project_id == value)
+        && query
+            .session_id
+            .as_deref()
+            .is_none_or(|value| record.session_id == value)
+        && query
+            .model
+            .as_deref()
+            .is_none_or(|value| record.model == value)
+        && query
+            .from_ms
+            .is_none_or(|value| record.created_at_ms >= value)
+        && query.to_ms.is_none_or(|value| record.created_at_ms < value)
 }

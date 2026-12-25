@@ -51,15 +51,8 @@ async fn ready_repositories() -> (Repositories, String) {
 async fn run_snapshots_spills_and_outbox_roundtrip_through_repositories() {
     let (repos, _session_id) = ready_repositories().await;
 
-    let snapshot = RunSnapshot::new(
-        "run-1",
-        "session-1",
-        "turn-1",
-        "awaiting_model",
-        2,
-        vec![],
-        1_000,
-    );
+    let snapshot = RunSnapshot::new("run-1", "session-1", "turn-1", "awaiting_model", 1_000)
+        .with_model_calls(2, vec![]);
     repos
         .run_snapshots
         .save(snapshot.clone())

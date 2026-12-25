@@ -7,13 +7,14 @@ use super::state::{ConnectionState, CoreInitError};
 use crate::config::CoreConfig;
 use crate::config_system::{ConfigService, DefaultConfigValidator};
 use crate::constants::error_message;
+use crate::domain::models::CostQuery;
 use crate::domain::repositories::Repositories;
 use crate::harness::driver::{TurnCoordinator, TurnError};
 use crate::harness::mcp::{
     DefaultMcpClientManager, McpClientManager, McpError, McpServerConfig, RmcpSessionFactory,
     register_mcp_tools,
 };
-use crate::harness::provider::CostSummary;
+use crate::harness::provider::{CostError, CostSummary};
 use crate::harness::{
     ApprovalBroker, ApprovalGateway, ChatProvider, Harness, HarnessSettings, RecoveryReport,
     UnconfiguredProvider,
@@ -119,9 +120,9 @@ impl CoreService {
         self.harness.turns.recover_turns().await
     }
 
-    /// 返回当前进程内模型调用成本账本累计。
-    pub fn cost_summary(&self) -> CostSummary {
-        self.harness.cost_recorder.summary()
+    /// 按过滤条件返回持久化模型调用账单汇总。
+    pub async fn cost_summary(&self, query: CostQuery) -> Result<CostSummary, CostError> {
+        self.harness.cost_recorder.summary(query).await
     }
 
     /// 将给定 MCP 管理器发现的工具注册到统一工具注册表。
@@ -204,6 +205,7 @@ impl CoreService {
             methods::CONFIG_SET => self.handle_config_set(id, params).await,
             methods::CONFIG_UNSET => self.handle_config_unset(id, params).await,
             methods::CONFIG_HISTORY => self.handle_config_history(id, params).await,
+            methods::RUNTIME_COST => self.handle_cost(id, params).await,
             _ => rpc_error(
                 id,
                 JsonRpcErrorCode::METHOD_NOT_FOUND,

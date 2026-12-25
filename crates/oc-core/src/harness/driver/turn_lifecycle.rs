@@ -9,6 +9,8 @@ use tokio::sync::watch;
 
 use crate::constants::event_payload;
 use crate::domain::error::StoreError;
+use crate::domain::models::MessageDraft;
+use crate::harness::budget::BudgetLimits;
 use crate::harness::error::HarnessError;
 use crate::harness::telemetry::{SpanHandle, SpanSpec, SpanStatus};
 
@@ -53,13 +55,17 @@ impl StateMachineAgentLoop {
             .span(SpanSpec::new(TURN_SPAN).with_attribute(TURN_SESSION_ATTR, session_id));
         let started = Instant::now();
         self.start_turn(meta, prompt, &run).await?;
+        let limits = BudgetLimits::from_agent_settings(&self.settings.agent);
+        self.budget.begin_run(&run_id, limits, self.clock.now_ms());
         let result = self.run_loop(&session, meta, &mut run, cancel).await;
         self.telemetry.histogram_ms(
             TURN_LATENCY_METRIC,
             started.elapsed().as_secs_f64() * 1_000.0,
             &[],
         );
-        self.finish_turn(meta, &mut run, result, span).await
+        let outcome = self.finish_turn(meta, &mut run, result, span).await;
+        self.budget.clear(&run_id);
+        outcome
     }
 
     async fn start_turn(
@@ -69,7 +75,11 @@ impl StateMachineAgentLoop {
         run: &AgentRun,
     ) -> Result<(), HarnessError> {
         self.messages
-            .append_message(meta.session_id, MessageRole::User, prompt, Vec::new(), None)
+            .append_message(MessageDraft::text(
+                meta.session_id,
+                MessageRole::User,
+                prompt,
+            ))
             .await?;
         self.append_event(
             meta.session_id,
@@ -85,10 +95,9 @@ impl StateMachineAgentLoop {
             meta.session_id,
             meta.turn_id,
             phase_name(run.phase()),
-            run.model_calls(),
-            Vec::new(),
             self.clock.now_ms(),
-        );
+        )
+        .with_model_calls(run.model_calls(), Vec::new());
         self.save_snapshot(snapshot).await?;
         self.telemetry.counter(TURN_STARTED_METRIC, 1, &[]);
         Ok(())

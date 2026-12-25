@@ -88,12 +88,14 @@ pub fn tool_descriptor(name: &str, description: &str, input_schema: Value) -> Va
 pub fn tool_response(call_id: &str, tool_name: &str, arguments: &str) -> ChatResponse {
     ChatResponse {
         content: None,
+        reasoning: Vec::new(),
         tool_calls: vec![ProviderToolCall {
             id: call_id.to_owned(),
             name: tool_name.to_owned(),
             arguments: arguments.to_owned(),
         }],
         usage: Default::default(),
+        structured_output: None,
     }
 }
 
@@ -101,8 +103,10 @@ pub fn tool_response(call_id: &str, tool_name: &str, arguments: &str) -> ChatRes
 pub fn final_response(content: &str) -> ChatResponse {
     ChatResponse {
         content: Some(content.to_owned()),
+        reasoning: Vec::new(),
         tool_calls: Vec::new(),
         usage: Default::default(),
+        structured_output: None,
     }
 }
 

@@ -59,7 +59,7 @@ pub fn default_capabilities(model: &str) -> ModelCapabilities {
         capabilities.max_output_tokens = ANTHROPIC_MAX_OUTPUT;
         capabilities.supports_vision = true;
         capabilities.supports_reasoning = true;
-        capabilities.supports_json_schema = false;
+        capabilities.supports_json_schema = true;
         capabilities.supports_prompt_cache = true;
     } else if lower.contains("o1")
         || lower.contains("o3")
@@ -199,7 +199,6 @@ fn anthropic_models() -> Vec<ModelDescriptor> {
                 max_output_tokens: 64_000,
                 supports_reasoning: true,
                 supports_vision: true,
-                supports_json_schema: false,
                 ..ModelCapabilities::default()
             },
             input_cost_per_million: 3.0,
@@ -214,7 +213,6 @@ fn anthropic_models() -> Vec<ModelDescriptor> {
                 max_output_tokens: 32_000,
                 supports_reasoning: true,
                 supports_vision: true,
-                supports_json_schema: false,
                 ..ModelCapabilities::default()
             },
             input_cost_per_million: 15.0,

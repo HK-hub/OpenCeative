@@ -3,8 +3,10 @@
 use oc_agent::AgentSettings;
 
 use crate::config_system::{
-    ConfigResolver, EffectiveScope, KEY_AGENT_MAX_MODEL_CALLS, KEY_HARNESS_AUTO_COMPACT,
-    KEY_HARNESS_CONTEXT_WINDOW_TOKENS, KEY_HARNESS_DEFAULT_MODEL, KEY_HARNESS_KEEP_RECENT_TOKENS,
+    ConfigResolver, EffectiveScope, KEY_AGENT_MAX_COST_MICROS, KEY_AGENT_MAX_MODEL_CALLS,
+    KEY_AGENT_MAX_OUTPUT_TOKENS, KEY_AGENT_MAX_TOOL_CALLS, KEY_AGENT_MAX_TOTAL_TOKENS,
+    KEY_AGENT_MAX_WALL_TIME_MS, KEY_HARNESS_AUTO_COMPACT, KEY_HARNESS_CONTEXT_WINDOW_TOKENS,
+    KEY_HARNESS_DEFAULT_MODEL, KEY_HARNESS_KEEP_RECENT_TOKENS,
     KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS, KEY_HARNESS_RESERVE_TOKENS, KEY_HARNESS_SYSTEM_PROMPT,
     KEY_MCP_SERVERS, KEY_PROVIDER_ANTHROPIC_API_KEY, KEY_PROVIDER_ANTHROPIC_BASE_URL,
     KEY_PROVIDER_OPENAI_API_KEY, KEY_PROVIDER_OPENAI_BASE_URL, KEY_PROVIDER_PROTOCOL,
@@ -99,6 +101,7 @@ async fn resolve_base_settings(
     scope: &EffectiveScope,
 ) -> Result<HarnessSettings, RuntimeConfigError> {
     let max_model_calls = u64_value(resolver, KEY_AGENT_MAX_MODEL_CALLS, scope).await?;
+    let max_tool_calls = u64_value(resolver, KEY_AGENT_MAX_TOOL_CALLS, scope).await?;
     let shell_raw = string_value(resolver, KEY_TOOLS_COMMAND_SHELL, scope).await?;
     let command_shell = TerminalShell::parse(&shell_raw).ok_or_else(|| {
         invalid_value(
@@ -112,6 +115,12 @@ async fn resolve_base_settings(
         agent: AgentSettings {
             max_model_calls: u32::try_from(max_model_calls)
                 .map_err(|_| invalid_value(KEY_AGENT_MAX_MODEL_CALLS, "超出 u32 可表示范围"))?,
+            max_tool_calls: u32::try_from(max_tool_calls)
+                .map_err(|_| invalid_value(KEY_AGENT_MAX_TOOL_CALLS, "超出 u32 可表示范围"))?,
+            max_total_tokens: u64_value(resolver, KEY_AGENT_MAX_TOTAL_TOKENS, scope).await?,
+            max_output_tokens: u64_value(resolver, KEY_AGENT_MAX_OUTPUT_TOKENS, scope).await?,
+            max_cost_micros: u64_value(resolver, KEY_AGENT_MAX_COST_MICROS, scope).await?,
+            max_wall_time_ms: u64_value(resolver, KEY_AGENT_MAX_WALL_TIME_MS, scope).await?,
         },
         command_timeout_ms: u64_value(resolver, KEY_TOOLS_COMMAND_TIMEOUT_MS, scope).await?,
         command_pty_cols: u16_value(resolver, KEY_TOOLS_COMMAND_PTY_COLS, scope).await?,

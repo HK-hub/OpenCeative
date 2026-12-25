@@ -3,10 +3,12 @@
 use serde_json::Value;
 
 use crate::harness::provider::{
-    ChatMessage, ChatRequest, ChatRole, ProviderToolCall, ToolDefinition,
+    ChatMessage, ChatRequest, ChatRole, ProviderError, ProviderToolCall, StructuredOutputSpec,
+    ToolDefinition,
 };
 
 const OPENAI_FUNCTION_TYPE: &str = "function";
+const OPENAI_JSON_SCHEMA_TYPE: &str = "json_schema";
 
 #[derive(Debug, serde::Serialize)]
 pub(super) struct OpenAiChatRequest {
@@ -14,12 +16,21 @@ pub(super) struct OpenAiChatRequest {
     messages: Vec<OpenAiMessage>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     tools: Vec<OpenAiTool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    response_format: Option<OpenAiResponseFormat>,
     stream: bool,
 }
 
 impl OpenAiChatRequest {
-    pub(super) fn from_chat_request(request: &ChatRequest) -> Self {
-        Self {
+    pub(super) fn from_chat_request(request: &ChatRequest) -> Result<Self, ProviderError> {
+        let response_format = match &request.structured_output {
+            Some(spec) => {
+                spec.validate()?;
+                Some(OpenAiResponseFormat::from_spec(spec))
+            }
+            None => None,
+        };
+        Ok(Self {
             model: request.model.clone(),
             messages: request
                 .messages
@@ -31,9 +42,40 @@ impl OpenAiChatRequest {
                 .iter()
                 .map(OpenAiTool::from_definition)
                 .collect(),
+            response_format,
             stream: true,
+        })
+    }
+}
+
+#[derive(Debug, serde::Serialize)]
+struct OpenAiResponseFormat {
+    #[serde(rename = "type")]
+    kind: &'static str,
+    json_schema: OpenAiJsonSchema,
+}
+
+impl OpenAiResponseFormat {
+    fn from_spec(spec: &StructuredOutputSpec) -> Self {
+        Self {
+            kind: OPENAI_JSON_SCHEMA_TYPE,
+            json_schema: OpenAiJsonSchema {
+                name: spec.name.clone(),
+                description: spec.description.clone(),
+                schema: spec.schema.clone(),
+                strict: spec.strict,
+            },
         }
     }
+}
+
+#[derive(Debug, serde::Serialize)]
+struct OpenAiJsonSchema {
+    name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    description: Option<String>,
+    schema: Value,
+    strict: bool,
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -41,6 +83,8 @@ struct OpenAiMessage {
     role: ChatRole,
     #[serde(skip_serializing_if = "Option::is_none")]
     content: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reasoning_content: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     tool_calls: Vec<OpenAiToolCall>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -52,6 +96,7 @@ impl OpenAiMessage {
         Self {
             role: message.role,
             content: message.content.clone(),
+            reasoning_content: message.reasoning_text(),
             tool_calls: message
                 .tool_calls
                 .iter()

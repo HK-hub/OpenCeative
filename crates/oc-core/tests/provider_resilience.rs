@@ -90,9 +90,11 @@ fn response_stream(model: String, response: ChatResponse) -> ProviderStream {
     let mut events: Vec<Result<ProviderEvent, ProviderError>> =
         vec![Ok(ProviderEvent::ResponseStarted { model })];
     if let Some(content) = response.content {
-        events.push(Ok(ProviderEvent::TextDelta(content)));
+        events.push(Ok(ProviderEvent::TextDelta { delta: content }));
     }
-    events.push(Ok(ProviderEvent::UsageReported(response.usage)));
+    events.push(Ok(ProviderEvent::UsageReported {
+        usage: response.usage,
+    }));
     events.push(Ok(ProviderEvent::ResponseCompleted {
         finish_reason: None,
     }));
@@ -104,6 +106,7 @@ fn request() -> ChatRequest {
         model: "gpt-4o-mini".to_owned(),
         messages: Vec::new(),
         tools: Vec::new(),
+        structured_output: None,
     }
 }
 

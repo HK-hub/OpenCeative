@@ -13,15 +13,16 @@ async fn recovery_terminates_incomplete_runs_and_is_idempotent() {
     let (repositories, session_id) = setup_session(&root).await;
     repositories
         .run_snapshots
-        .save(RunSnapshot::new(
-            "run-crash",
-            &session_id,
-            "turn-crash",
-            "awaiting_model",
-            2,
-            vec![],
-            1_000,
-        ))
+        .save(
+            RunSnapshot::new(
+                "run-crash",
+                &session_id,
+                "turn-crash",
+                "awaiting_model",
+                1_000,
+            )
+            .with_model_calls(2, vec![]),
+        )
         .await
         .expect("写入未完成快照");
 

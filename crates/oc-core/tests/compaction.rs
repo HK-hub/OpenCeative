@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use oc_core::StoreError;
+use oc_core::domain::models::MessageDraft;
 use oc_core::domain::repositories::{CompactionRepository, MessageRepository, RepoFuture};
 use oc_core::harness::ChatResponse;
 use oc_core::harness::{
@@ -20,6 +21,7 @@ fn message(id: &str, role: MessageRole, content: &str) -> MessageNode {
         parent_id: None,
         role,
         content: content.to_owned(),
+        reasoning: Vec::new(),
         tool_calls: Vec::new(),
         tool_call_id: None,
         created_at_ms: 0,
@@ -69,11 +71,7 @@ struct InMemoryHistory {
 impl MessageRepository for InMemoryHistory {
     fn append_message(
         &self,
-        _session_id: &str,
-        _role: MessageRole,
-        _content: String,
-        _tool_calls: Vec<ToolCallSpec>,
-        _tool_call_id: Option<String>,
+        _draft: MessageDraft,
     ) -> RepoFuture<'_, Result<MessageNode, StoreError>> {
         Box::pin(async { Err(StoreError::Unavailable("not used".to_owned())) })
     }
@@ -176,8 +174,10 @@ async fn engine_appends_compaction_with_metadata_and_usage() {
 async fn provider_summary_generator_maps_empty_summary_to_error() {
     let provider = Arc::new(MockProvider::new(vec![ChatResponse {
         content: Some("   ".to_owned()),
+        reasoning: Vec::new(),
         tool_calls: Vec::new(),
         usage: Default::default(),
+        structured_output: None,
     }]));
     let generator = ProviderSummaryGenerator::new(provider);
     let (_cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);

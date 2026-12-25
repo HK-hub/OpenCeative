@@ -1,12 +1,13 @@
 //! SQLite 消息仓储实现。
 
-use oc_protocol::{MessageNode, MessageRole, ToolCallSpec};
+use oc_protocol::MessageNode;
 use sea_orm::{
     ActiveModelTrait, ActiveValue, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter,
     QueryOrder, TransactionTrait,
 };
 
 use crate::domain::error::StoreError;
+use crate::domain::models::MessageDraft;
 use crate::domain::repositories::{MessageRepository, RepoFuture};
 use crate::infrastructure::persistence::entities;
 use crate::infrastructure::persistence::mappers;
@@ -29,19 +30,14 @@ impl SqliteMessageRepository {
 impl MessageRepository for SqliteMessageRepository {
     fn append_message(
         &self,
-        session_id: &str,
-        role: MessageRole,
-        content: String,
-        tool_calls: Vec<ToolCallSpec>,
-        tool_call_id: Option<String>,
+        draft: MessageDraft,
     ) -> RepoFuture<'_, Result<MessageNode, StoreError>> {
         let db = self.db.clone();
-        let session_id = session_id.to_owned();
         Box::pin(async move {
             let tx = db.begin().await?;
-            ensure_session_exists(&tx, &session_id).await?;
+            ensure_session_exists(&tx, &draft.session_id).await?;
             let parent_id = entities::message::Entity::find()
-                .filter(entities::message::Column::SessionId.eq(&session_id))
+                .filter(entities::message::Column::SessionId.eq(&draft.session_id))
                 .order_by_desc(rowid())
                 .one(&tx)
                 .await?
@@ -49,23 +45,25 @@ impl MessageRepository for SqliteMessageRepository {
             let now = now_ms();
             let message = MessageNode {
                 id: new_id(),
-                session_id: session_id.clone(),
+                session_id: draft.session_id.clone(),
                 parent_id: parent_id.clone(),
-                role,
-                content: content.clone(),
-                tool_calls: tool_calls.clone(),
-                tool_call_id: tool_call_id.clone(),
+                role: draft.role,
+                content: draft.content.clone(),
+                reasoning: draft.reasoning.clone(),
+                tool_calls: draft.tool_calls.clone(),
+                tool_call_id: draft.tool_call_id.clone(),
                 created_at_ms: now,
             };
             entities::message::ActiveModel {
                 id: ActiveValue::Set(message.id.clone()),
-                session_id: ActiveValue::Set(session_id),
+                session_id: ActiveValue::Set(draft.session_id),
                 parent_id: ActiveValue::Set(parent_id),
-                role: ActiveValue::Set(mappers::message_role_to_str(role).to_owned()),
-                content_json: ActiveValue::Set(serde_json::to_string(&content)?),
+                role: ActiveValue::Set(mappers::message_role_to_str(draft.role).to_owned()),
+                content_json: ActiveValue::Set(serde_json::to_string(&draft.content)?),
                 created_at_ms: ActiveValue::Set(mappers::to_i64(now)),
-                tool_calls_json: ActiveValue::Set(serde_json::to_string(&tool_calls)?),
-                tool_call_id: ActiveValue::Set(tool_call_id),
+                tool_calls_json: ActiveValue::Set(serde_json::to_string(&draft.tool_calls)?),
+                reasoning_json: ActiveValue::Set(serde_json::to_string(&draft.reasoning)?),
+                tool_call_id: ActiveValue::Set(draft.tool_call_id),
             }
             .insert(&tx)
             .await?;

@@ -1,8 +1,9 @@
 //! 验证协议 DTO 与 JSON-RPC 信封的序列化往返行为。
 
 use oc_protocol::{
-    ClientInfo, InitializeParams, InitializeResult, PROTOCOL_VERSION, RequestId, RpcError,
-    RpcRequest, RpcResponse, capabilities, methods,
+    ClientInfo, InitializeParams, InitializeResult, MessageNode, MessageReasoningBlock,
+    MessageReasoningKind, MessageRole, ModelCostSummaryDto, PROTOCOL_VERSION, RequestId, RpcError,
+    RpcRequest, RpcResponse, RuntimeCostParams, RuntimeCostResult, capabilities, methods,
 };
 
 #[test]
@@ -28,6 +29,57 @@ fn initialize_request_round_trips_as_json_rpc() {
     assert_eq!(decoded, request);
     assert_eq!(decoded.jsonrpc, "2.0");
     assert_eq!(decoded.method, "initialize");
+}
+
+#[test]
+fn reasoning_message_and_cost_dtos_round_trip() {
+    let message = MessageNode {
+        id: "m1".to_owned(),
+        session_id: "s1".to_owned(),
+        parent_id: None,
+        role: MessageRole::Assistant,
+        content: "完成".to_owned(),
+        reasoning: vec![MessageReasoningBlock {
+            kind: MessageReasoningKind::Text,
+            text: "思考".to_owned(),
+            signature: Some("sig".to_owned()),
+            encrypted_content: Some("enc".to_owned()),
+            provider_item_id: Some("rs_1".to_owned()),
+        }],
+        tool_calls: Vec::new(),
+        tool_call_id: None,
+        created_at_ms: 1,
+    };
+    let encoded = serde_json::to_string(&message).expect("消息序列化");
+    let decoded: MessageNode = serde_json::from_str(&encoded).expect("消息反序列化");
+    assert_eq!(decoded, message);
+
+    let params = RuntimeCostParams {
+        session_id: Some("s1".to_owned()),
+        ..RuntimeCostParams::default()
+    };
+    let params_json = serde_json::to_value(&params).expect("参数序列化");
+    assert_eq!(params_json["session_id"], "s1");
+    assert!(params_json.get("project_id").is_none());
+
+    let result = RuntimeCostResult {
+        requests: 1,
+        input_tokens: 2,
+        output_tokens: 3,
+        total_cost_micros: 4,
+        catalog_priced_requests: 1,
+        unknown_pricing_requests: 0,
+        by_model: vec![ModelCostSummaryDto {
+            model: "gpt-4o-mini".to_owned(),
+            requests: 1,
+            input_tokens: 2,
+            output_tokens: 3,
+            total_cost_micros: 4,
+        }],
+    };
+    let result_json = serde_json::to_string(&result).expect("结果序列化");
+    let decoded: RuntimeCostResult = serde_json::from_str(&result_json).expect("结果反序列化");
+    assert_eq!(decoded, result);
 }
 
 #[test]

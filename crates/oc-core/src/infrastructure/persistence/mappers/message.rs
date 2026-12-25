@@ -33,12 +33,14 @@ pub(crate) fn message_to_domain(
         .ok_or_else(|| StoreError::InvalidData(format!("未知消息角色：{}", model.role)))?;
     let content: String = serde_json::from_str(&model.content_json)?;
     let tool_calls: Vec<ToolCallSpec> = serde_json::from_str(&model.tool_calls_json)?;
+    let reasoning = serde_json::from_str(&model.reasoning_json)?;
     Ok(MessageNode {
         id: model.id,
         session_id: model.session_id,
         parent_id: model.parent_id,
         role,
         content,
+        reasoning,
         tool_calls,
         tool_call_id: model.tool_call_id,
         created_at_ms: to_u64(model.created_at_ms),

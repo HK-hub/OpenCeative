@@ -6,9 +6,10 @@ use oc_agent::{AgentRunError, AgentSettingsError};
 
 use crate::domain::error::StoreError;
 use crate::harness::approval::ApprovalError;
+use crate::harness::budget::{BudgetExceeded, BudgetKind};
 use crate::harness::compaction::CompactionError;
 use crate::harness::execution::ExecutionEnvironmentError;
-use crate::harness::provider::{ProviderError, ProviderErrorKind};
+use crate::harness::provider::{CostError, ProviderError, ProviderErrorKind};
 use crate::harness::settings::HarnessSettingsError;
 
 /// Harness 执行错误。
@@ -44,6 +45,12 @@ pub enum HarnessError {
     /// 工具上下文初始化失败。
     #[error("工具上下文错误：{0}")]
     ToolSetup(String),
+    /// 成本账本写入或查询失败。
+    #[error("成本账本错误：{0}")]
+    Cost(#[from] CostError),
+    /// run 预算耗尽。
+    #[error("预算耗尽：{0}")]
+    BudgetExceeded(#[from] BudgetExceeded),
     /// 模型返回了空文本且没有工具调用。
     #[error("模型返回空响应")]
     EmptyModelResponse,
@@ -78,6 +85,7 @@ impl HarnessError {
                 ProviderErrorKind::Transient => "provider_transient",
                 ProviderErrorKind::ContextOverflow => "provider_context_overflow",
                 ProviderErrorKind::Protocol => "provider_protocol_error",
+                ProviderErrorKind::Cassette => "provider_cassette_error",
             },
             Self::Approval(ApprovalError::Cancelled) => "approval_cancelled",
             Self::Approval(ApprovalError::Expired) => "approval_expired",
@@ -86,6 +94,14 @@ impl HarnessError {
             Self::Compaction(_) => "compaction_error",
             Self::Execution(_) => "execution_environment_error",
             Self::ToolSetup(_) => "tool_setup_error",
+            Self::Cost(_) => "cost_ledger_error",
+            Self::BudgetExceeded(error) => match error.kind {
+                BudgetKind::ToolCalls => "tool_budget_exhausted",
+                BudgetKind::TotalTokens => "token_budget_exhausted",
+                BudgetKind::OutputTokens => "output_budget_exhausted",
+                BudgetKind::CostMicros => "cost_budget_exhausted",
+                BudgetKind::WallTimeMs => "wall_time_budget_exhausted",
+            },
             Self::EmptyModelResponse => "empty_model_response",
             Self::ActiveTurnExists => "active_turn_exists",
             Self::Cancelled => "cancelled",

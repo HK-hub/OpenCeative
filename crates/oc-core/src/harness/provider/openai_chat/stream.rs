@@ -5,7 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize;
 
 use crate::harness::provider::sse::{SseEvent, SseParser};
-use crate::harness::provider::{ProviderError, ProviderEvent, ProviderToolCall, TokenUsage};
+use crate::harness::provider::{
+    ProviderError, ProviderEvent, ProviderToolCall, ReasoningBlock, TokenUsage,
+};
 
 const OPENAI_SSE_DONE: &str = "[DONE]";
 const GENERATED_TOOL_CALL_ID_PREFIX: &str = "call_generated_";
@@ -32,6 +34,8 @@ struct OpenAiDelta {
     content: Option<String>,
     #[serde(default)]
     reasoning_content: Option<String>,
+    #[serde(default)]
+    reasoning: Option<String>,
     #[serde(default)]
     tool_calls: Option<Vec<OpenAiDeltaToolCall>>,
 }
@@ -75,6 +79,8 @@ pub(crate) struct OpenAiChatParser {
     usage: TokenUsage,
     finish_reason: Option<String>,
     saw_payload: bool,
+    reasoning: String,
+    reasoning_started: bool,
 }
 
 impl OpenAiChatParser {
@@ -116,6 +122,21 @@ impl OpenAiChatParser {
             });
         }
     }
+
+    fn apply_reasoning(&mut self, delta: String, output: &mut Vec<ProviderEvent>) {
+        if delta.is_empty() {
+            return;
+        }
+        if !self.reasoning_started {
+            self.reasoning_started = true;
+            output.push(ProviderEvent::ReasoningStarted {
+                index: 0,
+                item_id: None,
+            });
+        }
+        self.reasoning.push_str(&delta);
+        output.push(ProviderEvent::ReasoningDelta { index: 0, delta });
+    }
 }
 
 impl SseParser for OpenAiChatParser {
@@ -133,18 +154,21 @@ impl SseParser for OpenAiChatParser {
                 input_tokens: usage.prompt_tokens,
                 output_tokens: usage.completion_tokens,
             };
-            output.push(ProviderEvent::UsageReported(self.usage));
+            output.push(ProviderEvent::UsageReported { usage: self.usage });
         }
         for choice in chunk.choices {
             if let Some(content) = choice.delta.content
                 && !content.is_empty()
             {
-                output.push(ProviderEvent::TextDelta(content));
+                output.push(ProviderEvent::TextDelta { delta: content });
             }
-            if let Some(reasoning) = choice.delta.reasoning_content
-                && !reasoning.is_empty()
+            if let Some(reasoning) = choice
+                .delta
+                .reasoning_content
+                .filter(|value| !value.is_empty())
+                .or_else(|| choice.delta.reasoning.filter(|value| !value.is_empty()))
             {
-                output.push(ProviderEvent::ReasoningDelta(reasoning));
+                self.apply_reasoning(reasoning, &mut output);
             }
             for call in choice.delta.tool_calls.unwrap_or_default() {
                 self.apply_tool_call(call, &mut output);
@@ -173,6 +197,12 @@ impl SseParser for OpenAiChatParser {
                 arguments: partial.arguments,
             };
             output.push(ProviderEvent::ToolCallCompleted { index, call });
+        }
+        if !self.reasoning.is_empty() {
+            output.push(ProviderEvent::ReasoningCompleted {
+                index: 0,
+                block: ReasoningBlock::text(std::mem::take(&mut self.reasoning)),
+            });
         }
         output.push(ProviderEvent::ResponseCompleted {
             finish_reason: self.finish_reason.take(),

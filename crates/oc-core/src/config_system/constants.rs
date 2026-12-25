@@ -20,6 +20,16 @@ pub const KEY_HARNESS_KEEP_RECENT_TOKENS: &str = "harness.keep_recent_tokens";
 pub const KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS: &str = "harness.max_compaction_input_chars";
 /// 配置键：单次 Agent run 最大模型调用次数。
 pub const KEY_AGENT_MAX_MODEL_CALLS: &str = "agent.max_model_calls";
+/// 配置键：单次 Agent run 最大工具调用次数。
+pub const KEY_AGENT_MAX_TOOL_CALLS: &str = "agent.max_tool_calls";
+/// 配置键：单次 Agent run 输入+输出 token 上限。
+pub const KEY_AGENT_MAX_TOTAL_TOKENS: &str = "agent.max_total_tokens";
+/// 配置键：单次 Agent run 输出 token 上限。
+pub const KEY_AGENT_MAX_OUTPUT_TOKENS: &str = "agent.max_output_tokens";
+/// 配置键：单次 Agent run 估算成本上限（micro-USD）。
+pub const KEY_AGENT_MAX_COST_MICROS: &str = "agent.max_cost_micros";
+/// 配置键：单次 Agent run 墙钟时间上限（毫秒）。
+pub const KEY_AGENT_MAX_WALL_TIME_MS: &str = "agent.max_wall_time_ms";
 /// 配置键：命令超时毫秒数。
 pub const KEY_TOOLS_COMMAND_TIMEOUT_MS: &str = "tools.command_timeout_ms";
 /// 配置键：PTY 默认列数。

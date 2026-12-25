@@ -25,6 +25,10 @@ async fn create_run_snapshots_table(tx: &DatabaseTransaction) -> Result<(), Stor
         string_required(entities::run_snapshot::Column::TurnId),
         string_required(entities::run_snapshot::Column::Phase),
         i64_required(entities::run_snapshot::Column::ModelCalls),
+        i64_required(entities::run_snapshot::Column::ToolCalls),
+        i64_required(entities::run_snapshot::Column::TotalTokens),
+        i64_required(entities::run_snapshot::Column::OutputTokens),
+        i64_required(entities::run_snapshot::Column::CostMicros),
         ColumnDef::new(entities::run_snapshot::Column::PendingToolCallsJson)
             .text()
             .not_null()

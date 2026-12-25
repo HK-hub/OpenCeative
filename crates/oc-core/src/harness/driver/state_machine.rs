@@ -9,6 +9,7 @@ use crate::domain::repositories::{
     CompactionRepository, EventRepository, MessageRepository, RunSnapshotRepository,
     SessionRepository,
 };
+use crate::harness::budget::BudgetManager;
 use crate::harness::compaction::CompactionEngine;
 use crate::harness::context::ContextAssembler;
 use crate::harness::error::HarnessError;
@@ -39,6 +40,7 @@ pub struct StateMachineAgentLoop {
     pub(super) ids: Arc<dyn crate::harness::clock::IdGenerator>,
     pub(super) telemetry: Arc<dyn TelemetrySink>,
     pub(super) cost_recorder: Arc<CostRecorder>,
+    pub(super) budget: Arc<dyn BudgetManager>,
 }
 
 impl AgentLoop for StateMachineAgentLoop {
