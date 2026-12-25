@@ -85,7 +85,12 @@ impl CoreService {
         let (_cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
         let request = self.compaction_request(params.session_id, params.instructions);
         match self.harness.compaction.compact(request, cancel_rx).await {
-            Ok(Some(outcome)) => rpc_success(id, &compact_result(outcome)),
+            Ok(Some(outcome)) => {
+                self.harness
+                    .cost_recorder
+                    .record(&self.harness.settings.default_model, outcome.summary_usage);
+                rpc_success(id, &compact_result(outcome))
+            }
             Ok(None) => rpc_success(id, &empty_compact_result()),
             Err(error) => harness_error_response(id, HarnessError::Compaction(error)),
         }

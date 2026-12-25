@@ -14,6 +14,7 @@ use crate::harness::mcp::{
     DefaultMcpClientManager, McpClientManager, McpError, McpServerConfig, RmcpSessionFactory,
     register_mcp_tools,
 };
+use crate::harness::provider::CostSummary;
 use crate::harness::{
     ApprovalBroker, ApprovalGateway, ChatProvider, Harness, HarnessSettings, RecoveryReport,
     UnconfiguredProvider,
@@ -115,6 +116,11 @@ impl CoreService {
     /// 执行启动期崩溃恢复：安全终止未完成的 run 并返回报告。
     pub async fn recover_turns(&self) -> Result<RecoveryReport, TurnError> {
         self.harness.turns.recover_turns().await
+    }
+
+    /// 返回当前进程内模型调用成本账本累计。
+    pub fn cost_summary(&self) -> CostSummary {
+        self.harness.cost_recorder.summary()
     }
 
     /// 将给定 MCP 管理器发现的工具注册到统一工具注册表。

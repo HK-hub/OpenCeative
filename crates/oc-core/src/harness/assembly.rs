@@ -17,7 +17,7 @@ use crate::harness::context::{
 use crate::harness::driver::TurnRegistry;
 use crate::harness::execution::{ExecutionEnvironmentRegistry, ExecutionEnvironmentResolver};
 use crate::harness::policy::{PolicyEngine, PolicyEvaluator, PolicyPipeline};
-use crate::harness::provider::ChatProvider;
+use crate::harness::provider::{ChatProvider, CostRecorder, build_default_cost_recorder};
 use crate::harness::settings::{HarnessSettings, HarnessSettingsError};
 use crate::harness::telemetry::{InMemoryTelemetry, TelemetrySink};
 use crate::harness::tool_executor::{
@@ -55,6 +55,8 @@ pub struct Harness {
     pub repositories: Repositories,
     /// 执行环境解析器（读取数据库配置）。
     pub environment_resolver: Arc<ExecutionEnvironmentResolver>,
+    /// Provider 成本记账器（计算、账本累计与遥测）。
+    pub cost_recorder: Arc<CostRecorder>,
 }
 
 struct RuntimeDefaults {
@@ -63,6 +65,7 @@ struct RuntimeDefaults {
     telemetry: Arc<dyn TelemetrySink>,
     context: Arc<dyn ContextAssembler>,
     compaction: Arc<dyn CompactionEngine>,
+    cost_recorder: Arc<CostRecorder>,
 }
 
 impl RuntimeDefaults {
@@ -81,12 +84,14 @@ impl RuntimeDefaults {
             Arc::new(ProviderSummaryGenerator::new(Arc::clone(provider))),
             Arc::clone(&clock),
         ));
+        let cost_recorder = build_default_cost_recorder(Arc::clone(&telemetry));
         Self {
             clock,
             ids,
             telemetry,
             context,
             compaction,
+            cost_recorder,
         }
     }
 }
@@ -146,6 +151,7 @@ impl Harness {
             ids: runtime.ids,
             repositories,
             environment_resolver,
+            cost_recorder: Arc::clone(&runtime.cost_recorder),
         })
     }
 }

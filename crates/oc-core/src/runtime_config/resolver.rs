@@ -32,6 +32,7 @@ use crate::harness::web::{
     WebSearchSelection, WebSearchSettings,
 };
 
+use super::provider_resilience::resolve_provider_resilience;
 use super::readers::{
     bool_value, invalid_value, optional_string, string_list_value, string_value, u16_value,
     u64_value, usize_value,
@@ -63,6 +64,7 @@ impl RuntimeConfig {
         let settings = resolve_settings(resolver, scope).await?;
         let provider = resolve_provider(resolver, scope).await?;
         let mcp_servers = resolve_mcp_servers(resolver, scope).await?;
+        let provider_resilience = resolve_provider_resilience(resolver, scope).await?;
         Ok(Self {
             settings,
             provider_protocol: provider.protocol,
@@ -71,6 +73,7 @@ impl RuntimeConfig {
             openai_credential_ref: provider.openai_credential_ref,
             anthropic_credential_ref: provider.anthropic_credential_ref,
             mcp_servers,
+            provider_resilience,
         })
     }
 }

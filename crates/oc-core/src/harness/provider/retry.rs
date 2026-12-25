@@ -12,9 +12,11 @@ use crate::harness::provider::{
     ChatProvider, ChatRequest, ModelCapabilities, ProviderError, ProviderFuture, ProviderStream,
 };
 
-const DEFAULT_MAX_ATTEMPTS: u32 = 4;
-const DEFAULT_BASE_DELAY_MS: u64 = 500;
-const DEFAULT_MAX_DELAY_MS: u64 = 8_000;
+use super::resilience::settings::{
+    DEFAULT_RETRY_BASE_DELAY_MS, DEFAULT_RETRY_MAX_ATTEMPTS, DEFAULT_RETRY_MAX_DELAY_MS,
+    RetrySettings,
+};
+
 const JITTER_MULTIPLIER: u64 = 6_364_136_223_846_793_005;
 const MAX_BACKOFF_SHIFT: u32 = 16;
 
@@ -38,9 +40,20 @@ pub struct ExponentialBackoffRetry {
 impl Default for ExponentialBackoffRetry {
     fn default() -> Self {
         Self {
-            max_attempts: DEFAULT_MAX_ATTEMPTS,
-            base_delay_ms: DEFAULT_BASE_DELAY_MS,
-            max_delay_ms: DEFAULT_MAX_DELAY_MS,
+            max_attempts: DEFAULT_RETRY_MAX_ATTEMPTS,
+            base_delay_ms: DEFAULT_RETRY_BASE_DELAY_MS,
+            max_delay_ms: DEFAULT_RETRY_MAX_DELAY_MS,
+        }
+    }
+}
+
+impl ExponentialBackoffRetry {
+    /// 从配置中心解析出的重试设置构造策略。
+    pub fn from_settings(settings: &RetrySettings) -> Self {
+        Self {
+            max_attempts: settings.max_attempts,
+            base_delay_ms: settings.base_delay_ms,
+            max_delay_ms: settings.max_delay_ms,
         }
     }
 }

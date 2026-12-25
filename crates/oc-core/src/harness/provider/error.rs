@@ -16,6 +16,8 @@ pub enum ProviderErrorKind {
     InvalidRequest,
     /// 限流或配额不足。
     RateLimited,
+    /// 熔断器已打开，快速失败。
+    CircuitOpen,
     /// 可重试的瞬态错误（网络、5xx）。
     Transient,
     /// 上下文超限，应交给上层压缩或显式失败。
@@ -50,6 +52,12 @@ pub enum ProviderError {
         /// `Retry-After` 解析出的等待毫秒数。
         retry_after_ms: Option<u64>,
     },
+    /// 熔断器处于打开或半开探测饱和状态。
+    #[error("Provider 熔断器已打开，建议等待 {retry_after_ms:?}ms")]
+    CircuitOpen {
+        /// 距冷却结束的建议等待毫秒数；半开饱和时可能为 `Some(0)`。
+        retry_after_ms: Option<u64>,
+    },
     /// 认证失败。
     #[error("Provider 认证失败：{0}")]
     Auth(String),
@@ -82,6 +90,7 @@ impl ProviderError {
             }
             Self::HttpStatus { .. } => ProviderErrorKind::InvalidRequest,
             Self::RateLimited { .. } => ProviderErrorKind::RateLimited,
+            Self::CircuitOpen { .. } => ProviderErrorKind::CircuitOpen,
             Self::Auth(_) => ProviderErrorKind::Auth,
             Self::InvalidRequest(_) => ProviderErrorKind::InvalidRequest,
             Self::ContextOverflow(_) => ProviderErrorKind::ContextOverflow,
@@ -113,6 +122,7 @@ impl ProviderError {
             ProviderErrorKind::Auth => "auth",
             ProviderErrorKind::InvalidRequest => "invalid_request",
             ProviderErrorKind::RateLimited => "rate_limited",
+            ProviderErrorKind::CircuitOpen => "circuit_open",
             ProviderErrorKind::Transient => "transient",
             ProviderErrorKind::ContextOverflow => "context_overflow",
             ProviderErrorKind::Protocol => "protocol",

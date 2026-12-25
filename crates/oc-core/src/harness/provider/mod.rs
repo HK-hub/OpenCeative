@@ -12,6 +12,7 @@ mod mock;
 mod openai_chat;
 mod openai_responses;
 mod registry;
+mod resilience;
 mod retry;
 pub(crate) mod sse;
 mod trait_def;
@@ -29,6 +30,16 @@ pub use mock::MockProvider;
 pub use openai_chat::{OpenAiChatConfig, OpenAiChatProvider};
 pub use openai_responses::{OpenAiResponsesConfig, OpenAiResponsesProvider};
 pub use registry::{ProviderFactory, ProviderRegistry, UnconfiguredProvider};
+pub use resilience::{
+    AtomicCircuitBreaker, CatalogCostCalculator, CircuitBreaker, CircuitBreakerSettings,
+    CircuitBreakerState, CircuitBreakingProvider, CircuitKey, CircuitOutcome, CircuitPermit,
+    CircuitSnapshot, CostCalculator, CostEstimate, CostLedger, CostRecorder, CostSource,
+    CostSummary, GovernorRateLimiter, InMemoryCostLedger, ModelCostSummary, NoopCircuitBreaker,
+    NoopRateLimiter, ProviderIdentity, ProviderResilienceSettings, ProviderResilienceSettingsError,
+    RateLimitDimension, RateLimitKey, RateLimitSettings, RateLimitedProvider, RateLimiter,
+    RetrySettings, build_default_cost_recorder, build_rate_limiter, build_resilient_provider,
+    rate_limit_keys,
+};
 pub use retry::{ExponentialBackoffRetry, RetryPolicy, RetryingProvider};
 pub use trait_def::{ChatProvider, collect_response};
 pub use transport::{

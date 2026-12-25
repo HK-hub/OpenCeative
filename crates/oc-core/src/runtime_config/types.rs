@@ -2,7 +2,9 @@
 
 use crate::config_system::ConfigError;
 use crate::harness::mcp::McpServerConfig;
-use crate::harness::provider::ProviderProtocol;
+use crate::harness::provider::{
+    ProviderProtocol, ProviderResilienceSettings, ProviderResilienceSettingsError,
+};
 use crate::harness::settings::{HarnessSettings, HarnessSettingsError};
 
 /// 从数据库配置解析出的运行时配置快照。
@@ -22,6 +24,8 @@ pub struct RuntimeConfig {
     pub anthropic_credential_ref: Option<String>,
     /// MCP 服务器配置列表（`mcp.servers`）。
     pub mcp_servers: Vec<McpServerConfig>,
+    /// Provider 弹性配置（重试、限流、熔断）。
+    pub provider_resilience: ProviderResilienceSettings,
 }
 
 /// 运行时配置解析错误。
@@ -41,4 +45,7 @@ pub enum RuntimeConfigError {
     /// Harness 设置校验失败。
     #[error("Harness 设置无效：{0}")]
     Settings(#[from] HarnessSettingsError),
+    /// Provider 弹性配置校验失败。
+    #[error("Provider 弹性配置无效：{0}")]
+    ProviderResilience(#[from] ProviderResilienceSettingsError),
 }

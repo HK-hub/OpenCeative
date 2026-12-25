@@ -96,6 +96,19 @@ fn validate_constraints(definition: &ConfigDefinition, value: &Value) -> Result<
     if let Some(number) = value.as_i64() {
         validate_number_range(key, &definition.constraints, number)?;
     }
+    if let Some(items) = value.as_array()
+        && let Some(allowed) = definition
+            .constraints
+            .get("allowed_items")
+            .and_then(Value::as_array)
+        && let Some(invalid) = items
+            .iter()
+            .find(|item| !allowed.iter().any(|candidate| candidate == *item))
+    {
+        return Err(ConfigError::InvalidValue(format!(
+            "{key} 包含不允许的列表项：{invalid}"
+        )));
+    }
     if let Some(text) = value.as_str()
         && let Some(max_length) = definition
             .constraints

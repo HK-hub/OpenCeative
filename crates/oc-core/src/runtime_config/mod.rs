@@ -3,6 +3,7 @@
 //! CLI/GUI/SDK 在启动 Core 时调用 [`RuntimeConfig::resolve`]；解析失败显式
 //! 报错，不静默回退到代码硬编码默认（默认值来自 `config_definitions`）。
 
+mod provider_resilience;
 mod readers;
 mod resolver;
 mod types;

@@ -96,6 +96,37 @@ pub const KEY_PROVIDER_ANTHROPIC_API_KEY: &str = "provider.anthropic.api_key";
 pub const KEY_PROVIDER_ANTHROPIC_BASE_URL: &str = "provider.anthropic.base_url";
 /// 配置键：MCP 服务器配置列表。
 pub const KEY_MCP_SERVERS: &str = "mcp.servers";
+/// 配置键：Provider 初始请求后的最大重试次数。
+pub const KEY_PROVIDER_RETRY_MAX_ATTEMPTS: &str = "provider.retry.max_attempts";
+/// 配置键：Provider 指数退避基础延迟毫秒数。
+pub const KEY_PROVIDER_RETRY_BASE_DELAY_MS: &str = "provider.retry.base_delay_ms";
+/// 配置键：Provider 单次退避最大延迟毫秒数。
+pub const KEY_PROVIDER_RETRY_MAX_DELAY_MS: &str = "provider.retry.max_delay_ms";
+/// 配置键：是否启用本地 Provider 限流。
+pub const KEY_PROVIDER_RATE_LIMIT_ENABLED: &str = "provider.rate_limit.enabled";
+/// 配置键：每个限流维度每秒补充的请求令牌数。
+pub const KEY_PROVIDER_RATE_LIMIT_MAX_REQUESTS_PER_SECOND: &str =
+    "provider.rate_limit.max_requests_per_second";
+/// 配置键：每个限流维度的突发容量。
+pub const KEY_PROVIDER_RATE_LIMIT_BURST_SIZE: &str = "provider.rate_limit.burst_size";
+/// 配置键：限流准入最长等待毫秒数。
+pub const KEY_PROVIDER_RATE_LIMIT_MAX_WAIT_MS: &str = "provider.rate_limit.max_wait_ms";
+/// 配置键：启用的限流维度列表。
+pub const KEY_PROVIDER_RATE_LIMIT_DIMENSIONS: &str = "provider.rate_limit.dimensions";
+/// 配置键：是否启用 Provider 熔断。
+pub const KEY_PROVIDER_CIRCUIT_BREAKER_ENABLED: &str = "provider.circuit_breaker.enabled";
+/// 配置键：Provider 熔断连续失败阈值。
+pub const KEY_PROVIDER_CIRCUIT_BREAKER_FAILURE_THRESHOLD: &str =
+    "provider.circuit_breaker.failure_threshold";
+/// 配置键：Provider 熔断打开后的冷却毫秒数。
+pub const KEY_PROVIDER_CIRCUIT_BREAKER_OPEN_DURATION_MS: &str =
+    "provider.circuit_breaker.open_duration_ms";
+/// 配置键：Provider 熔断半开状态最大并发探测数。
+pub const KEY_PROVIDER_CIRCUIT_BREAKER_HALF_OPEN_MAX_CALLS: &str =
+    "provider.circuit_breaker.half_open_max_calls";
+/// 配置键：Provider 熔断半开恢复所需连续成功数。
+pub const KEY_PROVIDER_CIRCUIT_BREAKER_HALF_OPEN_SUCCESS_THRESHOLD: &str =
+    "provider.circuit_breaker.half_open_success_threshold";
 /// 历史查询默认条数上限。
 pub const DEFAULT_CONFIG_HISTORY_LIMIT: u32 = 100;
 

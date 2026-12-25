@@ -12,7 +12,7 @@ use crate::domain::repositories::{
 use crate::harness::compaction::CompactionEngine;
 use crate::harness::context::ContextAssembler;
 use crate::harness::error::HarnessError;
-use crate::harness::provider::ChatProvider;
+use crate::harness::provider::{ChatProvider, CostRecorder};
 use crate::harness::settings::HarnessSettings;
 use crate::harness::telemetry::TelemetrySink;
 use crate::harness::tool_executor::ToolExecutor;
@@ -38,6 +38,7 @@ pub struct StateMachineAgentLoop {
     pub(super) clock: Arc<dyn crate::harness::clock::Clock>,
     pub(super) ids: Arc<dyn crate::harness::clock::IdGenerator>,
     pub(super) telemetry: Arc<dyn TelemetrySink>,
+    pub(super) cost_recorder: Arc<CostRecorder>,
 }
 
 /// 兼容旧类型的别名。

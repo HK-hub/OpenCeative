@@ -95,5 +95,9 @@ pub trait HttpTransport: Send + Sync {
 
 - `ChatProvider::stream()` 返回统一 `ProviderEvent` 流（Started/TextDelta/ReasoningDelta/ToolCallStarted/ToolCallDelta/ToolCallCompleted/UsageReported/ResponseCompleted），`complete()` 默认消费事件流聚合；
 - 已实现 `openai_chat`、`openai_responses`、`anthropic_messages` 三个适配器，均通过 `HttpTransport`（`ReqwestTransport`/测试替身）与共享 `SseDecoder`，支持流式工具参数拼接与用量归一化；
-- `ProviderRegistry/ProviderFactory`、`StaticModelCatalog`（能力/成本元数据）、`ProviderError::kind()` 分类、`RetryPolicy`/`ExponentialBackoffRetry`/`RetryingProvider`；CLI 启动时按数据库 `provider.protocol`、base URL 与 `credential:` 引用装配 Provider 并包裹重试；
-- 待补：限流器/CircuitBreaker、成本账单累计、原生结构化输出与 reasoning 透传、LLM cassette 回放与真实厂商端到端契约测试。
+- `ProviderRegistry/ProviderFactory`、`StaticModelCatalog`（能力/成本元数据）、`ProviderError::kind()`（含 `CircuitOpen`）分类、`RetryPolicy`/`ExponentialBackoffRetry`/`RetryingProvider`；
+- **Provider 弹性（2026-12-25）**：`harness/provider/resilience/` 提供 `RateLimiter`（复用 `governor 0.10.4` 的 GCRA keyed 令牌桶，支持 `global/provider/model/credential` 维度与可取消等待）、`CircuitBreaker`（复用 `atomic-circuit-breaker 16.0.0` 的锁自由状态机、连续失败阈值、冷却与半开探测门控，按 Provider/模型隔离）、`RateLimitedProvider`/`CircuitBreakingProvider` 装饰器，以及 `ProviderResilienceSettings` 校验；
+- **装配顺序**：`build_resilient_provider` 按限流 → 熔断 → 重试（→ 协议适配器）装配；一次逻辑调用只申请一次限流许可并只计一次熔断结果，流式开始后的错误不重试；取消会穿透限流等待、重试退避与半开探测，在途 Future/事件流被提前丢弃时由 RAII 许可守卫保守重开半开探测；
+- **成本治理**：`CostCalculator`/`CatalogCostCalculator`（目录 USD/百万 token 估算转为微美元整数，未知模型标记 `unknown_model` 不伪造免费）、`CostLedger`/`InMemoryCostLedger`、`CostRecorder`；Driver 普通模型步与自动压缩、`session.compact` 手动压缩均累计成本并上报 `tokens.cost_micros` 指标，`CoreService::cost_summary()` 可查询进程内账本；
+- **配置化**：13 条 `provider.retry.*`、`provider.rate_limit.*`、`provider.circuit_breaker.*` 定义进入单一 baseline 种子，`RuntimeConfig::resolve` 校验后供 CLI/未来 GUI/SDK 共用；CLI 启动时按 `provider.protocol`、base URL、`credential:` 引用与弹性配置装配 Provider 与 `ProviderIdentity`；研究记录见 `docs/research/20261225-provider-resilience-cost.md`；
+- 待补：原生结构化输出与 reasoning 透传、LLM cassette 回放与真实厂商端到端契约测试、HTTP-date 形式 Retry-After 与 `x-ms-retry-after-ms` 解析、持久化模型调用/账单表与预算硬限制。

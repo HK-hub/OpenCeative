@@ -5,10 +5,20 @@ use std::sync::Arc;
 use oc_core::config_system::{
     ConfigDefinition, ConfigError, ConfigFuture, ConfigResolver, ConfigScopeType, ConfigService,
     ConfigValueType, ConfigWrite, DefaultConfigValidator, EffectiveScope, KEY_HARNESS_AUTO_COMPACT,
-    KEY_HARNESS_DEFAULT_MODEL, KEY_PROVIDER_ANTHROPIC_API_KEY, KEY_PROVIDER_OPENAI_API_KEY,
-    KEY_PROVIDER_PROTOCOL, KEY_TOOLS_COMMAND_SHELL, KEY_TOOLS_COMMAND_SHELL_PATH, ResolvedConfig,
+    KEY_HARNESS_DEFAULT_MODEL, KEY_PROVIDER_ANTHROPIC_API_KEY,
+    KEY_PROVIDER_CIRCUIT_BREAKER_ENABLED, KEY_PROVIDER_CIRCUIT_BREAKER_FAILURE_THRESHOLD,
+    KEY_PROVIDER_CIRCUIT_BREAKER_HALF_OPEN_MAX_CALLS,
+    KEY_PROVIDER_CIRCUIT_BREAKER_HALF_OPEN_SUCCESS_THRESHOLD,
+    KEY_PROVIDER_CIRCUIT_BREAKER_OPEN_DURATION_MS, KEY_PROVIDER_OPENAI_API_KEY,
+    KEY_PROVIDER_PROTOCOL, KEY_PROVIDER_RATE_LIMIT_BURST_SIZE, KEY_PROVIDER_RATE_LIMIT_DIMENSIONS,
+    KEY_PROVIDER_RATE_LIMIT_ENABLED, KEY_PROVIDER_RATE_LIMIT_MAX_REQUESTS_PER_SECOND,
+    KEY_PROVIDER_RATE_LIMIT_MAX_WAIT_MS, KEY_PROVIDER_RETRY_BASE_DELAY_MS,
+    KEY_PROVIDER_RETRY_MAX_ATTEMPTS, KEY_PROVIDER_RETRY_MAX_DELAY_MS, KEY_TOOLS_COMMAND_SHELL,
+    KEY_TOOLS_COMMAND_SHELL_PATH, ResolvedConfig,
 };
-use oc_core::harness::provider::ProviderProtocol;
+use oc_core::harness::provider::{
+    ProviderProtocol, ProviderResilienceSettings, RateLimitDimension,
+};
 use oc_core::harness::settings::HarnessSettings;
 use oc_core::{RuntimeConfig, RuntimeConfigError, Store};
 use serde_json::json;
@@ -28,6 +38,10 @@ async fn runtime_config_resolves_seeded_defaults_and_overrides() {
     assert_eq!(defaults.provider_protocol, ProviderProtocol::OpenAiChat);
     assert_eq!(defaults.openai_credential_ref, None);
     assert!(defaults.mcp_servers.is_empty());
+    assert_eq!(
+        defaults.provider_resilience,
+        ProviderResilienceSettings::default()
+    );
 
     config
         .set(ConfigWrite {
@@ -66,6 +80,49 @@ async fn runtime_config_resolves_seeded_defaults_and_overrides() {
         overridden.settings.context_window_tokens,
         HarnessSettings::default().context_window_tokens
     );
+    assert_eq!(
+        overridden.provider_resilience.rate_limit.dimensions,
+        vec![
+            RateLimitDimension::Global,
+            RateLimitDimension::Provider,
+            RateLimitDimension::Model,
+            RateLimitDimension::Credential,
+        ]
+    );
+}
+
+#[tokio::test]
+async fn runtime_config_validates_cross_field_provider_resilience() {
+    let store = Store::open_in_memory().await.expect("内存库");
+    let config = service(&store);
+    config
+        .set(ConfigWrite {
+            config_key: KEY_PROVIDER_RETRY_BASE_DELAY_MS.to_owned(),
+            scope_type: ConfigScopeType::User,
+            scope_id: String::new(),
+            value: json!(10_000),
+            expected_version: None,
+            actor: "test".to_owned(),
+            reason: None,
+        })
+        .await
+        .expect("写入基础延迟");
+    config
+        .set(ConfigWrite {
+            config_key: KEY_PROVIDER_RETRY_MAX_DELAY_MS.to_owned(),
+            scope_type: ConfigScopeType::User,
+            scope_id: String::new(),
+            value: json!(5_000),
+            expected_version: None,
+            actor: "test".to_owned(),
+            reason: None,
+        })
+        .await
+        .expect("写入最大延迟");
+    let error = RuntimeConfig::resolve(&config, &EffectiveScope::default())
+        .await
+        .expect_err("base_delay 大于 max_delay 必须报错");
+    assert!(matches!(error, RuntimeConfigError::ProviderResilience(_)));
 }
 
 struct TypedResolver;
@@ -88,6 +145,26 @@ impl ConfigResolver for TypedResolver {
                 ),
                 KEY_PROVIDER_ANTHROPIC_API_KEY | KEY_PROVIDER_OPENAI_API_KEY => {
                     (ConfigValueType::String, json!(""), json!(""))
+                }
+                KEY_PROVIDER_RATE_LIMIT_ENABLED | KEY_PROVIDER_CIRCUIT_BREAKER_ENABLED => {
+                    (ConfigValueType::Boolean, json!(true), json!(true))
+                }
+                KEY_PROVIDER_RATE_LIMIT_DIMENSIONS => (
+                    ConfigValueType::StringList,
+                    json!(["global"]),
+                    json!(["global"]),
+                ),
+                KEY_PROVIDER_RETRY_MAX_ATTEMPTS
+                | KEY_PROVIDER_RETRY_BASE_DELAY_MS
+                | KEY_PROVIDER_RETRY_MAX_DELAY_MS
+                | KEY_PROVIDER_RATE_LIMIT_MAX_REQUESTS_PER_SECOND
+                | KEY_PROVIDER_RATE_LIMIT_BURST_SIZE
+                | KEY_PROVIDER_RATE_LIMIT_MAX_WAIT_MS
+                | KEY_PROVIDER_CIRCUIT_BREAKER_FAILURE_THRESHOLD
+                | KEY_PROVIDER_CIRCUIT_BREAKER_OPEN_DURATION_MS
+                | KEY_PROVIDER_CIRCUIT_BREAKER_HALF_OPEN_MAX_CALLS
+                | KEY_PROVIDER_CIRCUIT_BREAKER_HALF_OPEN_SUCCESS_THRESHOLD => {
+                    (ConfigValueType::Integer, json!(10), json!(10))
                 }
                 KEY_TOOLS_COMMAND_SHELL => {
                     (ConfigValueType::Enum, json!("default"), json!("default"))

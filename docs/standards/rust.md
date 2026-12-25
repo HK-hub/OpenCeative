@@ -55,6 +55,7 @@
 - 允许自研的例外：确实没有可用组件、许可证/安全不合规、依赖过重或抽象严重错配；必须在调研记录中对比替代方案与风险，并通过 ADR 评审。
 - 依赖统一在 workspace `Cargo.toml` 固定版本；升级单独提交并跑全量回归；禁止把第三方源码复制进产品（见 `docs/rules/reference-research.md`）。
 - 示例：MCP 采用官方 `rmcp` 3.17.0 承担 Legacy/2026-07-28 双代握手、标准 HTTP 头、MRTR、stdio 与 Streamable HTTP 传输；本项目只实现配置映射、会话缓存、错误分类与 `ToolRegistry` 适配，见 `docs/research/20261225-mcp-dual-era.md`。
+- 示例：Provider 限流复用 `governor 0.10.4` 的 GCRA keyed 令牌桶，熔断复用 `atomic-circuit-breaker 16.0.0` 的锁自由状态机与半开探测门控；本项目只保留 `RateLimiter`/`CircuitBreaker` 端口、时钟映射、错误分类、配置与装饰器编排，见 `docs/research/20261225-provider-resilience-cost.md`。
 
 ## 异步与并发
 

@@ -14,9 +14,9 @@ use std::sync::Arc;
 
 use clap::{Args, Parser, Subcommand};
 use oc_core::harness::{
-    ChatProvider, CompositeCredentialProvider, CredentialProvider, ExponentialBackoffRetry,
-    ExposeSecret, McpServerConfig, ProviderConfig, ProviderProtocol, ProviderRegistry,
-    RetryingProvider, SecretString, SystemClock, UnconfiguredProvider,
+    ChatProvider, CompositeCredentialProvider, CredentialProvider, ExposeSecret, McpServerConfig,
+    ProviderConfig, ProviderIdentity, ProviderProtocol, ProviderRegistry, SecretString,
+    SystemClock, UnconfiguredProvider, build_resilient_provider,
 };
 use oc_core::{
     ConfigService, CoreService, DefaultConfigValidator, EffectiveScope, RuntimeConfig, Store, serve,
@@ -169,14 +169,15 @@ fn build_provider(
     };
     Ok(match api_key {
         Some(api_key) => {
+            let credential_label = credential_ref
+                .clone()
+                .unwrap_or_else(|| format!("env:{env_key}"));
             let provider_config =
                 ProviderConfig::new(protocol, base_url, SecretString::from(api_key));
             let provider = ProviderRegistry::builtin().create(&provider_config)?;
-            Arc::new(RetryingProvider::new(
-                provider,
-                Arc::new(ExponentialBackoffRetry::default()),
-                Arc::new(SystemClock),
-            ))
+            let identity = ProviderIdentity::new(protocol, credential_label);
+            let clock: Arc<dyn oc_core::harness::Clock> = Arc::new(SystemClock);
+            build_resilient_provider(provider, identity, &runtime.provider_resilience, clock)?
         }
         _ => {
             eprintln!("{UNCONFIGURED_PROVIDER_MESSAGE}");

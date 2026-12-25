@@ -67,6 +67,7 @@ impl StateMachineAgentLoop {
             tools: &tools,
         });
         if self.settings.auto_compact && estimated >= self.settings.effective_context_limit() {
+            let compaction_model = self.settings.default_model.clone();
             let policy = self.compaction_policy(tools.clone());
             match self
                 .compaction
@@ -80,11 +81,14 @@ impl StateMachineAgentLoop {
                 )
                 .await
             {
-                Ok(_) => {
+                Ok(Some(outcome)) => {
+                    self.cost_recorder
+                        .record(&compaction_model, outcome.summary_usage);
                     compaction = self.compactions.latest_compaction(&session.id).await?;
                     messages = self.messages.list_messages(&session.id).await?;
                     self.telemetry.counter(AUTO_COMPACTION_METRIC, 1, &[]);
                 }
+                Ok(None) => {}
                 Err(CompactionError::Cancelled) => return Err(HarnessError::Cancelled),
                 Err(error) => return Err(HarnessError::Compaction(error)),
             }
@@ -120,6 +124,7 @@ impl StateMachineAgentLoop {
                     .counter(TOKENS_INPUT_METRIC, response.usage.input_tokens, &attrs);
                 self.telemetry
                     .counter(TOKENS_OUTPUT_METRIC, response.usage.output_tokens, &attrs);
+                self.cost_recorder.record(&model, response.usage);
                 span.finish(SpanStatus::Ok);
                 Ok(response)
             }

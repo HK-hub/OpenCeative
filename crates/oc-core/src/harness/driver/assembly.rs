@@ -17,7 +17,7 @@ use crate::harness::context::{
 };
 use crate::harness::execution::{ExecutionEnvironmentRegistry, ExecutionEnvironmentResolver};
 use crate::harness::policy::{PolicyEvaluator, PolicyPipeline};
-use crate::harness::provider::ChatProvider;
+use crate::harness::provider::{ChatProvider, CostRecorder, build_default_cost_recorder};
 use crate::harness::settings::HarnessSettings;
 use crate::harness::telemetry::{InMemoryTelemetry, TelemetrySink};
 use crate::harness::tool_executor::{
@@ -46,6 +46,7 @@ struct DriverRuntime {
     telemetry: Arc<dyn TelemetrySink>,
     context: Arc<dyn ContextAssembler>,
     compaction: Arc<dyn CompactionEngine>,
+    cost_recorder: Arc<CostRecorder>,
 }
 
 impl DriverRuntime {
@@ -64,12 +65,14 @@ impl DriverRuntime {
             Arc::new(ProviderSummaryGenerator::new(Arc::clone(provider))),
             Arc::clone(&clock),
         ));
+        let cost_recorder = build_default_cost_recorder(Arc::clone(&telemetry));
         Self {
             clock,
             ids,
             telemetry,
             context,
             compaction,
+            cost_recorder,
         }
     }
 }
@@ -113,6 +116,7 @@ impl StateMachineAgentLoop {
             clock: runtime.clock,
             ids: runtime.ids,
             telemetry: runtime.telemetry,
+            cost_recorder: runtime.cost_recorder,
         }
     }
 
@@ -133,6 +137,7 @@ impl StateMachineAgentLoop {
             clock: Arc::clone(&harness.clock),
             ids: Arc::clone(&harness.ids),
             telemetry: Arc::clone(&harness.telemetry),
+            cost_recorder: Arc::clone(&harness.cost_recorder),
         }
     }
 }

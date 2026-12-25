@@ -115,5 +115,5 @@ pub enum LoopOutcome { Completed(TurnResult), Cancelled(TurnResult), NeedsInput(
 - 已实现 `AgentLoop` 端口与 `StateMachineAgentLoop`（`AgentDriver` 兼容别名），依赖全部经仓储/Provider/ToolExecutor/ContextAssembler/CompactionEngine/Clock/IdGenerator/TelemetrySink 注入；
 - `TurnRegistry` 实现 `TurnCoordinator`，支持取消与 `recover_turns()`：未完成快照被标记终止并追加 `TurnFailed(recovered_after_crash)`，不自动重放非幂等工具；
 - Driver 在每个关键步骤保存 `RunSnapshot`（含 phase、model_calls、pending_tool_calls），完成/取消/失败写入终态；
-- 已有 turn/model 级 span 与 token/latency 指标；重试由 `RetryingProvider` 承担；
+- 已有 turn/model 级 span 与 token/latency/成本指标；重试由 `RetryingProvider` 承担；`CostRecorder` 在模型步与压缩摘要后累计 `CostLedger` 并上报 `tokens.cost_micros`（来源区分目录估算/未知模型）；
 - 待补：`LoopStrategy` 多策略、`BudgetManager`（工具/token/成本/墙钟预算）、`ToolSchedulingPolicy` 并发批次、显式 `RecoveryPolicy` 配置与回放基准。

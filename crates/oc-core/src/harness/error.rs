@@ -74,6 +74,7 @@ impl HarnessError {
                 ProviderErrorKind::Auth => "provider_auth",
                 ProviderErrorKind::InvalidRequest => "provider_invalid_request",
                 ProviderErrorKind::RateLimited => "provider_rate_limited",
+                ProviderErrorKind::CircuitOpen => "provider_circuit_open",
                 ProviderErrorKind::Transient => "provider_transient",
                 ProviderErrorKind::ContextOverflow => "provider_context_overflow",
                 ProviderErrorKind::Protocol => "provider_protocol_error",
