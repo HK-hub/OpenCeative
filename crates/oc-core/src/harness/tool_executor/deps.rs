@@ -9,6 +9,7 @@ use crate::harness::execution::ExecutionEnvironmentResolver;
 use crate::harness::policy::PolicyEvaluator;
 use crate::harness::settings::HarnessSettings;
 use crate::harness::telemetry::TelemetrySink;
+use crate::harness::terminal::ShellResolver;
 use crate::harness::tool_schema::ToolSchemaValidator;
 use crate::harness::tools::ToolRegistry;
 
@@ -40,4 +41,6 @@ pub struct ToolExecutorDeps {
     pub ids: Arc<dyn IdGenerator>,
     /// 遥测接收器。
     pub telemetry: Arc<dyn TelemetrySink>,
+    /// 终端 shell 解析器。
+    pub shell_resolver: Arc<dyn ShellResolver>,
 }

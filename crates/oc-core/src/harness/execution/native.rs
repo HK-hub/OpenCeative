@@ -5,9 +5,13 @@ use std::process::Stdio;
 use tokio::process::Command;
 
 use super::environment::ExecutionEnvironment;
+use super::handle::ExecutionHandle;
+use super::pipe::PipeHandle;
+use super::pty;
 use super::types::{
     CancelToken, ExecutionCapabilities, ExecutionEnvironmentError, ExecutionEnvironmentKind,
-    ExecutionFuture, ExecutionHandle, ExecutionRequest, PreparedExecution,
+    ExecutionFuture, ExecutionMode, ExecutionRequest, MAX_PTY_CAPTURE_BYTES, MIN_PTY_CAPTURE_BYTES,
+    PreparedExecution,
 };
 
 /// 真实本机执行环境（默认）：不做 OS 级隔离。
@@ -34,6 +38,21 @@ impl NativeExecutionEnvironment {
                 request.cwd.display()
             )));
         }
+        if let ExecutionMode::Pty(size) = request.mode {
+            if !pty::is_supported() {
+                return Err(ExecutionEnvironmentError::Unavailable(
+                    "当前平台不支持 PTY".to_owned(),
+                ));
+            }
+            size.validate()?;
+            if request.max_output_bytes < MIN_PTY_CAPTURE_BYTES
+                || request.max_output_bytes > MAX_PTY_CAPTURE_BYTES
+            {
+                return Err(ExecutionEnvironmentError::InvalidRequest(format!(
+                    "PTY 输出捕获上限必须在 {MIN_PTY_CAPTURE_BYTES}..={MAX_PTY_CAPTURE_BYTES} 字节范围内"
+                )));
+            }
+        }
         Ok(PreparedExecution { request })
     }
 }
@@ -50,7 +69,7 @@ impl ExecutionEnvironment for NativeExecutionEnvironment {
             process_isolation: false,
             filesystem_isolation: false,
             network_isolation: false,
-            pty_supported: false,
+            pty_supported: pty::is_supported(),
         }
     }
 
@@ -75,16 +94,23 @@ impl ExecutionEnvironment for NativeExecutionEnvironment {
                 return Err(ExecutionEnvironmentError::Cancelled);
             }
             let request = prepared.request;
-            let child = Command::new(&request.program)
-                .args(&request.args)
-                .current_dir(&request.cwd)
-                .stdin(Stdio::null())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped())
-                .kill_on_drop(true)
-                .spawn()
-                .map_err(|error| ExecutionEnvironmentError::Io(error.to_string()))?;
-            Ok(ExecutionHandle::new(child, request.timeout_ms))
+            match request.mode {
+                ExecutionMode::Pipe => spawn_pipe(request).map(ExecutionHandle::pipe),
+                ExecutionMode::Pty(_) => pty::spawn(request).map(ExecutionHandle::pty),
+            }
         })
     }
+}
+
+fn spawn_pipe(request: ExecutionRequest) -> Result<PipeHandle, ExecutionEnvironmentError> {
+    let child = Command::new(&request.program)
+        .args(&request.args)
+        .current_dir(&request.cwd)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|error| ExecutionEnvironmentError::Io(error.to_string()))?;
+    Ok(PipeHandle::new(child, request.timeout_ms))
 }

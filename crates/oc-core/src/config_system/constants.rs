@@ -22,6 +22,16 @@ pub const KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS: &str = "harness.max_compaction
 pub const KEY_AGENT_MAX_MODEL_CALLS: &str = "agent.max_model_calls";
 /// 配置键：命令超时毫秒数。
 pub const KEY_TOOLS_COMMAND_TIMEOUT_MS: &str = "tools.command_timeout_ms";
+/// 配置键：PTY 默认列数。
+pub const KEY_TOOLS_COMMAND_PTY_COLS: &str = "tools.command_pty_cols";
+/// 配置键：PTY 默认行数。
+pub const KEY_TOOLS_COMMAND_PTY_ROWS: &str = "tools.command_pty_rows";
+/// 配置键：PTY 输出内存捕获上限（字节）。
+pub const KEY_TOOLS_COMMAND_PTY_MAX_CAPTURE_BYTES: &str = "tools.command_pty_max_capture_bytes";
+/// 配置键：终端命令默认 shell。
+pub const KEY_TOOLS_COMMAND_SHELL: &str = "tools.command_shell";
+/// 配置键：终端 shell 可执行文件路径覆盖。
+pub const KEY_TOOLS_COMMAND_SHELL_PATH: &str = "tools.command_shell_path";
 /// 配置键：单次读取文件最大字节数。
 pub const KEY_TOOLS_MAX_FILE_READ_BYTES: &str = "tools.max_file_read_bytes";
 /// 配置键：目录列举最大条目数。

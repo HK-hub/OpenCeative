@@ -6,7 +6,7 @@ use oc_core::config_system::{
     ConfigDefinition, ConfigError, ConfigFuture, ConfigResolver, ConfigScopeType, ConfigService,
     ConfigValueType, ConfigWrite, DefaultConfigValidator, EffectiveScope, KEY_HARNESS_AUTO_COMPACT,
     KEY_HARNESS_DEFAULT_MODEL, KEY_PROVIDER_ANTHROPIC_API_KEY, KEY_PROVIDER_OPENAI_API_KEY,
-    KEY_PROVIDER_PROTOCOL, ResolvedConfig,
+    KEY_PROVIDER_PROTOCOL, KEY_TOOLS_COMMAND_SHELL, KEY_TOOLS_COMMAND_SHELL_PATH, ResolvedConfig,
 };
 use oc_core::harness::provider::ProviderProtocol;
 use oc_core::harness::settings::HarnessSettings;
@@ -89,6 +89,10 @@ impl ConfigResolver for TypedResolver {
                 KEY_PROVIDER_ANTHROPIC_API_KEY | KEY_PROVIDER_OPENAI_API_KEY => {
                     (ConfigValueType::String, json!(""), json!(""))
                 }
+                KEY_TOOLS_COMMAND_SHELL => {
+                    (ConfigValueType::Enum, json!("default"), json!("default"))
+                }
+                KEY_TOOLS_COMMAND_SHELL_PATH => (ConfigValueType::Path, json!(""), json!("")),
                 _ if key.starts_with("harness.") || key.starts_with("tools.") => {
                     (ConfigValueType::Integer, json!(100), json!(100))
                 }

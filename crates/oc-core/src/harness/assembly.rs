@@ -179,5 +179,6 @@ fn build_executor(parts: ExecutorAssembly<'_>) -> Arc<dyn ToolExecutor> {
         clock: Arc::clone(&parts.runtime.clock),
         ids: Arc::clone(&parts.runtime.ids),
         telemetry: Arc::clone(&parts.runtime.telemetry),
+        shell_resolver: Arc::new(crate::harness::terminal::SystemShellResolver::default()),
     }))
 }

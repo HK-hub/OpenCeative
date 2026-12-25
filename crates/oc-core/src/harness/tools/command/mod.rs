@@ -1,24 +1,21 @@
-//! `run_command` 工具：通过统一执行环境直接启动进程（不经过 shell）。
+//! `run_command` 工具：直接启动进程，或通过已配置的终端 shell 执行命令。
 
 use oc_protocol::{ApprovalRisk, tools as tool_names};
-use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::harness::execution::{ExecutionEnvironmentError, ExecutionOutput, ExecutionRequest};
 
-use super::contract::{Tool, ToolContext, ToolError, ToolFuture, ToolOutput};
-use super::support::{check_cancelled, parse_arguments, resolve_workspace_path, truncate_output};
+use super::contract::{Tool, ToolCapabilities, ToolContext, ToolError, ToolFuture, ToolOutput};
+use super::support::{check_cancelled, truncate_output};
 
-#[derive(Debug, Deserialize)]
-struct RunCommandArgs {
-    program: String,
-    #[serde(default)]
-    args: Vec<String>,
-    #[serde(default)]
-    cwd: Option<String>,
-}
+mod args;
 
-/// 直接启动进程的命令工具。
+use args::{CommandInvocation, parse_and_validate};
+
+const MODE_PIPE: &str = "pipe";
+const MODE_PTY: &str = "pty";
+
+/// 直接启动进程或经终端 shell 执行的命令工具。
 pub struct RunCommandTool;
 
 impl Tool for RunCommandTool {
@@ -27,24 +24,71 @@ impl Tool for RunCommandTool {
     }
 
     fn description(&self) -> &str {
-        "在工作区内直接启动进程（不经过 shell），返回退出码与输出。"
+        "执行进程命令：提供 program 直接执行 argv（不经 shell）；提供 command 则通过配置的终端 shell 执行命令字符串。支持 pipe 与交互式 PTY 模式。"
     }
 
     fn parameters_schema(&self) -> Value {
         json!({
             "type": "object",
             "properties": {
-                "program": {"type": "string", "description": "可执行文件名称或路径"},
-                "args": {"type": "array", "items": {"type": "string"}, "description": "命令行参数列表"},
-                "cwd": {"type": "string", "description": "可选工作区子目录"}
+                "program": {
+                    "type": "string",
+                    "description": "直接执行的可执行文件名称或路径；与 command 互斥"
+                },
+                "args": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "program 的参数列表；command 模式不允许提供"
+                },
+                "command": {
+                    "type": "string",
+                    "description": "通过配置的终端 shell 执行的命令字符串；与 program 互斥"
+                },
+                "cwd": {
+                    "type": "string",
+                    "description": "可选工作区子目录"
+                },
+                "mode": {
+                    "type": "string",
+                    "enum": [MODE_PIPE, MODE_PTY],
+                    "description": "执行模式：pipe（默认）或 pty 交互终端"
+                },
+                "stdin": {
+                    "type": "string",
+                    "description": "可选初始输入；pipe 模式写入后关闭 stdin，PTY 模式按终端按键写入"
+                },
+                "cols": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 4096,
+                    "description": "PTY 列数（仅 pty 模式）"
+                },
+                "rows": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 4096,
+                    "description": "PTY 行数（仅 pty 模式）"
+                }
             },
-            "required": ["program"],
+            "oneOf": [
+                {"required": ["program"]},
+                {"required": ["command"]}
+            ],
             "additionalProperties": false
         })
     }
 
     fn risk(&self) -> ApprovalRisk {
         ApprovalRisk::High
+    }
+
+    fn capabilities(&self) -> ToolCapabilities {
+        ToolCapabilities {
+            read_only: false,
+            mutating: true,
+            network: false,
+            process: true,
+        }
     }
 
     fn execute<'a>(
@@ -54,9 +98,8 @@ impl Tool for RunCommandTool {
     ) -> ToolFuture<'a, Result<ToolOutput, ToolError>> {
         Box::pin(async move {
             check_cancelled(&context.cancel)?;
-            let args: RunCommandArgs = parse_arguments(arguments)?;
-            let (program, args, cwd) = validate_command(context, args)?;
-            let output = run_process(context, program, args, cwd).await?;
+            let invocation = parse_and_validate(context, arguments)?;
+            let output = run_process(context, invocation).await?;
             let content = format_command_output(&output, context.settings.max_tool_output_chars);
             Ok(ToolOutput {
                 content,
@@ -66,43 +109,32 @@ impl Tool for RunCommandTool {
     }
 }
 
-fn validate_command(
-    context: &ToolContext,
-    args: RunCommandArgs,
-) -> Result<(String, Vec<String>, std::path::PathBuf), ToolError> {
-    if args.program.trim().is_empty() {
-        return Err(ToolError::InvalidArguments("program 不能为空".to_owned()));
-    }
-    let cwd = match args.cwd.as_deref() {
-        Some(path) => resolve_workspace_path(&context.cwd, path)?,
-        None => context.cwd.clone(),
-    };
-    if !cwd.is_dir() {
-        return Err(ToolError::NotAFile(cwd.to_string_lossy().into_owned()));
-    }
-    Ok((args.program, args.args, cwd))
-}
-
 async fn run_process(
     context: &ToolContext,
-    program: String,
-    args: Vec<String>,
-    cwd: std::path::PathBuf,
+    invocation: CommandInvocation,
 ) -> Result<ExecutionOutput, ToolError> {
     let prepared = context
         .execution
         .prepare(ExecutionRequest {
-            program,
-            args,
-            cwd,
+            program: invocation.program,
+            args: invocation.args,
+            cwd: invocation.cwd,
             timeout_ms: context.settings.command_timeout_ms,
+            mode: invocation.mode,
+            max_output_bytes: context.settings.command_pty_max_capture_bytes,
         })
         .map_err(map_execution_error)?;
-    let handle = context
+    let mut handle = context
         .execution
         .spawn(prepared, context.cancel.clone())
         .await
         .map_err(map_execution_error)?;
+    if let Some(stdin) = invocation.stdin {
+        handle
+            .write_stdin(stdin.as_bytes())
+            .await
+            .map_err(map_execution_error)?;
+    }
     handle
         .wait(context.cancel.clone())
         .await

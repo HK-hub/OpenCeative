@@ -163,6 +163,7 @@ fn assemble_executor(parts: ExecutorParts<'_>) -> Arc<dyn ToolExecutor> {
         clock: parts.clock,
         ids: parts.ids,
         telemetry: parts.telemetry,
+        shell_resolver: Arc::new(crate::harness::terminal::SystemShellResolver::default()),
     }));
     executor
 }

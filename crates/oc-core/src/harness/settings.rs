@@ -6,6 +6,11 @@
 use oc_agent::AgentSettings;
 use serde::{Deserialize, Serialize};
 
+use crate::harness::execution::{
+    DEFAULT_PTY_CAPTURE_BYTES, DEFAULT_TERMINAL_COLS, DEFAULT_TERMINAL_ROWS, MAX_PTY_CAPTURE_BYTES,
+    MAX_TERMINAL_DIMENSION, MIN_PTY_CAPTURE_BYTES,
+};
+use crate::harness::terminal::{MAX_TERMINAL_SHELL_PATH_CHARS, TerminalShell};
 use crate::harness::web::{WebSearchSettings, WebSearchSettingsError};
 
 pub use crate::harness::web::{
@@ -59,6 +64,16 @@ pub struct HarnessSettings {
     pub agent: AgentSettings,
     /// 单条命令超时时间，单位为毫秒。
     pub command_timeout_ms: u64,
+    /// PTY 命令默认终端列数。
+    pub command_pty_cols: u16,
+    /// PTY 命令默认终端行数。
+    pub command_pty_rows: u16,
+    /// PTY 输出内存捕获上限（字节）。
+    pub command_pty_max_capture_bytes: usize,
+    /// 终端命令默认 shell。
+    pub command_shell: TerminalShell,
+    /// 终端 shell 可执行文件路径覆盖；为空时自动解析。
+    pub command_shell_path: Option<String>,
     /// 单次读取文件的最大字节数。
     pub max_file_read_bytes: usize,
     /// 工具结果进入上下文前的最大字符数。
@@ -96,6 +111,11 @@ impl Default for HarnessSettings {
             system_prompt: DEFAULT_SYSTEM_PROMPT.to_owned(),
             agent: AgentSettings::default(),
             command_timeout_ms: DEFAULT_COMMAND_TIMEOUT_MS,
+            command_pty_cols: DEFAULT_TERMINAL_COLS,
+            command_pty_rows: DEFAULT_TERMINAL_ROWS,
+            command_pty_max_capture_bytes: DEFAULT_PTY_CAPTURE_BYTES,
+            command_shell: TerminalShell::Default,
+            command_shell_path: None,
             max_file_read_bytes: DEFAULT_MAX_FILE_READ_BYTES,
             max_tool_output_chars: DEFAULT_MAX_TOOL_OUTPUT_CHARS,
             max_list_entries: DEFAULT_MAX_LIST_ENTRIES,
@@ -128,6 +148,20 @@ impl HarnessSettings {
         }
         if self.command_timeout_ms == 0 {
             return Err(HarnessSettingsError::ZeroCommandTimeout);
+        }
+        if self.command_pty_cols == 0 || self.command_pty_cols > MAX_TERMINAL_DIMENSION {
+            return Err(HarnessSettingsError::InvalidCommandPtyDimension("cols"));
+        }
+        if self.command_pty_rows == 0 || self.command_pty_rows > MAX_TERMINAL_DIMENSION {
+            return Err(HarnessSettingsError::InvalidCommandPtyDimension("rows"));
+        }
+        if self.command_pty_max_capture_bytes < MIN_PTY_CAPTURE_BYTES
+            || self.command_pty_max_capture_bytes > MAX_PTY_CAPTURE_BYTES
+        {
+            return Err(HarnessSettingsError::InvalidCommandPtyCaptureLimit);
+        }
+        if let Some(path) = &self.command_shell_path {
+            validate_command_shell_path(path)?;
         }
         if self.max_file_read_bytes == 0 {
             return Err(HarnessSettingsError::ZeroFileReadLimit);
@@ -182,6 +216,19 @@ impl HarnessSettings {
     }
 }
 
+fn validate_command_shell_path(path: &str) -> Result<(), HarnessSettingsError> {
+    let trimmed = path.trim();
+    let invalid = trimmed.is_empty()
+        || trimmed.chars().count() > MAX_TERMINAL_SHELL_PATH_CHARS
+        || trimmed.chars().any(char::is_control)
+        || ((trimmed.contains('/') || trimmed.contains('\\'))
+            && !std::path::Path::new(trimmed).is_absolute());
+    if invalid {
+        return Err(HarnessSettingsError::InvalidCommandShellPath);
+    }
+    Ok(())
+}
+
 /// HarnessSettings 校验失败的原因。
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum HarnessSettingsError {
@@ -197,6 +244,19 @@ pub enum HarnessSettingsError {
     /// 命令超时未配置。
     #[error("command_timeout_ms 必须大于 0")]
     ZeroCommandTimeout,
+    /// PTY 默认终端尺寸无效。
+    #[error("command_pty_{0} 必须在 1..={MAX_TERMINAL_DIMENSION} 范围内")]
+    InvalidCommandPtyDimension(&'static str),
+    /// PTY 输出捕获上限无效。
+    #[error(
+        "command_pty_max_capture_bytes 必须在 {MIN_PTY_CAPTURE_BYTES}..={MAX_PTY_CAPTURE_BYTES} 字节范围内"
+    )]
+    InvalidCommandPtyCaptureLimit,
+    /// 终端 shell 路径无效。
+    #[error(
+        "command_shell_path 不能为空、不能包含控制字符、长度不能超过 {MAX_TERMINAL_SHELL_PATH_CHARS}，且带目录时必须是绝对路径"
+    )]
+    InvalidCommandShellPath,
     /// 文件读取上限无效。
     #[error("max_file_read_bytes 必须大于 0")]
     ZeroFileReadLimit,

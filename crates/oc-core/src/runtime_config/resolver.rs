@@ -8,6 +8,8 @@ use crate::config_system::{
     KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS, KEY_HARNESS_RESERVE_TOKENS, KEY_HARNESS_SYSTEM_PROMPT,
     KEY_MCP_SERVERS, KEY_PROVIDER_ANTHROPIC_API_KEY, KEY_PROVIDER_ANTHROPIC_BASE_URL,
     KEY_PROVIDER_OPENAI_API_KEY, KEY_PROVIDER_OPENAI_BASE_URL, KEY_PROVIDER_PROTOCOL,
+    KEY_TOOLS_COMMAND_PTY_COLS, KEY_TOOLS_COMMAND_PTY_MAX_CAPTURE_BYTES,
+    KEY_TOOLS_COMMAND_PTY_ROWS, KEY_TOOLS_COMMAND_SHELL, KEY_TOOLS_COMMAND_SHELL_PATH,
     KEY_TOOLS_COMMAND_TIMEOUT_MS, KEY_TOOLS_MAX_FILE_READ_BYTES, KEY_TOOLS_MAX_LIST_ENTRIES,
     KEY_TOOLS_MAX_TOOL_OUTPUT_CHARS, KEY_TOOLS_WEB_FETCH_MAX_BYTES, KEY_TOOLS_WEB_FETCH_MAX_CHARS,
     KEY_TOOLS_WEB_FETCH_MAX_REDIRECTS, KEY_TOOLS_WEB_FETCH_TIMEOUT_MS,
@@ -24,14 +26,15 @@ use crate::config_system::{
 use crate::harness::mcp::McpServerConfig;
 use crate::harness::provider::ProviderProtocol;
 use crate::harness::settings::HarnessSettings;
+use crate::harness::terminal::TerminalShell;
 use crate::harness::web::{
     WebSearchAutoSettings, WebSearchAutoStrategy, WebSearchProviderId, WebSearchProviderSettings,
     WebSearchSelection, WebSearchSettings,
 };
 
 use super::readers::{
-    bool_value, invalid_value, optional_string, string_list_value, string_value, u64_value,
-    usize_value,
+    bool_value, invalid_value, optional_string, string_list_value, string_value, u16_value,
+    u64_value, usize_value,
 };
 use super::types::{RuntimeConfig, RuntimeConfigError};
 
@@ -93,6 +96,13 @@ async fn resolve_base_settings(
     scope: &EffectiveScope,
 ) -> Result<HarnessSettings, RuntimeConfigError> {
     let max_model_calls = u64_value(resolver, KEY_AGENT_MAX_MODEL_CALLS, scope).await?;
+    let shell_raw = string_value(resolver, KEY_TOOLS_COMMAND_SHELL, scope).await?;
+    let command_shell = TerminalShell::parse(&shell_raw).ok_or_else(|| {
+        invalid_value(
+            KEY_TOOLS_COMMAND_SHELL,
+            format!("不支持的终端 shell：{shell_raw}"),
+        )
+    })?;
     Ok(HarnessSettings {
         default_model: string_value(resolver, KEY_HARNESS_DEFAULT_MODEL, scope).await?,
         system_prompt: string_value(resolver, KEY_HARNESS_SYSTEM_PROMPT, scope).await?,
@@ -101,6 +111,16 @@ async fn resolve_base_settings(
                 .map_err(|_| invalid_value(KEY_AGENT_MAX_MODEL_CALLS, "超出 u32 可表示范围"))?,
         },
         command_timeout_ms: u64_value(resolver, KEY_TOOLS_COMMAND_TIMEOUT_MS, scope).await?,
+        command_pty_cols: u16_value(resolver, KEY_TOOLS_COMMAND_PTY_COLS, scope).await?,
+        command_pty_rows: u16_value(resolver, KEY_TOOLS_COMMAND_PTY_ROWS, scope).await?,
+        command_pty_max_capture_bytes: usize_value(
+            resolver,
+            KEY_TOOLS_COMMAND_PTY_MAX_CAPTURE_BYTES,
+            scope,
+        )
+        .await?,
+        command_shell,
+        command_shell_path: optional_string(resolver, KEY_TOOLS_COMMAND_SHELL_PATH, scope).await?,
         max_file_read_bytes: usize_value(resolver, KEY_TOOLS_MAX_FILE_READ_BYTES, scope).await?,
         max_tool_output_chars: usize_value(resolver, KEY_TOOLS_MAX_TOOL_OUTPUT_CHARS, scope)
             .await?,

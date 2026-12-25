@@ -10,7 +10,7 @@ use oc_core::config_system::{
 use oc_core::harness::{
     CancelToken, ExecutionCapabilities, ExecutionEnvironment, ExecutionEnvironmentError,
     ExecutionEnvironmentKind, ExecutionEnvironmentRegistry, ExecutionEnvironmentResolver,
-    ExecutionFuture, ExecutionHandle, ExecutionRequest, NativeExecutionEnvironment,
+    ExecutionFuture, ExecutionHandle, ExecutionMode, ExecutionRequest, NativeExecutionEnvironment,
     PreparedExecution,
 };
 use serde_json::json;
@@ -93,6 +93,8 @@ fn native_request() -> ExecutionRequest {
         args: vec!["--version".to_owned()],
         cwd: std::env::current_dir().expect("当前目录"),
         timeout_ms: 5_000,
+        mode: ExecutionMode::Pipe,
+        max_output_bytes: oc_core::harness::DEFAULT_PTY_CAPTURE_BYTES,
     }
 }
 
@@ -154,6 +156,8 @@ async fn binary_missing_is_reported_as_io_error() {
         args: vec![],
         cwd: PathBuf::from("."),
         timeout_ms: 1_000,
+        mode: ExecutionMode::Pipe,
+        max_output_bytes: oc_core::harness::DEFAULT_PTY_CAPTURE_BYTES,
     });
     let prepared = result.expect("准备只校验路径，不检查可执行文件存在");
     let (_cancel_tx, cancel_rx) = watch::channel(false);

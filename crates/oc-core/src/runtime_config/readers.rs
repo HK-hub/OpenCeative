@@ -70,6 +70,15 @@ pub(super) async fn usize_value(
     usize::try_from(value).map_err(|_| invalid_value(key, "超出 usize 可表示范围"))
 }
 
+pub(super) async fn u16_value(
+    resolver: &dyn ConfigResolver,
+    key: &str,
+    scope: &EffectiveScope,
+) -> Result<u16, RuntimeConfigError> {
+    let value = u64_value(resolver, key, scope).await?;
+    u16::try_from(value).map_err(|_| invalid_value(key, "超出 u16 可表示范围"))
+}
+
 pub(super) async fn bool_value(
     resolver: &dyn ConfigResolver,
     key: &str,

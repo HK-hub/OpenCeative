@@ -55,6 +55,9 @@ secrecy = "=0.10.3"
 tokio-util = { version = "=0.7.20", features = ["codec"] }
 htmd = "=0.8.1"
 scraper = { version = "=0.29.0", default-features = false, features = ["errors"] }
+portable-pty = "=0.9.0"
+nix = "=0.32.0"
+which = "=8.0.7"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

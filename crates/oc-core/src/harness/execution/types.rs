@@ -3,11 +3,9 @@
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
-use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
-use tokio::time::timeout;
 
 const KIND_NATIVE: &str = "native";
 const KIND_SANDBOXED: &str = "sandboxed";
@@ -64,6 +62,71 @@ pub struct ExecutionCapabilities {
     pub pty_supported: bool,
 }
 
+/// PTY 默认列数。
+pub const DEFAULT_TERMINAL_COLS: u16 = 80;
+/// PTY 默认行数。
+pub const DEFAULT_TERMINAL_ROWS: u16 = 24;
+/// PTY 允许的最大单边尺寸（列/行）。
+pub const MAX_TERMINAL_DIMENSION: u16 = 4_096;
+/// PTY 输出默认捕获上限（字节）。
+pub const DEFAULT_PTY_CAPTURE_BYTES: usize = 8 * 1024 * 1024;
+/// PTY 输出捕获下限（字节）。
+pub const MIN_PTY_CAPTURE_BYTES: usize = 1_024;
+/// PTY 输出捕获硬上限（字节），避免单个终端会话耗尽内存。
+pub const MAX_PTY_CAPTURE_BYTES: usize = 64 * 1024 * 1024;
+
+/// 终端尺寸（字符单元格）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TerminalSize {
+    /// 列数。
+    pub cols: u16,
+    /// 行数。
+    pub rows: u16,
+}
+
+impl Default for TerminalSize {
+    fn default() -> Self {
+        Self {
+            cols: DEFAULT_TERMINAL_COLS,
+            rows: DEFAULT_TERMINAL_ROWS,
+        }
+    }
+}
+
+impl TerminalSize {
+    /// 校验并构造终端尺寸（1..=4096）。
+    pub fn new(cols: u16, rows: u16) -> Result<Self, ExecutionEnvironmentError> {
+        let size = Self { cols, rows };
+        size.validate()?;
+        Ok(size)
+    }
+
+    /// 校验终端尺寸范围。
+    pub fn validate(self) -> Result<(), ExecutionEnvironmentError> {
+        if self.cols == 0
+            || self.rows == 0
+            || self.cols > MAX_TERMINAL_DIMENSION
+            || self.rows > MAX_TERMINAL_DIMENSION
+        {
+            return Err(ExecutionEnvironmentError::InvalidRequest(format!(
+                "终端尺寸必须在 1..={MAX_TERMINAL_DIMENSION} 范围内（cols={}, rows={}）",
+                self.cols, self.rows
+            )));
+        }
+        Ok(())
+    }
+}
+
+/// 执行模式：pipe 或 PTY 交互终端。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ExecutionMode {
+    /// 普通管道模式（默认）。
+    #[default]
+    Pipe,
+    /// PTY 模式，附带初始终端尺寸。
+    Pty(TerminalSize),
+}
+
 /// 一次执行请求。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExecutionRequest {
@@ -75,6 +138,10 @@ pub struct ExecutionRequest {
     pub cwd: PathBuf,
     /// 超时时间（毫秒）。
     pub timeout_ms: u64,
+    /// 执行模式（pipe/pty）。
+    pub mode: ExecutionMode,
+    /// PTY 输出内存捕获上限（字节）；pipe 模式当前忽略该值。
+    pub max_output_bytes: usize,
 }
 
 /// 已校验、可执行的请求。
@@ -118,53 +185,7 @@ pub enum ExecutionEnvironmentError {
     /// 执行被取消。
     #[error("命令执行已取消")]
     Cancelled,
-}
-
-/// 正在运行或已启动的执行句柄。
-#[derive(Debug)]
-pub struct ExecutionHandle {
-    child: tokio::process::Child,
-    timeout_ms: u64,
-}
-
-impl ExecutionHandle {
-    pub(super) fn new(child: tokio::process::Child, timeout_ms: u64) -> Self {
-        Self { child, timeout_ms }
-    }
-
-    /// 等待命令结束；支持超时与取消，取消/超时会杀掉进程。
-    pub async fn wait(
-        self,
-        cancel: CancelToken,
-    ) -> Result<ExecutionOutput, ExecutionEnvironmentError> {
-        let timeout_ms = self.timeout_ms;
-        let mut cancel = cancel;
-        if *cancel.borrow() {
-            return Err(ExecutionEnvironmentError::Cancelled);
-        }
-        let output_future = self.child.wait_with_output();
-        tokio::pin!(output_future);
-        tokio::select! {
-            _ = cancel.changed() => Err(ExecutionEnvironmentError::Cancelled),
-            result = timeout(Duration::from_millis(timeout_ms), output_future) => {
-                match result {
-                    Err(_) => Err(ExecutionEnvironmentError::Timeout(timeout_ms)),
-                    Ok(Err(error)) => Err(ExecutionEnvironmentError::Io(error.to_string())),
-                    Ok(Ok(output)) => Ok(ExecutionOutput {
-                        success: output.status.success(),
-                        exit_code: output.status.code(),
-                        stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
-                        stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
-                    }),
-                }
-            }
-        }
-    }
-
-    /// 主动终止已启动的进程。
-    pub fn terminate(&mut self) -> Result<(), ExecutionEnvironmentError> {
-        self.child
-            .start_kill()
-            .map_err(|error| ExecutionEnvironmentError::Io(error.to_string()))
-    }
+    /// 当前执行模式不支持该操作（例如对 pipe 句柄调用 resize）。
+    #[error("当前执行模式不支持该操作：{0}")]
+    UnsupportedOperation(&'static str),
 }

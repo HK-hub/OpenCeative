@@ -1,7 +1,9 @@
-//! 基线种子：命令/文件工具限额与 Web Fetch 配置。
+//! 基线种子：命令/终端/文件工具限额与 Web Fetch 配置。
 
 use super::config::SeedConfig;
 use crate::config_system::{
+    KEY_TOOLS_COMMAND_PTY_COLS, KEY_TOOLS_COMMAND_PTY_MAX_CAPTURE_BYTES,
+    KEY_TOOLS_COMMAND_PTY_ROWS, KEY_TOOLS_COMMAND_SHELL, KEY_TOOLS_COMMAND_SHELL_PATH,
     KEY_TOOLS_COMMAND_TIMEOUT_MS, KEY_TOOLS_MAX_FILE_READ_BYTES, KEY_TOOLS_MAX_LIST_ENTRIES,
     KEY_TOOLS_MAX_TOOL_OUTPUT_CHARS, KEY_TOOLS_WEB_FETCH_MAX_BYTES, KEY_TOOLS_WEB_FETCH_MAX_CHARS,
     KEY_TOOLS_WEB_FETCH_MAX_REDIRECTS, KEY_TOOLS_WEB_FETCH_TIMEOUT_MS,
@@ -12,7 +14,7 @@ pub(super) fn seeds() -> Vec<SeedConfig> {
     SEEDS.to_vec()
 }
 
-const SEEDS: [SeedConfig; 9] = [
+const SEEDS: [SeedConfig; 14] = [
     SeedConfig {
         key: KEY_TOOLS_COMMAND_TIMEOUT_MS,
         category: "tools",
@@ -21,6 +23,56 @@ const SEEDS: [SeedConfig; 9] = [
         default_value_json: "120000",
         description: "单条命令默认超时时间（毫秒）",
         constraints_json: r#"{"min":1}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_TOOLS_COMMAND_PTY_COLS,
+        category: "tools",
+        tags_json: r#"["tools","command","pty"]"#,
+        value_type: "integer",
+        default_value_json: "80",
+        description: "PTY 命令默认终端列数（1..=4096）",
+        constraints_json: r#"{"min":1,"max":4096}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_TOOLS_COMMAND_PTY_ROWS,
+        category: "tools",
+        tags_json: r#"["tools","command","pty"]"#,
+        value_type: "integer",
+        default_value_json: "24",
+        description: "PTY 命令默认终端行数（1..=4096）",
+        constraints_json: r#"{"min":1,"max":4096}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_TOOLS_COMMAND_PTY_MAX_CAPTURE_BYTES,
+        category: "tools",
+        tags_json: r#"["tools","command","pty","limit"]"#,
+        value_type: "integer",
+        default_value_json: "8388608",
+        description: "PTY 单次执行在内存中捕获的最大输出字节数（1024..=67108864）",
+        constraints_json: r#"{"min":1024,"max":67108864}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_TOOLS_COMMAND_SHELL,
+        category: "tools",
+        tags_json: r#"["tools","command","terminal","shell"]"#,
+        value_type: "enum",
+        default_value_json: r#""default""#,
+        description: "终端命令默认 shell：default 自动选择；Windows 支持 bash/cmd/powershell7/powershell；macOS/Linux 默认使用系统 shell",
+        constraints_json: r#"{"allowed_values":["default","bash","cmd","powershell7","powershell"]}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_TOOLS_COMMAND_SHELL_PATH,
+        category: "tools",
+        tags_json: r#"["tools","command","terminal","shell","path"]"#,
+        value_type: "path",
+        default_value_json: r#""""#,
+        description: "终端 shell 可执行文件路径覆盖；留空时按 tools.command_shell 自动解析，非空时优先使用该路径",
+        constraints_json: r#"{"max_length":1024}"#,
         is_secret_ref: false,
     },
     SeedConfig {

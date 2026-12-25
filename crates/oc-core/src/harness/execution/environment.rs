@@ -1,8 +1,9 @@
 //! 执行环境端口。
 
+use super::handle::ExecutionHandle;
 use super::types::{
     CancelToken, ExecutionCapabilities, ExecutionEnvironmentError, ExecutionEnvironmentKind,
-    ExecutionFuture, ExecutionHandle, ExecutionRequest, PreparedExecution,
+    ExecutionFuture, ExecutionRequest, PreparedExecution,
 };
 
 /// 执行环境端口。

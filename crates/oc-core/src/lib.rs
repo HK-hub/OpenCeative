@@ -16,6 +16,8 @@ mod ipc;
 mod rpc;
 mod runtime_config;
 mod store;
+#[cfg(test)]
+mod testing;
 
 pub use config::{CoreConfig, CoreConfigError};
 pub use config_system::{

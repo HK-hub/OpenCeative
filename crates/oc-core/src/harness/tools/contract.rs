@@ -13,6 +13,7 @@ use tokio::sync::watch;
 use crate::harness::execution::ExecutionEnvironment;
 use crate::harness::provider::ToolDefinition;
 use crate::harness::settings::HarnessSettings;
+use crate::harness::terminal::{ShellResolver, SystemShellResolver};
 
 /// 工具执行返回的 boxed future。
 pub type ToolFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -72,6 +73,8 @@ pub struct ToolContext {
     pub cancel: watch::Receiver<bool>,
     /// 已解析的执行环境（默认真实环境，可能为沙箱环境）。
     pub execution: Arc<dyn ExecutionEnvironment>,
+    /// 终端 shell 解析器（默认读取本机环境）。
+    pub shell_resolver: Arc<dyn ShellResolver>,
 }
 
 impl ToolContext {
@@ -91,7 +94,14 @@ impl ToolContext {
             settings,
             cancel,
             execution,
+            shell_resolver: Arc::new(SystemShellResolver::default()),
         })
+    }
+
+    /// 注入自定义终端 shell 解析器（组合根或测试替身使用）。
+    pub fn with_shell_resolver(mut self, shell_resolver: Arc<dyn ShellResolver>) -> Self {
+        self.shell_resolver = shell_resolver;
+        self
     }
 }
 

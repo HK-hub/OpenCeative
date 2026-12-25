@@ -19,6 +19,7 @@ pub mod provider;
 pub mod search;
 pub mod settings;
 pub mod telemetry;
+pub mod terminal;
 pub mod tool_executor;
 pub mod tool_schema;
 pub mod tools;
@@ -50,10 +51,12 @@ pub use driver::{
 };
 pub use error::HarnessError;
 pub use execution::{
-    CancelToken, ExecutionCapabilities, ExecutionEnvironment, ExecutionEnvironmentError,
+    CancelToken, DEFAULT_PTY_CAPTURE_BYTES, DEFAULT_TERMINAL_COLS, DEFAULT_TERMINAL_ROWS,
+    ExecutionCapabilities, ExecutionEnvironment, ExecutionEnvironmentError,
     ExecutionEnvironmentKind, ExecutionEnvironmentRegistry, ExecutionEnvironmentResolver,
-    ExecutionFuture, ExecutionHandle, ExecutionOutput, ExecutionRequest,
-    NativeExecutionEnvironment, PreparedExecution, SandboxedExecutionEnvironment,
+    ExecutionFuture, ExecutionHandle, ExecutionMode, ExecutionOutput, ExecutionRequest,
+    MAX_PTY_CAPTURE_BYTES, MAX_TERMINAL_DIMENSION, MIN_PTY_CAPTURE_BYTES,
+    NativeExecutionEnvironment, PreparedExecution, SandboxedExecutionEnvironment, TerminalSize,
 };
 pub use mcp::{
     DefaultMcpClientManager, McpClientManager, McpConnectionInfo, McpError, McpFuture,
@@ -85,6 +88,10 @@ pub use settings::{HarnessSettings, HarnessSettingsError};
 pub use telemetry::{
     FinishedSpan, HistogramSample, InMemoryTelemetry, NoopTelemetry, SpanAttributes, SpanHandle,
     SpanSpec, SpanStatus, TelemetrySink, TelemetrySnapshot,
+};
+pub use terminal::{
+    HostPlatform, MAX_TERMINAL_SHELL_PATH_CHARS, ResolvedShell, ShellFlavor, ShellResolver,
+    SystemShellResolver, TerminalShell, TerminalShellError,
 };
 pub use tool_executor::{
     DefaultToolExecutor, DefaultToolResultPolicy, ToolExecutionFuture, ToolExecutionRecord,

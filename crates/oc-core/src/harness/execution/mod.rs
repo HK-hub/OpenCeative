@@ -5,16 +5,22 @@
 //! `execution.environment` 选择实现；沙箱不可用时 fail closed，不回退真实环境。
 
 mod environment;
+mod handle;
 mod native;
+mod pipe;
+mod pty;
 mod resolver;
 mod sandboxed;
 mod types;
 
 pub use environment::ExecutionEnvironment;
+pub use handle::ExecutionHandle;
 pub use native::NativeExecutionEnvironment;
 pub use resolver::{ExecutionEnvironmentRegistry, ExecutionEnvironmentResolver};
 pub use sandboxed::SandboxedExecutionEnvironment;
 pub use types::{
-    CancelToken, ExecutionCapabilities, ExecutionEnvironmentError, ExecutionEnvironmentKind,
-    ExecutionFuture, ExecutionHandle, ExecutionOutput, ExecutionRequest, PreparedExecution,
+    CancelToken, DEFAULT_PTY_CAPTURE_BYTES, DEFAULT_TERMINAL_COLS, DEFAULT_TERMINAL_ROWS,
+    ExecutionCapabilities, ExecutionEnvironmentError, ExecutionEnvironmentKind, ExecutionFuture,
+    ExecutionMode, ExecutionOutput, ExecutionRequest, MAX_PTY_CAPTURE_BYTES,
+    MAX_TERMINAL_DIMENSION, MIN_PTY_CAPTURE_BYTES, PreparedExecution, TerminalSize,
 };

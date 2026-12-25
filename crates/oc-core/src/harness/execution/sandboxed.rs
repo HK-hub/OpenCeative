@@ -1,9 +1,10 @@
 //! 沙箱执行环境占位：后端未实现时明确不可用（fail closed）。
 
 use super::environment::ExecutionEnvironment;
+use super::handle::ExecutionHandle;
 use super::types::{
     CancelToken, ExecutionCapabilities, ExecutionEnvironmentError, ExecutionEnvironmentKind,
-    ExecutionFuture, ExecutionHandle, ExecutionRequest, PreparedExecution,
+    ExecutionFuture, ExecutionRequest, PreparedExecution,
 };
 
 const SANDBOX_UNAVAILABLE_REASON: &str = "沙箱执行后端尚未实现";
