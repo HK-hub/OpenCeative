@@ -20,7 +20,7 @@ mod types;
 
 pub use error::TurnError;
 pub use ports::{AgentLoop, TurnCoordinator};
-pub use state_machine::{AgentDriver, StateMachineAgentLoop};
+pub use state_machine::StateMachineAgentLoop;
 pub use turn_registry::{TurnGuard, TurnRegistry};
 pub use types::{
     AgentLoopFuture, LoopRequest, RecoveredRun, RecoveryAction, RecoveryReport, TurnMeta,

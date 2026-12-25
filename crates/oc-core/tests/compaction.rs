@@ -2,13 +2,14 @@
 
 use std::sync::Arc;
 
-use oc_core::PersistenceError;
+use oc_core::StoreError;
 use oc_core::domain::repositories::{CompactionRepository, MessageRepository, RepoFuture};
 use oc_core::harness::ChatResponse;
 use oc_core::harness::{
-    ApproxTokenEstimator, CompactionEngine, CompactionPolicy, CompactionRequest, CutPointSelector,
+    CompactionEngine, CompactionPolicy, CompactionRequest, CutPointSelector,
     DefaultCompactionEngine, ManualClock, MockProvider, ProviderSummaryGenerator,
-    RecentTokenCutPointSelector, SummaryGenerator, SummaryInput, SummaryOutput, TokenEstimator,
+    RecentTokenCutPointSelector, SummaryGenerator, SummaryInput, SummaryOutput,
+    TiktokenTokenEstimator, TokenEstimator,
 };
 use oc_protocol::{Compaction, MessageNode, MessageRole, ToolCallSpec};
 
@@ -27,7 +28,7 @@ fn message(id: &str, role: MessageRole, content: &str) -> MessageNode {
 
 #[test]
 fn cut_point_keeps_recent_budget_and_never_splits_tool_pairs() {
-    let estimator = ApproxTokenEstimator::default();
+    let estimator = TiktokenTokenEstimator::new();
     let selector = RecentTokenCutPointSelector;
     let messages = vec![
         message("m1", MessageRole::User, &"旧".repeat(200)),
@@ -35,7 +36,9 @@ fn cut_point_keeps_recent_budget_and_never_splits_tool_pairs() {
         message("m3", MessageRole::User, "新"),
         message("m4", MessageRole::Assistant, "好"),
     ];
-    assert_eq!(selector.select(&messages, 20, &estimator), 2);
+    let recent_budget =
+        estimator.estimate_message(&messages[2]) + estimator.estimate_message(&messages[3]);
+    assert_eq!(selector.select(&messages, recent_budget, &estimator), 2);
 
     let mut with_call = message("call", MessageRole::Assistant, "");
     with_call.tool_calls.push(ToolCallSpec {
@@ -51,8 +54,10 @@ fn cut_point_keeps_recent_budget_and_never_splits_tool_pairs() {
         tool_result,
         message("u2", MessageRole::User, "短"),
     ];
-    // keep_recent_tokens 只够 u2 时，若切在 Tool 上必须回退到 Assistant。
-    let cut = selector.select(&messages, 10, &estimator);
+    // keep_recent_tokens 只够 u2 与工具结果时，切在 Tool 上必须回退到 Assistant。
+    let recent_budget =
+        estimator.estimate_message(&messages[2]) + estimator.estimate_message(&messages[3]);
+    let cut = selector.select(&messages, recent_budget, &estimator);
     assert_eq!(cut, 1);
 }
 
@@ -69,14 +74,14 @@ impl MessageRepository for InMemoryHistory {
         _content: String,
         _tool_calls: Vec<ToolCallSpec>,
         _tool_call_id: Option<String>,
-    ) -> RepoFuture<'_, Result<MessageNode, PersistenceError>> {
-        Box::pin(async { Err(PersistenceError::Unavailable("not used".to_owned())) })
+    ) -> RepoFuture<'_, Result<MessageNode, StoreError>> {
+        Box::pin(async { Err(StoreError::Unavailable("not used".to_owned())) })
     }
 
     fn list_messages(
         &self,
         _session_id: &str,
-    ) -> RepoFuture<'_, Result<Vec<MessageNode>, PersistenceError>> {
+    ) -> RepoFuture<'_, Result<Vec<MessageNode>, StoreError>> {
         let messages = self.messages.clone();
         Box::pin(async move { Ok(messages) })
     }
@@ -87,14 +92,14 @@ impl CompactionRepository for InMemoryHistory {
         &self,
         _session_id: &str,
         _compaction: Compaction,
-    ) -> RepoFuture<'_, Result<(), PersistenceError>> {
+    ) -> RepoFuture<'_, Result<(), StoreError>> {
         Box::pin(async { Ok(()) })
     }
 
     fn latest_compaction(
         &self,
         _session_id: &str,
-    ) -> RepoFuture<'_, Result<Option<Compaction>, PersistenceError>> {
+    ) -> RepoFuture<'_, Result<Option<Compaction>, StoreError>> {
         let compaction = self.compaction.clone();
         Box::pin(async move { Ok(compaction) })
     }
@@ -135,7 +140,7 @@ async fn engine_appends_compaction_with_metadata_and_usage() {
     let engine = DefaultCompactionEngine::new(
         Arc::clone(&history) as Arc<dyn MessageRepository>,
         Arc::clone(&history) as Arc<dyn CompactionRepository>,
-        Arc::new(ApproxTokenEstimator::default()),
+        Arc::new(TiktokenTokenEstimator::new()),
         Arc::new(RecentTokenCutPointSelector),
         Arc::new(FixedSummary),
         Arc::new(ManualClock::new(123)),
@@ -195,8 +200,8 @@ async fn provider_summary_generator_maps_empty_summary_to_error() {
 
 #[test]
 fn token_estimator_counts_messages_and_tools() {
-    let estimator = ApproxTokenEstimator::default();
-    assert_eq!(estimator.estimate_text("你好"), 1);
+    let estimator = TiktokenTokenEstimator::new();
+    assert!(estimator.estimate_text("你好") > 0);
     assert!(estimator.estimate_message(&message("m", MessageRole::User, "你好")) >= 5);
     assert_eq!(estimator.estimate_tools(&[]), 0);
 }

@@ -32,7 +32,7 @@
 | Config System | `config_system.rs` | `config_system/{mod,constants,types,ports,validator,service,resolver,helpers}.rs` |
 | Runtime Config | `runtime_config.rs` | `runtime_config/{mod,types,readers,resolver}.rs` |
 | RPC | `rpc.rs` | `rpc/{mod,constants,state,response,service}.rs` + `handlers/{mod,system,project,session,controller,events,turn,config}.rs` |
-| Persistence | `persistence/{mod,entities,mappers,migrations,repositories}.rs` | `entities/<table>.rs`、`mappers/<aggregate>.rs`、`migrations/{runner,common,baseline,seeds/}`、`repositories/<aggregate>.rs`、`store/{facade,conversation_facade,config_facade,config_adapter,runtime_facade}.rs` |
+| Persistence | `persistence/{mod,entities,mappers,migrations,repositories}.rs` | `entities/<table>.rs`、`mappers/<aggregate>.rs`、`migrations/{runner,common,baseline,seeds/}`、`repositories/<aggregate>.rs`、`database.rs`；过渡期 `store/` 门面已在后续无兼容治理中删除（见 `docs/research/20261225-component-reuse-audit.md`） |
 | Protocol | `oc-protocol/src/types.rs` | `types/{mod,system,session,event,tool,agent,turn,config}.rs` |
 | Agent 状态机 | `oc-agent/src/lib.rs` | `{lib,settings,types,state_machine,error}.rs` |
 

@@ -10,7 +10,6 @@ use crate::constants::error_message;
 use crate::domain::models::ApprovalResolution;
 use crate::harness::HarnessError;
 use crate::harness::driver::StateMachineAgentLoop;
-use crate::store::now_ms;
 
 use super::super::constants::{APPROVAL_DECISION_ALLOW, APPROVAL_DECISION_DENY};
 use super::super::response::{
@@ -113,7 +112,7 @@ impl CoreService {
                 &params.session_id,
                 &params.approval_id,
                 approval_decision_label(params.decision),
-                now_ms(),
+                self.harness.clock.now_ms(),
             )
             .await
         {

@@ -20,17 +20,23 @@ use oc_core::harness::provider::{
     ProviderProtocol, ProviderResilienceSettings, RateLimitDimension,
 };
 use oc_core::harness::settings::HarnessSettings;
-use oc_core::{RuntimeConfig, RuntimeConfigError, Store};
+use oc_core::{Repositories, RuntimeConfig, RuntimeConfigError, SqliteDatabase};
 use serde_json::json;
 
-fn service(store: &Store) -> ConfigService {
-    ConfigService::new(Arc::new(store.clone()), Arc::new(DefaultConfigValidator))
+fn service(repositories: &Repositories) -> ConfigService {
+    ConfigService::new(
+        repositories.configs.clone(),
+        Arc::new(DefaultConfigValidator),
+    )
 }
 
 #[tokio::test]
 async fn runtime_config_resolves_seeded_defaults_and_overrides() {
-    let store = Store::open_in_memory().await.expect("内存库");
-    let config = service(&store);
+    let repositories = SqliteDatabase::open_in_memory()
+        .await
+        .expect("内存库")
+        .repositories();
+    let config = service(&repositories);
     let defaults = RuntimeConfig::resolve(&config, &EffectiveScope::default())
         .await
         .expect("默认配置可解析");
@@ -93,8 +99,11 @@ async fn runtime_config_resolves_seeded_defaults_and_overrides() {
 
 #[tokio::test]
 async fn runtime_config_validates_cross_field_provider_resilience() {
-    let store = Store::open_in_memory().await.expect("内存库");
-    let config = service(&store);
+    let repositories = SqliteDatabase::open_in_memory()
+        .await
+        .expect("内存库")
+        .repositories();
+    let config = service(&repositories);
     config
         .set(ConfigWrite {
             config_key: KEY_PROVIDER_RETRY_BASE_DELAY_MS.to_owned(),

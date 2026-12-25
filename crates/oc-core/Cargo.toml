@@ -39,6 +39,9 @@ which.workspace = true
 vt100.workspace = true
 governor.workspace = true
 atomic-circuit-breaker.workspace = true
+httpdate.workspace = true
+tiktoken-rs.workspace = true
+lru.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 nix = { workspace = true, features = ["signal", "process"] }

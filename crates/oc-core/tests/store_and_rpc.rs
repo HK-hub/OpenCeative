@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use oc_core::{ConnectionState, CoreService, DEFAULT_EVENT_PAGE_LIMIT, Store};
+use oc_core::{ConnectionState, CoreService, DEFAULT_EVENT_PAGE_LIMIT, SqliteDatabase};
 use oc_protocol::{
     ClientInfo, ControllerClaimResult, ControllerMutationResult, CreateSessionParams, EventKind,
     HealthResult, InitializeParams, InitializeResult, ListEventsParams, PROTOCOL_VERSION,
@@ -18,16 +18,18 @@ fn temp_root() -> PathBuf {
 }
 
 #[tokio::test]
-async fn store_persists_sessions_controllers_and_event_cursors() {
+async fn database_persists_sessions_controllers_and_event_cursors() {
     let root = temp_root();
     let project_path = root.join("project");
     let worktree_path = root.join("worktree-feature");
     fs::create_dir_all(&project_path).expect("project dir");
 
-    let store = Store::open(root.join("core.db"))
+    let database = SqliteDatabase::open(root.join("core.db"))
         .await
-        .expect("store opens");
-    let project = store
+        .expect("database opens");
+    let repositories = database.repositories();
+    let project = repositories
+        .projects
         .add_project(
             project_path.to_string_lossy().into_owned(),
             "demo".to_owned(),
@@ -41,7 +43,8 @@ async fn store_persists_sessions_controllers_and_event_cursors() {
             .to_string_lossy()
     );
 
-    let session = store
+    let session = repositories
+        .sessions
         .create_session(CreateSessionParams {
             project_id: project.id.clone(),
             title: "first session".to_owned(),
@@ -52,7 +55,8 @@ async fn store_persists_sessions_controllers_and_event_cursors() {
         .expect("session is created");
     assert_eq!(session.cwd, project.path);
 
-    let branch_session = store
+    let branch_session = repositories
+        .sessions
         .create_session(CreateSessionParams {
             project_id: project.id,
             title: "feature work".to_owned(),
@@ -74,7 +78,8 @@ async fn store_persists_sessions_controllers_and_event_cursors() {
         Some("feat/protocol")
     );
 
-    let claim: ControllerClaimResult = store
+    let claim: ControllerClaimResult = repositories
+        .controllers
         .claim_controller(&session.id, "client-a")
         .await
         .expect("first controller claim");
@@ -87,7 +92,8 @@ async fn store_persists_sessions_controllers_and_event_cursors() {
         Some(("client-a", 1))
     );
 
-    let conflict = store
+    let conflict = repositories
+        .controllers
         .claim_controller(&session.id, "client-b")
         .await
         .expect("conflicting claim is a valid result");
@@ -100,20 +106,23 @@ async fn store_persists_sessions_controllers_and_event_cursors() {
         Some("client-a")
     );
 
-    let wrong_release = store
+    let wrong_release = repositories
+        .controllers
         .release_controller(&session.id, "client-b", 1)
         .await
         .expect("wrong client release is a valid result");
     assert!(!wrong_release.applied);
 
-    let released: ControllerMutationResult = store
+    let released: ControllerMutationResult = repositories
+        .controllers
         .release_controller(&session.id, "client-a", 1)
         .await
         .expect("owner can release");
     assert!(released.applied);
     assert!(released.controller.is_none());
 
-    let events = store
+    let events = repositories
+        .events
         .list_events(&session.id, 1, 1)
         .await
         .expect("events after first seq");
@@ -123,7 +132,8 @@ async fn store_persists_sessions_controllers_and_event_cursors() {
     assert_eq!(events.next_after_seq, 2);
     assert!(!events.requires_snapshot);
 
-    let tail = store
+    let tail = repositories
+        .events
         .list_events(&session.id, events.next_after_seq, DEFAULT_EVENT_PAGE_LIMIT)
         .await
         .expect("remaining events");
@@ -134,22 +144,25 @@ async fn store_persists_sessions_controllers_and_event_cursors() {
 }
 
 #[tokio::test]
-async fn store_reopens_with_sessions_and_controllers_intact() {
+async fn database_reopens_with_sessions_and_controllers_intact() {
     let root = temp_root();
     let project_path = root.join("project");
     fs::create_dir_all(&project_path).expect("project dir");
     let db_path = root.join("core.db");
 
     let (session_id, project_id) = {
-        let store = Store::open(&db_path).await.expect("first open");
-        let project = store
+        let database = SqliteDatabase::open(&db_path).await.expect("first open");
+        let repositories = database.repositories();
+        let project = repositories
+            .projects
             .add_project(
                 project_path.to_string_lossy().into_owned(),
                 "demo".to_owned(),
             )
             .await
             .expect("project");
-        let session = store
+        let session = repositories
+            .sessions
             .create_session(CreateSessionParams {
                 project_id: project.id.clone(),
                 title: "persisted".to_owned(),
@@ -158,18 +171,28 @@ async fn store_reopens_with_sessions_and_controllers_intact() {
             })
             .await
             .expect("session");
-        store
+        repositories
+            .controllers
             .claim_controller(&session.id, "client-a")
             .await
             .expect("claim");
         (session.id, project.id)
     };
 
-    let reopened = Store::open(&db_path).await.expect("second open");
-    let projects = reopened.list_projects().await.expect("projects");
+    let reopened = SqliteDatabase::open(&db_path).await.expect("second open");
+    let repositories = reopened.repositories();
+    let projects = repositories
+        .projects
+        .list_projects()
+        .await
+        .expect("projects");
     assert_eq!(projects.len(), 1);
     assert_eq!(projects[0].id, project_id);
-    let sessions = reopened.list_sessions().await.expect("sessions");
+    let sessions = repositories
+        .sessions
+        .list_sessions()
+        .await
+        .expect("sessions");
     assert_eq!(sessions.len(), 1);
     assert_eq!(sessions[0].id, session_id);
     assert_eq!(
@@ -184,7 +207,10 @@ async fn store_reopens_with_sessions_and_controllers_intact() {
 #[tokio::test]
 async fn rpc_requires_valid_initialize_before_health() {
     let service = CoreService::new(
-        Store::open_in_memory().await.expect("memory store"),
+        SqliteDatabase::open_in_memory()
+            .await
+            .expect("memory database")
+            .repositories(),
         "secret-token".to_owned(),
         "0.1.0".to_owned(),
     )

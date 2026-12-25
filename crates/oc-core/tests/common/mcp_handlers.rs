@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use oc_core::Store;
+use oc_core::Repositories;
 use oc_core::harness::credentials::{CredentialError, CredentialProvider, SecretString};
 use oc_core::harness::mcp::{LEGACY_PROTOCOL_VERSION, STATELESS_PROTOCOL_VERSION};
 use oc_core::harness::{ChatResponse, ProviderToolCall};
@@ -450,9 +450,10 @@ impl CredentialProvider for MissingCredentialProvider {
 }
 
 /// 轮询等待审批请求事件。
-pub async fn wait_for_approval_request(store: &Store, session_id: &str) -> Event {
+pub async fn wait_for_approval_request(repositories: &Repositories, session_id: &str) -> Event {
     for _ in 0..APPROVAL_POLL_ATTEMPTS {
-        let events = store
+        let events = repositories
+            .events
             .list_events(session_id, 0, 100)
             .await
             .expect("读取事件");

@@ -1,8 +1,7 @@
-//! Driver 组合根：从 Store/Harness 或显式端口装配全部依赖。
+//! Driver 组合根：从仓储集合/Harness 或显式端口装配全部依赖。
 
 use std::sync::Arc;
 
-use crate::Store;
 use crate::config_system::{ConfigResolver, ConfigService, DefaultConfigValidator};
 use crate::domain::repositories::Repositories;
 use crate::harness::Harness;
@@ -13,7 +12,7 @@ use crate::harness::compaction::{
     RecentTokenCutPointSelector,
 };
 use crate::harness::context::{
-    ApproxTokenEstimator, ContextAssembler, DefaultContextAssembler, TokenEstimator,
+    ContextAssembler, DefaultContextAssembler, TiktokenTokenEstimator, TokenEstimator,
 };
 use crate::harness::execution::{ExecutionEnvironmentRegistry, ExecutionEnvironmentResolver};
 use crate::harness::policy::{PolicyEvaluator, PolicyPipeline};
@@ -29,7 +28,6 @@ use crate::harness::tools::ToolRegistry;
 use super::state_machine::StateMachineAgentLoop;
 
 struct ExecutorParts<'a> {
-    store: &'a Store,
     repositories: &'a Repositories,
     tools: Arc<dyn ToolRegistry>,
     policy: Arc<dyn PolicyEvaluator>,
@@ -54,7 +52,7 @@ impl DriverRuntime {
         let clock: Arc<dyn Clock> = Arc::new(SystemClock);
         let ids: Arc<dyn IdGenerator> = Arc::new(UuidIdGenerator);
         let telemetry: Arc<dyn TelemetrySink> = Arc::new(InMemoryTelemetry::new());
-        let estimator: Arc<dyn TokenEstimator> = Arc::new(ApproxTokenEstimator::default());
+        let estimator: Arc<dyn TokenEstimator> = Arc::new(TiktokenTokenEstimator::new());
         let context: Arc<dyn ContextAssembler> =
             Arc::new(DefaultContextAssembler::builtin(Arc::clone(&estimator)));
         let compaction: Arc<dyn CompactionEngine> = Arc::new(DefaultCompactionEngine::new(
@@ -78,20 +76,18 @@ impl DriverRuntime {
 }
 
 impl StateMachineAgentLoop {
-    /// 使用 Store 与显式端口兼容构造 Driver（测试与旧调用路径）。
+    /// 使用仓储集合与显式端口构造 Loop（测试与嵌入调用）。
     pub fn new(
-        store: Store,
+        repositories: Repositories,
         provider: Arc<dyn ChatProvider>,
         tools: Arc<dyn ToolRegistry>,
         policy: Arc<dyn PolicyEvaluator>,
         approvals: Arc<dyn ApprovalGateway>,
         settings: Arc<HarnessSettings>,
     ) -> Self {
-        let repositories = store.repositories().clone();
         let runtime = DriverRuntime::build(&provider, &repositories);
         let policy: Arc<dyn PolicyEvaluator> = Arc::new(PolicyPipeline::builtin(policy));
         let executor = assemble_executor(ExecutorParts {
-            store: &store,
             repositories: &repositories,
             tools: Arc::clone(&tools),
             policy,
@@ -144,7 +140,7 @@ impl StateMachineAgentLoop {
 
 fn assemble_executor(parts: ExecutorParts<'_>) -> Arc<dyn ToolExecutor> {
     let config_resolver: Arc<dyn ConfigResolver> = Arc::new(ConfigService::new(
-        Arc::new(parts.store.clone()),
+        parts.repositories.configs.clone(),
         Arc::new(DefaultConfigValidator),
     ));
     let environment_resolver = Arc::new(ExecutionEnvironmentResolver::new(

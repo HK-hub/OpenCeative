@@ -41,9 +41,6 @@ pub struct StateMachineAgentLoop {
     pub(super) cost_recorder: Arc<CostRecorder>,
 }
 
-/// 兼容旧类型的别名。
-pub type AgentDriver = StateMachineAgentLoop;
-
 impl AgentLoop for StateMachineAgentLoop {
     fn run(
         &self,

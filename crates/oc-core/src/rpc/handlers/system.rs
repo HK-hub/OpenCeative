@@ -9,7 +9,6 @@ use serde_json::Value;
 use crate::SUPPORTED_CAPABILITIES;
 use crate::config_system::{ConfigResolver, EffectiveScope, KEY_EXECUTION_ENVIRONMENT};
 use crate::constants::error_message;
-use crate::store::now_ms;
 
 use super::super::constants::{EXECUTION_ENVIRONMENT_NATIVE, EXECUTION_ENVIRONMENT_SANDBOXED};
 use super::super::response::{parse_params, rpc_error, rpc_success, store_error_response};
@@ -49,7 +48,7 @@ impl CoreService {
                 .iter()
                 .map(|capability| (*capability).to_owned())
                 .collect(),
-            server_time_ms: now_ms(),
+            server_time_ms: self.harness.clock.now_ms(),
         };
         rpc_success(id, &result)
     }

@@ -4,7 +4,7 @@
 //! agent_profile/session 作用域覆盖；冲突时遵循“显式 deny 优先、更具体
 //! 规则优先、同级取更严格”，并返回命中规则与义务供 UI/审计解释。
 
-mod engine;
+mod defaults;
 mod guardrails;
 mod pipeline;
 mod ports;
@@ -14,7 +14,7 @@ mod scope;
 mod subject;
 mod types;
 
-pub use engine::PolicyEngine;
+pub use defaults::default_code_rules;
 pub use guardrails::{DangerousCommandGuardrail, PathEscapeGuardrail};
 pub use pipeline::PolicyPipeline;
 pub use ports::{Guardrail, PolicyEvaluator};

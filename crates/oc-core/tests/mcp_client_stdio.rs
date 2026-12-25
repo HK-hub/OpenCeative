@@ -319,8 +319,9 @@ async fn auto_mode_negotiates_stateless_protocol_and_drives_mrtr() {
 #[tokio::test]
 async fn mcp_tool_runs_through_shared_approval_pipeline() {
     let root = temp_root("opencreative-mcp-test");
-    let (store, session_id) = setup_session(&root).await;
-    let claim = store
+    let (repositories, session_id) = setup_session(&root).await;
+    let claim = repositories
+        .controllers
         .claim_controller(&session_id, "client-a")
         .await
         .expect("申请 controller");
@@ -349,7 +350,7 @@ async fn mcp_tool_runs_through_shared_approval_pipeline() {
     ]));
     let provider_dyn: Arc<dyn ChatProvider> = provider;
     let service = CoreService::with_provider(
-        store.clone(),
+        repositories.clone(),
         TEST_AUTH_TOKEN.to_owned(),
         common::mcp::TEST_CLIENT_VERSION.to_owned(),
         provider_dyn,
@@ -384,7 +385,7 @@ async fn mcp_tool_runs_through_shared_approval_pipeline() {
         turn_service.handle(&mut turn_state, request).await
     });
 
-    let approval_event = wait_for_approval_request(&store, &session_id).await;
+    let approval_event = wait_for_approval_request(&repositories, &session_id).await;
     assert_eq!(approval_event.payload.get("call_index"), Some(&json!(0)));
     assert!(
         approval_event
@@ -433,7 +434,11 @@ async fn mcp_tool_runs_through_shared_approval_pipeline() {
     assert_eq!(turn_result.status, TurnResultStatus::Completed);
     assert_eq!(turn_result.final_response, "MCP 调用完成");
 
-    let messages = store.list_messages(&session_id).await.expect("读取消息");
+    let messages = repositories
+        .messages
+        .list_messages(&session_id)
+        .await
+        .expect("读取消息");
     let tool_message = messages
         .iter()
         .find(|message| message.role == MessageRole::Tool)
@@ -441,7 +446,8 @@ async fn mcp_tool_runs_through_shared_approval_pipeline() {
     assert_eq!(tool_message.content, "echo:hello-mcp");
     assert_eq!(tool_message.tool_call_id.as_deref(), Some("call_mcp"));
 
-    let events = store
+    let events = repositories
+        .events
         .list_events(&session_id, 0, 100)
         .await
         .expect("读取事件");

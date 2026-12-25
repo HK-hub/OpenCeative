@@ -131,6 +131,16 @@ fn cancellation_and_serialization_preserve_progress() {
     assert_eq!(restored, run);
     assert!(matches!(restored.phase(), RunPhase::ToolsReady { .. }));
 
+    let mut missing_field: serde_json::Value = serde_json::from_str(&encoded).expect("run json");
+    missing_field
+        .as_object_mut()
+        .expect("run object")
+        .remove("done_emitted");
+    assert!(
+        serde_json::from_value::<AgentRun>(missing_field).is_err(),
+        "缺少内部状态字段的旧格式必须拒绝"
+    );
+
     restored.cancel().expect("run can be cancelled");
     assert_eq!(restored.next_step(), Err(AgentRunError::Cancelled));
     assert_eq!(restored.phase(), &RunPhase::Cancelled);

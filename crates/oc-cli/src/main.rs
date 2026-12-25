@@ -19,7 +19,8 @@ use oc_core::harness::{
     SystemClock, UnconfiguredProvider, build_resilient_provider,
 };
 use oc_core::{
-    ConfigService, CoreService, DefaultConfigValidator, EffectiveScope, RuntimeConfig, Store, serve,
+    ConfigService, CoreService, DefaultConfigValidator, EffectiveScope, Repositories,
+    RuntimeConfig, SqliteDatabase, serve,
 };
 
 const ENV_ENDPOINT: &str = "OPENCREATIVE_ENDPOINT";
@@ -115,11 +116,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 async fn run_serve(args: ServeArgs) -> Result<(), Box<dyn std::error::Error>> {
-    let store = Store::open(&args.database).await?;
-    let runtime = resolve_runtime(&store, &args).await?;
+    let database = SqliteDatabase::open(&args.database).await?;
+    let repositories = database.repositories();
+    let runtime = resolve_runtime(&repositories, &args).await?;
     let provider = build_provider(&runtime, args.base_url)?;
     let service = Arc::new(CoreService::with_provider_and_settings(
-        store,
+        repositories,
         args.token,
         SERVER_VERSION.to_owned(),
         provider,
@@ -131,11 +133,13 @@ async fn run_serve(args: ServeArgs) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 async fn resolve_runtime(
-    store: &Store,
+    repositories: &Repositories,
     args: &ServeArgs,
 ) -> Result<RuntimeConfig, Box<dyn std::error::Error>> {
-    let config_service =
-        ConfigService::new(Arc::new(store.clone()), Arc::new(DefaultConfigValidator));
+    let config_service = ConfigService::new(
+        repositories.configs.clone(),
+        Arc::new(DefaultConfigValidator),
+    );
     let mut runtime = RuntimeConfig::resolve(&config_service, &EffectiveScope::default()).await?;
     if let Some(model) = args.model.clone() {
         runtime.settings.default_model = model;

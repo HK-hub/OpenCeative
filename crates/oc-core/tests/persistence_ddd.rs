@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use oc_core::domain::models::{
     ApprovalRecord, ApprovalResolution, RUN_SNAPSHOT_VERSION, RunSnapshot,
 };
-use oc_core::{ConfigScopeType, ConfigWrite, Store, StoreError};
+use oc_core::{ConfigScopeType, ConfigWrite, Repositories, SqliteDatabase, StoreError};
 use oc_protocol::CreateSessionParams;
 
 fn temp_root() -> PathBuf {
@@ -18,19 +18,24 @@ fn temp_root() -> PathBuf {
     root
 }
 
-async fn ready_store() -> (Store, String) {
+async fn ready_repositories() -> (Repositories, String) {
     let root = temp_root();
     let project_dir = root.join("project");
     fs::create_dir_all(&project_dir).expect("项目目录");
-    let store = Store::open(root.join("core.db")).await.expect("打开数据库");
-    let project = store
+    let database = SqliteDatabase::open(root.join("core.db"))
+        .await
+        .expect("打开数据库");
+    let repositories = database.repositories();
+    let project = repositories
+        .projects
         .add_project(
             project_dir.to_string_lossy().into_owned(),
             "demo".to_owned(),
         )
         .await
         .expect("注册项目");
-    let session = store
+    let session = repositories
+        .sessions
         .create_session(CreateSessionParams {
             project_id: project.id,
             title: "ddd".to_owned(),
@@ -39,13 +44,12 @@ async fn ready_store() -> (Store, String) {
         })
         .await
         .expect("创建会话");
-    (store, session.id)
+    (repositories, session.id)
 }
 
 #[tokio::test]
 async fn run_snapshots_spills_and_outbox_roundtrip_through_repositories() {
-    let (store, _session_id) = ready_store().await;
-    let repos = store.repositories().clone();
+    let (repos, _session_id) = ready_repositories().await;
 
     let snapshot = RunSnapshot::new(
         "run-1",
@@ -100,6 +104,16 @@ async fn run_snapshots_spills_and_outbox_roundtrip_through_repositories() {
             .await
             .expect("未完成列表")
             .is_empty()
+    );
+
+    let mut snapshot_value = serde_json::to_value(&snapshot).expect("序列化快照");
+    snapshot_value
+        .as_object_mut()
+        .expect("快照对象")
+        .remove("pending_tool_calls");
+    assert!(
+        serde_json::from_value::<RunSnapshot>(snapshot_value).is_err(),
+        "缺少字段的旧快照格式必须拒绝"
     );
 
     let unsupported = RunSnapshot {
@@ -160,8 +174,7 @@ async fn run_snapshots_spills_and_outbox_roundtrip_through_repositories() {
 
 #[tokio::test]
 async fn approval_repository_enforces_session_decision_and_expiry() {
-    let (store, session_id) = ready_store().await;
-    let repos = store.repositories().clone();
+    let (repos, session_id) = ready_repositories().await;
 
     let record = |id: &str, expires_at_ms: Option<u64>| ApprovalRecord {
         id: id.to_owned(),

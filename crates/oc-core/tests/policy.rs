@@ -5,38 +5,58 @@ use std::sync::Arc;
 
 use oc_core::harness::execution::ExecutionEnvironmentKind;
 use oc_core::harness::policy::{
-    PolicyAction, PolicyEngine, PolicyEvaluator, PolicyInput, PolicyObligations, PolicyPipeline,
-    PolicyRule, PolicyRuleScope, PolicyScope, PolicySubject, RulePolicyEvaluator,
+    PolicyAction, PolicyEvaluator, PolicyInput, PolicyObligations, PolicyPipeline, PolicyRule,
+    PolicyRuleScope, PolicyScope, PolicySubject, RulePolicyEvaluator, default_code_rules,
 };
 use oc_protocol::{ApprovalRisk, tools};
 use serde_json::json;
 
+fn evaluate(evaluator: &RulePolicyEvaluator, tool_name: &str, risk: ApprovalRisk) -> PolicyAction {
+    evaluator
+        .evaluate(&PolicyInput::new(
+            tool_name,
+            risk,
+            json!({}),
+            ".",
+            PolicyScope::default(),
+        ))
+        .action
+}
+
 #[test]
 fn default_code_policy_allows_reads_and_asks_for_mutations() {
-    let engine = PolicyEngine::default_code();
+    let engine = RulePolicyEvaluator::new(default_code_rules());
     assert_eq!(
-        engine.decide(tools::READ_FILE, ApprovalRisk::Low),
+        evaluate(&engine, tools::READ_FILE, ApprovalRisk::Low),
         PolicyAction::Allow
     );
     assert_eq!(
-        engine.decide(tools::WRITE_FILE, ApprovalRisk::Medium),
+        evaluate(&engine, tools::WRITE_FILE, ApprovalRisk::Medium),
         PolicyAction::Ask
     );
     assert_eq!(
-        engine.decide(tools::RUN_COMMAND, ApprovalRisk::High),
+        evaluate(&engine, tools::RUN_COMMAND, ApprovalRisk::High),
         PolicyAction::Ask
     );
     assert_eq!(
-        engine.decide("unknown_high_risk", ApprovalRisk::High),
+        evaluate(&engine, "unknown_high_risk", ApprovalRisk::High),
         PolicyAction::Ask
     );
 }
 
 #[test]
 fn explicit_rule_overrides_default_risk_fallback() {
-    let engine = PolicyEngine::default_code().with_rule(tools::RUN_COMMAND, PolicyAction::Deny);
+    let engine = RulePolicyEvaluator::new(default_code_rules()).with_rule(
+        PolicyRule::tool(
+            "custom:deny_command",
+            tools::RUN_COMMAND,
+            PolicyAction::Deny,
+            "测试覆盖默认规则",
+        )
+        .with_priority(10),
+    );
     assert_eq!(
-        engine.decide(tools::RUN_COMMAND, ApprovalRisk::High),
+        evaluate(&engine, tools::RUN_COMMAND, ApprovalRisk::High),
         PolicyAction::Deny
     );
 }

@@ -17,7 +17,7 @@ use oc_core::harness::provider::{
     RateLimitDimension, RateLimitSettings, RetrySettings, build_resilient_provider,
     collect_response,
 };
-use oc_core::{RuntimeConfig, RuntimeConfigError, Store};
+use oc_core::{RuntimeConfig, RuntimeConfigError, SqliteDatabase};
 use serde_json::json;
 
 enum ScriptedReply {
@@ -361,8 +361,14 @@ async fn dropping_inflight_half_open_probe_reopens_circuit_without_leaking_slot(
 
 #[tokio::test]
 async fn provider_resilience_seeds_and_runtime_validation_are_wired() {
-    let store = Store::open_in_memory().await.expect("内存库");
-    let service = ConfigService::new(Arc::new(store), Arc::new(DefaultConfigValidator));
+    let repositories = SqliteDatabase::open_in_memory()
+        .await
+        .expect("内存库")
+        .repositories();
+    let service = ConfigService::new(
+        repositories.configs.clone(),
+        Arc::new(DefaultConfigValidator),
+    );
     let definitions = service
         .list_definitions(ConfigFilter {
             category: Some("provider".to_owned()),

@@ -8,8 +8,6 @@ use serde_json::Value;
 
 use crate::harness::execution::ExecutionEnvironmentKind;
 
-const CWD_PLACEHOLDER: &str = ".";
-
 /// 策略引擎对一次工具调用的处置。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -77,17 +75,6 @@ impl PolicyInput {
             cwd: cwd.into(),
             scope,
         }
-    }
-
-    /// 仅用于工具名/风险的兼容评估输入。
-    pub fn simple(tool_name: impl Into<String>, risk: ApprovalRisk) -> Self {
-        Self::new(
-            tool_name,
-            risk,
-            Value::Object(serde_json::Map::new()),
-            CWD_PLACEHOLDER,
-            PolicyScope::default(),
-        )
     }
 }
 

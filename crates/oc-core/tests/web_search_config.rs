@@ -4,7 +4,7 @@ mod common;
 
 use std::sync::Arc;
 
-use common::temp_root;
+use common::{in_memory_repositories, temp_root};
 use oc_core::config_system::{
     ConfigError, ConfigFilter, ConfigScopeType, ConfigService, ConfigWrite, DefaultConfigValidator,
     EffectiveScope, KEY_TOOLS_WEB_SEARCH_AUTO_ORDER, KEY_TOOLS_WEB_SEARCH_AUTO_STRATEGY,
@@ -20,12 +20,15 @@ use oc_core::harness::web::{
     WebSearchAutoSettings, WebSearchAutoStrategy, WebSearchProviderId, WebSearchProviderSettings,
     WebSearchSelection, WebSearchSettings,
 };
-use oc_core::{RuntimeConfig, Store, StoreError};
+use oc_core::{Repositories, RuntimeConfig, SqliteDatabase, StoreError};
 use sea_orm::ConnectionTrait;
 use serde_json::{Value, json};
 
-fn service(store: &Store) -> ConfigService {
-    ConfigService::new(Arc::new(store.clone()), Arc::new(DefaultConfigValidator))
+fn service(repositories: &Repositories) -> ConfigService {
+    ConfigService::new(
+        repositories.configs.clone(),
+        Arc::new(DefaultConfigValidator),
+    )
 }
 
 fn write(key: &str, value: Value) -> ConfigWrite {
@@ -42,8 +45,8 @@ fn write(key: &str, value: Value) -> ConfigWrite {
 
 #[tokio::test]
 async fn seeded_web_search_config_defaults_enable_duckduckgo() {
-    let store = Store::open_in_memory().await.expect("内存库");
-    let config = service(&store);
+    let repositories = in_memory_repositories().await;
+    let config = service(&repositories);
     let runtime = RuntimeConfig::resolve(&config, &EffectiveScope::default())
         .await
         .expect("默认配置可解析");
@@ -105,19 +108,12 @@ async fn assert_provider_metadata(config: &ConfigService) {
             "缺少配置定义 {key}"
         );
     }
-    for legacy_key in ["tools.web_search.base_url", "tools.web_search.api_key"] {
-        let error = config
-            .get_definition(legacy_key)
-            .await
-            .expect_err("开发期单一基线不应保留旧键");
-        assert!(matches!(error, ConfigError::DefinitionNotFound(_)));
-    }
 }
 
 #[tokio::test]
 async fn runtime_config_resolves_selected_provider_settings() {
-    let store = Store::open_in_memory().await.expect("内存库");
-    let config = service(&store);
+    let repositories = in_memory_repositories().await;
+    let config = service(&repositories);
     for (key, value) in [
         (KEY_TOOLS_WEB_SEARCH_PROVIDER, json!("tavily")),
         (
@@ -164,8 +160,8 @@ async fn runtime_config_resolves_selected_provider_settings() {
 
 #[tokio::test]
 async fn runtime_config_resolves_auto_selection_settings() {
-    let store = Store::open_in_memory().await.expect("内存库");
-    let config = service(&store);
+    let repositories = in_memory_repositories().await;
+    let config = service(&repositories);
     for (key, value) in [
         (KEY_TOOLS_WEB_SEARCH_PROVIDER, json!("auto")),
         (KEY_TOOLS_WEB_SEARCH_AUTO_STRATEGY, json!("random")),
@@ -213,9 +209,10 @@ async fn incompatible_multi_version_database_is_rejected() {
     let root = temp_root("opencreative-baseline-guard");
     let database = root.join("core.db");
     {
-        let store = Store::open(&database).await.expect("首次打开基线库");
-        store
-            .database()
+        let database_handle = SqliteDatabase::open(&database)
+            .await
+            .expect("首次打开基线库");
+        database_handle
             .connection()
             .execute_unprepared(
                 "INSERT INTO schema_migrations (version, applied_at_ms) VALUES (2, 1)",
@@ -223,7 +220,7 @@ async fn incompatible_multi_version_database_is_rejected() {
             .await
             .expect("写入旧多版本标记");
     }
-    let error = match Store::open(&database).await {
+    let error = match SqliteDatabase::open(&database).await {
         Ok(_) => panic!("旧多版本数据库必须被拒绝"),
         Err(error) => error,
     };

@@ -140,7 +140,7 @@ async fn manager_rejects_duplicate_server_names_and_skips_disabled() {
 }
 
 #[test]
-fn mcp_server_config_roundtrips_json_and_accepts_handshake_aliases() {
+fn mcp_server_config_roundtrips_json_and_parses_handshake_modes() {
     let raw = json!([
         {
             "name": "local",
@@ -160,7 +160,7 @@ fn mcp_server_config_roundtrips_json_and_accepts_handshake_aliases() {
             "credential_ref": CREDENTIAL_REF,
             "credential_header": "X-Api-Key",
             "credential_prefix": "",
-            "handshake": "discover",
+            "handshake": "modern",
         },
     ]);
     let configs: Vec<McpServerConfig> = serde_json::from_value(raw).expect("解析 MCP 配置");

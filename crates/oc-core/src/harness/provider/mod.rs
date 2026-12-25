@@ -16,7 +16,7 @@ mod resilience;
 mod retry;
 pub(crate) mod sse;
 mod trait_def;
-mod transport;
+pub(crate) mod transport;
 mod types;
 
 pub use anthropic::{AnthropicConfig, AnthropicMessagesProvider};

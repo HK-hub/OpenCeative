@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 use std::pin::Pin;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use bytes::Bytes;
 use futures_util::{Stream, StreamExt};
@@ -17,6 +17,9 @@ use crate::harness::provider::{ProviderError, ProviderFuture};
 
 const PROVIDER_ERROR_BODY_LIMIT: usize = 2_048;
 const RETRY_AFTER_HEADER: &str = "retry-after";
+const RETRY_AFTER_MS_HEADER: &str = "x-ms-retry-after-ms";
+const MILLIS_PER_SECOND: u64 = 1_000;
+const NANOS_PER_MILLI: u128 = 1_000_000;
 const CONTEXT_OVERFLOW_MARKERS: [&str; 4] = [
     "context length",
     "context_length_exceeded",
@@ -171,10 +174,7 @@ pub(crate) async fn send_json(
         .await
         .map_err(|error| ProviderError::Http(error.message().to_owned()))?;
     if !(200..300).contains(&response.status) {
-        let retry_after_ms = response
-            .headers
-            .get(RETRY_AFTER_HEADER)
-            .and_then(|value| parse_retry_after_ms(value));
+        let retry_after_ms = retry_after_ms_from_headers(&response.headers, SystemTime::now());
         let message = collect_limited_text(response.body, PROVIDER_ERROR_BODY_LIMIT).await;
         return Err(classify_http_status(
             response.status,
@@ -213,12 +213,33 @@ async fn collect_limited_text(mut body: ByteStream, limit: usize) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
-fn parse_retry_after_ms(value: &str) -> Option<u64> {
-    value
-        .trim()
-        .parse::<u64>()
-        .ok()
-        .map(|seconds| seconds.saturating_mul(1_000))
+pub(crate) fn retry_after_ms_from_headers(
+    headers: &BTreeMap<String, String>,
+    now: SystemTime,
+) -> Option<u64> {
+    if let Some(milliseconds) = headers
+        .get(RETRY_AFTER_MS_HEADER)
+        .and_then(|value| value.trim().parse::<u64>().ok())
+    {
+        return Some(milliseconds);
+    }
+    headers
+        .get(RETRY_AFTER_HEADER)
+        .and_then(|value| parse_retry_after_ms(value, now))
+}
+
+pub(crate) fn parse_retry_after_ms(value: &str, now: SystemTime) -> Option<u64> {
+    let trimmed = value.trim();
+    if let Ok(seconds) = trimmed.parse::<u64>() {
+        return Some(seconds.saturating_mul(MILLIS_PER_SECOND));
+    }
+    let target = httpdate::parse_http_date(trimmed).ok()?;
+    let duration = target.duration_since(now).ok()?;
+    Some(duration_to_millis_ceil(duration))
+}
+
+fn duration_to_millis_ceil(duration: Duration) -> u64 {
+    u64::try_from(duration.as_nanos().div_ceil(NANOS_PER_MILLI)).unwrap_or(u64::MAX)
 }
 
 fn classify_http_status(

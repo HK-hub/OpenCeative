@@ -6,13 +6,14 @@ use common::config_support::{
     SEED_AUTO_COMPACT, SEED_CONTEXT_WINDOW, SEED_EXECUTION_ENVIRONMENT, SEED_OPENAI_KEY,
     TEST_ACTOR, service_for, write,
 };
-use oc_core::{ConfigError, ConfigScopeType, ConfigWrite, Store, parse_user_config_value};
+use common::in_memory_repositories;
+use oc_core::{ConfigError, ConfigScopeType, ConfigWrite, parse_user_config_value};
 use serde_json::json;
 
 #[tokio::test]
 async fn invalid_writes_are_rejected_with_typed_errors() {
-    let store = Store::open_in_memory().await.expect("内存库可打开");
-    let service = service_for(&store);
+    let repositories = in_memory_repositories().await;
+    let service = service_for(&repositories);
     let user = || (ConfigScopeType::User, "");
 
     let missing = service

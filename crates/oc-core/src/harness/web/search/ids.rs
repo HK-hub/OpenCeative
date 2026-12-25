@@ -102,10 +102,10 @@ impl WebSearchProviderId {
         }
     }
 
-    /// 解析配置/请求中的 provider 标识；`ddg` 作为 DuckDuckGo 兼容别名。
+    /// 解析配置/请求中的 provider 规范标识。
     pub fn parse(raw: &str) -> Option<Self> {
         match raw.trim().to_ascii_lowercase().as_str() {
-            "duckduckgo" | "ddg" => Some(Self::DuckDuckGo),
+            "duckduckgo" => Some(Self::DuckDuckGo),
             "brave" => Some(Self::Brave),
             "tavily" => Some(Self::Tavily),
             "exa" => Some(Self::Exa),

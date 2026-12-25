@@ -50,10 +50,6 @@ pub const KEY_TOOLS_WEB_FETCH_MAX_REDIRECTS: &str = "tools.web_fetch.max_redirec
 pub const KEY_TOOLS_WEB_FETCH_USER_AGENT: &str = "tools.web_fetch.user_agent";
 /// 配置键：Web 搜索 provider。
 pub const KEY_TOOLS_WEB_SEARCH_PROVIDER: &str = "tools.web_search.provider";
-/// 配置键：Web 搜索 API 端点。
-pub const KEY_TOOLS_WEB_SEARCH_BASE_URL: &str = "tools.web_search.base_url";
-/// 配置键：Web 搜索 API Key 凭据引用。
-pub const KEY_TOOLS_WEB_SEARCH_API_KEY: &str = "tools.web_search.api_key";
 /// 配置键：Web 搜索总超时毫秒数。
 pub const KEY_TOOLS_WEB_SEARCH_TIMEOUT_MS: &str = "tools.web_search.timeout_ms";
 /// 配置键：Web 搜索最大返回结果数。

@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use common::config_support::service_for;
-use common::temp_root;
+use common::{in_memory_repositories, temp_root};
 use oc_core::RuntimeConfig;
 use oc_core::config_system::{
     ConfigError, ConfigFilter, ConfigScopeType, ConfigValueType, ConfigWrite,
@@ -19,7 +19,7 @@ use oc_core::harness::{
     ShellFlavor, ShellResolver, TerminalShell, TerminalShellError, ToolContext, ToolError,
     ToolRegistry, ToolSchemaValidator,
 };
-use oc_core::{EffectiveScope, RuntimeConfigError, Store};
+use oc_core::{EffectiveScope, RuntimeConfigError};
 use serde_json::{Value, json};
 use tokio::sync::watch;
 
@@ -39,8 +39,8 @@ fn write(key: &str, value: Value) -> ConfigWrite {
 
 #[tokio::test]
 async fn shell_config_seeds_are_typed_validated_and_resolvable() {
-    let store = Store::open_in_memory().await.expect("内存库");
-    let service = service_for(&store);
+    let repositories = in_memory_repositories().await;
+    let service = service_for(&repositories);
 
     let shell = service
         .get_definition(KEY_TOOLS_COMMAND_SHELL)
@@ -136,8 +136,8 @@ async fn shell_config_seeds_are_typed_validated_and_resolvable() {
 
 #[tokio::test]
 async fn run_command_uses_configured_shell_from_config_center() {
-    let store = Store::open_in_memory().await.expect("内存库");
-    let service = service_for(&store);
+    let repositories = in_memory_repositories().await;
+    let service = service_for(&repositories);
     let shell = if cfg!(windows) { "cmd" } else { "default" };
     service
         .set(write(KEY_TOOLS_COMMAND_SHELL, json!(shell)))
@@ -160,8 +160,8 @@ async fn run_command_uses_configured_shell_from_config_center() {
 
 #[tokio::test]
 async fn explicit_shell_path_override_is_used_for_pty_commands() {
-    let store = Store::open_in_memory().await.expect("内存库");
-    let service = service_for(&store);
+    let repositories = in_memory_repositories().await;
+    let service = service_for(&repositories);
     let (shell, path) = host_override_shell();
     service
         .set(write(KEY_TOOLS_COMMAND_SHELL, json!(shell)))

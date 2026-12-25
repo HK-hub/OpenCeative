@@ -100,4 +100,5 @@ pub trait HttpTransport: Send + Sync {
 - **装配顺序**：`build_resilient_provider` 按限流 → 熔断 → 重试（→ 协议适配器）装配；一次逻辑调用只申请一次限流许可并只计一次熔断结果，流式开始后的错误不重试；取消会穿透限流等待、重试退避与半开探测，在途 Future/事件流被提前丢弃时由 RAII 许可守卫保守重开半开探测；
 - **成本治理**：`CostCalculator`/`CatalogCostCalculator`（目录 USD/百万 token 估算转为微美元整数，未知模型标记 `unknown_model` 不伪造免费）、`CostLedger`/`InMemoryCostLedger`、`CostRecorder`；Driver 普通模型步与自动压缩、`session.compact` 手动压缩均累计成本并上报 `tokens.cost_micros` 指标，`CoreService::cost_summary()` 可查询进程内账本；
 - **配置化**：13 条 `provider.retry.*`、`provider.rate_limit.*`、`provider.circuit_breaker.*` 定义进入单一 baseline 种子，`RuntimeConfig::resolve` 校验后供 CLI/未来 GUI/SDK 共用；CLI 启动时按 `provider.protocol`、base URL、`credential:` 引用与弹性配置装配 Provider 与 `ProviderIdentity`；研究记录见 `docs/research/20261225-provider-resilience-cost.md`；
-- 待补：原生结构化输出与 reasoning 透传、LLM cassette 回放与真实厂商端到端契约测试、HTTP-date 形式 Retry-After 与 `x-ms-retry-after-ms` 解析、持久化模型调用/账单表与预算硬限制。
+- **Retry-After 解析**：复用 Codex/Rig 已验证的 `httpdate 1.0.3` 解析 HTTP-date，并支持 `x-ms-retry-after-ms` 优先于 `retry-after`；秒/日期/毫秒值均受 `max_delay_ms` 截断；
+- 待补：原生结构化输出与 reasoning 透传、LLM cassette 回放与真实厂商端到端契约测试、持久化模型调用/账单表与预算硬限制。

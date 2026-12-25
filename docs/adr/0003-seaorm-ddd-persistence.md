@@ -43,8 +43,8 @@ DDD 架构，具备 Mapper 与 Repository 接口。
    应用服务通过 `Arc<dyn XxxRepository>` 或 `Repositories` 注入。
 4. **SQLite 运行参数**：连接池固定 `max_connections(1)` 保持单写者语义；启用 WAL、外键、
    `busy_timeout=5s` 与 `create_if_missing`。
-5. **兼容门面**：`infrastructure/persistence/store/` 中的 `Store` 仅按领域拆分转发方法，不含 SQL 或业务状态，
-   供 CLI 与旧测试平滑迁移；新代码应直接使用仓储接口。
+5. **无兼容门面**：删除过渡期 `Store` 转发层与旧 `settings`/`provider_configs` 表；CLI、组合根与测试
+   直接使用 `SqliteDatabase::repositories()` 返回的 `Repositories`，不保留任何旧架构兼容入口。
 6. **测试契约**：每个仓储具备集成测试（见 `crates/oc-core/tests/persistence_ddd.rs`），
    覆盖事务原子性、版本冲突、Outbox、审批过期与快照版本拒绝。
 

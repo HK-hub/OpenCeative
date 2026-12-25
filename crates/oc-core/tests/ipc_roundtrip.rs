@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use oc_client::LocalClient;
-use oc_core::{CoreService, Store, serve};
+use oc_core::{CoreService, SqliteDatabase, serve};
 use oc_protocol::{
     ControllerClaimParams, CreateSessionParams, HealthResult, ListEventsParams, Project,
     ProjectAddParams, SessionCreateResult, methods,
@@ -52,11 +52,12 @@ async fn client_runs_session_lifecycle_over_local_ipc() {
     let project_path = root.join("project");
     fs::create_dir_all(&project_path).expect("project dir");
 
-    let store = Store::open(root.join("core.db"))
+    let database = SqliteDatabase::open(root.join("core.db"))
         .await
-        .expect("store opens");
+        .expect("database opens");
+    let repositories = database.repositories();
     let service = Arc::new(
-        CoreService::new(store, "ipc-token".to_owned(), "0.1.0".to_owned())
+        CoreService::new(repositories, "ipc-token".to_owned(), "0.1.0".to_owned())
             .expect("valid core config"),
     );
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);

@@ -6,6 +6,7 @@
 #![allow(dead_code)]
 
 pub mod config_support;
+pub mod harness_support;
 pub mod mcp;
 pub mod mcp_handlers;
 pub mod web_search;
@@ -13,7 +14,7 @@ pub mod web_search;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use oc_core::{ConnectionState, CoreService, Store};
+use oc_core::{ConnectionState, CoreService, Repositories, SqliteDatabase};
 use oc_protocol::{
     ClientInfo, CreateSessionParams, InitializeParams, PROTOCOL_VERSION, RequestId, RpcRequest,
     capabilities, methods,
@@ -29,19 +30,32 @@ pub fn temp_root(prefix: &str) -> PathBuf {
     root
 }
 
-/// 创建存储、注册 `demo` 项目并创建一个测试会话。
-pub async fn setup_session(root: &Path) -> (Store, String) {
+/// 打开内存数据库并返回仓储集合。
+pub async fn in_memory_repositories() -> Repositories {
+    SqliteDatabase::open_in_memory()
+        .await
+        .expect("打开内存库")
+        .repositories()
+}
+
+/// 创建数据库、注册 `demo` 项目并创建一个测试会话。
+pub async fn setup_session(root: &Path) -> (Repositories, String) {
     let project_path = root.join("project");
     fs::create_dir_all(&project_path).expect("创建项目目录");
-    let store = Store::open(root.join("core.db")).await.expect("打开存储");
-    let project = store
+    let database = SqliteDatabase::open(root.join("core.db"))
+        .await
+        .expect("打开数据库");
+    let repositories = database.repositories();
+    let project = repositories
+        .projects
         .add_project(
             project_path.to_string_lossy().into_owned(),
             "demo".to_owned(),
         )
         .await
         .expect("注册项目");
-    let session = store
+    let session = repositories
+        .sessions
         .create_session(CreateSessionParams {
             project_id: project.id,
             title: "test".to_owned(),
@@ -50,7 +64,7 @@ pub async fn setup_session(root: &Path) -> (Store, String) {
         })
         .await
         .expect("创建会话");
-    (store, session.id)
+    (repositories, session.id)
 }
 
 /// 以包含 turn 与审批能力的客户端身份完成 `initialize` 握手。

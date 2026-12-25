@@ -1,7 +1,7 @@
-//! 基线运行时基础表：compactions、provider_configs、settings。
+//! 基线运行时基础表：compactions。
 
 use sea_orm::DatabaseTransaction;
-use sea_orm::sea_query::{ColumnDef, ForeignKey, ForeignKeyAction, Table};
+use sea_orm::sea_query::{ForeignKey, ForeignKeyAction, Table};
 
 use crate::domain::error::StoreError;
 use crate::infrastructure::persistence::entities;
@@ -11,9 +11,7 @@ use crate::infrastructure::persistence::migrations::common::{
 };
 
 pub(super) async fn create(tx: &DatabaseTransaction) -> Result<(), StoreError> {
-    execute_ddl(tx, compactions_table()).await?;
-    execute_ddl(tx, provider_configs_table()).await?;
-    execute_ddl(tx, settings_table()).await
+    execute_ddl(tx, compactions_table()).await
 }
 
 fn compactions_table() -> sea_orm::sea_query::TableCreateStatement {
@@ -40,75 +38,4 @@ fn compactions_table() -> sea_orm::sea_query::TableCreateStatement {
             .on_delete(ForeignKeyAction::Cascade),
     );
     table
-}
-
-fn provider_configs_table() -> sea_orm::sea_query::TableCreateStatement {
-    Table::create()
-        .table(entities::provider_config::Entity)
-        .if_not_exists()
-        .col(
-            ColumnDef::new(entities::provider_config::Column::Id)
-                .string()
-                .not_null()
-                .primary_key(),
-        )
-        .col(
-            ColumnDef::new(entities::provider_config::Column::Provider)
-                .string()
-                .not_null(),
-        )
-        .col(
-            ColumnDef::new(entities::provider_config::Column::Protocol)
-                .string()
-                .not_null(),
-        )
-        .col(
-            ColumnDef::new(entities::provider_config::Column::BaseUrl)
-                .string()
-                .null(),
-        )
-        .col(
-            ColumnDef::new(entities::provider_config::Column::CredentialRef)
-                .string()
-                .null(),
-        )
-        .col(
-            ColumnDef::new(entities::provider_config::Column::ConfigJson)
-                .text()
-                .not_null(),
-        )
-        .col(
-            ColumnDef::new(entities::provider_config::Column::CreatedAtMs)
-                .big_integer()
-                .not_null(),
-        )
-        .col(
-            ColumnDef::new(entities::provider_config::Column::UpdatedAtMs)
-                .big_integer()
-                .not_null(),
-        )
-        .to_owned()
-}
-
-fn settings_table() -> sea_orm::sea_query::TableCreateStatement {
-    Table::create()
-        .table(entities::setting::Entity)
-        .if_not_exists()
-        .col(
-            ColumnDef::new(entities::setting::Column::Key)
-                .string()
-                .not_null()
-                .primary_key(),
-        )
-        .col(
-            ColumnDef::new(entities::setting::Column::ValueJson)
-                .text()
-                .not_null(),
-        )
-        .col(
-            ColumnDef::new(entities::setting::Column::UpdatedAtMs)
-                .big_integer()
-                .not_null(),
-        )
-        .to_owned()
 }

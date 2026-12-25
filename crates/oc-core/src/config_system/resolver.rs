@@ -12,15 +12,15 @@ impl ConfigResolver for ConfigService {
         config_key: &str,
         scope: &EffectiveScope,
     ) -> ConfigFuture<'_, Result<ResolvedConfig, ConfigError>> {
-        let store = Arc::clone(&self.store);
+        let configs = Arc::clone(&self.configs);
         let config_key = config_key.to_owned();
         let scope = scope.clone();
         Box::pin(async move {
-            let definition = store
+            let definition = configs
                 .get_definition(&config_key)
                 .await?
                 .ok_or_else(|| ConfigError::DefinitionNotFound(config_key.clone()))?;
-            let values = store.list_values(&config_key).await?;
+            let values = configs.list_values(&config_key).await?;
             let selected = values
                 .into_iter()
                 .filter(|value| scope_matches(value, &scope))

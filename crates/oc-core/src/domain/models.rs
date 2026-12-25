@@ -25,7 +25,6 @@ pub struct RunSnapshot {
     /// 已消耗的模型调用次数。
     pub model_calls: u32,
     /// 尚未完成的工具调用列表，用于崩溃后判断是否需要人工确认。
-    #[serde(default)]
     pub pending_tool_calls: Vec<ProviderToolCall>,
     /// 运行是否已进入终态。
     pub completed: bool,

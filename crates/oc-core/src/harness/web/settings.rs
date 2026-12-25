@@ -36,7 +36,7 @@ impl WebSearchSelection {
         }
     }
 
-    /// 解析配置字符串；接受 `auto`、内置 provider 标识与 `ddg` 别名。
+    /// 解析配置字符串；接受 `auto` 与内置 provider 规范标识。
     pub fn parse(raw: &str) -> Option<Self> {
         if raw.trim().eq_ignore_ascii_case("auto") {
             Some(Self::Auto)

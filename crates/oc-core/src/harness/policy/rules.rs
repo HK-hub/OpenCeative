@@ -81,6 +81,12 @@ impl RulePolicyEvaluator {
         self.rules.push(rule);
     }
 
+    /// 追加一条规则并返回自身，便于组合根/测试链式构造。
+    pub fn with_rule(mut self, rule: PolicyRule) -> Self {
+        self.rules.push(rule);
+        self
+    }
+
     /// 返回当前规则快照。
     pub fn rules(&self) -> &[PolicyRule] {
         &self.rules

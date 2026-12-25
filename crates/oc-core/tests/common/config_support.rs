@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use oc_core::{
     ConfigScopeType, ConfigService, ConfigWrite, DefaultConfigValidator, KEY_EXECUTION_ENVIRONMENT,
-    Store,
+    Repositories,
 };
 use serde_json::Value;
 
@@ -21,9 +21,12 @@ pub const SEED_COMMAND_TIMEOUT: &str = "tools.command_timeout_ms";
 /// 测试操作者标识。
 pub const TEST_ACTOR: &str = "test-cli";
 
-/// 基于 Store 构造使用默认校验器的配置服务。
-pub fn service_for(store: &Store) -> ConfigService {
-    ConfigService::new(Arc::new(store.clone()), Arc::new(DefaultConfigValidator))
+/// 基于仓储集合构造使用默认校验器的配置服务。
+pub fn service_for(repositories: &Repositories) -> ConfigService {
+    ConfigService::new(
+        repositories.configs.clone(),
+        Arc::new(DefaultConfigValidator),
+    )
 }
 
 /// 构造无期望版本的配置写入请求。

@@ -16,7 +16,6 @@ pub struct AgentRun {
     model_calls: u32,
     phase: RunPhase,
     final_response: Option<String>,
-    #[serde(default)]
     done_emitted: bool,
 }
 

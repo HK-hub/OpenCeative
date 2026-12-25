@@ -40,7 +40,7 @@
 
 原计划需要用户通过选项确认，但当前 Default 模式下交互提问工具不可用。按建议默认项执行“垂直闭环首批”，作为本轮 Ruling：
 
-- 采用：`AgentDriver` + `ChatProvider` 端口 + `MockProvider` + `OpenAiChatProvider`（SSE 合并）；`ToolRegistry` 首批本地工具；`PolicyEngine` 与 `ApprovalBroker`；`turn.start` / `turn.cancel` / `approval.respond` RPC；消息、工具结果与生命周期事件持久化。
+- 采用：`StateMachineAgentLoop` + `ChatProvider` 端口 + `MockProvider` + `OpenAiChatProvider`（SSE 合并）；`ToolRegistry` 首批本地工具；`RulePolicyEvaluator` 与 `ApprovalBroker`；`turn.start` / `turn.cancel` / `approval.respond` RPC；消息、工具结果与生命周期事件持久化。
 - 首批工具：`read_file`、`write_file`、`edit_file`、`delete_file`、`move_file`、`list_dir`、`run_command`（无 shell 直启 + 超时/取消）、`todo_write`。
 - 默认决策若与后续期望不符，可停止扩展并在下一批调整；当前实现保持端口化，不影响替换 Provider、工具或策略。
 
@@ -52,7 +52,7 @@
 - `glob`、`grep`、`web_fetch`、`web_search`、PTY 交互式终端；
 - MCP client、上下文自动压缩、子代理/team 编排；
 - OS 沙箱后端（继续在健康检查与策略中暴露未沙箱化）；
-- 精细参数前缀/路径规则（当前 `PolicyEngine` 按工具名 + 风险回退，后续扩展为规则表达式）。
+- 精细参数前缀/路径规则（初始实现仅按工具名 + 风险回退，后续扩展为规则表达式）。
 
 ## 关键证据
 

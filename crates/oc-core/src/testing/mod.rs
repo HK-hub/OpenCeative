@@ -1,5 +1,6 @@
 //! 白盒单元测试聚合模块：只在不依赖外部进程/网络的场景下访问 crate 内部实现。
 
 mod provider_resilience;
+mod provider_transport;
 mod pty_queries;
 mod terminal_shell;

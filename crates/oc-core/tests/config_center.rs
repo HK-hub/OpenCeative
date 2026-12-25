@@ -6,17 +6,17 @@ use common::config_support::{
     SEED_AUTO_COMPACT, SEED_COMMAND_TIMEOUT, SEED_EXECUTION_ENVIRONMENT, SEED_OPENAI_KEY,
     TEST_ACTOR, service_for, write,
 };
-use common::temp_root;
+use common::{in_memory_repositories, temp_root};
 use oc_core::{
     ConfigError, ConfigFilter, ConfigHistoryEntry, ConfigResolver, ConfigScopeType,
-    ConfigValueType, ConfigWrite, EffectiveScope, Store, clamp_history_limit,
+    ConfigValueType, ConfigWrite, EffectiveScope, SqliteDatabase, clamp_history_limit,
 };
 use serde_json::{Value, json};
 
 #[tokio::test]
 async fn seeded_definitions_are_queryable_by_category_and_tag() {
-    let store = Store::open_in_memory().await.expect("内存库可打开");
-    let service = service_for(&store);
+    let repositories = in_memory_repositories().await;
+    let service = service_for(&repositories);
 
     let all = service
         .list_definitions(ConfigFilter::default())
@@ -87,8 +87,9 @@ async fn scope_priority_and_restart_persistence_hold() {
     let database = root.join("config.db");
 
     {
-        let store = Store::open(&database).await.expect("打开文件库");
-        let service = service_for(&store);
+        let database_handle = SqliteDatabase::open(&database).await.expect("打开文件库");
+        let repositories = database_handle.repositories();
+        let service = service_for(&repositories);
 
         let base = service
             .resolve(SEED_COMMAND_TIMEOUT, &EffectiveScope::default())
@@ -229,8 +230,11 @@ async fn scope_priority_and_restart_persistence_hold() {
         );
     }
 
-    let reopened = Store::open(&database).await.expect("重启后重新打开");
-    let service = service_for(&reopened);
+    let reopened = SqliteDatabase::open(&database)
+        .await
+        .expect("重启后重新打开");
+    let repositories = reopened.repositories();
+    let service = service_for(&repositories);
     let persisted = service
         .resolve(
             SEED_COMMAND_TIMEOUT,
@@ -259,8 +263,8 @@ async fn scope_priority_and_restart_persistence_hold() {
 
 #[tokio::test]
 async fn version_cas_history_and_unset_are_audited() {
-    let store = Store::open_in_memory().await.expect("内存库可打开");
-    let service = service_for(&store);
+    let repositories = in_memory_repositories().await;
+    let service = service_for(&repositories);
 
     let first = service
         .set(write(

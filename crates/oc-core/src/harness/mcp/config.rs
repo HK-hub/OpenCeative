@@ -23,10 +23,8 @@ pub enum McpHandshakeMode {
     #[default]
     Auto,
     /// 仅使用无状态 2026-07-28 协议（`server/discover`）。
-    #[serde(alias = "discover")]
     Modern,
     /// 仅使用 Legacy 协议（`initialize` 握手）。
-    #[serde(alias = "initialize")]
     Legacy,
 }
 

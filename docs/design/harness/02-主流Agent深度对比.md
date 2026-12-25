@@ -84,7 +84,7 @@
 1. 是否把插件/扩展做到运行时热加载（DeepSeek/Codex 重）还是编译期能力包 + 进程外协议（OpenCreative 已选后者）；
 2. 循环是否用 ECS/状态机/Effect（rig-harness 最重，OpenCreative 不采用 ECS）；
 3. 沙箱是否内核级（Codex 最完整，OpenCreative v1 仅规则 + 审批，需保留端口）；
-4. 序列化恢复的版本兼容（rig 明确不保证；OpenCreative 需定义自己的兼容策略）。
+4. 序列化恢复的严格版本校验（rig 明确不保证；OpenCreative 以显式版本号直接拒绝未知/旧格式）。
 
 ## 5. OpenCreative 设计立场
 

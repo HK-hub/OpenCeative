@@ -1,11 +1,12 @@
-//! 配置子命令执行、JSON 输出与 Store 打开。
+//! 配置子命令执行、JSON 输出与配置服务打开。
 
 use std::path::Path;
 use std::sync::Arc;
 
 use oc_core::{
     ConfigFilter, ConfigResolver, ConfigScopeType, ConfigService, ConfigWrite,
-    DefaultConfigValidator, EffectiveScope, Store, clamp_history_limit, parse_user_config_value,
+    DefaultConfigValidator, EffectiveScope, SqliteDatabase, clamp_history_limit,
+    parse_user_config_value,
 };
 use serde::Serialize;
 
@@ -95,9 +96,10 @@ async fn run_history(args: ConfigHistoryArgs) -> Result<(), Box<dyn std::error::
 }
 
 async fn open_service(database: &Path) -> Result<ConfigService, Box<dyn std::error::Error>> {
-    let store = Store::open(database).await?;
+    let database = SqliteDatabase::open(database).await?;
+    let repositories = database.repositories();
     Ok(ConfigService::new(
-        Arc::new(store),
+        repositories.configs,
         Arc::new(DefaultConfigValidator),
     ))
 }

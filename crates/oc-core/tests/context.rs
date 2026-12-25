@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use oc_core::harness::context::{
-    ApproxTokenEstimator, ContextAssembler, ContextFragmentProvider, ContextRequest,
-    DefaultContextAssembler,
+    ContextAssembler, ContextFragmentProvider, ContextRequest, DefaultContextAssembler,
+    TiktokenTokenEstimator,
 };
 use oc_core::harness::provider::ChatMessage;
 use oc_protocol::{Compaction, MessageNode, MessageRole};
@@ -57,7 +57,7 @@ fn assembler_orders_fragments_and_projects_compaction() {
         tools: &tools,
     };
     let estimator: Arc<dyn oc_core::harness::context::TokenEstimator> =
-        Arc::new(ApproxTokenEstimator::default());
+        Arc::new(TiktokenTokenEstimator::new());
     let assembler =
         DefaultContextAssembler::builtin(estimator).with_provider(Arc::new(SuffixFragment));
     let projection = assembler.assemble(&request);

@@ -2,7 +2,6 @@
 
 use std::sync::Arc;
 
-use crate::Store;
 use crate::config_system::{ConfigResolver, ConfigService, DefaultConfigValidator};
 use crate::domain::repositories::Repositories;
 use crate::harness::approval::ApprovalGateway;
@@ -12,11 +11,13 @@ use crate::harness::compaction::{
     RecentTokenCutPointSelector,
 };
 use crate::harness::context::{
-    ApproxTokenEstimator, ContextAssembler, DefaultContextAssembler, TokenEstimator,
+    ContextAssembler, DefaultContextAssembler, TiktokenTokenEstimator, TokenEstimator,
 };
 use crate::harness::driver::TurnRegistry;
 use crate::harness::execution::{ExecutionEnvironmentRegistry, ExecutionEnvironmentResolver};
-use crate::harness::policy::{PolicyEngine, PolicyEvaluator, PolicyPipeline};
+use crate::harness::policy::{
+    PolicyEvaluator, PolicyPipeline, RulePolicyEvaluator, default_code_rules,
+};
 use crate::harness::provider::{ChatProvider, CostRecorder, build_default_cost_recorder};
 use crate::harness::settings::{HarnessSettings, HarnessSettingsError};
 use crate::harness::telemetry::{InMemoryTelemetry, TelemetrySink};
@@ -73,7 +74,7 @@ impl RuntimeDefaults {
         let clock: Arc<dyn Clock> = Arc::new(SystemClock);
         let ids: Arc<dyn IdGenerator> = Arc::new(UuidIdGenerator);
         let telemetry: Arc<dyn TelemetrySink> = Arc::new(InMemoryTelemetry::new());
-        let estimator: Arc<dyn TokenEstimator> = Arc::new(ApproxTokenEstimator::default());
+        let estimator: Arc<dyn TokenEstimator> = Arc::new(TiktokenTokenEstimator::new());
         let context: Arc<dyn ContextAssembler> =
             Arc::new(DefaultContextAssembler::builtin(Arc::clone(&estimator)));
         let compaction: Arc<dyn CompactionEngine> = Arc::new(DefaultCompactionEngine::new(
@@ -109,19 +110,19 @@ struct ExecutorAssembly<'a> {
 impl Harness {
     /// 使用数据库仓储与默认适配器装配 Harness。
     pub fn new(
-        store: &Store,
+        repositories: &Repositories,
         provider: Arc<dyn ChatProvider>,
         settings: HarnessSettings,
         approvals: Arc<dyn ApprovalGateway>,
     ) -> Result<Self, HarnessSettingsError> {
         settings.validate()?;
         let settings = Arc::new(settings);
-        let repositories = store.repositories().clone();
+        let repositories = repositories.clone();
         let runtime = RuntimeDefaults::build(&provider, &repositories);
-        let environment_resolver = build_environment_resolver(store);
+        let environment_resolver = build_environment_resolver(&repositories);
         let tools: Arc<dyn ToolRegistry> = Arc::new(InMemoryToolRegistry::builtin_code());
         let policy: Arc<dyn PolicyEvaluator> = Arc::new(PolicyPipeline::builtin(Arc::new(
-            PolicyEngine::default_code(),
+            RulePolicyEvaluator::new(default_code_rules()),
         )));
         let executor = build_executor(ExecutorAssembly {
             repositories: &repositories,
@@ -156,9 +157,9 @@ impl Harness {
     }
 }
 
-fn build_environment_resolver(store: &Store) -> Arc<ExecutionEnvironmentResolver> {
+fn build_environment_resolver(repositories: &Repositories) -> Arc<ExecutionEnvironmentResolver> {
     let config_resolver: Arc<dyn ConfigResolver> = Arc::new(ConfigService::new(
-        Arc::new(store.clone()),
+        repositories.configs.clone(),
         Arc::new(DefaultConfigValidator),
     ));
     Arc::new(ExecutionEnvironmentResolver::new(

@@ -2,8 +2,8 @@
 
 mod common;
 
-use common::{TEST_AUTH_TOKEN, initialized_state};
-use oc_core::{CoreService, KEY_EXECUTION_ENVIRONMENT, Store};
+use common::{TEST_AUTH_TOKEN, in_memory_repositories, initialized_state};
+use oc_core::{CoreService, KEY_EXECUTION_ENVIRONMENT};
 use oc_protocol::{
     ConfigGetParams, ConfigHistoryParams, ConfigHistoryResult, ConfigListParams, ConfigListResult,
     ConfigResolvedDto, ConfigSetParams, ConfigUnsetParams, ConfigUnsetResult, ConfigValueDto,
@@ -13,8 +13,8 @@ use serde_json::json;
 
 #[tokio::test]
 async fn config_rpc_roundtrip_exposes_definitions_values_and_history() {
-    let store = Store::open_in_memory().await.expect("内存库");
-    let service = CoreService::new(store, TEST_AUTH_TOKEN, "0.1.0").expect("创建服务");
+    let repositories = in_memory_repositories().await;
+    let service = CoreService::new(repositories, TEST_AUTH_TOKEN, "0.1.0").expect("创建服务");
     let mut state = initialized_state(&service).await;
 
     let list = service

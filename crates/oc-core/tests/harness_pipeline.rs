@@ -1,116 +1,49 @@
-//! 验证工具执行管线、执行环境 fail-closed、策略/护栏、Schema 校验、
-//! 结果溢出与启动恢复的端到端联动。
+//! 工具执行管线测试：执行环境 fail-closed、策略/Schema、SSE 与健康检查。
+
+mod common;
 
 use std::fs;
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use bytes::Bytes;
+use common::harness_support::{final_response, tool_response};
+use common::{TEST_AUTH_TOKEN, initialized_state, setup_session, temp_root};
 use oc_core::harness::{
-    AgentDriver, AutoApprovalGateway, ByteStream, CancelToken, ChatMessage, ChatProvider,
-    ChatRequest, ChatResponse, DefaultToolResultPolicy, HarnessSettings, HttpTransport,
-    InMemoryToolRegistry, MockProvider, OpenAiChatConfig, OpenAiChatProvider, PolicyAction,
-    PolicyEngine, ProviderFuture, ProviderToolCall, ToolResultPolicy, TransportError,
-    TransportRequest, TransportResponse, collect_response,
+    AutoApprovalGateway, ByteStream, CancelToken, ChatMessage, ChatProvider, ChatRequest,
+    HarnessSettings, HttpTransport, InMemoryToolRegistry, MockProvider, OpenAiChatConfig,
+    OpenAiChatProvider, PolicyAction, PolicyRule, ProviderFuture, RulePolicyEvaluator,
+    StateMachineAgentLoop, TransportError, TransportRequest, TransportResponse, collect_response,
+    default_code_rules,
 };
 use oc_core::{
-    ConfigScopeType, ConfigService, ConfigWrite, ConnectionState, CoreService,
-    DefaultConfigValidator, KEY_EXECUTION_ENVIRONMENT, RunSnapshot, Store,
+    ConfigScopeType, ConfigService, ConfigWrite, CoreService, DefaultConfigValidator,
+    KEY_EXECUTION_ENVIRONMENT,
 };
 use oc_protocol::{
-    ApprovalDecision, ClientInfo, CreateSessionParams, EventKind, HealthResult, InitializeParams,
-    MessageRole, PROTOCOL_VERSION, RequestId, RpcRequest, TurnResultStatus, capabilities, methods,
-    tools,
+    ApprovalDecision, EventKind, HealthResult, MessageRole, RequestId, RpcRequest,
+    TurnResultStatus, methods, tools,
 };
 
-const AUTH_TOKEN: &str = "secret-token";
-
-fn temp_root() -> PathBuf {
-    let root = std::env::temp_dir().join(format!(
-        "opencreative-pipeline-test-{}",
-        uuid::Uuid::new_v4()
-    ));
-    fs::create_dir_all(&root).expect("临时目录");
-    root
-}
-
-async fn setup_session(root: &std::path::Path) -> (Store, PathBuf, String) {
-    let project_path = root.join("project");
-    fs::create_dir_all(&project_path).expect("项目目录");
-    fs::write(project_path.join("hello.txt"), "你好，世界").expect("写入测试文件");
-    let store = Store::open(root.join("core.db")).await.expect("打开存储");
-    let project = store
-        .add_project(
-            project_path.to_string_lossy().into_owned(),
-            "demo".to_owned(),
+fn allow_command_policy() -> RulePolicyEvaluator {
+    RulePolicyEvaluator::new(default_code_rules()).with_rule(
+        PolicyRule::tool(
+            "test:allow_command",
+            tools::RUN_COMMAND,
+            PolicyAction::Allow,
+            "测试允许命令",
         )
-        .await
-        .expect("注册项目");
-    let session = store
-        .create_session(CreateSessionParams {
-            project_id: project.id,
-            title: "pipeline".to_owned(),
-            cwd: None,
-            worktree: None,
-        })
-        .await
-        .expect("创建会话");
-    (store, project_path, session.id)
-}
-
-fn tool_response(call_id: &str, tool_name: &str, arguments: &str) -> ChatResponse {
-    ChatResponse {
-        content: None,
-        tool_calls: vec![ProviderToolCall {
-            id: call_id.to_owned(),
-            name: tool_name.to_owned(),
-            arguments: arguments.to_owned(),
-        }],
-        usage: Default::default(),
-    }
-}
-
-fn final_response(content: &str) -> ChatResponse {
-    ChatResponse {
-        content: Some(content.to_owned()),
-        tool_calls: Vec::new(),
-        usage: Default::default(),
-    }
-}
-
-async fn initialized_state(service: &CoreService) -> ConnectionState {
-    let mut state = ConnectionState::default();
-    let response = service
-        .handle(
-            &mut state,
-            RpcRequest::from_params(
-                RequestId::Integer(1),
-                methods::INITIALIZE,
-                &InitializeParams {
-                    protocol_version: PROTOCOL_VERSION.to_owned(),
-                    client: ClientInfo {
-                        name: "pipeline-test".to_owned(),
-                        version: "0.1.0".to_owned(),
-                    },
-                    capabilities: vec![
-                        capabilities::AGENT_TURN.to_owned(),
-                        capabilities::TOOL_APPROVAL.to_owned(),
-                    ],
-                    auth_token: AUTH_TOKEN.to_owned(),
-                },
-            )
-            .expect("初始化请求"),
-        )
-        .await;
-    assert!(response.error.is_none(), "initialize 应成功");
-    state
+        .with_priority(10),
+    )
 }
 
 #[tokio::test]
 async fn sandboxed_config_fails_closed_for_tool_execution() {
-    let root = temp_root();
-    let (store, _project_path, session_id) = setup_session(&root).await;
-    let config = ConfigService::new(Arc::new(store.clone()), Arc::new(DefaultConfigValidator));
+    let root = temp_root("opencreative-harness-pipeline");
+    let (repositories, session_id) = setup_session(&root).await;
+    let config = ConfigService::new(
+        repositories.configs.clone(),
+        Arc::new(DefaultConfigValidator),
+    );
     config
         .set(ConfigWrite {
             config_key: KEY_EXECUTION_ENVIRONMENT.to_owned(),
@@ -132,11 +65,11 @@ async fn sandboxed_config_fails_closed_for_tool_execution() {
         ),
         final_response("已处理"),
     ]));
-    let driver = AgentDriver::new(
-        store.clone(),
+    let driver = StateMachineAgentLoop::new(
+        repositories.clone(),
         provider as Arc<dyn ChatProvider>,
         Arc::new(InMemoryToolRegistry::builtin_code()),
-        Arc::new(PolicyEngine::default_code().with_rule(tools::RUN_COMMAND, PolicyAction::Allow)),
+        Arc::new(allow_command_policy()),
         Arc::new(AutoApprovalGateway::new(ApprovalDecision::Allow)),
         Arc::new(HarnessSettings::default()),
     );
@@ -148,7 +81,11 @@ async fn sandboxed_config_fails_closed_for_tool_execution() {
     assert_eq!(result.status, TurnResultStatus::Completed);
     assert_eq!(result.final_response, "已处理");
 
-    let messages = store.list_messages(&session_id).await.expect("读取消息");
+    let messages = repositories
+        .messages
+        .list_messages(&session_id)
+        .await
+        .expect("读取消息");
     let tool_message = messages
         .iter()
         .find(|message| message.role == MessageRole::Tool)
@@ -158,7 +95,8 @@ async fn sandboxed_config_fails_closed_for_tool_execution() {
         "应明确报告沙箱不可用，实际：{}",
         tool_message.content
     );
-    let events = store
+    let events = repositories
+        .events
         .list_events(&session_id, 0, 100)
         .await
         .expect("读取事件");
@@ -174,11 +112,15 @@ async fn sandboxed_config_fails_closed_for_tool_execution() {
 
 #[tokio::test]
 async fn health_reports_configured_execution_environment() {
-    let root = temp_root();
-    let (store, _project_path, _session_id) = setup_session(&root).await;
-    let service = CoreService::new(store.clone(), AUTH_TOKEN, "0.1.0").expect("创建服务");
+    let root = temp_root("opencreative-harness-pipeline");
+    let (repositories, _session_id) = setup_session(&root).await;
+    let service =
+        CoreService::new(repositories.clone(), TEST_AUTH_TOKEN, "0.1.0").expect("创建服务");
     let mut state = initialized_state(&service).await;
-    let config = ConfigService::new(Arc::new(store.clone()), Arc::new(DefaultConfigValidator));
+    let config = ConfigService::new(
+        repositories.configs.clone(),
+        Arc::new(DefaultConfigValidator),
+    );
     config
         .set(ConfigWrite {
             config_key: KEY_EXECUTION_ENVIRONMENT.to_owned(),
@@ -206,18 +148,28 @@ async fn health_reports_configured_execution_environment() {
 
 #[tokio::test]
 async fn policy_deny_and_schema_validation_block_execution() {
-    let root = temp_root();
-    let (store, _project_path, session_id) = setup_session(&root).await;
+    let root = temp_root("opencreative-harness-pipeline");
+    let (repositories, session_id) = setup_session(&root).await;
+    fs::write(root.join("project").join("hello.txt"), "你好，世界").expect("写入测试文件");
 
     let provider = Arc::new(MockProvider::new(vec![
         tool_response("call_read", tools::READ_FILE, r#"{"path":"hello.txt"}"#),
         final_response("策略拒绝"),
     ]));
-    let driver = AgentDriver::new(
-        store.clone(),
+    let deny_policy = RulePolicyEvaluator::new(default_code_rules()).with_rule(
+        PolicyRule::tool(
+            "test:deny_read",
+            tools::READ_FILE,
+            PolicyAction::Deny,
+            "测试拒绝读取",
+        )
+        .with_priority(10),
+    );
+    let driver = StateMachineAgentLoop::new(
+        repositories.clone(),
         provider as Arc<dyn ChatProvider>,
         Arc::new(InMemoryToolRegistry::builtin_code()),
-        Arc::new(PolicyEngine::default_code().with_rule(tools::READ_FILE, PolicyAction::Deny)),
+        Arc::new(deny_policy),
         Arc::new(AutoApprovalGateway::new(ApprovalDecision::Allow)),
         Arc::new(HarnessSettings::default()),
     );
@@ -226,13 +178,18 @@ async fn policy_deny_and_schema_validation_block_execution() {
         .run_turn(&session_id, "读取文件".to_owned(), cancel_rx)
         .await
         .expect("turn 完成");
-    let messages = store.list_messages(&session_id).await.expect("读取消息");
+    let messages = repositories
+        .messages
+        .list_messages(&session_id)
+        .await
+        .expect("读取消息");
     let tool_message = messages
         .iter()
         .find(|message| message.role == MessageRole::Tool)
         .expect("工具消息");
     assert!(tool_message.content.contains("策略禁止"));
-    let events = store
+    let events = repositories
+        .events
         .list_events(&session_id, 0, 100)
         .await
         .expect("读取事件");
@@ -253,11 +210,11 @@ async fn policy_deny_and_schema_validation_block_execution() {
         ),
         final_response("参数错误"),
     ]));
-    let driver = AgentDriver::new(
-        store.clone(),
+    let driver = StateMachineAgentLoop::new(
+        repositories.clone(),
         provider as Arc<dyn ChatProvider>,
         Arc::new(InMemoryToolRegistry::builtin_code()),
-        Arc::new(PolicyEngine::default_code()),
+        Arc::new(RulePolicyEvaluator::new(default_code_rules())),
         Arc::new(AutoApprovalGateway::new(ApprovalDecision::Allow)),
         Arc::new(HarnessSettings::default()),
     );
@@ -266,7 +223,11 @@ async fn policy_deny_and_schema_validation_block_execution() {
         .run_turn(&session_id, "读取文件".to_owned(), cancel_rx)
         .await
         .expect("turn 完成");
-    let messages = store.list_messages(&session_id).await.expect("读取消息");
+    let messages = repositories
+        .messages
+        .list_messages(&session_id)
+        .await
+        .expect("读取消息");
     let last_tool_message = messages
         .iter()
         .rev()
@@ -387,89 +348,4 @@ async fn provider_sse_bridge_handles_crlf_comments_multiline_and_split_chunks() 
         .expect("SSE 流应建立");
     let response = collect_response(stream).await.expect("SSE 流应解析成功");
     assert_eq!(response.content.as_deref(), Some("你好"));
-}
-
-#[tokio::test]
-async fn recovery_terminates_incomplete_runs_and_is_idempotent() {
-    let root = temp_root();
-    let (store, _project_path, session_id) = setup_session(&root).await;
-    store
-        .repositories()
-        .run_snapshots
-        .save(RunSnapshot::new(
-            "run-crash",
-            &session_id,
-            "turn-crash",
-            "awaiting_model",
-            2,
-            vec![],
-            1_000,
-        ))
-        .await
-        .expect("写入未完成快照");
-
-    let service = CoreService::new(store.clone(), AUTH_TOKEN, "0.1.0").expect("创建服务");
-    let report = service.recover_turns().await.expect("执行恢复");
-    assert_eq!(report.recovered.len(), 1);
-    assert_eq!(report.recovered[0].run_id, "run-crash");
-
-    let snapshot = store
-        .load_run_snapshot("run-crash")
-        .await
-        .expect("读取快照")
-        .expect("快照存在");
-    assert!(snapshot.completed);
-    assert_eq!(
-        snapshot.failure_reason.as_deref(),
-        Some("recovered_after_crash")
-    );
-    let events = store
-        .list_events(&session_id, 0, 100)
-        .await
-        .expect("读取事件");
-    assert!(events.events.iter().any(|event| {
-        event.kind == EventKind::TurnFailed
-            && event
-                .payload
-                .get("reason")
-                .and_then(serde_json::Value::as_str)
-                == Some("recovered_after_crash")
-    }));
-    let second = service.recover_turns().await.expect("再次恢复");
-    assert!(second.recovered.is_empty());
-}
-
-#[tokio::test]
-async fn tool_result_policy_spills_large_output() {
-    let root = temp_root();
-    let (store, _project_path, _session_id) = setup_session(&root).await;
-    let repos = store.repositories().clone();
-    let policy = DefaultToolResultPolicy::new(16, Some(repos.spills.clone()));
-    let full_content = "A".repeat(200);
-    let output = policy
-        .apply(
-            "session-1".to_owned(),
-            "grep".to_owned(),
-            oc_core::harness::ToolOutput {
-                content: full_content.clone(),
-                is_error: false,
-            },
-        )
-        .await
-        .expect("结果治理成功");
-    assert!(output.content.contains("spill:"));
-    let spill_id = output
-        .content
-        .split("spill:")
-        .nth(1)
-        .and_then(|rest| rest.split(']').next())
-        .expect("包含 spill 引用")
-        .to_owned();
-    let stored = repos
-        .spills
-        .load(&spill_id)
-        .await
-        .expect("读取溢出")
-        .expect("溢出存在");
-    assert_eq!(stored, full_content);
 }

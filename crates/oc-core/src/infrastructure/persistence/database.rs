@@ -33,7 +33,7 @@ pub struct SqliteDatabase {
 
 impl SqliteDatabase {
     /// 打开或创建 SQLite 文件数据库并执行全部迁移。
-    pub async fn connect(path: impl AsRef<Path>) -> Result<Self, StoreError> {
+    pub async fn open(path: impl AsRef<Path>) -> Result<Self, StoreError> {
         let path = path.as_ref();
         if path == Path::new(":memory:") {
             return Self::open_in_memory().await;

@@ -41,7 +41,7 @@
 | 项目 | 证据路径 | 限流/熔断/重试设计 | 成本/用量设计 | 依赖与测试 | 借鉴与不采用 |
 |---|---|---|---|---|---|
 | **rig** | `references/rig/crates/rig-core/src/provider_response.rs`、`references/rig/crates/rig-core/src/provider_response/tests.rs`、`references/rig/xtask/src/cassette/spend.rs` | `FailureClass` 把 `rate_limit_error`/`rate_limit_exceeded`/`too_many_requests`/`slow_down`/`resource_exhausted`/`ThrottlingException` 与 HTTP 429 统一分类；`RetryAfter` 区分延迟与 HTTP 日期并随错误传播 | cassette 花费预算与超预算检查；usage 与请求回放分离 | Rust；`rig-core` 自建响应分类；测试覆盖 Retry-After 保留与花费阈值 | **采用**错误分类、Retry-After 传播、预算/花费可度量思想；不复制其源码与 cassette 结构 |
-| **codex** | `references/codex/codex-rs/codex-api/src/telemetry.rs`、`references/codex/codex-rs/codex-api/src/files_retry_tests.rs`、`references/codex/codex-rs/codex-api/src/sse/responses_error_tests.rs` | `codex_client::RetryPolicy` + `run_with_retry` 逐次尝试遥测；Retry-After 支持毫秒/秒/HTTP-date 与 `x-ms-retry-after-ms`；terminal/quota/policy 错误不因 retry 头变为可重试；`ResponseEvent::RateLimits` | 逐次尝试遥测可关联 provider/model/错误分类 | Rust；codex-api/codex-client 分层；测试覆盖 header 优先级、畸形值、容量/overload 分类 | **采用**错误头优先、仅对可恢复错误重试、逐次尝试可观测；HTTP-date 解析列为后续增强（需引入成熟 HTTP 日期解析 crate） |
+| **codex** | `references/codex/codex-rs/codex-api/src/telemetry.rs`、`references/codex/codex-rs/codex-api/src/files_retry_tests.rs`、`references/codex/codex-rs/codex-api/src/sse/responses_error_tests.rs` | `codex_client::RetryPolicy` + `run_with_retry` 逐次尝试遥测；Retry-After 支持毫秒/秒/HTTP-date 与 `x-ms-retry-after-ms`；terminal/quota/policy 错误不因 retry 头变为可重试；`ResponseEvent::RateLimits` | 逐次尝试遥测可关联 provider/model/错误分类 | Rust；codex-api/codex-client 分层；测试覆盖 header 优先级、畸形值、容量/overload 分类 | **采用**错误头优先、仅对可恢复错误重试、逐次尝试可观测；Retry-After HTTP-date 复用 `httpdate 1.0.3` 并补齐 `x-ms-retry-after-ms` |
 | **goose** | `references/goose/crates/oi-kit-providers/src/http_status.rs`、`references/goose/crates/oi-kit-provider-types/src/retry.rs`、`references/goose/crates/oi-kit-provider-types/src/canonical.rs` | `extract_retry_after` 优先 body `error.metadata.retry_after_seconds`，回退 RFC7231 秒/HTTP-date，`MAX_RETRY_AFTER_SECS=3600` 截断；`RetryConfig` 指数退避 + 0.8~1.2 抖动；`ProviderError::RateLimitExceeded { retry_delay }` | `Pricing`/`canonical.cost` 保存 input/output/cache_read/cache_write，未知模型以 `None` 区分，不假设价格 | Rust；`http_status.rs` 单测覆盖负数/非数字/超大值/无限值；`retry.rs` 覆盖 should_retry | **采用**Retry-After 上限截断、Pricing 可缺失语义、未知价格不伪装为 0；不采用随机抖动（离线可复现优先）与 body 优先于 header 的顺序 |
 | **opencode** | `references/opencode/packages/core/src/websearch.ts`、`references/opencode/packages/util/src/retry.ts`、`references/opencode/packages/data/core/src/honeycomb-backfill.ts` | per-provider cooldown map：429 使用 Retry-After/cooldown，402/432 进入 15 分钟 quota cooldown，选择时跳过冷却 provider；`retry(operation, { attempts, delay, backoff, retryIf })` + `isTransientError` | 成本以 microcents 整数列存储，避免浮点账单漂移 | TypeScript；测试覆盖 cooldown 过期、随机/顺序选择、重试谓词 | **采用**cooldown/熔断状态机与 micro 单位整数记账；不采用其 websearch 专用 cooldown 与随机选择（provider 层只做确定性重试） |
 | **pi** | `references/pi/packages/ai/src/telemetry.ts`、`references/pi/packages/agent/src/agent.ts`、`references/pi/packages/ai/catalog/sources/vercel-ai-gateway.ts` | `maxRetryDelayMs` 限制 provider 建议延迟；代理层统一重试/延迟约束 | `pi.ai.cost` counter 与 usage `{input, output, cacheRead, cacheWrite, total}`；目录把 `$/token` 转 `$/M token` 并处理区间价 | TypeScript；telemetry 单测覆盖 pending/deferred 不计入 | **采用**cost counter 指标、延迟上限、USD/百万 token 统一单位；缓存 token 字段与区间价列为后续模型目录增强 |
@@ -79,6 +79,7 @@
 | 熔断 | `failsafe` | `1.3.0`，MIT，Dmexe 老牌实现；支持连续失败/成功率窗口，测试通过 thread-local `MockClock` 控时 | 半开阶段允许多个请求同时探测，无 CAS 探测门控；时间源依赖 thread-local mock 且含内部 unsafe | 不采用；半开并发语义不满足要求 |
 | 熔断 | `reliakit-circuit` | `1.1.0`，MIT，零依赖 `no_std`，clock-agnostic，使用外部传入 `now: u64` | 单值状态机需外部加锁；半开阶段无探测名额限制，仅连续成功阈值 | 不采用；并发探测门控不足 |
 | 重试 | 现有 `RetryPolicy` / `ExponentialBackoffRetry` | 项目内已有，已审核的 rig 风格接口；支持 `Retry-After` 与确定性抖动 | 需要重试策略接入配置、`max_attempts`/基准/上限校验；不替换公共接口 | **保留并配置化**；不引入 `backoff`/`tokio-retry`，因为两者无法自然融合 Provider 错误分类与 `Retry-After` 截断，替换会造成公共 API 破坏 |
+| Retry-After HTTP-date | `httpdate` | `1.0.3`，MIT OR Apache-2.0；Codex/Rig 已在生产路径采用 | 解析 RFC HTTP-date；毫秒时间差与项目时钟/测试可解耦 | **采用**；配合 `x-ms-retry-after-ms` 与秒级 `retry-after` 优先级 |
 | 成本 | 领域计算 + `ModelCatalog` | 无外部依赖 | 目录已有 `input_cost_per_million`/`output_cost_per_million`；模型定价是领域语义而非通用算法 | **领域实现** `CatalogCostCalculator` + `InMemoryCostLedger`，不引入计价框架 |
 
 ## 4. 目标设计
@@ -188,7 +189,7 @@ RateLimitedProvider
 - 不引入 `backoff`/`tokio-retry` 替换现有 `RetryPolicy`：需要保留 `Retry-After` 截断与 Provider 错误分类，替换收益低于公共 API 兼容成本。
 - 不实现跨进程/持久化配额与账单表：当前范围先落地进程内限流/熔断与 `CostLedger` 端口；模型调用持久化、按会话/日/项目汇总与预算硬限制留后续 H6/数据库演进。
 - 不默认启用模型 fallback 或跨 Provider 自动切换：方案明确要求默认不静默切换；限流/熔断错误返回可诊断分类，由上层显式配置降级策略。
-- 不实现 HTTP-date 形式的 Retry-After 与 `x-ms-retry-after-ms`：需要为日期解析引入成熟 crate（如 `httpdate`）并同步协议契约测试，列入后续重试增强项。
+- Retry-After HTTP-date 与 `x-ms-retry-after-ms` 已按 Codex/Rig 实证落地：引入 `httpdate =1.0.3`，并补充秒/日期/毫秒头优先级与过去时间回退测试（见 `docs/research/20261225-component-reuse-audit.md`）。
 
 ## 7. 决策与确认
 

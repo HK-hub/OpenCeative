@@ -2,7 +2,9 @@
 
 use std::sync::Arc;
 
-use super::ports::{ConfigStore, ConfigValidator};
+use crate::domain::repositories::ConfigRepository;
+
+use super::ports::ConfigValidator;
 use super::types::{
     ConfigDefinition, ConfigError, ConfigFilter, ConfigHistoryEntry, ConfigScopeType, ConfigValue,
     ConfigWrite,
@@ -12,14 +14,14 @@ use super::validator::validate_scope;
 /// 配置中心应用服务；CLI、GUI、SDK 共用同一套校验/解析/审计能力。
 #[derive(Clone)]
 pub struct ConfigService {
-    pub(super) store: Arc<dyn ConfigStore>,
+    pub(super) configs: Arc<dyn ConfigRepository>,
     validator: Arc<dyn ConfigValidator>,
 }
 
 impl ConfigService {
     /// 创建配置服务。
-    pub fn new(store: Arc<dyn ConfigStore>, validator: Arc<dyn ConfigValidator>) -> Self {
-        Self { store, validator }
+    pub fn new(configs: Arc<dyn ConfigRepository>, validator: Arc<dyn ConfigValidator>) -> Self {
+        Self { configs, validator }
     }
 
     /// 列出配置定义。
@@ -27,12 +29,12 @@ impl ConfigService {
         &self,
         filter: ConfigFilter,
     ) -> Result<Vec<ConfigDefinition>, ConfigError> {
-        self.store.list_definitions(filter).await
+        self.configs.list_definitions(filter).await
     }
 
     /// 读取单个配置定义。
     pub async fn get_definition(&self, config_key: &str) -> Result<ConfigDefinition, ConfigError> {
-        self.store
+        self.configs
             .get_definition(config_key)
             .await?
             .ok_or_else(|| ConfigError::DefinitionNotFound(config_key.to_owned()))
@@ -42,7 +44,7 @@ impl ConfigService {
     pub async fn set(&self, write: ConfigWrite) -> Result<ConfigValue, ConfigError> {
         let definition = self.get_definition(&write.config_key).await?;
         self.validator.validate(&definition, &write)?;
-        self.store.set_value(write).await
+        self.configs.set_value(write).await
     }
 
     /// 删除作用域覆盖值；不存在时返回 `false`。
@@ -57,7 +59,7 @@ impl ConfigService {
             return Err(ConfigError::ReadOnly(config_key.to_owned()));
         }
         validate_scope(&scope_type, scope_id)?;
-        self.store
+        self.configs
             .delete_value(config_key, scope_type, scope_id)
             .await
     }
@@ -69,6 +71,6 @@ impl ConfigService {
         limit: u32,
     ) -> Result<Vec<ConfigHistoryEntry>, ConfigError> {
         self.get_definition(config_key).await?;
-        self.store.history(config_key, limit).await
+        self.configs.history(config_key, limit).await
     }
 }

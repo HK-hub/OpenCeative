@@ -52,8 +52,9 @@ async fn start_turn(
 #[tokio::test]
 async fn driver_records_catalog_cost_for_model_calls() {
     let root = temp_root("opencreative-provider-cost");
-    let (store, session_id) = setup_session(&root).await;
-    let claim = store
+    let (repositories, session_id) = setup_session(&root).await;
+    let claim = repositories
+        .controllers
         .claim_controller(&session_id, "client-a")
         .await
         .expect("申请 controller");
@@ -63,7 +64,7 @@ async fn driver_records_catalog_cost_for_model_calls() {
         "完成", 1_000, 500,
     )]));
     let service = CoreService::with_provider(
-        store,
+        repositories,
         TEST_AUTH_TOKEN,
         "0.1.0",
         provider as Arc<dyn ChatProvider>,
@@ -87,8 +88,9 @@ async fn driver_records_catalog_cost_for_model_calls() {
 #[tokio::test]
 async fn unknown_model_usage_is_marked_without_fake_cost() {
     let root = temp_root("opencreative-provider-cost-unknown");
-    let (store, session_id) = setup_session(&root).await;
-    let claim = store
+    let (repositories, session_id) = setup_session(&root).await;
+    let claim = repositories
+        .controllers
         .claim_controller(&session_id, "client-a")
         .await
         .expect("申请 controller");
@@ -102,7 +104,7 @@ async fn unknown_model_usage_is_marked_without_fake_cost() {
         ..HarnessSettings::default()
     };
     let service = CoreService::with_provider_and_settings(
-        store,
+        repositories,
         TEST_AUTH_TOKEN,
         "0.1.0",
         provider as Arc<dyn ChatProvider>,
@@ -123,8 +125,9 @@ async fn unknown_model_usage_is_marked_without_fake_cost() {
 #[tokio::test]
 async fn manual_compaction_summary_usage_is_recorded_in_cost_ledger() {
     let root = temp_root("opencreative-provider-cost-compact");
-    let (store, session_id) = setup_session(&root).await;
-    let claim = store
+    let (repositories, session_id) = setup_session(&root).await;
+    let claim = repositories
+        .controllers
         .claim_controller(&session_id, "client-a")
         .await
         .expect("申请 controller");
@@ -136,7 +139,8 @@ async fn manual_compaction_summary_usage_is_recorded_in_cost_ledger() {
         (MessageRole::User, "保留问题".to_owned()),
         (MessageRole::Assistant, "保留回答".to_owned()),
     ] {
-        store
+        repositories
+            .messages
             .append_message(&session_id, role, content, Vec::new(), None)
             .await
             .expect("写入消息");
@@ -152,7 +156,7 @@ async fn manual_compaction_summary_usage_is_recorded_in_cost_ledger() {
         ..HarnessSettings::default()
     };
     let service = CoreService::with_provider_and_settings(
-        store,
+        repositories,
         TEST_AUTH_TOKEN,
         "0.1.0",
         provider as Arc<dyn ChatProvider>,

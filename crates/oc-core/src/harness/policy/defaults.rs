@@ -1,0 +1,57 @@
+//! code 模式默认策略规则。
+//!
+//! 只读工具默认放行；写入、删除、移动与命令执行默认进入审批；
+//! 未知工具继续按风险等级兜底，高风险不会静默放行。
+
+use oc_protocol::tools;
+
+use super::rules::PolicyRule;
+use super::types::PolicyAction;
+
+const DEFAULT_PRIORITY: i32 = 0;
+const READ_ONLY_TOOLS: [&str; 5] = [
+    tools::READ_FILE,
+    tools::LIST_DIR,
+    tools::GLOB,
+    tools::GREP,
+    tools::TODO_WRITE,
+];
+const MUTATING_TOOLS: [&str; 5] = [
+    tools::WRITE_FILE,
+    tools::EDIT_FILE,
+    tools::DELETE_FILE,
+    tools::MOVE_FILE,
+    tools::RUN_COMMAND,
+];
+
+/// 构造 code 模式默认声明式规则集合。
+pub fn default_code_rules() -> Vec<PolicyRule> {
+    let mut rules = default_rules(&READ_ONLY_TOOLS, PolicyAction::Allow, "只读工具");
+    rules.extend(default_rules(
+        &MUTATING_TOOLS,
+        PolicyAction::Ask,
+        "变更型工具",
+    ));
+    rules
+}
+
+fn default_rules(tools: &[&str], action: PolicyAction, kind: &str) -> Vec<PolicyRule> {
+    tools
+        .iter()
+        .enumerate()
+        .map(|(index, tool)| {
+            let prefix = match action {
+                PolicyAction::Allow => "default:allow",
+                PolicyAction::Ask => "default:ask",
+                PolicyAction::Deny => "default:deny",
+            };
+            let reason = match action {
+                PolicyAction::Allow => format!("{kind} {tool} 默认放行"),
+                PolicyAction::Ask => format!("{kind} {tool} 需要人工审批"),
+                PolicyAction::Deny => format!("{kind} {tool} 默认拒绝"),
+            };
+            PolicyRule::tool(format!("{prefix}:{index}:{tool}"), *tool, action, reason)
+                .with_priority(DEFAULT_PRIORITY)
+        })
+        .collect()
+}

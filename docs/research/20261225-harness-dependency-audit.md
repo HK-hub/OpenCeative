@@ -27,13 +27,13 @@
 
 | 组件 | 保留理由 |
 |---|---|
-| `provider/retry.rs`（`RetryPolicy`/`RetryingProvider`） | 核心约 60 行，深度耦合 `ProviderError` 分类、`Retry-After` 覆盖、可注入 `Clock` 的确定性抖动与取消语义；`backon`/`tokio-retry` 无法在不自定义 Backoff 实现的情况下保留这些语义，且回放/测试需要确定性。后续扩展限流/熔断时再评估引入 `backon` 或 `tower` 中间件。 |
-| `context.rs` `ApproxTokenEstimator` | 设计文档（`06-上下文压缩与记忆.md`）明确为“近似 fallback”，且已有 `TokenEstimator` 可替换端口；精确 tokenizer 需按 Provider 选择（OpenAI/Anthropic 词表不同），列为 H3 待补项（如 `tiktoken-rs` + Anthropic tokenizer），不是重复实现已有轮子。 |
+| `provider/retry.rs`（`RetryPolicy`/`RetryingProvider`） | 深度耦合 `ProviderError` 分类、`Retry-After` 覆盖、可注入 `Clock` 的确定性抖动与取消语义；Codex/Goose/DeepSeek 也采用同类领域策略。限流与熔断已分别改用成熟 crate `governor 0.10.4` 与 `atomic-circuit-breaker 16.0.0`，重试保留 port 适配。 |
+| `context` Token 估算 | 已替换为 `TiktokenTokenEstimator`（Goose 已验证的 `tiktoken-rs 0.12.1` `o200k_base` + `lru 0.19.2` 有界缓存）；`TokenEstimator` 端口保留用于后续 Anthropic/厂商 tokenizer。 |
 | `policy.rs` / `tools.rs` 工作区路径边界 | `canonicalize` + 拒绝 `..` + 逐级解析缺失路径 + 前缀校验是安全不变量本身，依赖标准库最可控；第三方路径库不能替代该安全策略。 |
 | `driver.rs`、`compaction.rs`、`approval.rs`、`tool_executor.rs`、`mcp/` | 领域状态机、审批绑定、压缩/切点算法、工具执行管线与 MCP 配置/会话缓存是产品差异化逻辑，非通用基础件。 |
 | `telemetry.rs` 内存遥测 | 按路线图 H6 迁移 OTel；当前保留内存实现与 `TelemetrySink` 端口，避免在未接 OTel 前引入重型依赖。 |
 | `tool_executor.rs` `arguments_digest` | 使用 `ring` 做 SHA-256，5 行十六进制编码不构成“造轮子”；保持与审批绑定摘要格式稳定。 |
-| `transport.rs` `parse_retry_after_ms` | 仅解析 delta-seconds，未自研 HTTP-date 解析器；后续可引入 `httpdate` 补齐日期格式（记录为后续改进）。 |
+| `transport.rs` Retry-After 解析 | 复用 Codex/Rig 已验证的 `httpdate 1.0.3`，支持秒、HTTP-date 与 `x-ms-retry-after-ms`；不保留手写日期解析。 |
 
 ## 关键验证
 
@@ -46,6 +46,6 @@
 
 - 不复制任何第三方源码；仅通过公开 API 使用上述 crate。
 - `jsonschema` 仅启用本地校验能力（默认特性关闭），不启用 HTTP/文件 `$ref` 解析，避免工具 schema 触发外部网络请求。
-- 后续改进（不阻塞当前）：精确 tokenizer 适配器（H3）、`Retry-After` HTTP-date 支持、OTel 迁移（H6）。
+- 后续改进（不阻塞当前）：Anthropic/厂商专属 tokenizer 适配器（H3）、OTel 迁移（H6）；Token 估算与 Retry-After HTTP-date 已分别按 Goose 与 Codex/Rig 实证落地。
 - 后续升级：`grep`/`glob` 的 `globset`/`walkdir` 方案已进一步替换为 ripgrep 引擎（`ignore` + `grep-searcher` + `grep-regex`），详见 `docs/research/20261225-ripgrep-search-tools.md`。
 - 目录说明：本记录中的 `harness/tools.rs`、`policy.rs`、`tool_executor.rs` 等路径为审计当时路径；全量目录化重构后分别迁移到 `harness/tools/<tool>/`、`harness/policy/`、`harness/tool_executor/` 等目录，文件职责与依赖替换结论不变，见 `docs/research/20261225-harness-module-refactor.md`。

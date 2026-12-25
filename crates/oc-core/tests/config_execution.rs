@@ -5,14 +5,13 @@ mod common;
 use std::sync::Arc;
 
 use common::config_support::{SEED_EXECUTION_ENVIRONMENT, TEST_ACTOR, service_for, write};
+use common::in_memory_repositories;
 use oc_core::harness::{
     CancelToken, ExecutionCapabilities, ExecutionEnvironment, ExecutionEnvironmentError,
     ExecutionEnvironmentKind, ExecutionEnvironmentRegistry, ExecutionEnvironmentResolver,
     ExecutionFuture, ExecutionHandle, ExecutionRequest, PreparedExecution,
 };
-use oc_core::{
-    ConfigResolver, ConfigScopeType, ConfigWrite, EffectiveScope, ResolvedConfig, Store,
-};
+use oc_core::{ConfigResolver, ConfigScopeType, ConfigWrite, EffectiveScope, ResolvedConfig};
 use serde_json::json;
 
 /// 可用的假沙箱实现，仅用于验证解析器在注册可用后端后的路由结果。
@@ -60,8 +59,8 @@ impl ExecutionEnvironment for AvailableSandbox {
 
 #[tokio::test]
 async fn execution_environment_resolver_reads_database_config() {
-    let store = Store::open_in_memory().await.expect("内存库可打开");
-    let service = Arc::new(service_for(&store));
+    let repositories = in_memory_repositories().await;
+    let service = Arc::new(service_for(&repositories));
 
     let registry = Arc::new(ExecutionEnvironmentRegistry::builtin());
     let resolver = ExecutionEnvironmentResolver::new(
@@ -104,8 +103,9 @@ async fn execution_environment_resolver_reads_database_config() {
     assert_eq!(sandboxed.kind(), ExecutionEnvironmentKind::Sandboxed);
     assert!(sandboxed.capabilities().available);
 
-    store
-        .config_set_value(ConfigWrite {
+    repositories
+        .configs
+        .set_value(ConfigWrite {
             config_key: SEED_EXECUTION_ENVIRONMENT.to_owned(),
             scope_type: ConfigScopeType::Project,
             scope_id: "p-corrupt".to_owned(),
@@ -136,8 +136,8 @@ async fn execution_environment_resolver_reads_database_config() {
 
 #[tokio::test]
 async fn config_resolver_trait_object_returns_typed_snapshot() {
-    let store = Store::open_in_memory().await.expect("内存库可打开");
-    let service = service_for(&store);
+    let repositories = in_memory_repositories().await;
+    let service = service_for(&repositories);
     let resolver: Arc<dyn ConfigResolver> = Arc::new(service);
     let resolved: ResolvedConfig = resolver
         .resolve(SEED_EXECUTION_ENVIRONMENT, &EffectiveScope::default())

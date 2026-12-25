@@ -4,7 +4,6 @@ use std::sync::Arc;
 
 use super::response::{rpc_error, store_error_response};
 use super::state::{ConnectionState, CoreInitError};
-use crate::Store;
 use crate::config::CoreConfig;
 use crate::config_system::{ConfigService, DefaultConfigValidator};
 use crate::constants::error_message;
@@ -36,12 +35,12 @@ pub struct CoreService {
 impl CoreService {
     /// 使用未配置 Provider 的默认 Harness 创建 Core 服务。
     pub fn new(
-        store: Store,
+        repositories: Repositories,
         auth_token: impl Into<String>,
         server_version: impl Into<String>,
     ) -> Result<Self, CoreInitError> {
         Self::with_provider(
-            store,
+            repositories,
             auth_token,
             server_version,
             Arc::new(UnconfiguredProvider),
@@ -50,43 +49,46 @@ impl CoreService {
 
     /// 使用指定 Provider 和默认分页/工具策略创建 Core 服务。
     pub fn with_provider(
-        store: Store,
+        repositories: Repositories,
         auth_token: impl Into<String>,
         server_version: impl Into<String>,
         provider: Arc<dyn ChatProvider>,
     ) -> Result<Self, CoreInitError> {
         let config = CoreConfig::new(auth_token, server_version);
-        Self::with_config_and_provider(store, config, provider)
+        Self::with_config_and_provider(repositories, config, provider)
     }
 
     /// 使用指定 Provider 与显式 HarnessSettings 创建 Core 服务。
     pub fn with_provider_and_settings(
-        store: Store,
+        repositories: Repositories,
         auth_token: impl Into<String>,
         server_version: impl Into<String>,
         provider: Arc<dyn ChatProvider>,
         settings: HarnessSettings,
     ) -> Result<Self, CoreInitError> {
         let config = CoreConfig::new(auth_token, server_version);
-        Self::build(store, config, provider, settings)
+        Self::build(repositories, config, provider, settings)
     }
 
     /// 使用显式 CoreConfig 与未配置 Provider 创建服务。
-    pub fn with_config(store: Store, config: CoreConfig) -> Result<Self, CoreInitError> {
-        Self::with_config_and_provider(store, config, Arc::new(UnconfiguredProvider))
+    pub fn with_config(
+        repositories: Repositories,
+        config: CoreConfig,
+    ) -> Result<Self, CoreInitError> {
+        Self::with_config_and_provider(repositories, config, Arc::new(UnconfiguredProvider))
     }
 
     /// 使用显式 CoreConfig 与指定 Provider 创建服务。
     pub fn with_config_and_provider(
-        store: Store,
+        repositories: Repositories,
         config: CoreConfig,
         provider: Arc<dyn ChatProvider>,
     ) -> Result<Self, CoreInitError> {
-        Self::build(store, config, provider, HarnessSettings::default())
+        Self::build(repositories, config, provider, HarnessSettings::default())
     }
 
     fn build(
-        store: Store,
+        repositories: Repositories,
         config: CoreConfig,
         provider: Arc<dyn ChatProvider>,
         settings: HarnessSettings,
@@ -94,14 +96,13 @@ impl CoreService {
         config.validate()?;
         let approvals = Arc::new(ApprovalBroker::new());
         let harness = Harness::new(
-            &store,
+            &repositories,
             provider,
             settings,
             Arc::clone(&approvals) as Arc<dyn ApprovalGateway>,
         )?;
-        let repositories = store.repositories().clone();
         let config_service = Arc::new(ConfigService::new(
-            Arc::new(store),
+            repositories.configs.clone(),
             Arc::new(DefaultConfigValidator),
         ));
         Ok(Self {
