@@ -47,15 +47,23 @@
 - **接口化**：所有跨组件依赖与可替换算法必须是 trait/port/strategy；组合根负责装配，领域/应用层不得直接实例化基础设施适配器。
 - **存量治理**：已存在的超限文件必须在下次修改时拆分到限值内；禁止新增超限文件。
 
+## 无兼容与单一命名（强制）
+
+- 开发阶段不保留任何内部兼容：禁止 `pub type AgentDriver = StateMachineAgentLoop` 这类兼容别名、兼容门面（如旧 `Store` 转发层）、旧类型名、旧表/旧字段/旧配置键、双读双写、兼容反序列化与“兼容旧调用”的构造器。
+- 同一概念只能有一个规范名称、一个类型定义与一个装配入口；发现别名或重复定义时直接删除并同步替换全部调用方，禁止以 re-export 或注释为旧名称续命。
+- 内部快照/状态结构严格按当前版本序列化：移除 `#[serde(default)]` 等旧格式兜底，未知版本由显式版本号拒绝；旧数据库只允许由迁移 runner 报错并要求删除重建，不写迁移兼容分支。
+- 仅对外协议与外部标准（JSON-RPC 版本协商、MCP Legacy/Stateless 协议代际、OpenAI 兼容端点）保留规范要求的兼容能力；这些兼容必须隔离在协议/适配器层，不得扩散为内部旧架构。
+
 ## 依赖复用与自研边界
 
-- 通用协议、传输、序列化、Schema 校验、CLI/TUI、前端组件等能力 **MUST** 优先检索并复用官方 SDK 或高 star、持续维护、许可证兼容（MIT/Apache-2.0 等）的 crate/工具包；禁止在存在成熟方案时“练手式”重复造轮子。
+- 通用协议、传输、序列化、Schema 校验、Token 估算、Retry-After 解析、CLI/TUI、前端组件等能力 **MUST** 先查参考 Agent 是否已经使用同类框架/组件/SDK/依赖/算法（清单见 `docs/standards/agent-verified-components.md`）；参考 Agent 有已验证方案时优先复用，其次选择官方 SDK 或高 star、持续维护、许可证兼容（MIT/Apache-2.0 等）的 crate/工具包；禁止在存在成熟方案时“练手式”重复造轮子。
 - 新增通用依赖前必须留痕：候选仓库/版本/提交、维护活跃度、许可证、功能与协议版本覆盖、安全与供应链风险、API 是否能被本项目 port 隔离；结论写入 `docs/research/` 或 ADR。
-- 选择顺序：官方 SDK > 主流高 star 社区 crate > 轻量自研适配层。自研只保留项目独有的配置模型、编排、错误分类、缓存与 port 适配，不重复实现协议帧、握手、传输与解析细节。
+- 选择顺序：参考 Agent 已验证组件/SDK > 其他官方 SDK > 主流高 star 社区 crate > 轻量自研适配层。自研只保留项目独有的配置模型、编排、错误分类、缓存与 port 适配，不重复实现协议帧、握手、传输与解析细节。
 - 允许自研的例外：确实没有可用组件、许可证/安全不合规、依赖过重或抽象严重错配；必须在调研记录中对比替代方案与风险，并通过 ADR 评审。
 - 依赖统一在 workspace `Cargo.toml` 固定版本；升级单独提交并跑全量回归；禁止把第三方源码复制进产品（见 `docs/rules/reference-research.md`）。
 - 示例：MCP 采用官方 `rmcp` 3.17.0 承担 Legacy/2026-07-28 双代握手、标准 HTTP 头、MRTR、stdio 与 Streamable HTTP 传输；本项目只实现配置映射、会话缓存、错误分类与 `ToolRegistry` 适配，见 `docs/research/20261225-mcp-dual-era.md`。
 - 示例：Provider 限流复用 `governor 0.10.4` 的 GCRA keyed 令牌桶，熔断复用 `atomic-circuit-breaker 16.0.0` 的锁自由状态机与半开探测门控；本项目只保留 `RateLimiter`/`CircuitBreaker` 端口、时钟映射、错误分类、配置与装饰器编排，见 `docs/research/20261225-provider-resilience-cost.md`。
+- 示例：Retry-After HTTP-date 解析复用 Codex/Rig 已验证的 `httpdate 1.0.3`，Token 估算与缓存复用 Goose 已验证的 `tiktoken-rs 0.12.1` + `lru 0.19.2`；参考 Agent 未使用通用 Rust 限流/熔断 crate，因此 `governor`/`atomic-circuit-breaker` 的选型差异、候选对比与不选原因均已留痕。
 
 ## 异步与并发
 

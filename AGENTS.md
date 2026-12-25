@@ -26,7 +26,8 @@
 7. 组合根只负责装配与注入；具体适配器与算法不得被上层直接实例化或跨层引用。
 8. 新增模块优先使用目录 + `mod.rs`；禁止为省事把多个子组件塞进单文件。存量超限文件必须在下次修改时拆分到限值内，禁止新增超限文件。
 9. 目录与文件命名使用 `snake_case`；Rust 模块名与公开 API 使用英文；禁止用无意义缩写或 `misc`/`utils` 大杂烩模块。
-10. Core 的非 Harness 模块同样必须目录化并按职责拆分：`config_system/`（constants/types/ports/validator/service/resolver）、`runtime_config/`（types/readers/resolver）、`rpc/`（state/service/response/handlers/*）、`infrastructure/persistence/`（`entities/` 按表、`mappers/` 按聚合、`migrations/` 按版本与表、`repositories/` 按聚合、`store/` 按门面职责）；`oc-protocol/src/types/` 按协议域拆分；`oc-agent` 拆为 `settings/types/error/state_machine`。`Store` 等兼容门面只允许转发，禁止在其中堆放业务状态或跨聚合逻辑。
+10. Core 的非 Harness 模块同样必须目录化并按职责拆分：`config_system/`（constants/types/ports/validator/service/resolver）、`runtime_config/`（types/readers/resolver）、`rpc/`（state/service/response/handlers/*）、`infrastructure/persistence/`（`database.rs`、`entities/` 按表、`mappers/` 按聚合、`migrations/` 单一基线+种子、`repositories/` 按聚合）；`oc-protocol/src/types/` 按协议域拆分；`oc-agent` 拆为 `settings/types/error/state_machine`。
+11. 开发阶段禁止任何内部兼容：禁止兼容别名/兼容门面/旧类型名、旧表/旧字段/旧配置键、双读双写与兼容分支；同一概念只允许一个规范名称与定义（例如统一使用 `StateMachineAgentLoop`，禁止 `AgentDriver` 之类的替代名称）。重构必须同步替换全部调用方并删除旧实现，禁止保留“兼容旧调用”的构造器或转发层；旧数据库、旧快照、旧序列化格式由版本校验直接拒绝，不迁移、不回退、不静默反序列化。仅对外协议与外部标准（JSON-RPC 版本协商、MCP 协议代际、OpenAI 兼容端点等）保留规范要求的兼容能力。
 
 ## 3. 接口与抽象（强制）
 
@@ -72,7 +73,7 @@
 ## 7. 数据库、SeaORM 与 DDD（强制）
 
 1. SQLite 是本地唯一真相源；启用 WAL、外键与 `busy_timeout`，连接池 `max_connections(1)` 保持单写者串行写语义。
-2. 所有数据库访问必须使用 SeaORM 2 实体、ActiveModel 与查询构建器；严格 DDD 分层：`domain/repositories.rs` 定义端口与 `Repositories`，`domain/models.rs` 定义值对象，`infrastructure/persistence/entities/` 按表定义实体，`infrastructure/persistence/mappers/` 按聚合做实体↔领域转换与 JSON/时间/枚举映射，`infrastructure/persistence/repositories/` 按聚合实现仓储与事务，`infrastructure/persistence/migrations/` 在正式稳定前只维护单一 `baseline` 基线与按领域拆分的 `seeds/`，`infrastructure/persistence/store/` 只保留兼容门面转发。
+2. 所有数据库访问必须使用 SeaORM 2 实体、ActiveModel 与查询构建器；严格 DDD 分层：`domain/repositories.rs` 定义端口与 `Repositories`，`domain/models.rs` 定义值对象，`infrastructure/persistence/entities/` 按表定义实体，`infrastructure/persistence/mappers/` 按聚合做实体↔领域转换与 JSON/时间/枚举映射，`infrastructure/persistence/repositories/` 按聚合实现仓储与事务，`infrastructure/persistence/migrations/` 在正式稳定前只维护单一 `baseline` 基线与按领域拆分的 `seeds/`；应用层直接依赖 `Repositories` 端口，禁止再建 `Store` 之类兼容门面。
 3. 禁止在仓储实现之外手写 SQL 或直接引用 `sea_orm`/`sqlx` 类型；仓储接口禁止泄漏 ORM 类型。
 4. 正式稳定前（0.x）采用单一 `baseline` 基线（内部标记版本恒为 1），允许破坏性滚动更新，不保留 v2+ 增量迁移、不提供旧库兼容；检测到旧多版本数据库必须明确拒绝并提示删除重建。正式稳定后迁移必须使用 sea-query DDL Builder 向前追加，已发布迁移禁止修改；破坏性变更必须走 ADR 并提供备份/导出/恢复说明。
 5. 多语句写操作必须在 Repository 内同一事务完成；配置写入必须与 `config_history`、`outbox_events` 原子提交；压缩记录与 `ContextCompacted` 事件原子提交。
@@ -81,32 +82,36 @@
 
 ## 8. 协议与兼容（强制）
 
+> 本节兼容仅指对外协议与外部标准；内部 Rust 类型、数据库、快照与配置结构执行第 2 节第 11 条，不做任何旧方案兼容。
+
 1. `oc-protocol` 的 Rust 类型是协议唯一事实源；JSON Schema 与 TypeScript 类型由 `cargo xtask schema` 生成，生成物禁止手改；schema 漂移检查必须通过。
 2. 第一方传输使用 JSON-RPC 2.0 + 换行分隔 JSON；每个请求必须有稳定 `method`、类型化 `params`、可关联 `id`；通知不携带 `id`。
 3. `initialize` 必须协商协议版本、客户端信息与能力；不兼容版本必须拒绝并返回可读错误；禁止拒绝后静默降级。
 4. 请求取消、超时、退避与重试必须作为协议语义显式表达；事件必须有单调递增序号；重连从游标补发，无法补发必须返回“需重新快照”信号。
-5. 新增可选字段属于兼容变更；删除字段、改变语义、收紧/放宽枚举必须提升协议版本或新增方法；废弃方法先标记并保留至少一个兼容周期。
+5. 开发阶段不保留双协议/旧字段兼容分支：破坏性变更直接提升 `PROTOCOL_VERSION`、更新 schema 与生成物并删除旧实现；稳定发布后新增可选字段属于兼容变更，删除字段、改变语义、收紧/放宽枚举必须提升协议版本或新增方法，废弃先标记并保留至少一个兼容周期。
 6. 慢消费者不得拖垮 Core；允许在明确水位后断开并要求重同步。ACP/MCP 适配器不得把外部协议类型泄漏进 Core 领域模型。
 
 ## 9. Harness 设计门禁与参考调研（强制）
 
 1. 修改任何 Harness 组件、流程或算法前，必须确认 `docs/design/harness/` 对应方案已由用户审核通过；未审核前代码冻结。
 2. 实施任何 Harness 组件、流程、算法或增强前，必须先遍历调研 `references/` 下全部参考 Agent 项目（当前包括 aider、claude-code、cline、codex、crush、deepseek-harness、gemini-cli、goose、openclaude、opencode、openhands、pi、qwen-code、rig）；确实不相关的项目必须在调研记录中逐项列明排除原因，不得静默跳过。对每个相关项目必须记录：模块/文件证据路径、内部设计方案、设计模式、核心算法与数据结构、使用的依赖 crate/SDK/工具、错误与测试方式、可借鉴项与不适用项。
-3. 调研记录必须给出横向方案对比矩阵，并单独对比候选开源组件、SDK、crate、CLI 工具与协议实现的维护活跃度、许可证、功能覆盖、生产采用证据和集成成本；优先复用官方或高 star、持续维护、已有大规模生产验证的组件。禁止在存在成熟方案时从零自研通用能力，禁止用未经生产验证的 demo/玩具实现替代成熟组件。
-4. 方案必须包含：目标/非目标、全量参考项目对比、开源组件/SDK/工具选型对比、理论与工程依据、目标架构、trait/port 签名、算法/流程、扩展点与配置、并发/取消/恢复、安全、可观测、测试与验收、当前差距与影响范围；自研代码必须限定在领域编排、端口适配或成熟组件确实缺失的边界，并写明不可复用替代方案的原因。
-5. 实现必须逐条对应已审核方案与验收标准；发现方案缺陷必须先修订方案并说明影响，禁止代码静默偏离。禁止为赶进度写最小演示、假实现、硬编码 happy path 或缺少取消/错误/恢复/并发/安全测试的玩具代码。
-6. 任何关键技术、组件、协议、工具、存储、TUI/桌面架构选型前必须先调研 `references/` 全部相关项目实际实现、依赖与测试，输出对比表并优先选择成熟开源组件/SDK；再向用户提供选项。无法使用选项式提问工具时，必须按推荐方案实施并在 `docs/research/` 记录决策、候选组件对比与理由。
-7. `references/` 是只读参考目录，已被 Git 忽略；禁止修改其工作树、复制其源码、提交其内容或把第三方源码带入产品。
-8. 调研记录必须写入 `docs/research/YYYYMMDD-主题.md`，包含全部参考项目提交号、证据路径、对比表、组件/SDK/工具选型表、选项、推荐、用户确认与不采纳项；未经调研与对比不得开始编码。
+3. 技术方案实施时，必须优先采用参考 Agent 已验证的同类框架、组件、SDK、依赖包、算法与数据方案；调研记录必须逐项注明哪些参考项目使用了该组件/方案，以及版本、用法与证据路径。参考 Agent 已有成熟实践时，禁止只吸收设计理念后另写一套同等基础实现。
+4. 同语言生态优先：Rust Core 优先复用 Codex、Rig、Goose 等 Rust 项目的实证依赖；TypeScript/Go 参考项目用于设计、算法与协议行为交叉验证。参考 Agent 未使用的通用能力，才按官方 SDK/高 star/持续维护/大规模生产验证标准另选，并记录不选参考方案的原因与风险。
+5. 调研记录必须给出横向方案对比矩阵，并单独对比候选开源组件、SDK、crate、CLI 工具与协议实现的维护活跃度、许可证、功能覆盖、生产采用证据和集成成本；优先复用官方或高 star、持续维护、已有大规模生产验证的组件。禁止在存在成熟方案时从零自研通用能力，禁止用未经生产验证的 demo/玩具实现替代成熟组件。
+6. 方案必须包含：目标/非目标、全量参考项目对比、参考 Agent 已验证组件对照、开源组件/SDK/工具选型对比、理论与工程依据、目标架构、trait/port 签名、算法/流程、扩展点与配置、并发/取消/恢复、安全、可观测、测试与验收、当前差距与影响范围；自研代码必须限定在领域编排、端口适配或成熟组件确实缺失的边界，并写明不可复用替代方案的原因。
+7. 实现必须逐条对应已审核方案与验收标准；发现方案缺陷必须先修订方案并说明影响，禁止代码静默偏离。禁止为赶进度写最小演示、假实现、硬编码 happy path 或缺少取消/错误/恢复/并发/安全测试的玩具代码。
+8. 任何关键技术、组件、协议、工具、存储、TUI/桌面架构选型前必须先调研 `references/` 全部相关项目实际实现、依赖与测试，输出对比表并优先选择参考 Agent 已验证或成熟开源组件/SDK；再向用户提供选项。无法使用选项式提问工具时，必须按推荐方案实施并在 `docs/research/` 记录决策、候选组件对比与理由。
+9. `references/` 是只读参考目录，已被 Git 忽略；禁止修改其工作树、复制其源码、提交其内容或把第三方源码带入产品。
+10. 调研记录必须写入 `docs/research/YYYYMMDD-主题.md`，包含全部参考项目提交号、证据路径、对比表、组件/SDK/工具选型表、选项、推荐、用户确认与不采纳项；未经调研与对比不得开始编码。
 
 ## 10. 开源组件复用与自研边界（强制）
 
-1. 协议、SDK、传输、序列化、Schema 校验、glob/搜索、SSE、HTTP/HTML 抓取与转换、重试退避、后台任务调度、密钥/凭据库、遥测/OTel、CLI/TUI、UI 等通用能力必须优先复用官方或高 star、持续维护、许可证兼容（MIT/Apache-2.0/BSD 等）的 crate/SDK/工具包；禁止自写协议栈、解析器、渲染器、调度器、密码存储、重试框架等已有成熟实现的基础设施。
+1. 协议、SDK、传输、序列化、Schema 校验、glob/搜索、SSE、HTTP/HTML 抓取与转换、Token 估算、Retry-After 解析、重试退避、后台任务调度、密钥/凭据库、遥测/OTel、CLI/TUI、UI 等通用能力必须优先复用参考 Agent 已验证的 crate/SDK/工具包；其次复用官方或高 star、持续维护、许可证兼容（MIT/Apache-2.0/BSD 等）的成熟组件；禁止自写协议栈、解析器、渲染器、调度器、密码存储、重试框架等已有成熟实现的基础设施。
 2. 新增通用依赖前必须对比候选的维护活跃度、许可证、版本与协议覆盖、安全供应链、API 抽象匹配度，并把选择理由写入 `docs/research/` 或 ADR。
-3. 选择顺序：官方 SDK > 主流高 star 社区 crate > 轻量自研适配层；自研只保留配置模型、领域编排、错误分类、缓存与 port 适配，禁止重复实现协议帧、握手、传输、解析、匹配、Schema 校验、密钥存储/加密、重试与调度框架、密钥安全能力。新增通用依赖或自研模块前必须提交对比表，说明候选组件、版本、许可证、维护状态、生产使用证据与不选原因；不得以“依赖太重/先写个 demo”为理由跳过成熟方案。
+3. 选择顺序：参考 Agent 已验证组件/SDK > 其他官方 SDK > 主流高 star 社区 crate > 轻量自研适配层；自研只保留配置模型、领域编排、错误分类、缓存与 port 适配，禁止重复实现协议帧、握手、传输、解析、匹配、Schema 校验、密钥存储/加密、重试与调度框架、密钥安全能力。新增通用依赖或自研模块前必须提交对比表，说明参考 Agent 是否采用、候选组件、版本、许可证、维护状态、生产使用证据与不选原因；不得以“依赖太重/先写个 demo”为理由跳过成熟方案。
 4. 仅在无可用组件、许可证/安全不合规、依赖过重或抽象严重错配时允许自研；必须记录替代方案与风险并通过 ADR。
 5. 依赖版本统一在 workspace `Cargo.toml` 固定；升级依赖单独提交并跑全量回归；禁止复制第三方源码进产品。
-6. 已落地示例：MCP 使用官方 `rmcp`；JSON Schema 使用 `jsonschema`；grep/glob 使用 ripgrep 引擎 `ignore` + `grep-searcher` + `grep-regex`；SSE 使用 `sse-stream`；IPC 行帧使用 `tokio-util` `LinesCodec`；PTY 使用 `portable-pty`、无头终端查询应答使用 `vt100`、PATH 可执行文件发现使用 `which`；Provider 限流使用 `governor`、熔断使用 `atomic-circuit-breaker`；密钥包装使用 `secrecy`；数据库使用 SeaORM。
+6. 已落地示例：HTTP/序列化/Schema/CLI/遥测使用参考 Agent 已验证的 `reqwest`、`serde`、`schemars`、`clap`、`tracing`；MCP 使用官方 `rmcp`；JSON Schema 校验使用 `jsonschema`；grep/glob 使用 ripgrep 引擎 `ignore` + `grep-searcher` + `grep-regex`；SSE 使用 `sse-stream`；IPC 行帧使用 `tokio-util` `LinesCodec`；PTY 使用 `portable-pty`、无头终端查询应答使用 `vt100`、PATH 可执行文件发现使用 `which`；Retry-After 日期解析使用 Codex/Rig 已验证的 `httpdate`；Token 估算与缓存使用 Goose 已验证的 `tiktoken-rs` + `lru`；Provider 限流使用高 star 的 `governor`、熔断使用 `atomic-circuit-breaker`（参考 Agent 未使用通用熔断 crate，选型理由见调研记录）；密钥包装使用 `secrecy`；数据库按 DDD 采用 SeaORM。参考 Agent 实证清单见 `docs/standards/agent-verified-components.md`。
 
 ## 11. 工具、执行与安全（强制）
 

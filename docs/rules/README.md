@@ -27,6 +27,8 @@
 | Git 与评审规范 | `docs/standards/git.md` | PR 模板、CI 必过项 |
 | 参考项目调研前置 | `docs/rules/reference-research.md`、`docs/standards/research.md` | 调研记录、对比表、选项式确认 |
 | 依赖复用与自研边界 | `docs/standards/rust.md`、`docs/rules/reference-research.md` | 调研记录、ADR、评审 |
+| 主流 Agent 已验证组件优先 | `docs/standards/agent-verified-components.md`、`docs/rules/reference-research.md` | 调研记录、依赖对比表、评审 |
+| 无内部兼容与单一命名 | `docs/standards/rust.md`、`docs/standards/architecture.md`、`docs/standards/sqlite.md` | 代码扫描、评审、旧库拒绝测试 |
 | 完成定义 | `docs/rules/definition-of-done.md` | 评审清单 |
 | Harness 技术方案审核门禁 | `docs/rules/harness-design-gate.md`、`docs/design/harness/` | 用户审核状态、方案完整性检查 |
 
@@ -48,8 +50,10 @@
 14. **MUST** 将领域标识、协议方法/能力名、插件/模式/工具 ID 抽为常量或枚举，将预算、超时、分页、重试等可调参数抽为带类型和校验的配置/Agent Settings；禁止在生产逻辑中散落魔法字符串和魔法数字。
 15. **MUST** 所有数据库操作采用 SeaORM + DDD：`domain::repositories` 定义接口，`infrastructure::persistence` 内严格区分 entities、mappers、repositories；禁止在仓储之外写 SQL 或引用 ORM/连接类型；迁移用 sea-query DDL Builder 向前追加。
 16. **MUST** 测试代码集中聚合：集成/契约测试放 `tests/<domain>.rs` 或独立测试 crate，白盒单元测试放 `src/testing/` 模块树，共享 fixture/fake 放 `tests/common/` 或 `oc-testkit`；禁止在每个生产文件中内嵌大段测试代码；测试文件 ≤ 500 行，超长按子域或场景拆分，共享夹具拆到 `tests/common/<domain>/`。
-17. **MUST** 优先复用成熟开源组件：协议、SDK、传输、序列化、CLI/TUI、UI 等通用能力，先检索并评估官方或高 star、持续维护、许可证兼容的 crate/SDK/工具包；能复用则不自研（如 MCP 采用官方 `rmcp`），并在 `docs/research/` 或 ADR 记录候选对比、版本、许可证与选择理由；仅在无合适组件、许可证/安全不兼容或抽象严重错配时自研。
+17. **MUST** 优先复用参考 Agent 已验证的同类框架、组件、SDK、依赖包、算法；其次复用官方或高 star、持续维护、许可证兼容的 crate/SDK/工具包；能复用则不自研（如 MCP 采用官方 `rmcp`、Retry-After 日期解析采用 `httpdate`、Token 估算采用 `tiktoken-rs`），并在 `docs/research/` 或 ADR 记录参考项目证据、候选对比、版本、许可证与选择理由；仅在无合适组件、许可证/安全不兼容或抽象严重错配时自研。
 18. **MUST** 组件、工具、算法、适配器单一职责并独立成文件或目录；单个生产 `.rs` 文件不得超过 400 行（目标 ≤ 300 行），测试文件不得超过 500 行，函数/方法体不得超过 50 行，控制流嵌套不得超过 4 层，参数不得超过 5 个；超限必须在继续修改前拆分目录或抽取辅助函数/配置结构体。
 19. **MUST** 内置工具按“一工具一目录”组织：`crates/oc-core/src/harness/tools/<tool>/mod.rs` 实现 `Tool`，共享辅助放 `tools/support/`，注册放 `tools/registry.rs`；Harness 组件按领域目录（`provider/`、`policy/`、`driver/`、`execution/`、`compaction/`、`mcp/`、`search/`、`tool_executor/` 等）拆分；Core 非 Harness 模块同样目录化（`config_system/`、`runtime_config/`、`rpc/handlers/*`、`persistence/{entities,mappers,migrations,repositories,store}/`），`oc-protocol/src/types/` 按协议域拆分，`oc-agent` 按状态机职责拆分；`mod.rs` 只做模块说明、模块声明与 re-export；禁止把多个工具、Provider、处理器或算法堆进同一个文件。
 20. **MUST** 跨组件依赖与可替换算法必须使用 trait/port/strategy 并通过组合根构造器注入；文件工具注入 `WorkspaceFs`、搜索工具注入 `SearchBackend`、命令工具使用 `ExecutionEnvironment`；工具与领域层禁止直接调用 `std::fs`、`std::process`、全局单例或环境变量。
 21. **MUST** 规则位置保持同步：根目录与嵌套 `AGENTS.md`、`CLAUDE.md`、`.claude/rules/`、`docs/rules/`、`docs/standards/` 必须一致；代码改动必须同步更新受影响规则与文档，禁止只改实现不改规范。
+22. **MUST NOT** 在开发阶段保留内部兼容：禁止兼容别名/兼容门面/旧类型名、旧表/旧字段/旧配置键、双读双写、兼容反序列化与“兼容旧调用”的构造器/转发层；同一概念只允许一个规范名称与定义；重构必须同步替换全部调用方并删除旧实现，旧数据库/旧快照由版本校验直接拒绝。对外协议版本协商、MCP 外部协议代际与 OpenAI 兼容端点属于规范兼容，不在禁止范围。
+23. **MUST** 在编码前检查参考 Agent 的依赖清单（`Cargo.toml`/`package.json`/`go.mod`）与 `docs/standards/agent-verified-components.md`；若参考 Agent 已使用同类组件/SDK/算法，优先采用；若参考 Agent 未采用或选型不同，必须在 `docs/research/` 写明实证与原因。

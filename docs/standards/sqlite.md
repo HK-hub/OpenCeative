@@ -9,8 +9,9 @@
   - `infrastructure/persistence/mappers/<aggregate>.rs`：实体↔领域 DTO、JSON 列、时间戳与枚举转换；
   - `infrastructure/persistence/repositories/<aggregate>.rs`：仓储实现，负责事务、CAS 与 Outbox 同事务写入；
   - `infrastructure/persistence/migrations/{runner,common,baseline,seeds}/`：sea-query DDL Builder 单一基线建库与领域化种子写入；
-  - `infrastructure/persistence/store/`：`Store` 兼容门面与 `ConfigRepository` 转发，不得包含 SQL 或业务状态。
+- `infrastructure/persistence/database.rs`：连接、迁移执行与 `Repositories` 装配；应用层直接依赖仓储接口，禁止再建 `Store` 兼容门面或转发层。
 - 正式稳定前（0.x）只维护单一 `baseline` 基线，schema/种子每次可破坏性滚动更新，不保留 v2+ 增量迁移；已记录版本与当前基线不一致的旧开发库必须明确拒绝并提示删除重建。稳定后迁移只能向前追加，已发布迁移禁止修改；破坏性变更必须走 ADR 并提供备份/导出路径。
+- 开发阶段禁止旧表/旧字段/旧配置键兼容：不保留未使用的旧实体与表、不写双读双写、不迁移旧数据；删除旧表时直接修改单一 baseline，并同步删除实体、Mapper、仓储与测试。旧数据库只由版本校验拒绝。
 - 多语句写操作必须在 Repository 实现内使用同一事务；配置写入必须与 `config_history`、`outbox_events` 原子提交；压缩记录与 `ContextCompacted` 事件原子提交。
 - 消息、工具调用、审批、压缩与审计事件只追加不改写；需要修正时追加补偿事件。
 - 表名与列名使用 snake_case；时间使用 UTC Unix 毫秒，同一表内保持一致。
