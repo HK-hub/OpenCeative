@@ -29,6 +29,10 @@ use crate::domain::models::ApprovalResolution;
 use crate::domain::repositories::Repositories;
 use crate::harness::compaction::{CompactionPolicy, CompactionRequest};
 use crate::harness::driver::{StateMachineAgentLoop, TurnCoordinator, TurnError};
+use crate::harness::mcp::{
+    DefaultMcpClientManager, McpClientManager, McpError, McpServerConfig, RmcpSessionFactory,
+    register_mcp_tools,
+};
 use crate::harness::{
     ApprovalBroker, ApprovalGateway, ChatProvider, Harness, HarnessError, HarnessSettings,
     HarnessSettingsError, ProviderError, UnconfiguredProvider,
@@ -148,6 +152,39 @@ impl CoreService {
     /// 执行启动期崩溃恢复：安全终止未完成的 run 并返回报告。
     pub async fn recover_turns(&self) -> Result<crate::harness::RecoveryReport, TurnError> {
         self.harness.turns.recover_turns().await
+    }
+
+    /// 将给定 MCP 管理器发现的工具注册到统一工具注册表。
+    pub async fn attach_mcp_tools(
+        &self,
+        manager: Arc<dyn McpClientManager>,
+        servers: &[String],
+    ) -> Result<Vec<String>, McpError> {
+        register_mcp_tools(self.harness.tools.as_ref(), manager, servers).await
+    }
+
+    /// 按数据库配置启动 MCP stdio 服务器并注册其工具。
+    pub async fn attach_configured_mcp_tools(
+        &self,
+        servers: &[McpServerConfig],
+    ) -> Result<Vec<String>, McpError> {
+        let enabled: Vec<McpServerConfig> = servers
+            .iter()
+            .filter(|server| server.enabled)
+            .cloned()
+            .collect();
+        if enabled.is_empty() {
+            return Ok(Vec::new());
+        }
+        let names: Vec<String> = enabled.iter().map(|server| server.name.clone()).collect();
+        let manager: Arc<dyn McpClientManager> = Arc::new(DefaultMcpClientManager::new(
+            enabled,
+            Arc::new(RmcpSessionFactory::builtin(
+                "opencreative-core",
+                self.config.server_version().to_owned(),
+            )),
+        )?);
+        self.attach_mcp_tools(manager, &names).await
     }
 
     /// 处理一条 JSON-RPC 请求并返回响应。

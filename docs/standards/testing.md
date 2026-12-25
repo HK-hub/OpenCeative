@@ -22,3 +22,14 @@
 - 异步/并发测试使用屏障、通道与显式同步，不使用固定 sleep。
 - 新测试优先放在最接近行为的层级；只有跨进程/安全边界才上端到端测试。
 - 禁止用降低覆盖率阈值、跳过测试或放宽断言来掩盖回归。
+
+## 测试代码组织（强制）
+
+测试代码必须按 crate / 目录 / 模块集中组织，禁止在每个生产 `.rs` 文件底部内嵌大段 `#[cfg(test)] mod tests`，不允许测试代码体量长期大于所在生产模块。
+
+- **集成 / 契约 / 端到端测试**统一放入各 crate 的 `tests/<domain>.rs`（例如 `persistence_ddd.rs`、`harness_pipeline.rs`、`mcp_client.rs`），或独立的 `*-tests` 测试 crate；一个文件对应一个明确领域，公共 fixture、Builder、Fake、断言辅助放到 `tests/common/` 或独立的 `oc-testkit` 共享测试 crate。
+- **白盒单元测试**（需要访问 crate 内部类型）统一放入 `src/testing/` 模块树，在 `lib.rs` 以 `#[cfg(test)] mod testing;` 引入，下面按领域拆分子模块（如 `testing/policy.rs`、`testing/compaction.rs`）；生产模块本身保持干净。
+- **允许例外**：单文件内仅允许保留覆盖该文件私有极小纯函数不变量的小测试（不超过 1 个、无复杂 fixture）；一旦需要多个场景或共享夹具，必须移动到 `tests/` 或 `src/testing/`。
+- 测试辅助代码必须复用于 testkit/`tests/common`，禁止在多个文件中复制粘贴 mock、临时目录与 fixture 构造逻辑。
+- 测试命名表达行为与约束（如 `sandboxed_config_fails_closed_for_tool_execution`），不按内部函数名命名；测试代码同样遵守中文注释、常量抽取与 `-D warnings`。
+- 存量已散落在各模块内的内联测试暂不强制回迁，但新增模块或大改模块必须遵守本规则；迁移时优先按领域聚合，而不是机械搬运。

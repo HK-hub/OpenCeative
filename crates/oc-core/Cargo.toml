@@ -13,7 +13,9 @@ oc-agent = { path = "../oc-agent" }
 oc-plugin-api = { path = "../oc-plugin-api" }
 oc-protocol = { path = "../oc-protocol" }
 futures-util.workspace = true
+http.workspace = true
 reqwest.workspace = true
+rmcp.workspace = true
 ring.workspace = true
 sea-orm.workspace = true
 serde.workspace = true

@@ -26,6 +26,8 @@
 16. 禁止在生产代码散落魔法字符串与魔法数字：领域标识/协议常量用 `const` 或枚举，可调参数进入带类型、带默认值、带校验的配置结构，并为未来 Agent Settings / 用户与项目覆盖预留边界；遵守 `docs/standards/constants-and-config.md`。
 17. 任何 Harness 组件、流程或算法的设计与修改，必须先有 `docs/design/harness/` 中经用户审核通过的技术方案；未审核前代码冻结。所有 Harness 组件边界、外部依赖与可替换算法必须通过 trait/port/strategy 抽象，详见 `docs/rules/harness-design-gate.md`。
 18. 所有数据库操作必须使用 SeaORM 实体与查询构建器，遵循 DDD 分层：应用层只依赖 `domain::repositories` 接口，`infrastructure::persistence` 内按 entities → mappers → repositories 组织；禁止在仓储层之外手写 SQL 或直接使用 ORM/连接类型，迁移使用 sea-query DDL Builder 向前追加，详见 `docs/adr/0003-seaorm-ddd-persistence.md`。
+19. 测试代码必须集中聚合：集成/契约/端到端测试放 `tests/<domain>.rs` 或独立测试 crate，白盒单元测试放 `src/testing/` 模块树，公共 fixture/fake 放 `tests/common/` 或 `oc-testkit`；禁止在每个生产 `.rs` 文件底部堆叠大段 `#[cfg(test)] mod tests`，详见 `docs/standards/testing.md`。
+20. 优先复用官方/高 star 开源 SDK、crate 与工具包：新增协议、传输、解析、CLI/TUI、UI 等通用能力前，必须先检索并对比候选（维护活跃度、许可证、版本覆盖、安全、抽象匹配），能复用不自研（如 MCP 采用官方 `rmcp`）；确需自研时必须在调研记录或 ADR 中说明原因，详见 `docs/standards/rust.md` 与 `docs/rules/reference-research.md`。
 
 ## 常用命令
 

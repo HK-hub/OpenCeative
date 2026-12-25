@@ -68,6 +68,9 @@ pub enum ToolError {
     /// 执行环境不可用或执行失败。
     #[error("执行环境错误：{0}")]
     ExecutionEnvironment(String),
+    /// MCP 外部工具调用失败。
+    #[error("MCP 工具错误：{0}")]
+    Mcp(String),
 }
 
 /// 工具执行上下文。
@@ -135,9 +138,9 @@ pub struct ToolSpec {
 /// 可执行工具接口。
 pub trait Tool: Send + Sync {
     /// 工具唯一名称。
-    fn name(&self) -> &'static str;
+    fn name(&self) -> &str;
     /// 给模型阅读的工具描述。
-    fn description(&self) -> &'static str;
+    fn description(&self) -> &str;
     /// 参数 JSON Schema。
     fn parameters_schema(&self) -> Value;
     /// 默认风险等级。

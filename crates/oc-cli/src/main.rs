@@ -33,6 +33,8 @@ const SERVER_STARTED_MESSAGE: &str = "OpenCreative Core 已启动，等待本地
 const UNCONFIGURED_PROVIDER_MESSAGE: &str =
     "未检测到可用的模型凭据，Core 将以未配置 Provider 模式启动";
 const RECOVERED_RUNS_MESSAGE: &str = "启动恢复：已安全终止未完成的 run 数量：";
+const MCP_TOOLS_REGISTERED_MESSAGE: &str = "已注册 MCP 工具数量：";
+const MCP_INIT_FAILED_PREFIX: &str = "MCP 初始化失败：";
 const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Debug, Parser)]
@@ -169,12 +171,22 @@ async fn run_serve(args: ServeArgs) -> Result<(), Box<dyn std::error::Error>> {
         args.token,
         SERVER_VERSION.to_owned(),
         provider,
-        runtime.settings,
+        runtime.settings.clone(),
     )?);
     if let Ok(report) = service.recover_turns().await
         && !report.recovered.is_empty()
     {
         eprintln!("{RECOVERED_RUNS_MESSAGE}{}", report.recovered.len());
+    }
+    match service
+        .attach_configured_mcp_tools(&runtime.mcp_servers)
+        .await
+    {
+        Ok(registered) if !registered.is_empty() => {
+            eprintln!("{MCP_TOOLS_REGISTERED_MESSAGE}{}", registered.len());
+        }
+        Ok(_) => {}
+        Err(error) => eprintln!("{MCP_INIT_FAILED_PREFIX}{error}"),
     }
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
     let endpoint = args.endpoint;

@@ -10,11 +10,12 @@ use crate::config_system::{
     ConfigError, ConfigResolver, EffectiveScope, KEY_AGENT_MAX_MODEL_CALLS,
     KEY_HARNESS_AUTO_COMPACT, KEY_HARNESS_CONTEXT_WINDOW_TOKENS, KEY_HARNESS_DEFAULT_MODEL,
     KEY_HARNESS_KEEP_RECENT_TOKENS, KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS,
-    KEY_HARNESS_RESERVE_TOKENS, KEY_HARNESS_SYSTEM_PROMPT, KEY_PROVIDER_ANTHROPIC_API_KEY,
-    KEY_PROVIDER_ANTHROPIC_BASE_URL, KEY_PROVIDER_OPENAI_API_KEY, KEY_PROVIDER_OPENAI_BASE_URL,
-    KEY_PROVIDER_PROTOCOL, KEY_TOOLS_COMMAND_TIMEOUT_MS, KEY_TOOLS_MAX_FILE_READ_BYTES,
-    KEY_TOOLS_MAX_LIST_ENTRIES, KEY_TOOLS_MAX_TOOL_OUTPUT_CHARS,
+    KEY_HARNESS_RESERVE_TOKENS, KEY_HARNESS_SYSTEM_PROMPT, KEY_MCP_SERVERS,
+    KEY_PROVIDER_ANTHROPIC_API_KEY, KEY_PROVIDER_ANTHROPIC_BASE_URL, KEY_PROVIDER_OPENAI_API_KEY,
+    KEY_PROVIDER_OPENAI_BASE_URL, KEY_PROVIDER_PROTOCOL, KEY_TOOLS_COMMAND_TIMEOUT_MS,
+    KEY_TOOLS_MAX_FILE_READ_BYTES, KEY_TOOLS_MAX_LIST_ENTRIES, KEY_TOOLS_MAX_TOOL_OUTPUT_CHARS,
 };
+use crate::harness::mcp::McpServerConfig;
 use crate::harness::provider::ProviderProtocol;
 use crate::harness::settings::{HarnessSettings, HarnessSettingsError};
 
@@ -33,6 +34,8 @@ pub struct RuntimeConfig {
     pub openai_credential_ref: Option<String>,
     /// Anthropic API Key 的凭据引用；`None` 表示未配置。
     pub anthropic_credential_ref: Option<String>,
+    /// MCP 服务器配置列表（`mcp.servers`）。
+    pub mcp_servers: Vec<McpServerConfig>,
 }
 
 /// 运行时配置解析错误。
@@ -109,6 +112,16 @@ impl RuntimeConfig {
             optional_string(resolver, KEY_PROVIDER_OPENAI_API_KEY, scope).await?;
         let anthropic_credential_ref =
             optional_string(resolver, KEY_PROVIDER_ANTHROPIC_API_KEY, scope).await?;
+        let mcp_value = resolve_value(resolver, KEY_MCP_SERVERS, scope).await?;
+        let mcp_servers: Vec<McpServerConfig> =
+            serde_json::from_value(mcp_value).map_err(|error| {
+                invalid_value(KEY_MCP_SERVERS, format!("解析 MCP 服务器配置失败：{error}"))
+            })?;
+        for server in &mcp_servers {
+            server
+                .validate()
+                .map_err(|error| invalid_value(KEY_MCP_SERVERS, error.to_string()))?;
+        }
 
         Ok(Self {
             settings,
@@ -117,6 +130,7 @@ impl RuntimeConfig {
             anthropic_base_url,
             openai_credential_ref,
             anthropic_credential_ref,
+            mcp_servers,
         })
     }
 }
@@ -225,6 +239,7 @@ mod tests {
         assert_eq!(defaults.settings, HarnessSettings::default());
         assert_eq!(defaults.provider_protocol, ProviderProtocol::OpenAiChat);
         assert_eq!(defaults.openai_credential_ref, None);
+        assert!(defaults.mcp_servers.is_empty());
 
         config
             .set(ConfigWrite {

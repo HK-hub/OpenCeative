@@ -25,6 +25,7 @@
 | 安全与凭据规范 | `docs/standards/security.md` | 密钥扫描、安全评审 |
 | Git 与评审规范 | `docs/standards/git.md` | PR 模板、CI 必过项 |
 | 参考项目调研前置 | `docs/rules/reference-research.md`、`docs/standards/research.md` | 调研记录、对比表、选项式确认 |
+| 依赖复用与自研边界 | `docs/standards/rust.md`、`docs/rules/reference-research.md` | 调研记录、ADR、评审 |
 | 完成定义 | `docs/rules/definition-of-done.md` | 评审清单 |
 | Harness 技术方案审核门禁 | `docs/rules/harness-design-gate.md`、`docs/design/harness/` | 用户审核状态、方案完整性检查 |
 
@@ -45,3 +46,5 @@
 13. **MUST** 为模块、公开 API、复杂状态/并发/事务/安全逻辑编写中文注释，说明意图、不变量、失败语义与边界；禁止逐行复述代码、过时注释与注释掉的旧代码。
 14. **MUST** 将领域标识、协议方法/能力名、插件/模式/工具 ID 抽为常量或枚举，将预算、超时、分页、重试等可调参数抽为带类型和校验的配置/Agent Settings；禁止在生产逻辑中散落魔法字符串和魔法数字。
 15. **MUST** 所有数据库操作采用 SeaORM + DDD：`domain::repositories` 定义接口，`infrastructure::persistence` 内严格区分 entities、mappers、repositories；禁止在仓储之外写 SQL 或引用 ORM/连接类型；迁移用 sea-query DDL Builder 向前追加。
+16. **MUST** 测试代码集中聚合：集成/契约测试放 `tests/<domain>.rs` 或独立测试 crate，白盒单元测试放 `src/testing/` 模块树，共享 fixture/fake 放 `tests/common/` 或 `oc-testkit`；禁止在每个生产文件中内嵌大段测试代码，详见 `docs/standards/testing.md`。
+17. **MUST** 优先复用成熟开源组件：协议、SDK、传输、序列化、CLI/TUI、UI 等通用能力，先检索并评估官方或高 star、持续维护、许可证兼容的 crate/SDK/工具包；能复用则不自研（如 MCP 采用官方 `rmcp`），并在 `docs/research/` 或 ADR 记录候选对比、版本、许可证与选择理由；仅在无合适组件、许可证/安全不兼容或抽象严重错配时自研。

@@ -16,7 +16,8 @@
 - **策略/审批/凭据**：声明式规则（工具/路径前缀/命令前缀/作用域/优先级/义务）、`PolicyPipeline` + 路径/危险命令护栏；审批绑定 call_index/参数摘要/controller epoch/过期时间；`CredentialProvider`（env/file/composite）与脱敏。
 - **上下文/压缩**：`TokenEstimator`、`ContextFragmentProvider`、`ContextAssembler`、`CutPointSelector`（保护工具调用/结果对）、`SummaryGenerator`、`CompactionEngine`，Driver 与 `session.compact` 共用。
 - **运行时**：`AgentLoop`/`StateMachineAgentLoop`、`TurnCoordinator`、`RunSnapshot` 全流程保存与启动恢复；`TelemetrySink`（内存实现）已埋入 turn/model/tool；数据库配置中心已驱动 CLI 启动参数与 Provider/模型配置，`config.*` RPC 已提供。
-- **尚待后续阶段**：真实 OS 沙箱后端、PTY、MCP/ACP/Skills、并行工具调度、`UnitOfWork`/Projection、Outbox dispatcher、OTel/评测回放、子代理/Team。
+- **MCP 扩展**：基于官方 `rmcp` 3.17.0 实现 `McpSession`/`McpSessionFactory` 与 `DefaultMcpClientManager`；同时支持 Legacy（≤ 2025-11-25）与 Stateless（2026-07-28）双代协议、stdio 子进程与 Streamable HTTP、凭据注入、MRTR 多轮输入、工具分页缓存与错误映射；`McpToolAdapter` 将 MCP 工具以 `mcp__<server>__<tool>` 注册进 `ToolRegistry`，自动经过策略/审批/输出治理；`mcp.servers` 配置已接入 `RuntimeConfig` 与 CLI 启动；研究记录见 `docs/research/20261225-mcp-dual-era.md`。
+- **尚待后续阶段**：真实 OS 沙箱后端、PTY、ACP/Skills/Sidecar、`web_fetch/web_search`、并行工具调度、`UnitOfWork`/Projection、Outbox dispatcher、OTel/评测回放、子代理/Team。
 
 ## 方案清单
 

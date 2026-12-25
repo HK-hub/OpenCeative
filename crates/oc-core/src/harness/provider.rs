@@ -9,7 +9,7 @@ mod catalog;
 mod openai_chat;
 mod openai_responses;
 mod retry;
-mod sse;
+pub(crate) mod sse;
 mod transport;
 
 use std::collections::{BTreeMap, VecDeque};

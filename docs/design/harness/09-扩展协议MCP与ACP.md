@@ -21,7 +21,7 @@
 
 ## 3. 规范与依据
 
-- Model Context Protocol 最新规范（当前查得 2026-07-28）：core 无状态，`server/discover` 取代 `initialize` 握手，Streamable HTTP 强制 `Mcp-Method`/`Mcp-Name` 头，插拔式传输；扩展（如 Tasks、MRTR、OAuth）按能力协商。实现必须做协议版本/能力协商，不能硬编码旧握手；
+- Model Context Protocol 最新规范（当前查得 2026-07-28）：core 无状态，`server/discover` 取代 `initialize` 握手，Streamable HTTP 强制 `Mcp-Method`/`Mcp-Name` 头，插拔式传输；扩展（如 Tasks、MRTR、OAuth）按能力协商。2026-07-28 与 Legacy（≤ 2025-11-25）不是直接 wire-compatible 的两代协议，客户端必须同时支持并在连接时协商/降级，不能硬编码旧握手；
 - Agent Client Protocol：Zed + 社区治理，JSON-RPC over stdio，流式 `session/update`、权限请求、会话恢复；v1 已发布，v2 为草稿（HTTP/WebSocket、多客户端、replay）——适配层需隔离版本差异；
 - MCP 安全：工具描述与结果视为不可信输入；工具投毒、提示注入、权限提升、token 泄露风险必须由策略/审批/输出治理兜底；
 - OWASP LLM Top 10：供应链、敏感信息泄露、过度代理。
@@ -33,25 +33,31 @@ ExtensionRegistry
   ├── CompileTimePlugin (oc-plugin-api)  → 工具/模式包/阶段钩子
   ├── SkillRepository (声明式 prompt/resources/permissions)
   ├── McpClientManager
-  │     ├── McpTransport (stdio | streamable-http | in-memory test)
+  │     ├── McpSessionFactory → RmcpSession（rmcp：stdio | streamable HTTP；Legacy / 2026-07-28 / Auto）
   │     ├── McpToolAdapter → ToolRegistry（命名空间/前缀、schema 校验、输出限额）
-  │     ├── McpResourceAdapter / McpPromptAdapter
-  │     └── McpAuthProvider / McpOutputLimiter / McpProcessSupervisor
+  │     └── McpResourceAdapter / McpPromptAdapter（待补）
   ├── AcpAdapter (外部宿主/Agent 互操作)
   └── SidecarSupervisor (受控本地协议、生命周期、超时)
 ```
 
 ```rust
 pub trait McpClientManager: Send + Sync {
-    fn ensure_connected(&self, server: &McpServerId) -> BoxFuture<Result<McpCapabilities, McpError>>;
-    fn list_tools(&self, server: &McpServerId) -> BoxFuture<Result<Vec<ToolSpec>, McpError>>;
-    fn call_tool(&self, server: &McpServerId, call: McpToolCall, cancel: CancelToken)
-        -> BoxFuture<Result<McpToolResult, McpError>>;
+    fn ensure_connected(&self, server: &str) -> McpFuture<'_, Result<(), McpError>>;
+    fn list_tools(&self, server: &str) -> McpFuture<'_, Result<Vec<McpToolDescriptor>, McpError>>;
+    fn call_tool(&self, server: &str, tool_name: &str, arguments: Value, cancel: CancelToken)
+        -> McpFuture<'_, Result<McpToolCallResult, McpError>>;
 }
-pub trait McpTransport: Send + Sync {
-    fn request(&self, message: JsonRpcMessage, cancel: CancelToken) -> BoxFuture<Result<JsonRpcMessage, TransportError>>;
-    fn notifications(&self) -> BoxStream<ServerNotification>;
-    fn close(&self) -> BoxFuture<Result<(), TransportError>>;
+/// 已建立的会话端口：隐藏 rmcp 具体类型，测试可注入内存双工 mock。
+pub trait McpSession: Send + Sync {
+    fn info(&self) -> McpConnectionInfo;
+    fn list_tools(&self) -> McpFuture<'_, Result<Vec<McpToolDescriptor>, McpError>>;
+    fn call_tool(&self, tool_name: String, arguments: Value, cancel: CancelToken)
+        -> McpFuture<'_, Result<McpToolCallResult, McpError>>;
+    fn close(&self) -> McpFuture<'_, Result<(), McpError>>;
+}
+/// 会话工厂端口：默认实现使用官方 rmcp 建立 stdio 子进程或 Streamable HTTP 连接。
+pub trait McpSessionFactory: Send + Sync {
+    fn connect(&self, config: &McpServerConfig) -> McpFuture<'_, Result<Arc<dyn McpSession>, McpError>>;
 }
 pub trait ExtensionRegistry: Send + Sync {
     fn register_provider(&self, provider: Arc<dyn CapabilityProvider>) -> Result<(), ExtensionError>;
@@ -59,13 +65,15 @@ pub trait ExtensionRegistry: Send + Sync {
 }
 ```
 
+> 实现原则（2026-12-25）：协议帧、握手、2026-07-28 `_meta`/标准 HTTP 头、MRTR、SSE 与 stdio/HTTP 传输全部复用官方 Rust SDK `rmcp`；`McpSession`/`McpSessionFactory` 是本项目唯一的 MCP 抽象边界，隔离 SDK 类型以便替换与测试。
+
 ## 5. 生命周期、命名与安全算法
 
 - **发现**：连接后按规范协商版本/能力，拉取 tools/resources/prompts；变化通知触发增量刷新与工具目录版本更新；
 - **命名**：`mcp__<server>__<tool>` 或带稳定前缀；冲突检测；名称/描述/schema 规范化后大小上限；
 - **工具进入统一管线**：MCP 工具经 `ToolRegistry` 注册，必须经过 schema 校验、策略、审批、超时/取消、输出截断/spill，不允许绕过；
-- **进程隔离**：stdio server 由 Supervisor 管理（cwd/env 白名单、stderr 有界、异常退出隔离、退避重启、熔断）；不得影响其他会话；
-- **协议版本**：MCP 客户端使用当前规范协商（`server/discover` + 版本/capability），对旧版本可兼容但记录降级；ACP 适配器独立版本化，不把 ACP 类型泄漏进领域；
+- **进程隔离**：stdio 子进程由 rmcp 传输与 `RmcpSession` 管理（cwd/env 白名单、stderr 日志、关闭时清理）；异常退出后的退避重启、进程组清理与熔断待补；不得影响其他会话；
+- **协议版本**：同时支持 Legacy（≤ 2025-11-25，`initialize` 握手）与 Stateless（2026-07-28，`server/discover` + 每请求 `_meta`/标准 HTTP 头）双代协议；默认 `Auto` 先探测 `server/discover` 并回退 `initialize`，协商结果记录在连接信息中；ACP 适配器独立版本化，不把 ACP 类型泄漏进领域；
 - **认证**：OAuth/Token 通过 `CredentialProvider`，不写入配置/日志；MCP 服务器输出视为不可信，防提示注入；
 - **结果限制**：结构/schema/大小校验，溢出结果写入 Artifact/Spill 并返回摘要；
 - **Skills**：版本化声明、作用域、权限清单、提示与资源路径限制；无宿主代码执行；
@@ -73,7 +81,7 @@ pub trait ExtensionRegistry: Send + Sync {
 
 ## 6. 当前差距与验收
 
-当前仅 `oc-plugin-api` 基础接口，Core 未消费插件；无 MCP/ACP/Skill/Sidecar 任何实现；工具注册硬编码。
+`oc-plugin-api` 基础接口已定义但 Core 尚未消费动态插件；MCP 客户端（双代协议、stdio/Streamable HTTP、工具适配）已落地；ACP、Skills、Sidecar 以及 MCP 资源/提示词、工具变更订阅仍待实现。
 
 验收：
 - MCP mock server（stdio/HTTP）完成发现、调用、错误、超时、断连、重启、工具变更测试；
@@ -84,5 +92,15 @@ pub trait ExtensionRegistry: Send + Sync {
 
 ## 7. 实施进展（2026-12-25）
 
-- 配置中心已预置 `mcp.servers`（JSON）配置项，为后续 MCP 装配预留入口；
-- `McpTransport`/`McpClientManager`/MCP 工具适配器、ACP、Skills 与 Sidecar 尚未实现，计划在核心运行时验收后进入 H4 扩展阶段；实现时必须复用现有 `ToolRegistry` 与 `ToolExecutor` 管线。
+- MCP 客户端已基于官方 Rust SDK `rmcp 3.17.0` 落地（`harness::mcp`），本项目只保留配置、会话缓存、错误分类与工具适配：
+  - `McpSession` / `McpSessionFactory` 端口 + `RmcpSession` / `RmcpSessionFactory`：
+    - **Legacy（≤ 2025-11-25）**：`initialize` + `notifications/initialized`；Streamable HTTP 使用 `Mcp-Session-Id`、GET SSE 流、关闭时发送 `DELETE`；
+    - **Stateless（2026-07-28）**：无握手/无会话，`server/discover` 发现能力，每个请求在 `_meta` 携带协议版本/客户端身份/能力，HTTP 携带 `Mcp-Method`/`Mcp-Name`/`Mcp-Param-*`（`x-mcp-header` 注解，非 ASCII 自动 `=?base64?...?=`），支持 MRTR（`input_required` + `inputResponses`/`requestState` 自动重试）与 `-32020/-32021/-32022` 错误分类；
+    - **Auto（默认）**：先探测 `server/discover`，旧服务器自动回退 `initialize`（legacy 版本 2025-11-25）；
+  - 传输：本地子进程 stdio（环境变量/cwd、stderr 日志）与 Streamable HTTP（静态请求头 + 凭据引用注入 `Authorization` 或自定义头/前缀，凭据不落配置/日志）；
+  - `DefaultMcpClientManager`：会话缓存、工具分页发现（上限 50 页）、工具缓存/刷新、工具发现遇传输错误重连一次、工具调用失败不自动重试仅清理会话；
+  - `McpToolAdapter` 以 `mcp__<server>__<tool>` 注册到统一 `ToolRegistry`，Schema/策略/审批/输出治理全部复用 `ToolExecutor`（默认中风险触发审批）；
+  - `mcp.servers` 配置已接入 `RuntimeConfig` 与 CLI 启动（`CoreService::attach_configured_mcp_tools`），失败显式输出诊断；
+  - 集成测试（`crates/oc-core/tests/mcp_client.rs` + `tests/common/mcp.rs`）覆盖 Legacy/Stateless 双代协议、Auto 回退、stdio 双工与 Streamable HTTP、MRTR、分页与缓存、错误映射、凭据注入/失败、会话清理，以及 MCP 工具在 turn 内走审批管线的端到端流程。
+- 选型与兼容性研究记录见 `docs/research/20261225-mcp-dual-era.md`。
+- 待补：工具变化监听（Legacy `tools/list_changed` / 2026-07-28 `subscriptions/listen`）与自动刷新、资源/提示词适配、OAuth/企业认证、Tasks 扩展轮询、恶意输出/超大结果专项测试、stdio 退避重启与进程组清理；ACP、Skills 与 Sidecar 尚未实现。

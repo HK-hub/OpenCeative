@@ -18,6 +18,7 @@ pub mod credentials;
 pub mod driver;
 pub mod error;
 pub mod execution;
+pub mod mcp;
 pub mod policy;
 pub mod provider;
 pub mod settings;
@@ -55,6 +56,12 @@ pub use execution::{
     ExecutionEnvironmentKind, ExecutionEnvironmentRegistry, ExecutionEnvironmentResolver,
     ExecutionFuture, ExecutionHandle, ExecutionOutput, ExecutionRequest,
     NativeExecutionEnvironment, PreparedExecution, SandboxedExecutionEnvironment,
+};
+pub use mcp::{
+    DefaultMcpClientManager, McpClientManager, McpConnectionInfo, McpError, McpFuture,
+    McpHandshakeMode, McpProtocolEra, McpServerConfig, McpSession, McpSessionFactory,
+    McpSessionOptions, McpToolAdapter, McpToolCallResult, McpToolDescriptor, McpTransportConfig,
+    RmcpSession, RmcpSessionFactory, register_mcp_tools,
 };
 pub use policy::{
     DangerousCommandGuardrail, Guardrail, PathEscapeGuardrail, PolicyAction, PolicyDecision,

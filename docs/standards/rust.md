@@ -37,6 +37,15 @@
 - 模块按能力组织，不按技术层堆叠；`mod.rs` 仅负责导出与装配。
 - 跨 crate 共享的数据结构放入 `oc-protocol` 或专门契约 crate，禁止复制粘贴“同名字段差不多”的类型。
 
+## 依赖复用与自研边界
+
+- 通用协议、传输、序列化、Schema 校验、CLI/TUI、前端组件等能力 **MUST** 优先检索并复用官方 SDK 或高 star、持续维护、许可证兼容（MIT/Apache-2.0 等）的 crate/工具包；禁止在存在成熟方案时“练手式”重复造轮子。
+- 新增通用依赖前必须留痕：候选仓库/版本/提交、维护活跃度、许可证、功能与协议版本覆盖、安全与供应链风险、API 是否能被本项目 port 隔离；结论写入 `docs/research/` 或 ADR。
+- 选择顺序：官方 SDK > 主流高 star 社区 crate > 轻量自研适配层。自研只保留项目独有的配置模型、编排、错误分类、缓存与 port 适配，不重复实现协议帧、握手、传输与解析细节。
+- 允许自研的例外：确实没有可用组件、许可证/安全不合规、依赖过重或抽象严重错配；必须在调研记录中对比替代方案与风险，并通过 ADR 评审。
+- 依赖统一在 workspace `Cargo.toml` 固定版本；升级单独提交并跑全量回归；禁止把第三方源码复制进产品（见 `docs/rules/reference-research.md`）。
+- 示例：MCP 采用官方 `rmcp` 3.17.0 承担 Legacy/2026-07-28 双代握手、标准 HTTP 头、MRTR、stdio 与 Streamable HTTP 传输；本项目只实现配置映射、会话缓存、错误分类与 `ToolRegistry` 适配，见 `docs/research/20261225-mcp-dual-era.md`。
+
 ## 异步与并发
 
 - IO 只能出现在 runtime/driver/adapter 层；纯状态机与领域计算保持同步、可测试。
@@ -55,3 +64,4 @@
 - 纯逻辑用单元测试与属性测试覆盖状态迁移和边界输入。
 - 存储、传输、Provider、MCP 使用集成测试和录制响应，不依赖真实外部 API。
 - 公共协议类型必须做序列化往返测试与 schema 快照/漂移检查。
+- 测试组织遵循“集中聚合”：集成/契约测试放 `tests/<domain>.rs` 或独立测试 crate，白盒单元测试集中到 `src/testing/` 模块树，生产文件不内嵌比实现还长的测试块；共享 fixture/fake 下沉到 `tests/common/` 或 `oc-testkit`。详见 `docs/standards/testing.md`。
