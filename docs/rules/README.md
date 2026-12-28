@@ -57,4 +57,4 @@
 21. **MUST** 规则位置保持同步：根目录与嵌套 `AGENTS.md`、`CLAUDE.md`、`.claude/rules/`、`docs/rules/`、`docs/standards/` 必须一致；代码改动必须同步更新受影响规则与文档，禁止只改实现不改规范。
 22. **MUST NOT** 在开发阶段保留内部兼容：禁止兼容别名/兼容门面/旧类型名、旧表/旧字段/旧配置键、双读双写、兼容反序列化与“兼容旧调用”的构造器/转发层；同一概念只允许一个规范名称与定义；重构必须同步替换全部调用方并删除旧实现，旧数据库/旧快照由版本校验直接拒绝。对外协议版本协商、MCP 外部协议代际与 OpenAI 兼容端点属于规范兼容，不在禁止范围。
 23. **MUST** 在编码前检查参考 Agent 的依赖清单（`Cargo.toml`/`package.json`/`go.mod`）与 `docs/standards/agent-verified-components.md`；若参考 Agent 已使用同类组件/SDK/算法，优先采用；若参考 Agent 未采用或选型不同，必须在 `docs/research/` 写明实证与原因。
-24. **MUST** 在任何模块、组件、算法、架构、协议、存储、UI/TUI/桌面、依赖/SDK 落地前执行项目 Skill `technical-selection-research`：遍历 `references/` 全部项目 + 实际网络检索外部 Agent 框架（如 AgentScope、rig-core 等）+ 理论与前沿论文 + 高星开源组件成熟度对比，记录检索日志/URL/版本并完成用户选项确认；禁止凭模型记忆或“先写 demo”跳过调研与已验证组件。
+24. **MUST** 在任何模块、组件、算法、架构、协议、存储、UI/TUI/桌面、依赖/SDK 落地前执行项目 Skill `technical-selection-research`：遍历 `references/` 全部项目 + 实际网络检索至少 3 个外部 Agent 框架（候选池含 AgentScope、rig-core 等，权重相同）+ 理论与前沿论文 + 高星开源组件成熟度对比，记录检索日志/URL/版本并完成用户选项确认；禁止凭模型记忆或“先写 demo”跳过调研与已验证组件。

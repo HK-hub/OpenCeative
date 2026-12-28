@@ -20,7 +20,7 @@
 
 ## 强制要求
 
-1. **全量本地 + 外部网络对比先行**：每个组件方案必须执行项目 Skill `technical-selection-research`：逐项覆盖 `references/` 全部 Agent，且通过网络补充至少 2 个外部相关 Agent 框架/独立实现（如 AgentScope、rig-core、LangGraph、AutoGen、Semantic Kernel、OpenAI Agents SDK、PydanticAI、Mastra、CrewAI 等）；列出真实源码/官方文档证据、架构结构、设计模式、数据流、失败模式，并记录检索词、日期、URL、版本/提交。
+1. **全量本地 + 外部网络对比先行**：每个组件方案必须执行项目 Skill `technical-selection-research`：逐项覆盖 `references/` 全部 Agent，且通过网络补充至少 3 个外部相关 Agent 框架/独立实现；候选池包括 AgentScope、rig-core、LangGraph、AutoGen、Semantic Kernel、OpenAI Agents SDK、PydanticAI、Mastra、CrewAI 等，权重相同并逐项记录选择/排除理由；列出真实源码/官方文档证据、架构结构、设计模式、数据流、失败模式，并记录检索词、日期、URL、版本/提交。
 2. **理论与前沿依据**：架构/算法/状态机/上下文/调度/评测/安全类方案至少引用 2 个一手论文/标准/权威工程报告，逐条写明落地映射与不适用边界；纯工程集成至少引用 1 个官方规范/权威报告，不得只列链接不落地。
 3. **组件成熟度与复用**：候选开源组件/SDK 必须建立成熟度矩阵（版本、许可证、stars/下载量/生产采用、release/commit、安全、覆盖、测试/文档、集成成本、参考 Agent 采用情况）；参考 Agent 或生产验证组件可满足时必须优先复用，自研须有不可复用证据与 ADR。
 4. **接口化**：所有跨组件依赖与可替换算法必须定义为 trait/port/strategy；具体适配器与 IO 只能出现在基础设施层；组合根负责装配。协议 DTO、值对象与常量可以保持具体类型。

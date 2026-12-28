@@ -33,7 +33,7 @@ OpenCreative 目标是 Claude Code 级别的本地多模式 Agent 产品。任�
 3. **强制网络检索**：禁止只依赖本地 clone、旧调研记录或模型记忆。使用网络搜索并保存查询词、日期、URL、版本/提交/发布日期；至少覆盖：
    - 官方文档、协议规范、Schema/SDK 文档与迁移指南；
    - 高 star/生产采用的开源仓库源码、release、issue、安全公告与维护状态；
-   - 本地 `references/` 之外的 Agent 框架：至少从 AgentScope、rig-core、LangGraph、AutoGen/Microsoft Agent Framework、Semantic Kernel、OpenAI Agents SDK、PydanticAI、Mastra、CrewAI、LlamaIndex、Haystack 中选择 2 个与主题直接相关的项目做源码/文档级对比；
+   - 本地 `references/` 之外的 Agent 框架：至少选择 3 个与主题直接相关的项目做源码/文档级对比，越多越好；候选池包括 AgentScope、rig-core、LangGraph、AutoGen/Microsoft Agent Framework、Semantic Kernel、OpenAI Agents SDK、PydanticAI、Mastra、CrewAI、LlamaIndex、Haystack，所有候选权重相同并记录选择/排除理由；
    - 工程基准、生产事故/复盘、性能与安全资料。
 4. **理论、论文与标准调研**：架构/算法/状态机/上下文/压缩/记忆/调度/评测/安全/交互设计必须检索相关理论基础与前沿论文，记录标题、作者/机构、年份、arXiv/DOI/URL，并逐条说明“采用什么、如何落地、哪些部分不适用”。非纯工程拼接至少 2 个一手理论/标准来源；纯工程集成至少 1 个官方规范/权威工程报告并说明理论维度不适用原因。
 5. **开源组件成熟度评估**：对候选组件/SDK/依赖建立矩阵，记录版本、许可证、stars/下载量/生产采用、最近 release/提交、维护活跃度、安全公告、协议/功能覆盖、测试与文档、API 适配度、集成成本和参考 Agent 采用证据。高 star 只用于筛选，不能单独作为正确性证据。
@@ -47,7 +47,7 @@ OpenCreative 目标是 Claude Code 级别的本地多模式 Agent 产品。任�
 技术方案进入实现前，调研记录必须至少满足：
 
 1. `references/` 全部项目逐项覆盖，提交号与证据路径齐全；
-2. 至少 3 个本地参考项目源码级分析，且至少有 2 个外部 Agent 框架/独立实现的最新资料对比（主题确实不存在外部相关项目时逐项写明检索与排除证据）；
+2. 至少 3 个本地参考项目源码级分析，且至少有 3 个外部 Agent 框架/独立实现的最新资料对比；AgentScope 只是与 rig-core 等权重相同的候选，必须逐项写明选择或排除理由；
 3. 至少 5 条可追溯来源 URL/文献（不足时说明检索范围与原因），含访问日期与版本/提交；
 4. 架构/算法/设计类方案至少 2 个一手理论/标准/论文来源；纯工程集成至少 1 个官方规范/权威工程报告；
 5. 存在候选组件时，至少对比 5 个候选或记录全部可找到候选及排除理由；

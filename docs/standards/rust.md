@@ -56,7 +56,7 @@
 
 ## 依赖复用与自研边界
 
-- 通用协议、传输、序列化、Schema 校验、Token 估算、Retry-After 解析、CLI/TUI、前端组件等能力 **MUST** 先执行项目 Skill `technical-selection-research`：全量检查参考 Agent、实际网络检索外部 Agent 框架（AgentScope/rig-core 等）与候选 crate 的官方文档/releases/安全公告，并核对最新版本、维护活跃度、许可证与生产采用；参考 Agent 有已验证方案时优先复用，其次选择官方 SDK 或高 star、持续维护、许可证兼容（MIT/Apache-2.0 等）的 crate/工具包；禁止凭记忆选型或在成熟方案存在时“练手式”重复造轮子。
+- 通用协议、传输、序列化、Schema 校验、Token 估算、Retry-After 解析、CLI/TUI、前端组件等能力 **MUST** 先执行项目 Skill `technical-selection-research`：全量检查参考 Agent、实际网络检索至少 3 个外部 Agent 框架（候选池含 AgentScope、rig-core、LangGraph 等，权重相同）与候选 crate 的官方文档/releases/安全公告，并核对最新版本、维护活跃度、许可证与生产采用；参考 Agent 有已验证方案时优先复用，其次选择官方 SDK 或高 star、持续维护、许可证兼容（MIT/Apache-2.0 等）的 crate/工具包；禁止凭记忆选型或在成熟方案存在时“练手式”重复造轮子。
 - 新增通用依赖前必须留痕：检索词/日期/URL、候选仓库/版本/提交、维护活跃度、stars/下载量/生产采用、许可证、功能与协议版本覆盖、安全与供应链风险、API 是否能被本项目 port 隔离；结论写入 `docs/research/` 或 ADR。
 - 选择顺序：参考 Agent 已验证组件/SDK > 其他官方 SDK > 主流高 star 社区 crate > 轻量自研适配层。自研只保留项目独有的配置模型、编排、错误分类、缓存与 port 适配，不重复实现协议帧、握手、传输与解析细节。
 - 允许自研的例外：确实没有可用组件、许可证/安全不合规、依赖过重或抽象严重错配；必须在调研记录中对比替代方案与风险，并通过 ADR 评审。

@@ -4,7 +4,7 @@
 - 公开 API 必须有 `///` 文档并通过 `missing_docs` 与 clippy `-D warnings`；模块必须有 `//!` 说明职责、不变量与失败语义。
 - 禁止魔法字符串/数字：协议/领域标识用 `const`/枚举；可调参数进入带默认值、单位、校验、作用域的配置并落地数据库配置中心。
 - 技术实施优先复用参考 Agent 已验证的同类框架、组件、SDK、依赖包、算法；其次才是官方 SDK 与高 star、持续维护、有生产采用且许可证兼容的开源组件；先网络检索+对比留痕再决定自研；禁止复制第三方源码。清单见 `docs/standards/agent-verified-components.md`。
-- 任何模块/组件/算法/架构/协议/存储/UI/依赖落地前必须加载 `technical-selection-research` Skill：遍历 `references/` 全部 Agent 项目并产出源码级对比矩阵（至少 3 个直接相关项目，其余逐项记录排除原因）；必须实际进行网络检索，补充外部 Agent 框架（AgentScope、rig-core、LangGraph、AutoGen、Semantic Kernel、OpenAI Agents SDK、PydanticAI、Mastra、CrewAI 等至少 2 个直接相关项目）、官方文档、高星仓库 releases/安全公告与前沿论文/标准；记录检索词、日期、URL、版本/提交、论文映射与候选组件成熟度矩阵；禁止凭记忆选型。
+- 任何模块/组件/算法/架构/协议/存储/UI/依赖落地前必须加载 `technical-selection-research` Skill：遍历 `references/` 全部 Agent 项目并产出源码级对比矩阵（至少 3 个直接相关项目，其余逐项记录排除原因）；必须实际进行网络检索，补充至少 3 个外部 Agent 框架（候选池含 AgentScope、rig-core、LangGraph、AutoGen、Semantic Kernel、OpenAI Agents SDK、PydanticAI、Mastra、CrewAI 等，权重相同）、官方文档、高星仓库 releases/安全公告与前沿论文/标准；记录检索词、日期、URL、版本/提交、论文映射与候选组件成熟度矩阵；禁止凭记忆选型。
 - 参考 Agent 或成熟开源组件已有生产验证方案时必须优先复用，不得只吸收理念后另写同等基础实现；仅当无合适组件、许可证/安全不合规或抽象严重错配时自研，并用 ADR 记录不可复用证据。
 - 开发阶段禁止任何内部兼容：不得保留兼容别名/兼容门面/旧类型名、旧表/旧字段/旧配置键、双读双写或兼容反序列化；同一概念只允许一个规范名称与定义，重构直接替换全部调用方并删除旧实现。
 - 禁止在已有成熟 crate/SDK/工具时自研协议、解析、渲染、调度、重试、凭据、OTel 等通用能力；禁止 demo/玩具实现与只覆盖 happy path 的代码，必须有失败/取消/超时/恢复/安全测试。

@@ -95,7 +95,7 @@
 
 1. **强制触发范围**：新增或修改任何模块、组件、工具、算法、逻辑、架构、协议、数据模型、存储、依赖/SDK/工具包、技能/插件/钩子、UI/TUI/桌面方案、构建发布设施或跨模块机制前，都必须完成本节调研与方案流程。Harness 组件还必须确认 `docs/design/harness/` 对应方案已由用户审核通过；未审核前代码冻结。仅无行为变化的机械重构、格式化或 ADR 已明确锁定的纯实现细节可简化流程，但仍必须核对现行 ADR、规则与参考项目事实。
 2. **本地参考项目全量覆盖**：任何技术落地前，必须遍历调研 `references/` 下全部参考 Agent 项目（当前包括 aider、claude-code、cline、codex、crush、deepseek-harness、gemini-cli、goose、openclaude、opencode、openhands、pi、qwen-code、rig）；确实不相关的项目必须在调研记录中逐项列明排除原因，不得静默跳过。对每个相关项目必须记录：仓库与提交号、模块/文件证据路径、内部设计方案、设计模式、核心算法与数据结构、依赖 crate/SDK/工具与版本、错误/取消/恢复处理、测试方式、可借鉴项与不适用项。
-3. **实施前必须网络检索外部方案**：禁止只依赖本地 `references/`、旧调研记录或模型记忆。每次技术选型或方案设计前，必须实际执行网络搜索并记录检索词、检索日期、来源 URL、版本/提交/发布日期，覆盖：官方文档/协议规范、高 star 开源仓库源码与 releases、issue/安全公告、主流 Agent 框架与独立实现、工程实践与基准。外部 Agent 候选池至少评估 AgentScope、rig-core（本地 `references/rig` 需同时核对最新版本）、LangGraph、AutoGen/Microsoft Agent Framework、Semantic Kernel、OpenAI Agents SDK、PydanticAI、Mastra、CrewAI、LlamaIndex、Haystack 中与主题直接相关的项目；每次至少对 2 个本地 `references/` 之外的直接相关 Agent 项目做源码/文档级对比。
+3. **实施前必须网络检索外部方案**：禁止只依赖本地 `references/`、旧调研记录或模型记忆。每次技术选型或方案设计前，必须实际执行网络搜索并记录检索词、检索日期、来源 URL、版本/提交/发布日期，覆盖：官方文档/协议规范、高 star 开源仓库源码与 releases、issue/安全公告、主流 Agent 框架与独立实现、工程实践与基准。每次至少对 3 个本地 `references/` 之外的直接相关 Agent 项目做源码/文档级对比，越多越好；候选池包括 AgentScope、rig-core（本地 `references/rig` 需同时核对最新版本）、LangGraph、AutoGen/Microsoft Agent Framework、Semantic Kernel、OpenAI Agents SDK、PydanticAI、Mastra、CrewAI、LlamaIndex、Haystack。所有候选权重相同，必须逐项记录选择或排除理由。
 4. **理论基础与前沿论文**：架构、算法、状态机、上下文/压缩/记忆、调度、评测、安全、UI/TUI 交互等设计必须检索相关理论基础、前沿论文、标准与权威工程报告；记录标题、作者/机构、年份、arXiv/DOI/URL，并逐条映射到本项目的设计决策、适用边界与不适用原因。非纯机械改动至少引用 2 个一手理论/标准来源（优先 arXiv、ACM/IEEE、官方规范、厂商工程论文）；纯工程集成至少引用 1 个官方规范或权威工程报告，并在文档中说明不适用的理论维度。
 5. **实证复用优先**：技术方案必须优先采用参考 Agent 已生产验证的同类框架、组件、SDK、依赖包、算法与数据方案，其次采用官方 SDK 或高 star、持续维护、许可证兼容且有大规模生产采用证据的开源组件。调研记录必须逐项注明参考项目或外部项目是否采用、版本、用法、证据路径与许可证；参考 Agent 已有成熟实践时，禁止只吸收理念后另写一套同等基础实现，禁止以“依赖太重”“先写 demo”“更可控”为理由跳过成熟方案。
 6. **开源组件成熟度对比**：必须给出候选组件矩阵，记录版本、许可证、stars/下载量/生产采用、最近 release/commit、维护活跃度、安全公告、功能覆盖、协议/API 匹配度、测试与文档质量、集成成本、参考 Agent 采用情况。高 star 只用于筛选，不等同于正确性；必须结合生产采用、维护状态与架构适配性判断。候选不足时必须记录检索结果与排除原因，不能宣称“没有成熟方案”而未提供检索证据。
@@ -112,7 +112,7 @@
 3. 选择顺序：参考 Agent 已验证组件/SDK > 其他官方 SDK > 主流高 star 社区 crate > 轻量自研适配层；自研只保留配置模型、领域编排、错误分类、缓存与 port 适配，禁止重复实现协议帧、握手、传输、解析、匹配、Schema 校验、密钥存储/加密、重试与调度框架、密钥安全能力。新增通用依赖或自研模块前必须提交对比表，说明参考 Agent 是否采用、候选组件、版本、许可证、维护状态、生产使用证据与不选原因；不得以“依赖太重/先写个 demo”为理由跳过成熟方案。
 4. 仅在无可用组件、许可证/安全不合规、依赖过重或抽象严重错配时允许自研；必须记录替代方案与风险并通过 ADR。
 5. 依赖版本统一在 workspace `Cargo.toml` 固定；升级依赖单独提交并跑全量回归；禁止复制第三方源码进产品。
-6. 外部 Agent 框架调研池至少包含 AgentScope、rig-core、LangGraph、AutoGen/Microsoft Agent Framework、Semantic Kernel、OpenAI Agents SDK、PydanticAI、Mastra、CrewAI、LlamaIndex、Haystack；每次根据主题选择相关候选源码/官方文档对比，不能只比较本地已有克隆。
+6. 外部 Agent 框架调研候选池包括 AgentScope、rig-core、LangGraph、AutoGen/Microsoft Agent Framework、Semantic Kernel、OpenAI Agents SDK、PydanticAI、Mastra、CrewAI、LlamaIndex、Haystack；每次至少选择 3 个相关候选做源码/官方文档对比，越多越好，权重相同。不能只比较本地已有克隆，也不能以旧调研记录替代当次核对。
 7. 已落地示例：HTTP/序列化/Schema/CLI/遥测使用参考 Agent 已验证的 `reqwest`、`serde`、`schemars`、`clap`、`tracing`；MCP 使用官方 `rmcp`；JSON Schema 校验使用 `jsonschema`；grep/glob 使用 ripgrep 引擎 `ignore` + `grep-searcher` + `grep-regex`；SSE 使用 `sse-stream`；IPC 行帧使用 `tokio-util` `LinesCodec`；PTY 使用 `portable-pty`、无头终端查询应答使用 `vt100`、PATH 可执行文件发现使用 `which`；Retry-After 日期解析使用 Codex/Rig 已验证的 `httpdate`；Token 估算与缓存使用 Goose 已验证的 `tiktoken-rs` + `lru`；Provider 限流使用高 star 的 `governor`、熔断使用 `atomic-circuit-breaker`（参考 Agent 未使用通用熔断 crate，选型理由见调研记录）；密钥包装使用 `secrecy`；数据库按 DDD 采用 SeaORM。参考 Agent 实证清单见 `docs/standards/agent-verified-components.md`。
 
 ## 11. 工具、执行与安全（强制）

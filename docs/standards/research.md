@@ -31,8 +31,8 @@
 
 1. **官方文档与规范**：协议规范、SDK 文档、Schema、迁移指南、官方安全公告、定价/配额/弃用说明。
 2. **代码与发布记录**：高 star 仓库源码、releases/tags、commit 活跃度、issue/PR、CI、许可证、依赖清单、安全公告。
-3. **外部 Agent 框架**：本地 `references/` 之外至少从以下候选中选择 2 个与主题直接相关的项目做文档/源码级对比：
-   - AgentScope（`agentscope-ai/agentscope`；arXiv:2402.14034、2508.16279）
+3. **外部 Agent 框架**：本地 `references/` 之外至少选择 3 个与主题直接相关的项目做文档/源码级对比，越多越好；以下候选权重相同，按主题选择并记录排除理由：
+   - AgentScope（`agentscope-ai/agentscope`；arXiv:2402.14034、2508.16279；每次核对最新 commit）
    - rig / rig-core（同时核对本地 `references/rig` 与最新版本）
    - LangGraph / LangChain
    - AutoGen / Microsoft Agent Framework
