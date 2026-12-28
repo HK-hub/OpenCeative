@@ -34,9 +34,10 @@
 
 ## 4. 落地
 
-- `harness/prompts/{template,render,builtin,registry}.rs`：`PromptTemplate`、`PromptCategory`、`PromptVariables`、`compose`、`PromptRegistry`（`builtin_registry()` 全局只读）、四个内置模板。
+- `harness/prompts/{template,render,builtin,registry}.rs`：`PromptTemplate`、`PromptCategory`、`PromptVariables`（workspace/platform/identity/date）、`compose`、`PromptRegistry`（`builtin_registry()` 全局只读）。
+- **内置模板改为枚举 `BuiltinPrompt`（7 个变体）**：`code`/`design`/`work`/`general` 为自写；`claude-code`、`codex`、`opencode` 直接内嵌参考快照原文（`templates/*.md`，`include_str!`）——Claude Code 取 `claude-code-fable-5.2.md` 第 15~364 行系统提示词（238 行，日期替换为 `{{date}}`）、Codex 取 `gpt-5.2-codex.md` 正文（63 行，`{{ personality }}` 映射为 `{{identity}}`）、OpenCode 取 `runner/prompt/system.txt` 原文（13 行，保留 `${OPENCODE_TOOL_GUIDANCE}` 占位）。同一分类可并列多个变体；`harness.prompt_template` 枚举值同步扩展为 7 个。
 - `HarnessSettings`：`system_prompt` 字段**移除**，替换为 `prompt_template`（默认 `code`）、`identity_prompt`（默认空）、`prompt_override`（Agent 定义覆盖）；新增 `render_system_prompt(workspace)`。
-- 配置：移除 `harness.system_prompt` 种子，新增 `harness.prompt_template`（enum: code/design/work/general）与 `harness.identity_prompt`（string）；配置定义 82 → 83。
+- 配置：移除 `harness.system_prompt` 种子，新增 `harness.prompt_template`（enum: code/claude-code/codex/opencode/design/work/general）与 `harness.identity_prompt`（string）；配置定义 82 → 83。
 - Driver：`LoopState` 在 turn 开始时按会话 `cwd` 渲染一次系统提示词；Chat 请求、Prompt Cache 键、上下文估算与压缩策略共用同一份渲染结果。
 - Agent：`AgentDefinition.system_prompt` 通过 `prompt_override` 生效；`ReActAgentBuilder::system_prompt` 语义不变。
 - 测试：`src/testing/prompts.rs` 6 项（四模板存在与分类、变量替换、身份区块位置、空身份不追加、覆盖优先、未知模板回落 code）。

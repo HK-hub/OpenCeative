@@ -52,6 +52,8 @@ pub struct PromptVariables {
     pub platform: String,
     /// 用户身份/偏好补充（`harness.identity_prompt`）。
     pub identity: String,
+    /// 当前 UTC 日期（`YYYY-MM-DD`），用于 `{{date}}` 占位符。
+    pub date: String,
 }
 
 impl PromptVariables {
@@ -65,4 +67,29 @@ impl PromptVariables {
             "linux"
         }
     }
+
+    /// 以系统当前时间生成 UTC 日期字符串。
+    pub fn today_utc() -> String {
+        let seconds = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_secs())
+            .unwrap_or_default();
+        format_utc_date(seconds)
+    }
+}
+
+/// 把 Unix 秒转为 `YYYY-MM-DD`（UTC），使用 Howard Hinnant 的 civil-from-days 算法。
+pub fn format_utc_date(unix_seconds: u64) -> String {
+    let days = (unix_seconds / 86_400) as i64;
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = if m <= 2 { y + 1 } else { y };
+    format!("{year:04}-{m:02}-{d:02}")
 }

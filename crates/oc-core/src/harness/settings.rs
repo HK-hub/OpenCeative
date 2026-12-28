@@ -271,6 +271,7 @@ impl HarnessSettings {
             workspace: workspace.to_owned(),
             platform: PromptVariables::detect_platform().to_owned(),
             identity: self.identity_prompt.clone(),
+            date: PromptVariables::today_utc(),
         };
         compose(template, &variables)
     }

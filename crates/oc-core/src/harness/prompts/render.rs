@@ -5,6 +5,7 @@ use super::template::{PromptTemplate, PromptVariables};
 const VAR_WORKSPACE: &str = "{{workspace}}";
 const VAR_PLATFORM: &str = "{{platform}}";
 const VAR_IDENTITY: &str = "{{identity}}";
+const VAR_DATE: &str = "{{date}}";
 
 /// 身份区块标题：与 Codex 的 `{{ personality }}` 插槽同义，便于用户替换。
 pub const IDENTITY_HEADER: &str = "# 用户身份与偏好\n";
@@ -15,6 +16,7 @@ pub fn render_template(template: &PromptTemplate, variables: &PromptVariables) -
         .body
         .replace(VAR_WORKSPACE, &variables.workspace)
         .replace(VAR_PLATFORM, &variables.platform)
+        .replace(VAR_DATE, &variables.date)
         .replace(VAR_IDENTITY, &identity_block(&variables.identity))
 }
 

@@ -8,6 +8,7 @@ mod registry;
 mod render;
 mod template;
 
+pub use builtin::{BuiltinPrompt, builtin_templates};
 pub use registry::{DEFAULT_PROMPT_TEMPLATE, PromptRegistry, builtin_registry};
 pub use render::{IDENTITY_HEADER, compose, render_template};
-pub use template::{PromptCategory, PromptTemplate, PromptVariables};
+pub use template::{PromptCategory, PromptTemplate, PromptVariables, format_utc_date};

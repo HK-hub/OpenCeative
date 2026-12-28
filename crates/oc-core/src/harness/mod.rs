@@ -98,8 +98,9 @@ pub use policy::{
     PolicyScope, PolicySubject, RulePolicyEvaluator, default_code_rules, risk_label,
 };
 pub use prompts::{
-    DEFAULT_PROMPT_TEMPLATE, IDENTITY_HEADER, PromptCategory, PromptRegistry, PromptTemplate,
-    PromptVariables, builtin_registry, compose, render_template,
+    BuiltinPrompt, DEFAULT_PROMPT_TEMPLATE, IDENTITY_HEADER, PromptCategory, PromptRegistry,
+    PromptTemplate, PromptVariables, builtin_registry, builtin_templates, compose, format_utc_date,
+    render_template,
 };
 pub use provider::{
     AnthropicConfig, AnthropicMessagesProvider, AtomicCircuitBreaker, ByteStream, CASSETTE_VERSION,

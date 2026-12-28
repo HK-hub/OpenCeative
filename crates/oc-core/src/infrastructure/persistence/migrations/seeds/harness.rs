@@ -156,8 +156,8 @@ const SEEDS: [SeedConfig; 26] = [
         tags_json: r#"["prompt","template"]"#,
         value_type: "enum",
         default_value_json: r#""code""#,
-        description: "系统提示词模板：code（编码）/design（设计）/work（办公）/general（通用）",
-        constraints_json: r#"{"allowed_values":["code","design","work","general"]}"#,
+        description: "系统提示词模板：code/claude-code/codex/opencode（编码变体）、design、work、general",
+        constraints_json: r#"{"allowed_values":["code","claude-code","codex","opencode","design","work","general"]}"#,
         is_secret_ref: false,
     },
     SeedConfig {

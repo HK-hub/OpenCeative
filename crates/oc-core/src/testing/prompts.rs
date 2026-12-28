@@ -1,7 +1,8 @@
 //! 系统提示词体系白盒测试：内置模板、变量渲染、身份区块与覆盖优先级。
 
 use crate::harness::prompts::{
-    IDENTITY_HEADER, PromptCategory, PromptVariables, builtin_registry, compose, render_template,
+    IDENTITY_HEADER, PromptCategory, PromptVariables, builtin_registry, compose, format_utc_date,
+    render_template,
 };
 use crate::harness::settings::HarnessSettings;
 
@@ -10,16 +11,64 @@ fn variables(identity: &str) -> PromptVariables {
         workspace: "D:/ws".to_owned(),
         platform: "windows".to_owned(),
         identity: identity.to_owned(),
+        date: "2026-12-28".to_owned(),
     }
 }
 
 #[test]
-fn builtin_registry_contains_four_role_templates() {
+fn builtin_registry_contains_all_role_and_reference_templates() {
     let registry = builtin_registry();
     let ids: Vec<&str> = registry.list().iter().map(|t| t.id.as_str()).collect();
-    assert_eq!(ids, vec!["code", "design", "general", "work"]);
-    assert_eq!(registry.list_by_category(PromptCategory::Code).len(), 1);
+    assert_eq!(
+        ids,
+        vec![
+            "claude-code",
+            "code",
+            "codex",
+            "design",
+            "general",
+            "opencode",
+            "work"
+        ]
+    );
+    assert_eq!(
+        registry.list_by_category(PromptCategory::Code).len(),
+        4,
+        "编码类应有 code/claude-code/codex/opencode 四个变体"
+    );
     assert!(registry.get("missing").is_none());
+}
+
+#[test]
+fn reference_templates_carry_distinctive_sections() {
+    let registry = builtin_registry();
+    let claude = registry.get("claude-code").expect("存在 claude-code");
+    assert!(claude.body.contains("You are Claude Code"));
+    assert!(claude.body.contains("## Harness"));
+    let codex = registry.get("codex").expect("存在 codex");
+    assert!(codex.body.contains("You are Codex"));
+    assert!(
+        codex.body.contains("{{identity}}"),
+        "Codex 保留 identity 插槽"
+    );
+    let opencode = registry.get("opencode").expect("存在 opencode");
+    assert!(opencode.body.contains("OpenCode"));
+    assert!(opencode.body.contains("${OPENCODE_TOOL_GUIDANCE}"));
+}
+
+#[test]
+fn date_placeholder_is_replaced() {
+    let registry = builtin_registry();
+    let claude = registry.get("claude-code").expect("存在 claude-code");
+    let rendered = render_template(claude, &variables(""));
+    assert!(rendered.contains("2026-12-28"));
+    assert!(!rendered.contains("{{date}}"));
+}
+
+#[test]
+fn utc_date_formats_epoch_and_known_dates() {
+    assert_eq!(format_utc_date(0), "1970-01-01");
+    assert_eq!(format_utc_date(1_798_416_000), "2026-12-28");
 }
 
 #[test]
