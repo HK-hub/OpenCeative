@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use oc_protocol::{CreateSessionParams, EventKind, Session, WorktreeRef};
+use oc_protocol::{CreateSessionParams, EventKind, Session, SessionController, WorktreeRef};
 use sea_orm::{
     ActiveModelTrait, ActiveValue, DatabaseConnection, EntityTrait, PaginatorTrait, QueryOrder,
     TransactionTrait,
@@ -39,6 +39,25 @@ impl SessionRepository for SqliteSessionRepository {
         Box::pin(async move {
             let tx = db.begin().await?;
             let session = create_session_in_tx(&tx, params).await?;
+            tx.commit().await?;
+            Ok(session)
+        })
+    }
+
+    fn create_subagent_session(
+        &self,
+        parent_session_id: &str,
+        title: String,
+    ) -> RepoFuture<'_, Result<Session, StoreError>> {
+        let db = self.db.clone();
+        let parent_session_id = parent_session_id.to_owned();
+        Box::pin(async move {
+            let tx = db.begin().await?;
+            let parent = entities::session::Entity::find_by_id(&parent_session_id)
+                .one(&tx)
+                .await?
+                .ok_or_else(|| StoreError::SessionNotFound(parent_session_id.clone()))?;
+            let session = create_subagent_in_tx(&tx, parent, title, &parent_session_id).await?;
             tx.commit().await?;
             Ok(session)
         })
@@ -120,6 +139,8 @@ async fn create_session_in_tx(
         title: params.title,
         cwd,
         worktree: params.worktree,
+        parent_session_id: None,
+        delegation_depth: 0,
         controller: None,
         created_at_ms: now,
         updated_at_ms: now,
@@ -138,6 +159,8 @@ async fn insert_session_row(
         project_id: ActiveValue::Set(params.project_id.clone()),
         title: ActiveValue::Set(params.title.clone()),
         cwd: ActiveValue::Set(cwd.to_owned()),
+        parent_session_id: ActiveValue::Set(None),
+        delegation_depth: ActiveValue::Set(0),
         controller_client_id: ActiveValue::Set(None),
         controller_lease_epoch: ActiveValue::Set(0),
         created_at_ms: ActiveValue::Set(mappers::to_i64(now)),
@@ -146,6 +169,60 @@ async fn insert_session_row(
     .insert(tx)
     .await?;
     Ok(())
+}
+
+async fn create_subagent_in_tx(
+    tx: &sea_orm::DatabaseTransaction,
+    parent: entities::session::Model,
+    title: String,
+    parent_session_id: &str,
+) -> Result<Session, StoreError> {
+    let parent_depth = u32::try_from(parent.delegation_depth)
+        .map_err(|_| StoreError::InvalidData("父会话委派深度无效".to_owned()))?;
+    let depth = parent_depth
+        .checked_add(1)
+        .ok_or_else(|| StoreError::InvalidData("子代理委派深度溢出".to_owned()))?;
+    let session_id = new_id();
+    let now = now_ms();
+    entities::session::ActiveModel {
+        id: ActiveValue::Set(session_id.clone()),
+        project_id: ActiveValue::Set(parent.project_id.clone()),
+        title: ActiveValue::Set(title.clone()),
+        cwd: ActiveValue::Set(parent.cwd.clone()),
+        parent_session_id: ActiveValue::Set(Some(parent_session_id.to_owned())),
+        delegation_depth: ActiveValue::Set(mappers::to_i64(u64::from(depth))),
+        controller_client_id: ActiveValue::Set(parent.controller_client_id.clone()),
+        controller_lease_epoch: ActiveValue::Set(parent.controller_lease_epoch),
+        created_at_ms: ActiveValue::Set(mappers::to_i64(now)),
+        updated_at_ms: ActiveValue::Set(mappers::to_i64(now)),
+    }
+    .insert(tx)
+    .await?;
+    let payload = json!({
+        event_payload::TITLE: title.clone(),
+        event_payload::CWD: parent.cwd.clone(),
+        event_payload::PARENT_SESSION_ID: parent_session_id,
+        event_payload::DELEGATION_DEPTH: depth,
+    });
+    append_event_in_connection(tx, &session_id, EventKind::SessionCreated, payload, now).await?;
+    let controller = parent
+        .controller_client_id
+        .map(|client_id| SessionController {
+            client_id,
+            lease_epoch: mappers::to_u64(parent.controller_lease_epoch),
+        });
+    Ok(Session {
+        id: session_id,
+        project_id: parent.project_id,
+        title,
+        cwd: parent.cwd,
+        worktree: None,
+        parent_session_id: Some(parent_session_id.to_owned()),
+        delegation_depth: depth,
+        controller,
+        created_at_ms: now,
+        updated_at_ms: now,
+    })
 }
 
 async fn insert_worktree_row(

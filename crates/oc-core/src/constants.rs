@@ -42,6 +42,8 @@ pub(crate) mod event_kind {
     pub(crate) const TURN_FAILED: &str = "turn_failed";
     pub(crate) const TURN_CANCELLED: &str = "turn_cancelled";
     pub(crate) const CONTEXT_COMPACTED: &str = "context_compacted";
+    pub(crate) const SUBAGENT_STARTED: &str = "subagent_started";
+    pub(crate) const SUBAGENT_COMPLETED: &str = "subagent_completed";
 }
 
 pub(crate) mod event_payload {
@@ -69,6 +71,12 @@ pub(crate) mod event_payload {
     pub(crate) const TOKENS_BEFORE: &str = "tokens_before";
     pub(crate) const CALL_INDEX: &str = "call_index";
     pub(crate) const ARGUMENTS_DIGEST: &str = "arguments_digest";
+    pub(crate) const PARENT_SESSION_ID: &str = "parent_session_id";
+    pub(crate) const DELEGATION_DEPTH: &str = "delegation_depth";
+    pub(crate) const SUBAGENT_SESSION_ID: &str = "subagent_session_id";
+    pub(crate) const SUBAGENT_TYPE: &str = "subagent_type";
+    pub(crate) const DESCRIPTION: &str = "description";
+    pub(crate) const BACKGROUND: &str = "background";
 }
 
 pub(crate) mod message_role {

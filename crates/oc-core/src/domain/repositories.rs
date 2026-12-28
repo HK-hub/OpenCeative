@@ -48,6 +48,15 @@ pub trait SessionRepository: Send + Sync {
         &self,
         params: CreateSessionParams,
     ) -> RepoFuture<'_, Result<Session, StoreError>>;
+    /// 在父会话下创建子代理会话：继承项目、工作目录与 controller 归属，委派深度加 1。
+    ///
+    /// 父会话不存在返回 [`StoreError::SessionNotFound`]；深度溢出返回
+    /// [`StoreError::InvalidData`]。
+    fn create_subagent_session(
+        &self,
+        parent_session_id: &str,
+        title: String,
+    ) -> RepoFuture<'_, Result<Session, StoreError>>;
     /// 按标识读取会话。
     fn get_session(&self, session_id: &str) -> RepoFuture<'_, Result<Option<Session>, StoreError>>;
     /// 列出全部会话。

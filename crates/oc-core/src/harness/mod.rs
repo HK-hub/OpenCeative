@@ -25,6 +25,7 @@ pub mod provider;
 pub mod search;
 pub mod settings;
 pub mod skills;
+pub mod subagent;
 pub mod tasks;
 pub mod telemetry;
 pub mod terminal;
@@ -140,6 +141,16 @@ pub use settings::{HarnessSettings, HarnessSettingsError};
 pub use skills::{
     FileSkillCatalog, SKILL_INDEX_HEADER, SkillCatalog, SkillDocument, SkillError,
     SkillIndexFragment, SkillMetadata, SkillRoot, SkillScope, SkillSettings, render_skill_index,
+};
+pub use subagent::{
+    DEFAULT_SUBAGENT_MAX_CONCURRENT, DEFAULT_SUBAGENT_MAX_DEPTH, DEFAULT_SUBAGENT_MAX_MODEL_CALLS,
+    DEFAULT_SUBAGENT_MAX_WAIT_MS, DEFAULT_SUBAGENT_TYPE, DefaultSubagentManager,
+    MAX_RETAINED_SUBAGENTS_PER_PARENT, MAX_SUBAGENT_DESCRIPTION_CHARS, MAX_SUBAGENT_MAX_CONCURRENT,
+    MAX_SUBAGENT_MAX_DEPTH, MAX_SUBAGENT_MAX_MODEL_CALLS, MAX_SUBAGENT_MAX_WAIT_MS,
+    MIN_SUBAGENT_MAX_WAIT_MS, PROFILE_EXPLORE, PROFILE_PLAN, SubagentError, SubagentFuture,
+    SubagentLaunch, SubagentManager, SubagentOutcome, SubagentProfile, SubagentProfileInfo,
+    SubagentRegistry, SubagentRequest, SubagentRuntime, SubagentSettings, SubagentSnapshot,
+    SubagentStatus, builtin_profiles,
 };
 pub use tasks::{
     TaskDraft, TaskError, TaskItem, TaskStatus, ensure_dependencies_exist, ensure_transition,

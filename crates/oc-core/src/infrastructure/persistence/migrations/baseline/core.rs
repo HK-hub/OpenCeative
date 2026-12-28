@@ -6,13 +6,23 @@ use sea_orm::sea_query::{ColumnDef, ForeignKey, ForeignKeyAction, Index, Table};
 use crate::domain::error::StoreError;
 use crate::infrastructure::persistence::entities;
 use crate::infrastructure::persistence::migrations::common::{
-    execute_ddl, i64_required, string_optional, string_pk, string_required,
+    create_index, execute_ddl, i64_required, string_optional, string_pk, string_required,
 };
 
 pub(super) async fn create(tx: &DatabaseTransaction) -> Result<(), StoreError> {
     execute_ddl(tx, projects_table()).await?;
     execute_ddl(tx, sessions_table()).await?;
-    execute_ddl(tx, worktrees_table()).await
+    execute_ddl(tx, worktrees_table()).await?;
+    create_index(
+        tx,
+        Index::create()
+            .if_not_exists()
+            .name("idx_sessions_parent")
+            .table(entities::session::Entity)
+            .col(entities::session::Column::ParentSessionId)
+            .to_owned(),
+    )
+    .await
 }
 
 fn projects_table() -> sea_orm::sea_query::TableCreateStatement {
@@ -57,6 +67,12 @@ fn sessions_table() -> sea_orm::sea_query::TableCreateStatement {
         string_required(entities::session::Column::ProjectId),
         string_required(entities::session::Column::Title),
         string_required(entities::session::Column::Cwd),
+        string_optional(entities::session::Column::ParentSessionId),
+        ColumnDef::new(entities::session::Column::DelegationDepth)
+            .big_integer()
+            .not_null()
+            .default(0)
+            .to_owned(),
         string_optional(entities::session::Column::ControllerClientId),
         ColumnDef::new(entities::session::Column::ControllerLeaseEpoch)
             .big_integer()

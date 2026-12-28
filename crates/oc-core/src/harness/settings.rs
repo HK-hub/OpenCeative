@@ -16,6 +16,7 @@ use crate::harness::prompts::{
     DEFAULT_PROMPT_TEMPLATE, PromptVariables, builtin_registry, compose,
 };
 use crate::harness::skills::SkillSettings;
+use crate::harness::subagent::SubagentSettings;
 use crate::harness::terminal::{MAX_TERMINAL_SHELL_PATH_CHARS, TerminalShell};
 use crate::harness::web::{WebSearchSettings, WebSearchSettingsError};
 
@@ -112,6 +113,8 @@ pub struct HarnessSettings {
     pub max_parallel_tool_calls: usize,
     /// 后台任务输出环与并发上限。
     pub background: BackgroundSettings,
+    /// 子代理开关、嵌套深度、并发、模型调用预算与等待上限。
+    pub subagent: SubagentSettings,
     /// Skill 技能开关与注入预算。
     pub skills: SkillSettings,
     /// 长期记忆开关、召回预算与写入约束。
@@ -157,6 +160,7 @@ impl Default for HarnessSettings {
             parallel_tool_calls: true,
             max_parallel_tool_calls: DEFAULT_MAX_PARALLEL_TOOL_CALLS,
             background: BackgroundSettings::default(),
+            subagent: SubagentSettings::default(),
             skills: SkillSettings::default(),
             memory: MemorySettings::default(),
             web_fetch_timeout_ms: DEFAULT_WEB_FETCH_TIMEOUT_MS,
@@ -230,6 +234,9 @@ impl HarnessSettings {
         self.background
             .validate()
             .map_err(HarnessSettingsError::Background)?;
+        self.subagent
+            .validate()
+            .map_err(HarnessSettingsError::Subagent)?;
         Ok(())
     }
 
@@ -361,4 +368,7 @@ pub enum HarnessSettingsError {
     /// 后台任务配置无效。
     #[error("后台任务配置无效：{0}")]
     Background(String),
+    /// 子代理配置无效。
+    #[error("子代理配置无效：{0}")]
+    Subagent(String),
 }

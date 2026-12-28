@@ -34,6 +34,28 @@ impl StateMachineAgentLoop {
         prompt: String,
         cancel: watch::Receiver<bool>,
     ) -> Result<TurnStartResult, HarnessError> {
+        self.run_turn_internal(session_id, Some(prompt), cancel)
+            .await
+    }
+
+    /// 执行一轮已由调用方注入输入消息的 turn（后台子代理完成通知等场景）。
+    ///
+    /// 不追加新的用户消息：调用方必须先向该会话写入通知消息；其余流程与
+    /// [`Self::run_turn`] 一致，调用方需通过 `TurnRegistry` 取得单活 turn 守卫。
+    pub async fn run_injected_turn(
+        &self,
+        session_id: &str,
+        cancel: watch::Receiver<bool>,
+    ) -> Result<TurnStartResult, HarnessError> {
+        self.run_turn_internal(session_id, None, cancel).await
+    }
+
+    async fn run_turn_internal(
+        &self,
+        session_id: &str,
+        prompt: Option<String>,
+        cancel: watch::Receiver<bool>,
+    ) -> Result<TurnStartResult, HarnessError> {
         self.settings.validate()?;
         let session = self
             .sessions
@@ -71,16 +93,18 @@ impl StateMachineAgentLoop {
     async fn start_turn(
         &self,
         meta: TurnMeta<'_>,
-        prompt: String,
+        prompt: Option<String>,
         run: &AgentRun,
     ) -> Result<(), HarnessError> {
-        self.messages
-            .append_message(MessageDraft::text(
-                meta.session_id,
-                MessageRole::User,
-                prompt,
-            ))
-            .await?;
+        if let Some(prompt) = prompt {
+            self.messages
+                .append_message(MessageDraft::text(
+                    meta.session_id,
+                    MessageRole::User,
+                    prompt,
+                ))
+                .await?;
+        }
         self.append_event(
             meta.session_id,
             EventKind::TurnStarted,

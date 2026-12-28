@@ -25,12 +25,19 @@ use crate::harness::policy::{
 };
 use crate::harness::provider::{ChatProvider, CostRecorder, build_persistent_cost_recorder};
 use crate::harness::settings::{HarnessSettings, HarnessSettingsError};
+use crate::harness::skills::{FileSkillCatalog, SkillCatalog};
+use crate::harness::subagent::{
+    DefaultSubagentManager, SubagentManager, SubagentRegistry, SubagentRuntime,
+};
 use crate::harness::telemetry::{InMemoryTelemetry, TelemetrySink};
 use crate::harness::tool_executor::{
     DefaultToolExecutor, DefaultToolResultPolicy, ToolExecutor, ToolExecutorDeps,
 };
 use crate::harness::tool_schema::JsonSchemaValidator;
-use crate::harness::tools::{BuiltinToolDeps, InMemoryToolRegistry, ToolRegistry};
+use crate::harness::tools::{
+    BuiltinToolDeps, InMemoryToolRegistry, SubagentKillTool, SubagentListTool, SubagentTool,
+    SubagentWaitTool, ToolRegistry,
+};
 
 /// Core 持有的 Harness 运行时依赖集合。
 #[derive(Clone)]
@@ -142,6 +149,15 @@ struct ExecutorAssembly<'a> {
     environment_resolver: Arc<ExecutionEnvironmentResolver>,
 }
 
+struct ToolAssembly<'a> {
+    repositories: &'a Repositories,
+    provider: &'a Arc<dyn ChatProvider>,
+    settings: &'a Arc<HarnessSettings>,
+    policy: &'a Arc<dyn PolicyEvaluator>,
+    approvals: &'a Arc<dyn ApprovalGateway>,
+    turns: &'a Arc<TurnRegistry>,
+}
+
 impl Harness {
     /// 使用数据库仓储与默认适配器装配 Harness。
     pub fn new(
@@ -155,29 +171,22 @@ impl Harness {
         let repositories = repositories.clone();
         let runtime = RuntimeDefaults::build(&provider, &repositories, settings.as_ref());
         let environment_resolver = build_environment_resolver(&repositories);
-        // 技能开关关闭时不注册 load_skill，模型也就无法按需加载正文。
-        let skills: Option<Arc<dyn crate::harness::skills::SkillCatalog>> =
-            if settings.skills.enabled {
-                Some(Arc::new(
-                    crate::harness::skills::FileSkillCatalog::user_default(),
-                ))
-            } else {
-                None
-            };
-        let tools: Arc<dyn ToolRegistry> = Arc::new(InMemoryToolRegistry::builtin_code_with_deps(
-            BuiltinToolDeps {
-                memory: Some(Arc::clone(&repositories.memories)),
-                skills,
-                tasks: Some(Arc::clone(&repositories.tasks)),
-                background: Some(Arc::new(InMemoryBackgroundTaskManager::new(
-                    settings.background,
-                ))),
-                ..BuiltinToolDeps::default()
-            },
-        ));
         let policy: Arc<dyn PolicyEvaluator> = Arc::new(PolicyPipeline::builtin(Arc::new(
             RulePolicyEvaluator::new(default_code_rules()),
         )));
+        let turns = Arc::new(TurnRegistry::with_recovery(
+            repositories.run_snapshots.clone(),
+            repositories.events.clone(),
+            Arc::clone(&runtime.clock),
+        ));
+        let tools = assemble_tools(ToolAssembly {
+            repositories: &repositories,
+            provider: &provider,
+            settings: &settings,
+            policy: &policy,
+            approvals: &approvals,
+            turns: &turns,
+        });
         let executor = build_executor(ExecutorAssembly {
             repositories: &repositories,
             tools: Arc::clone(&tools),
@@ -187,11 +196,6 @@ impl Harness {
             runtime: &runtime,
             environment_resolver: Arc::clone(&environment_resolver),
         });
-        let turns = Arc::new(TurnRegistry::with_recovery(
-            repositories.run_snapshots.clone(),
-            repositories.events.clone(),
-            Arc::clone(&runtime.clock),
-        ));
         let budget: Arc<dyn BudgetManager> = Arc::new(InMemoryBudgetManager::default());
         let agents = Arc::new(AgentRegistry::builtin());
         Ok(Self {
@@ -217,6 +221,49 @@ impl Harness {
             agents,
         })
     }
+}
+
+fn assemble_tools(parts: ToolAssembly<'_>) -> Arc<dyn ToolRegistry> {
+    // 技能开关关闭时不注册 load_skill，模型也就无法按需加载正文。
+    let skills: Option<Arc<dyn SkillCatalog>> = if parts.settings.skills.enabled {
+        Some(Arc::new(FileSkillCatalog::user_default()))
+    } else {
+        None
+    };
+    let registry = InMemoryToolRegistry::builtin_code_with_deps(BuiltinToolDeps {
+        memory: Some(Arc::clone(&parts.repositories.memories)),
+        skills,
+        tasks: Some(Arc::clone(&parts.repositories.tasks)),
+        background: Some(Arc::new(InMemoryBackgroundTaskManager::new(
+            parts.settings.background,
+        ))),
+        ..BuiltinToolDeps::default()
+    });
+    if parts.settings.subagent.enabled {
+        register_subagent_tools(&registry, &parts);
+    }
+    Arc::new(registry)
+}
+
+fn register_subagent_tools(registry: &InMemoryToolRegistry, parts: &ToolAssembly<'_>) {
+    let base_tools: Arc<dyn ToolRegistry> = Arc::new(registry.clone());
+    let runtime = SubagentRuntime {
+        repositories: parts.repositories.clone(),
+        provider: Arc::clone(parts.provider),
+        tools: base_tools,
+        policy: Arc::clone(parts.policy),
+        approvals: Arc::clone(parts.approvals),
+        turns: Arc::clone(parts.turns),
+    };
+    let manager: Arc<dyn SubagentManager> = Arc::new(DefaultSubagentManager::new(
+        runtime,
+        Arc::clone(parts.settings),
+        Arc::new(SubagentRegistry::builtin()),
+    ));
+    registry.register(Arc::new(SubagentTool::new(Arc::clone(&manager))));
+    registry.register(Arc::new(SubagentListTool::new(Arc::clone(&manager))));
+    registry.register(Arc::new(SubagentWaitTool::new(Arc::clone(&manager))));
+    registry.register(Arc::new(SubagentKillTool::new(manager)));
 }
 
 fn build_environment_resolver(repositories: &Repositories) -> Arc<ExecutionEnvironmentResolver> {

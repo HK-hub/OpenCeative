@@ -36,6 +36,10 @@ pub struct Session {
     pub cwd: String,
     /// 创建会话时可选绑定的 worktree 信息。
     pub worktree: Option<WorktreeRef>,
+    /// 父会话标识；顶层会话为 `None`，子代理会话指向创建它的父会话。
+    pub parent_session_id: Option<String>,
+    /// 子代理委派深度：顶层会话为 0，每委派一层加 1。
+    pub delegation_depth: u32,
     /// 当前 controller 租约；未认领时为 `None`。
     pub controller: Option<SessionController>,
     /// 创建时间，UTC Unix 毫秒。

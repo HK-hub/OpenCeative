@@ -37,6 +37,14 @@ const BACKGROUND_MANAGEMENT_TOOLS: [&str; 3] = [
     tools::BACKGROUND_OUTPUT,
     tools::BACKGROUND_KILL,
 ];
+/// 子代理委派工具：消耗模型预算并可能修改工作区，默认进入审批。
+const SUBAGENT_DELEGATION_TOOLS: [&str; 1] = [tools::SUBAGENT];
+/// 后台子代理管理工具：查询/等待/终止当前会话的子代理，默认放行。
+const SUBAGENT_MANAGEMENT_TOOLS: [&str; 3] = [
+    tools::SUBAGENT_LIST,
+    tools::SUBAGENT_WAIT,
+    tools::SUBAGENT_KILL,
+];
 
 /// 构造 code 模式默认声明式规则集合。
 pub fn default_code_rules() -> Vec<PolicyRule> {
@@ -60,6 +68,16 @@ pub fn default_code_rules() -> Vec<PolicyRule> {
         &BACKGROUND_MANAGEMENT_TOOLS,
         PolicyAction::Allow,
         "后台任务管理工具",
+    ));
+    rules.extend(default_rules(
+        &SUBAGENT_DELEGATION_TOOLS,
+        PolicyAction::Ask,
+        "子代理委派工具",
+    ));
+    rules.extend(default_rules(
+        &SUBAGENT_MANAGEMENT_TOOLS,
+        PolicyAction::Allow,
+        "后台子代理管理工具",
     ));
     rules
 }

@@ -84,6 +84,9 @@ pub enum ToolError {
     /// 后台任务管理失败。
     #[error("后台任务错误：{0}")]
     Background(String),
+    /// 子代理委派或管理失败。
+    #[error("子代理错误：{0}")]
+    Subagent(String),
 }
 
 /// 工具执行上下文。

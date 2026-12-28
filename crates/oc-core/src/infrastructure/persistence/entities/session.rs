@@ -10,6 +10,8 @@ pub struct Model {
     pub project_id: String,
     pub title: String,
     pub cwd: String,
+    pub parent_session_id: Option<String>,
+    pub delegation_depth: i64,
     pub controller_client_id: Option<String>,
     pub controller_lease_epoch: i64,
     pub created_at_ms: i64,

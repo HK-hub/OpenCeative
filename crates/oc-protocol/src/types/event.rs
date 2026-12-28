@@ -36,6 +36,10 @@ pub enum EventKind {
     TurnCancelled,
     /// 会话上下文被压缩为新的追加式摘要。
     ContextCompacted,
+    /// 已创建并启动一个子代理会话。
+    SubagentStarted,
+    /// 子代理会话已结束（成功、失败或取消）。
+    SubagentCompleted,
 }
 
 /// 会话事件流中的只追加事件。

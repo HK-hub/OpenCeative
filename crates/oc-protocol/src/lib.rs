@@ -32,7 +32,7 @@ pub use types::{
 };
 
 /// 在 `initialize` 握手阶段协商的协议版本标识。
-pub const PROTOCOL_VERSION: &str = "2026-12-28";
+pub const PROTOCOL_VERSION: &str = "2026-12-28.1";
 
 /// 本地 IPC 单帧（换行分隔 JSON-RPC）最大字节数。
 ///
@@ -110,6 +110,14 @@ pub mod tools {
     pub const BACKGROUND_OUTPUT: &str = "background_output";
     /// 终止一个后台任务。
     pub const BACKGROUND_KILL: &str = "background_kill";
+    /// 委派一个独立上下文的子代理执行任务（可同步或后台）。
+    pub const SUBAGENT: &str = "subagent";
+    /// 列出当前会话创建的后台子代理及其状态。
+    pub const SUBAGENT_LIST: &str = "subagent_list";
+    /// 有界等待后台子代理结束并取回结果。
+    pub const SUBAGENT_WAIT: &str = "subagent_wait";
+    /// 终止一个运行中的后台子代理。
+    pub const SUBAGENT_KILL: &str = "subagent_kill";
 }
 
 /// 协议暴露的稳定 JSON-RPC 方法名。

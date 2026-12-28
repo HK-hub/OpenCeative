@@ -92,4 +92,4 @@ pub trait BudgetManager: Send + Sync {
 
 ## 8. 当前差距与实施时机
 
-当前仅有 `oc-plugin-api` 基础，无团队/任务板/消息/子代理实现。本方案只在团队阶段实现；先完成 v1 单 Agent 内核、存储/事件、策略/审批、MCP 与评测，再启动子代理/团队，避免在基础不变量未稳定前引入多写者复杂度。
+2026-12-28 已完成 **s06 子代理切片（方案 A+）**：`SubagentManager` 端口 + `DefaultSubagentManager`、子会话模型（`parent_session_id`/`delegation_depth` + controller 继承）、3 个内置类型（general-purpose/explore/plan）、`subagent`（同步/后台）+ `subagent_list`/`subagent_wait`/`subagent_kill` 工具、后台完成通知注入与空闲父会话自动唤醒、父子事件（`SubagentStarted`/`SubagentCompleted`）、5 条子代理配置与 ADR-0005；详情见 `docs/research/20261228-subagent.md`。团队/编排器、TaskBoard 租约、TeamMessageBus、跨 Agent 预算聚合与 ReviewGate 仍待后续阶段实现（fork 上下文、续聊、worktree 隔离、审批镜像同样延后）。

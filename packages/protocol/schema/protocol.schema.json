@@ -916,6 +916,16 @@
           "const": "context_compacted",
           "description": "会话上下文被压缩为新的追加式摘要。",
           "type": "string"
+        },
+        {
+          "const": "subagent_started",
+          "description": "已创建并启动一个子代理会话。",
+          "type": "string"
+        },
+        {
+          "const": "subagent_completed",
+          "description": "子代理会话已结束（成功、失败或取消）。",
+          "type": "string"
         }
       ]
     },
@@ -1669,9 +1679,22 @@
           "description": "会话内工具使用的固定工作目录。",
           "type": "string"
         },
+        "delegation_depth": {
+          "description": "子代理委派深度：顶层会话为 0，每委派一层加 1。",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
         "id": {
           "description": "稳定会话标识。",
           "type": "string"
+        },
+        "parent_session_id": {
+          "description": "父会话标识；顶层会话为 `None`，子代理会话指向创建它的父会话。",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "project_id": {
           "description": "会话所属项目。",
@@ -1704,6 +1727,7 @@
         "project_id",
         "title",
         "cwd",
+        "delegation_depth",
         "created_at_ms",
         "updated_at_ms"
       ],

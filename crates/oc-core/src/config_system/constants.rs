@@ -82,6 +82,16 @@ pub const KEY_TOOLS_BACKGROUND_MAX_OUTPUT_BYTES: &str = "tools.background_max_ou
 pub const KEY_TOOLS_BACKGROUND_MAX_CONCURRENT: &str = "tools.background_max_concurrent";
 /// 配置键：后台任务单次等待输出上限（毫秒）。
 pub const KEY_TOOLS_BACKGROUND_MAX_WAIT_MS: &str = "tools.background_max_wait_ms";
+/// 配置键：子代理开关。
+pub const KEY_SUBAGENT_ENABLED: &str = "subagent.enabled";
+/// 配置键：子代理嵌套委派深度上限。
+pub const KEY_SUBAGENT_MAX_DEPTH: &str = "subagent.max_depth";
+/// 配置键：并发子代理数量上限。
+pub const KEY_SUBAGENT_MAX_CONCURRENT: &str = "subagent.max_concurrent";
+/// 配置键：单个子代理模型调用次数上限。
+pub const KEY_SUBAGENT_MAX_MODEL_CALLS: &str = "subagent.max_model_calls";
+/// 配置键：单次等待后台子代理的上限（毫秒）。
+pub const KEY_SUBAGENT_MAX_WAIT_MS: &str = "subagent.max_wait_ms";
 /// 配置键：网页抓取总超时毫秒数。
 pub const KEY_TOOLS_WEB_FETCH_TIMEOUT_MS: &str = "tools.web_fetch.timeout_ms";
 /// 配置键：网页抓取响应体最大字节数。

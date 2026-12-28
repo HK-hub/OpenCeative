@@ -2,7 +2,7 @@
 
 use oc_protocol::{Session, SessionController, WorktreeRef};
 
-use super::common::to_u64;
+use super::common::{to_u32, to_u64};
 use crate::infrastructure::persistence::entities;
 
 pub(crate) fn session_to_domain(
@@ -26,6 +26,8 @@ pub(crate) fn session_to_domain(
         title: model.title,
         cwd: model.cwd,
         worktree,
+        parent_session_id: model.parent_session_id,
+        delegation_depth: to_u32(model.delegation_depth),
         controller,
         created_at_ms: to_u64(model.created_at_ms),
         updated_at_ms: to_u64(model.updated_at_ms),
