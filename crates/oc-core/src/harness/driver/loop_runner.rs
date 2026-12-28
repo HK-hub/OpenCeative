@@ -18,7 +18,11 @@ const TURN_COMPLETED_METRIC: &str = "turn.completed";
 pub(super) struct LoopState<'a> {
     pub(super) session: &'a Session,
     pub(super) meta: TurnMeta<'a>,
+    /// 本步全部 Provider 工具调用；`ToolTicket::call_index` 始终按此列表下标解释。
+    /// 执行过程中不得删除元素，否则后续 ticket 的下标会错位。
     pub(super) pending_tool_calls: Vec<ProviderToolCall>,
+    /// 本步已完成的调用 id；快照据此过滤未完成项。
+    pub(super) completed_tool_calls: Vec<String>,
 }
 
 impl StateMachineAgentLoop {
@@ -33,6 +37,7 @@ impl StateMachineAgentLoop {
             session,
             meta,
             pending_tool_calls: Vec::new(),
+            completed_tool_calls: Vec::new(),
         };
         loop {
             if *cancel.borrow() {

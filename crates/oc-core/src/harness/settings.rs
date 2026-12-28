@@ -38,6 +38,10 @@ pub const DEFAULT_RESERVE_TOKENS: u64 = 16_000;
 pub const DEFAULT_KEEP_RECENT_TOKENS: u64 = 20_000;
 /// 压缩摘要输入文本的最大字符数。
 pub const DEFAULT_MAX_COMPACTION_INPUT_CHARS: usize = 64 * 1024;
+/// 单批工具调用默认并发上限。
+pub const DEFAULT_MAX_PARALLEL_TOOL_CALLS: usize = 4;
+/// 单批工具调用允许的最大并发上限。
+pub const MAX_PARALLEL_TOOL_CALLS: usize = 16;
 /// 网页抓取默认总超时（毫秒）。
 pub const DEFAULT_WEB_FETCH_TIMEOUT_MS: u64 = 30_000;
 /// 网页抓取响应体默认最大字节数。
@@ -95,6 +99,10 @@ pub struct HarnessSettings {
     pub prompt_cache_enabled: bool,
     /// 是否在模型请求前调用 Provider 精确 token 计数。
     pub exact_token_counting: bool,
+    /// 是否允许相邻只读工具调用并发执行。
+    pub parallel_tool_calls: bool,
+    /// 单批工具调用并发上限（1..=16）。
+    pub max_parallel_tool_calls: usize,
     /// 长期记忆开关、召回预算与写入约束。
     pub memory: MemorySettings,
     /// 网页抓取总超时时间（毫秒）。
@@ -133,6 +141,8 @@ impl Default for HarnessSettings {
             max_compaction_input_chars: DEFAULT_MAX_COMPACTION_INPUT_CHARS,
             prompt_cache_enabled: true,
             exact_token_counting: false,
+            parallel_tool_calls: true,
+            max_parallel_tool_calls: DEFAULT_MAX_PARALLEL_TOOL_CALLS,
             memory: MemorySettings::default(),
             web_fetch_timeout_ms: DEFAULT_WEB_FETCH_TIMEOUT_MS,
             web_fetch_max_bytes: DEFAULT_WEB_FETCH_MAX_BYTES,
@@ -194,6 +204,11 @@ impl HarnessSettings {
         self.memory
             .validate()
             .map_err(HarnessSettingsError::Memory)?;
+        if self.max_parallel_tool_calls == 0
+            || self.max_parallel_tool_calls > MAX_PARALLEL_TOOL_CALLS
+        {
+            return Err(HarnessSettingsError::InvalidParallelToolCalls);
+        }
         Ok(())
     }
 
@@ -295,4 +310,7 @@ pub enum HarnessSettingsError {
     /// 记忆配置无效。
     #[error("记忆配置无效：{0}")]
     Memory(String),
+    /// 工具并发上限无效。
+    #[error("max_parallel_tool_calls 必须在 1..={MAX_PARALLEL_TOOL_CALLS} 范围内")]
+    InvalidParallelToolCalls,
 }

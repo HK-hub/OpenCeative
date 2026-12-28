@@ -35,6 +35,10 @@ pub const KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS: &str = "harness.max_compaction
 pub const KEY_HARNESS_PROMPT_CACHE_ENABLED: &str = "harness.prompt_cache_enabled";
 /// 配置键：是否在请求前调用 Provider 精确 token 计数。
 pub const KEY_HARNESS_EXACT_TOKEN_COUNTING: &str = "harness.exact_token_counting";
+/// 配置键：是否允许相邻只读工具调用并发执行。
+pub const KEY_HARNESS_PARALLEL_TOOL_CALLS: &str = "harness.parallel_tool_calls";
+/// 配置键：单批工具调用并发上限。
+pub const KEY_HARNESS_MAX_PARALLEL_TOOL_CALLS: &str = "harness.max_parallel_tool_calls";
 /// 配置键：单次 Agent run 最大模型调用次数。
 pub const KEY_AGENT_MAX_MODEL_CALLS: &str = "agent.max_model_calls";
 /// 配置键：单次 Agent run 最大工具调用次数。

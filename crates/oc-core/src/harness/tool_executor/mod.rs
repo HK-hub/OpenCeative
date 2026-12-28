@@ -13,6 +13,7 @@ mod executor;
 mod ports;
 mod prepare;
 mod result_policy;
+mod scheduling;
 mod types;
 
 pub use deps::ToolExecutorDeps;
@@ -20,4 +21,5 @@ pub(crate) use digest::arguments_digest;
 pub use executor::DefaultToolExecutor;
 pub use ports::{ToolExecutor, ToolResultPolicy};
 pub use result_policy::DefaultToolResultPolicy;
+pub use scheduling::{DefaultToolSchedulingPolicy, ToolSchedulingPolicy, plan_batches};
 pub use types::{ToolExecutionFuture, ToolExecutionRecord, ToolExecutionRequest};

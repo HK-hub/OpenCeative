@@ -9,3 +9,4 @@ mod provider_transport;
 mod pty_queries;
 mod sandbox;
 mod terminal_shell;
+mod tool_scheduling;

@@ -1,7 +1,12 @@
-//! 工具步：按 ticket 顺序执行工具、回写工具消息并推进状态机快照。
+//! 工具步：按调度策略分批执行工具、按 ticket 顺序回写消息并推进状态机快照。
+//!
+//! 相邻且声明为只读的工具调用可在同一批内并发（上限来自配置），写/命令类
+//! 工具独占一批；无论并发与否，消息追加、结果记录与快照推进都严格按 ticket
+//! 顺序执行，保证与串行路径可观测等价。
 
 use std::path::PathBuf;
 
+use futures_util::stream::{self, StreamExt};
 use oc_agent::{AgentRun, ToolResult};
 use oc_protocol::{Session, ToolTicket};
 use tokio::sync::watch;
@@ -12,6 +17,7 @@ use crate::harness::error::HarnessError;
 use crate::harness::policy::PolicyScope;
 use crate::harness::provider::ProviderToolCall;
 use crate::harness::tool_executor::ToolExecutionRequest;
+use crate::harness::tool_executor::{ToolExecutionRecord, plan_batches};
 
 use super::loop_runner::LoopState;
 use super::state_machine::StateMachineAgentLoop;
@@ -32,15 +38,36 @@ impl StateMachineAgentLoop {
         let count = u32::try_from(tickets.len())
             .map_err(|_| HarnessError::Internal("工具调用数量超过 u32 上限".to_owned()))?;
         self.budget.reserve_tool_calls(state.meta.run_id, count)?;
-        for ticket in tickets {
+        let eligible: Vec<bool> = tickets
+            .iter()
+            .map(|ticket| self.allows_concurrency(state, ticket))
+            .collect();
+        let batches = plan_batches(&eligible, self.scheduling.max_concurrency());
+        state.completed_tool_calls.clear();
+        for batch in batches {
             if *cancel.borrow() {
                 return Err(HarnessError::Cancelled);
             }
-            self.execute_ticket(state, run, ticket, cancel.clone())
-                .await?;
+            if let [index] = batch.as_slice() {
+                self.execute_ticket(state, run, tickets[*index].clone(), cancel.clone())
+                    .await?;
+            } else {
+                self.execute_parallel_batch(state, run, &tickets, &batch, cancel.clone())
+                    .await?;
+            }
         }
         state.pending_tool_calls.clear();
+        state.completed_tool_calls.clear();
         Ok(())
+    }
+
+    fn allows_concurrency(&self, state: &LoopState<'_>, ticket: &ToolTicket) -> bool {
+        let Some(call) = state.pending_tool_calls.get(ticket.call_index as usize) else {
+            return false;
+        };
+        self.tools
+            .get(&call.name)
+            .is_some_and(|tool| self.scheduling.allows_concurrent(&tool.spec()))
     }
 
     async fn execute_ticket(
@@ -57,6 +84,57 @@ impl StateMachineAgentLoop {
             .ok_or_else(|| HarnessError::Internal(MISSING_PROVIDER_CALL.to_owned()))?;
         let request = self.build_tool_request(state.session, state.meta, &ticket, &call);
         let record = self.executor.execute(request, cancel).await?;
+        self.apply_tool_result(state, run, ticket, call, record)
+            .await
+    }
+
+    async fn execute_parallel_batch(
+        &self,
+        state: &mut LoopState<'_>,
+        run: &mut AgentRun,
+        tickets: &[ToolTicket],
+        batch: &[usize],
+        cancel: watch::Receiver<bool>,
+    ) -> Result<(), HarnessError> {
+        let mut prepared = Vec::with_capacity(batch.len());
+        for index in batch {
+            let ticket = tickets[*index].clone();
+            let call = state
+                .pending_tool_calls
+                .get(ticket.call_index as usize)
+                .cloned()
+                .ok_or_else(|| HarnessError::Internal(MISSING_PROVIDER_CALL.to_owned()))?;
+            let request = self.build_tool_request(state.session, state.meta, &ticket, &call);
+            prepared.push((ticket, call, request));
+        }
+        // `buffered` 保证并发上限与输出顺序：结果顺序始终与 batch 顺序一致。
+        let futures = prepared.into_iter().map(|(ticket, call, request)| {
+            let cancel = cancel.clone();
+            async move {
+                let record = self.executor.execute(request, cancel).await;
+                (ticket, call, record)
+            }
+        });
+        let results: Vec<(
+            ToolTicket,
+            ProviderToolCall,
+            Result<ToolExecutionRecord, HarnessError>,
+        )> = stream::iter(futures).buffered(batch.len()).collect().await;
+        for (ticket, call, record) in results {
+            self.apply_tool_result(state, run, ticket, call, record?)
+                .await?;
+        }
+        Ok(())
+    }
+
+    async fn apply_tool_result(
+        &self,
+        state: &mut LoopState<'_>,
+        run: &mut AgentRun,
+        ticket: ToolTicket,
+        call: ProviderToolCall,
+        record: ToolExecutionRecord,
+    ) -> Result<(), HarnessError> {
         self.messages
             .append_message(MessageDraft::tool(
                 state.session.id.clone(),
@@ -69,10 +147,13 @@ impl StateMachineAgentLoop {
             output: record.output.content,
             is_error: record.output.is_error,
         })?;
-        state
+        state.completed_tool_calls.push(call.id);
+        let pending: Vec<ProviderToolCall> = state
             .pending_tool_calls
-            .retain(|pending| pending.id != call.id);
-        let pending = state.pending_tool_calls.clone();
+            .iter()
+            .filter(|pending| !state.completed_tool_calls.contains(&pending.id))
+            .cloned()
+            .collect();
         let snapshot = self.build_snapshot(state.meta, run, pending);
         self.save_snapshot(snapshot).await?;
         self.budget

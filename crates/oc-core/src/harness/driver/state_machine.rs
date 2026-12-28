@@ -18,6 +18,7 @@ use crate::harness::provider::{ChatProvider, CostRecorder};
 use crate::harness::settings::HarnessSettings;
 use crate::harness::telemetry::TelemetrySink;
 use crate::harness::tool_executor::ToolExecutor;
+use crate::harness::tool_executor::ToolSchedulingPolicy;
 use crate::harness::tools::ToolRegistry;
 
 use super::ports::AgentLoop;
@@ -43,6 +44,7 @@ pub struct StateMachineAgentLoop {
     pub(super) compaction_trigger: Arc<dyn CompactionTrigger>,
     pub(super) tools: Arc<dyn ToolRegistry>,
     pub(super) executor: Arc<dyn ToolExecutor>,
+    pub(super) scheduling: Arc<dyn ToolSchedulingPolicy>,
     pub(super) settings: Arc<HarnessSettings>,
     pub(super) clock: Arc<dyn crate::harness::clock::Clock>,
     pub(super) ids: Arc<dyn crate::harness::clock::IdGenerator>,

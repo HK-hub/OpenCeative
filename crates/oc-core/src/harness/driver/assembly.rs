@@ -23,7 +23,8 @@ use crate::harness::provider::{ChatProvider, CostRecorder, build_persistent_cost
 use crate::harness::settings::HarnessSettings;
 use crate::harness::telemetry::{InMemoryTelemetry, TelemetrySink};
 use crate::harness::tool_executor::{
-    DefaultToolExecutor, DefaultToolResultPolicy, ToolExecutor, ToolExecutorDeps,
+    DefaultToolExecutor, DefaultToolResultPolicy, DefaultToolSchedulingPolicy, ToolExecutor,
+    ToolExecutorDeps, ToolSchedulingPolicy,
 };
 use crate::harness::tool_schema::JsonSchemaValidator;
 use crate::harness::tools::ToolRegistry;
@@ -54,6 +55,7 @@ struct DriverRuntime {
     compaction_trigger: Arc<dyn CompactionTrigger>,
     cost_recorder: Arc<CostRecorder>,
     budget: Arc<dyn BudgetManager>,
+    scheduling: Arc<dyn ToolSchedulingPolicy>,
 }
 
 impl DriverRuntime {
@@ -87,6 +89,10 @@ impl DriverRuntime {
             repositories.model_calls.clone(),
         );
         let budget: Arc<dyn BudgetManager> = Arc::new(InMemoryBudgetManager::default());
+        let scheduling: Arc<dyn ToolSchedulingPolicy> = Arc::new(DefaultToolSchedulingPolicy::new(
+            settings.parallel_tool_calls,
+            settings.max_parallel_tool_calls,
+        ));
         Self {
             clock,
             ids,
@@ -100,6 +106,7 @@ impl DriverRuntime {
             compaction_trigger,
             cost_recorder,
             budget,
+            scheduling,
         }
     }
 }
@@ -144,6 +151,7 @@ impl StateMachineAgentLoop {
             compaction_trigger: runtime.compaction_trigger,
             tools,
             executor,
+            scheduling: runtime.scheduling,
             settings,
             clock: runtime.clock,
             ids: runtime.ids,
@@ -175,6 +183,10 @@ impl StateMachineAgentLoop {
             compaction_trigger: Arc::clone(&harness.compaction_trigger),
             tools: Arc::clone(&harness.tools),
             executor: Arc::clone(&harness.executor),
+            scheduling: Arc::new(DefaultToolSchedulingPolicy::new(
+                harness.settings.parallel_tool_calls,
+                harness.settings.max_parallel_tool_calls,
+            )),
             settings: Arc::clone(&harness.settings),
             clock: Arc::clone(&harness.clock),
             ids: Arc::clone(&harness.ids),
