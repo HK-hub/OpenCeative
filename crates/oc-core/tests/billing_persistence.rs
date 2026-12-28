@@ -21,6 +21,8 @@ fn sample_record(id: &str, project_id: &str, session_id: &str, model: &str) -> M
         model: model.to_owned(),
         input_tokens: 100,
         output_tokens: 50,
+        cache_read_tokens: 20,
+        cache_write_tokens: 10,
         input_cost_micros: 22,
         output_cost_micros: 23,
         total_cost_micros: 45,
@@ -68,6 +70,8 @@ async fn model_call_repository_aggregates_filters_and_survives_restart() {
         let mut second = sample_record("call-2", &project_a, &session_a, "unknown-model");
         second.input_tokens = 10;
         second.output_tokens = 10;
+        second.cache_read_tokens = 0;
+        second.cache_write_tokens = 0;
         second.input_cost_micros = 0;
         second.output_cost_micros = 0;
         second.total_cost_micros = 0;
@@ -76,6 +80,8 @@ async fn model_call_repository_aggregates_filters_and_survives_restart() {
         let mut third = sample_record("call-3", &project_b, &session_b, "claude-sonnet-4-5");
         third.input_tokens = 200;
         third.output_tokens = 100;
+        third.cache_read_tokens = 50;
+        third.cache_write_tokens = 0;
         third.input_cost_micros = 1_050;
         third.output_cost_micros = 1_050;
         third.total_cost_micros = 2_100;
@@ -92,6 +98,8 @@ async fn model_call_repository_aggregates_filters_and_survives_restart() {
         assert_eq!(all.requests, 3);
         assert_eq!(all.input_tokens, 310);
         assert_eq!(all.output_tokens, 160);
+        assert_eq!(all.cache_read_tokens, 70);
+        assert_eq!(all.cache_write_tokens, 10);
         assert_eq!(all.total_cost_micros, 2_145);
         assert_eq!(all.catalog_priced_requests, 2);
         assert_eq!(all.unknown_pricing_requests, 1);
@@ -154,6 +162,8 @@ async fn model_call_repository_aggregates_filters_and_survives_restart() {
         assert_eq!(session_records[1].id, "call-2");
         assert_eq!(session_records[0].run_id.as_deref(), Some("run-1"));
         assert_eq!(session_records[0].kind, ModelCallKind::Conversation);
+        assert_eq!(session_records[0].cache_read_tokens, 20);
+        assert_eq!(session_records[0].cache_write_tokens, 10);
     }
 
     let reopened = SqliteDatabase::open(&database_path)

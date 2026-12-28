@@ -18,6 +18,8 @@ pub const KEY_HARNESS_RESERVE_TOKENS: &str = "harness.reserve_tokens";
 pub const KEY_HARNESS_KEEP_RECENT_TOKENS: &str = "harness.keep_recent_tokens";
 /// 配置键：压缩摘要输入最大字符数。
 pub const KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS: &str = "harness.max_compaction_input_chars";
+/// 配置键：是否启用 Prompt Cache 前缀策略。
+pub const KEY_HARNESS_PROMPT_CACHE_ENABLED: &str = "harness.prompt_cache_enabled";
 /// 配置键：单次 Agent run 最大模型调用次数。
 pub const KEY_AGENT_MAX_MODEL_CALLS: &str = "agent.max_model_calls";
 /// 配置键：单次 Agent run 最大工具调用次数。

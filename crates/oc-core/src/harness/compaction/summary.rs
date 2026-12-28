@@ -80,6 +80,7 @@ impl SummaryGenerator for ProviderSummaryGenerator {
                 ],
                 tools: Vec::new(),
                 structured_output: None,
+                prompt_cache: None,
             };
             let response = self
                 .provider

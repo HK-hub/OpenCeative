@@ -9,6 +9,8 @@ use crate::harness::provider::{
     ProviderError, ProviderEvent, ProviderToolCall, ReasoningBlock, TokenUsage,
 };
 
+use super::usage::AnthropicUsage;
+
 const BLOCK_TYPE_TEXT: &str = "text";
 const BLOCK_TYPE_THINKING: &str = "thinking";
 const BLOCK_TYPE_REDACTED_THINKING: &str = "redacted_thinking";
@@ -36,8 +38,7 @@ struct PendingBlock {
 #[derive(Debug, Default)]
 pub(crate) struct AnthropicParser {
     blocks: BTreeMap<usize, PendingBlock>,
-    input_tokens: u64,
-    output_tokens: u64,
+    usage: AnthropicUsage,
     stop_reason: Option<String>,
     usage_reported: bool,
     saw_payload: bool,
@@ -46,10 +47,7 @@ pub(crate) struct AnthropicParser {
 
 impl AnthropicParser {
     fn usage(&self) -> TokenUsage {
-        TokenUsage {
-            input_tokens: self.input_tokens,
-            output_tokens: self.output_tokens,
-        }
+        self.usage.token_usage()
     }
 
     fn report_usage_if_needed(&mut self, output: &mut Vec<ProviderEvent>) {
@@ -122,14 +120,11 @@ impl AnthropicParser {
     }
 
     fn on_message_start(&mut self, value: &Value) {
-        if let Some(input_tokens) = value
-            .get("message")
-            .and_then(|message| message.get("usage"))
-            .and_then(|usage| usage.get("input_tokens"))
-            .and_then(Value::as_u64)
-        {
-            self.input_tokens = input_tokens;
-        }
+        self.usage.update_start(
+            value
+                .get("message")
+                .and_then(|message| message.get("usage")),
+        );
     }
 
     fn on_content_block_start(&mut self, value: &Value, output: &mut Vec<ProviderEvent>) {
@@ -321,13 +316,7 @@ impl AnthropicParser {
         {
             self.stop_reason = Some(stop_reason.to_owned());
         }
-        if let Some(output_tokens) = value
-            .get("usage")
-            .and_then(|usage| usage.get("output_tokens"))
-            .and_then(Value::as_u64)
-        {
-            self.output_tokens = output_tokens;
-        }
+        self.usage.update_delta(value.get("usage"));
         self.report_usage_if_needed(output);
     }
 }

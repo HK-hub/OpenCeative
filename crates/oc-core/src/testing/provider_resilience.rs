@@ -252,6 +252,8 @@ fn catalog_cost_calculator_reports_known_and_unknown_sources() {
         TokenUsage {
             input_tokens: 1_000,
             output_tokens: 500,
+            cache_read_tokens: 0,
+            cache_write_tokens: 0,
         },
     );
     assert_eq!(estimate.input_cost_micros, 150);
@@ -265,10 +267,29 @@ fn catalog_cost_calculator_reports_known_and_unknown_sources() {
         TokenUsage {
             input_tokens: 10,
             output_tokens: 10,
+            cache_read_tokens: 0,
+            cache_write_tokens: 0,
         },
     );
     assert_eq!(unknown.total_cost_micros, 0);
     assert_eq!(unknown.source, CostSource::UnknownModel);
+}
+
+#[test]
+fn catalog_cost_calculator_prices_cache_reads_and_writes_separately() {
+    let calculator = CatalogCostCalculator::new(Arc::new(StaticModelCatalog::builtin()));
+    let estimate = calculator.estimate(
+        "gpt-4o-mini",
+        TokenUsage {
+            input_tokens: 1_000_000,
+            output_tokens: 0,
+            cache_read_tokens: 600_000,
+            cache_write_tokens: 100_000,
+        },
+    );
+    // 300k uncached × 0.15 + 600k cache read × 0.075 + 100k cache write × 0。
+    assert_eq!(estimate.input_cost_micros, 90_000);
+    assert_eq!(estimate.total_cost_micros, 90_000);
 }
 
 #[test]
@@ -280,6 +301,8 @@ fn catalog_cost_calculator_handles_zero_price_and_saturates_overflow() {
         capabilities: ModelCapabilities::default(),
         input_cost_per_million: 0.0,
         output_cost_per_million: 0.0,
+        cache_read_cost_per_million: 0.0,
+        cache_write_cost_per_million: 0.0,
     };
     let huge = ModelDescriptor {
         id: "huge".to_owned(),
@@ -288,6 +311,8 @@ fn catalog_cost_calculator_handles_zero_price_and_saturates_overflow() {
         capabilities: ModelCapabilities::default(),
         input_cost_per_million: f64::MAX,
         output_cost_per_million: f64::MAX,
+        cache_read_cost_per_million: f64::MAX,
+        cache_write_cost_per_million: f64::MAX,
     };
     let calculator =
         CatalogCostCalculator::new(Arc::new(StaticModelCatalog::with_models(vec![zero, huge])));
@@ -296,6 +321,8 @@ fn catalog_cost_calculator_handles_zero_price_and_saturates_overflow() {
         TokenUsage {
             input_tokens: u64::MAX,
             output_tokens: u64::MAX,
+            cache_read_tokens: 0,
+            cache_write_tokens: 0,
         },
     );
     assert_eq!(free.total_cost_micros, 0);
@@ -304,6 +331,8 @@ fn catalog_cost_calculator_handles_zero_price_and_saturates_overflow() {
         TokenUsage {
             input_tokens: u64::MAX,
             output_tokens: u64::MAX,
+            cache_read_tokens: 0,
+            cache_write_tokens: 0,
         },
     );
     assert_eq!(overflow.input_cost_micros, u64::MAX);
@@ -331,6 +360,8 @@ async fn cost_recorder_accumulates_ledger_and_emits_telemetry() {
         usage: TokenUsage {
             input_tokens,
             output_tokens,
+            cache_read_tokens: 0,
+            cache_write_tokens: 0,
         },
         latency_ms: 1,
         created_at_ms: 1,

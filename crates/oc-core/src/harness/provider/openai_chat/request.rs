@@ -9,6 +9,7 @@ use crate::harness::provider::{
 
 const OPENAI_FUNCTION_TYPE: &str = "function";
 const OPENAI_JSON_SCHEMA_TYPE: &str = "json_schema";
+const INCLUDE_USAGE: bool = true;
 
 #[derive(Debug, serde::Serialize)]
 pub(super) struct OpenAiChatRequest {
@@ -18,6 +19,9 @@ pub(super) struct OpenAiChatRequest {
     tools: Vec<OpenAiTool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     response_format: Option<OpenAiResponseFormat>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    prompt_cache_key: Option<String>,
+    stream_options: OpenAiStreamOptions,
     stream: bool,
 }
 
@@ -43,9 +47,21 @@ impl OpenAiChatRequest {
                 .map(OpenAiTool::from_definition)
                 .collect(),
             response_format,
+            prompt_cache_key: request
+                .prompt_cache
+                .as_ref()
+                .and_then(|plan| plan.key.clone()),
+            stream_options: OpenAiStreamOptions {
+                include_usage: INCLUDE_USAGE,
+            },
             stream: true,
         })
     }
+}
+
+#[derive(Debug, serde::Serialize)]
+struct OpenAiStreamOptions {
+    include_usage: bool,
 }
 
 #[derive(Debug, serde::Serialize)]

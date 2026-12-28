@@ -6,8 +6,8 @@ use crate::harness::provider::{ChatRequest, ProviderErrorKind, ProviderEvent};
 
 use super::error::CassetteError;
 
-/// 当前 Cassette 格式版本；未知版本必须拒绝。
-pub const CASSETTE_VERSION: u32 = 1;
+/// 当前 Cassette 格式版本；v2 包含 Prompt Cache 计划与缓存 token。
+pub const CASSETTE_VERSION: u32 = 2;
 
 /// 经过校验的 Cassette 标识，只允许文件安全字符。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -56,7 +56,7 @@ pub struct Cassette {
 }
 
 impl Cassette {
-    /// 创建版本 1 的空 Cassette。
+    /// 创建当前版本的空 Cassette。
     pub fn new(id: &CassetteId) -> Self {
         Self {
             version: CASSETTE_VERSION,

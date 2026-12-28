@@ -18,6 +18,10 @@ use super::loop_runner::LoopState;
 use super::state_machine::StateMachineAgentLoop;
 use super::types::TurnMeta;
 
+const TOKENS_CACHE_READ_METRIC: &str = "tokens.cache_read";
+const TOKENS_CACHE_WRITE_METRIC: &str = "tokens.cache_write";
+const CACHE_MODEL_ATTR: &str = "model";
+
 impl StateMachineAgentLoop {
     pub(super) fn compaction_policy(&self, tools: Vec<ToolDefinition>) -> CompactionPolicy {
         CompactionPolicy {
@@ -66,6 +70,11 @@ impl StateMachineAgentLoop {
         usage: TokenUsage,
         latency_ms: u64,
     ) -> Result<CostEstimate, HarnessError> {
+        let attrs = [(CACHE_MODEL_ATTR, model)];
+        self.telemetry
+            .counter(TOKENS_CACHE_READ_METRIC, usage.cache_read_tokens, &attrs);
+        self.telemetry
+            .counter(TOKENS_CACHE_WRITE_METRIC, usage.cache_write_tokens, &attrs);
         let estimate = self
             .cost_recorder
             .record(CostRecordRequest {

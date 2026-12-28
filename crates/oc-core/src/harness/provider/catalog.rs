@@ -86,6 +86,10 @@ pub struct ModelDescriptor {
     pub input_cost_per_million: f64,
     /// 输出成本（美元 / 百万 token，估算）。
     pub output_cost_per_million: f64,
+    /// 缓存读取成本（美元 / 百万 token，估算）。
+    pub cache_read_cost_per_million: f64,
+    /// 缓存写入成本（美元 / 百万 token，估算）。
+    pub cache_write_cost_per_million: f64,
 }
 
 /// 模型目录错误。
@@ -139,6 +143,8 @@ fn openai_chat_models() -> Vec<ModelDescriptor> {
             },
             input_cost_per_million: 0.15,
             output_cost_per_million: 0.60,
+            cache_read_cost_per_million: 0.075,
+            cache_write_cost_per_million: 0.0,
         },
         ModelDescriptor {
             id: "gpt-4o".to_owned(),
@@ -152,6 +158,8 @@ fn openai_chat_models() -> Vec<ModelDescriptor> {
             },
             input_cost_per_million: 2.5,
             output_cost_per_million: 10.0,
+            cache_read_cost_per_million: 1.25,
+            cache_write_cost_per_million: 0.0,
         },
     ]
 }
@@ -170,6 +178,8 @@ fn openai_responses_models() -> Vec<ModelDescriptor> {
             },
             input_cost_per_million: 2.0,
             output_cost_per_million: 8.0,
+            cache_read_cost_per_million: 1.0,
+            cache_write_cost_per_million: 0.0,
         },
         ModelDescriptor {
             id: "o4-mini".to_owned(),
@@ -184,6 +194,8 @@ fn openai_responses_models() -> Vec<ModelDescriptor> {
             },
             input_cost_per_million: 1.1,
             output_cost_per_million: 4.4,
+            cache_read_cost_per_million: 0.275,
+            cache_write_cost_per_million: 0.0,
         },
     ]
 }
@@ -203,6 +215,8 @@ fn anthropic_models() -> Vec<ModelDescriptor> {
             },
             input_cost_per_million: 3.0,
             output_cost_per_million: 15.0,
+            cache_read_cost_per_million: 0.3,
+            cache_write_cost_per_million: 3.75,
         },
         ModelDescriptor {
             id: "claude-opus-4-1".to_owned(),
@@ -217,6 +231,8 @@ fn anthropic_models() -> Vec<ModelDescriptor> {
             },
             input_cost_per_million: 15.0,
             output_cost_per_million: 75.0,
+            cache_read_cost_per_million: 1.5,
+            cache_write_cost_per_million: 18.75,
         },
     ]
 }

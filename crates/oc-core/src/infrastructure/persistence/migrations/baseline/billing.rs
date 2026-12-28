@@ -23,6 +23,8 @@ pub(super) async fn create(tx: &DatabaseTransaction) -> Result<(), StoreError> {
         string_required(entities::model_call::Column::Model),
         i64_required(entities::model_call::Column::InputTokens),
         i64_required(entities::model_call::Column::OutputTokens),
+        i64_required(entities::model_call::Column::CacheReadTokens),
+        i64_required(entities::model_call::Column::CacheWriteTokens),
         i64_required(entities::model_call::Column::InputCostMicros),
         i64_required(entities::model_call::Column::OutputCostMicros),
         i64_required(entities::model_call::Column::TotalCostMicros),

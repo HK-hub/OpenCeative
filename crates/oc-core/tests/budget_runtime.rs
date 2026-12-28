@@ -109,6 +109,8 @@ async fn success_turn_persists_budget_snapshot_and_runtime_cost_rpc() {
             usage: TokenUsage {
                 input_tokens: 20,
                 output_tokens: 10,
+                cache_read_tokens: 0,
+                cache_write_tokens: 0,
             },
             ..ChatResponse::default()
         },
@@ -117,6 +119,8 @@ async fn success_turn_persists_budget_snapshot_and_runtime_cost_rpc() {
             usage: TokenUsage {
                 input_tokens: 30,
                 output_tokens: 20,
+                cache_read_tokens: 0,
+                cache_write_tokens: 0,
             },
             ..ChatResponse::default()
         },

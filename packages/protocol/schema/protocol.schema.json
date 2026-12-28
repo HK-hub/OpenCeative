@@ -1260,6 +1260,18 @@
     "ModelCostSummaryDto": {
       "description": "单个模型的成本汇总。",
       "properties": {
+        "cache_read_tokens": {
+          "description": "累计缓存读取 token。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cache_write_tokens": {
+          "description": "累计缓存写入 token。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
         "input_tokens": {
           "description": "累计输入 token。",
           "format": "uint64",
@@ -1294,6 +1306,8 @@
         "requests",
         "input_tokens",
         "output_tokens",
+        "cache_read_tokens",
+        "cache_write_tokens",
         "total_cost_micros"
       ],
       "type": "object"
@@ -1559,6 +1573,18 @@
           },
           "type": "array"
         },
+        "cache_read_tokens": {
+          "description": "累计缓存读取 token。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cache_write_tokens": {
+          "description": "累计缓存写入 token。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
         "catalog_priced_requests": {
           "description": "使用目录定价的调用次数。",
           "format": "uint64",
@@ -1600,6 +1626,8 @@
         "requests",
         "input_tokens",
         "output_tokens",
+        "cache_read_tokens",
+        "cache_write_tokens",
         "total_cost_micros",
         "catalog_priced_requests",
         "unknown_pricing_requests",

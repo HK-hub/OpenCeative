@@ -239,6 +239,15 @@ impl ResponsesParser {
             }
         }
         if let Some(usage) = response.and_then(|response| response.get("usage")) {
+            let details = usage.get("input_tokens_details");
+            let cache_read_tokens = details
+                .and_then(|details| details.get("cached_tokens"))
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+            let cache_write_tokens = details
+                .and_then(|details| details.get("cache_write_tokens"))
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
             output.push(ProviderEvent::UsageReported {
                 usage: TokenUsage {
                     input_tokens: usage
@@ -249,6 +258,8 @@ impl ResponsesParser {
                         .get("output_tokens")
                         .and_then(Value::as_u64)
                         .unwrap_or(0),
+                    cache_read_tokens,
+                    cache_write_tokens,
                 },
             });
         }

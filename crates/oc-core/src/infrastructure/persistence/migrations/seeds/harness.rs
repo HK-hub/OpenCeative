@@ -6,14 +6,15 @@ use crate::config_system::{
     KEY_AGENT_MAX_TOOL_CALLS, KEY_AGENT_MAX_TOTAL_TOKENS, KEY_AGENT_MAX_WALL_TIME_MS,
     KEY_EXECUTION_ENVIRONMENT, KEY_EXECUTION_SANDBOX_FILESYSTEM, KEY_HARNESS_AUTO_COMPACT,
     KEY_HARNESS_CONTEXT_WINDOW_TOKENS, KEY_HARNESS_DEFAULT_MODEL, KEY_HARNESS_KEEP_RECENT_TOKENS,
-    KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS, KEY_HARNESS_RESERVE_TOKENS, KEY_HARNESS_SYSTEM_PROMPT,
+    KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS, KEY_HARNESS_PROMPT_CACHE_ENABLED,
+    KEY_HARNESS_RESERVE_TOKENS, KEY_HARNESS_SYSTEM_PROMPT,
 };
 
 pub(super) fn seeds() -> Vec<SeedConfig> {
     SEEDS.to_vec()
 }
 
-const SEEDS: [SeedConfig; 15] = [
+const SEEDS: [SeedConfig; 16] = [
     SeedConfig {
         key: KEY_EXECUTION_ENVIRONMENT,
         category: "execution",
@@ -162,6 +163,16 @@ const SEEDS: [SeedConfig; 15] = [
         default_value_json: "65536",
         description: "生成压缩摘要时传给模型的最大字符数",
         constraints_json: r#"{"min":1}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_HARNESS_PROMPT_CACHE_ENABLED,
+        category: "harness",
+        tags_json: r#"["context","cache","prompt"]"#,
+        value_type: "boolean",
+        default_value_json: "true",
+        description: "是否启用稳定前缀 Prompt Cache 与缓存 token 统计",
+        constraints_json: "{}",
         is_secret_ref: false,
     },
 ];

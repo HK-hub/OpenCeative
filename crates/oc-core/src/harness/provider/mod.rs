@@ -53,7 +53,7 @@ pub use transport::{
     TransportResponse,
 };
 pub use types::{
-    ChatMessage, ChatRequest, ChatResponse, ChatRole, ProviderEvent, ProviderFuture,
-    ProviderStream, ProviderToolCall, ReasoningBlock, ReasoningKind, StructuredOutputSpec,
-    TokenUsage, ToolDefinition,
+    ChatMessage, ChatRequest, ChatResponse, ChatRole, PromptCachePlan, ProviderEvent,
+    ProviderFuture, ProviderStream, ProviderToolCall, ReasoningBlock, ReasoningKind,
+    StructuredOutputSpec, TokenUsage, ToolDefinition,
 };

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use oc_core::config_system::{
     ConfigDefinition, ConfigError, ConfigFuture, ConfigResolver, ConfigScopeType, ConfigService,
     ConfigValueType, ConfigWrite, DefaultConfigValidator, EffectiveScope, KEY_HARNESS_AUTO_COMPACT,
-    KEY_HARNESS_DEFAULT_MODEL, KEY_PROVIDER_ANTHROPIC_API_KEY,
+    KEY_HARNESS_DEFAULT_MODEL, KEY_HARNESS_PROMPT_CACHE_ENABLED, KEY_PROVIDER_ANTHROPIC_API_KEY,
     KEY_PROVIDER_CIRCUIT_BREAKER_ENABLED, KEY_PROVIDER_CIRCUIT_BREAKER_FAILURE_THRESHOLD,
     KEY_PROVIDER_CIRCUIT_BREAKER_HALF_OPEN_MAX_CALLS,
     KEY_PROVIDER_CIRCUIT_BREAKER_HALF_OPEN_SUCCESS_THRESHOLD,
@@ -73,6 +73,18 @@ async fn runtime_config_resolves_seeded_defaults_and_overrides() {
         })
         .await
         .expect("写入协议覆盖");
+    config
+        .set(ConfigWrite {
+            config_key: KEY_HARNESS_PROMPT_CACHE_ENABLED.to_owned(),
+            scope_type: ConfigScopeType::User,
+            scope_id: String::new(),
+            value: json!(false),
+            expected_version: None,
+            actor: "test".to_owned(),
+            reason: None,
+        })
+        .await
+        .expect("写入 Prompt Cache 覆盖");
     let overridden = RuntimeConfig::resolve(&config, &EffectiveScope::default())
         .await
         .expect("覆盖后可解析");
@@ -82,6 +94,7 @@ async fn runtime_config_resolves_seeded_defaults_and_overrides() {
         ProviderProtocol::AnthropicMessages
     );
     assert!(overridden.settings.auto_compact);
+    assert!(!overridden.settings.prompt_cache_enabled);
     assert_eq!(
         overridden.settings.context_window_tokens,
         HarnessSettings::default().context_window_tokens
@@ -147,6 +160,9 @@ impl ConfigResolver for TypedResolver {
             let (value_type, default_value, value) = match key.as_str() {
                 KEY_HARNESS_DEFAULT_MODEL => (ConfigValueType::Integer, json!(1), json!(123)),
                 KEY_HARNESS_AUTO_COMPACT => (ConfigValueType::Boolean, json!(true), json!(true)),
+                KEY_HARNESS_PROMPT_CACHE_ENABLED => {
+                    (ConfigValueType::Boolean, json!(true), json!(true))
+                }
                 KEY_PROVIDER_PROTOCOL => (
                     ConfigValueType::Enum,
                     json!("openai_chat"),

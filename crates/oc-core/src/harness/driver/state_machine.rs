@@ -11,7 +11,7 @@ use crate::domain::repositories::{
 };
 use crate::harness::budget::BudgetManager;
 use crate::harness::compaction::{CompactionEngine, CompactionTrigger};
-use crate::harness::context::ContextAssembler;
+use crate::harness::context::{ContextAssembler, PromptCacheStrategy};
 use crate::harness::error::HarnessError;
 use crate::harness::provider::{ChatProvider, CostRecorder};
 use crate::harness::settings::HarnessSettings;
@@ -32,6 +32,7 @@ pub struct StateMachineAgentLoop {
     pub(super) run_snapshots: Arc<dyn RunSnapshotRepository>,
     pub(super) provider: Arc<dyn ChatProvider>,
     pub(super) context: Arc<dyn ContextAssembler>,
+    pub(super) prompt_cache: Arc<dyn PromptCacheStrategy>,
     pub(super) compaction: Arc<dyn CompactionEngine>,
     pub(super) compaction_trigger: Arc<dyn CompactionTrigger>,
     pub(super) tools: Arc<dyn ToolRegistry>,

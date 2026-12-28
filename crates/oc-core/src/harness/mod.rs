@@ -45,8 +45,9 @@ pub use compaction::{
 };
 pub use context::{
     CompactionSummaryFragment, ContextAssembler, ContextFragmentProvider, ContextProjection,
-    ContextRequest, ConversationFragment, DefaultContextAssembler, SystemPromptFragment,
-    TiktokenTokenEstimator, TokenEstimator,
+    ContextRequest, ConversationFragment, DefaultContextAssembler, DefaultPromptCacheStrategy,
+    DisabledPromptCacheStrategy, PromptCacheRequest, PromptCacheStrategy, SystemPromptFragment,
+    TiktokenTokenEstimator, TokenEstimator, build_prompt_cache_strategy,
 };
 pub use credentials::{
     CompositeCredentialProvider, CredentialError, CredentialProvider, EnvCredentialProvider,
@@ -87,7 +88,7 @@ pub use provider::{
     FileCassetteStore, GovernorRateLimiter, HttpTransport, InMemoryCassetteStore,
     InMemoryCostLedger, MockProvider, ModelCapabilities, ModelCatalog, ModelCostSummary,
     ModelDescriptor, NoopCircuitBreaker, NoopRateLimiter, OpenAiChatConfig, OpenAiChatProvider,
-    OpenAiResponsesConfig, OpenAiResponsesProvider, ProviderConfig, ProviderError,
+    OpenAiResponsesConfig, OpenAiResponsesProvider, PromptCachePlan, ProviderConfig, ProviderError,
     ProviderErrorKind, ProviderEvent, ProviderFactory, ProviderFuture, ProviderIdentity,
     ProviderProtocol, ProviderRegistry, ProviderResilienceSettings,
     ProviderResilienceSettingsError, ProviderStream, ProviderToolCall, RateLimitDimension,

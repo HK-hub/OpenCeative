@@ -8,6 +8,7 @@ mod assembler;
 mod fragments;
 mod index;
 mod ports;
+mod prompt_cache;
 mod tiktoken;
 mod types;
 
@@ -15,5 +16,9 @@ pub use assembler::DefaultContextAssembler;
 pub use fragments::{CompactionSummaryFragment, ConversationFragment, SystemPromptFragment};
 pub(crate) use index::compaction_start_index;
 pub use ports::{ContextAssembler, ContextFragmentProvider, TokenEstimator};
+pub use prompt_cache::{
+    DefaultPromptCacheStrategy, DisabledPromptCacheStrategy, PromptCacheRequest,
+    PromptCacheStrategy, build_prompt_cache_strategy,
+};
 pub use tiktoken::TiktokenTokenEstimator;
 pub use types::{ContextProjection, ContextRequest};

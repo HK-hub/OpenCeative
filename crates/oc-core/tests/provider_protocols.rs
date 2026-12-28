@@ -7,8 +7,9 @@ use futures_util::{StreamExt, stream};
 use oc_core::harness::{
     AnthropicConfig, AnthropicMessagesProvider, ByteStream, CancelToken, ChatMessage, ChatProvider,
     ChatRequest, HttpTransport, OpenAiChatConfig, OpenAiChatProvider, OpenAiResponsesConfig,
-    OpenAiResponsesProvider, ProviderError, ProviderEvent, ProviderFuture, ProviderToolCall,
-    TokenUsage, ToolDefinition, TransportError, TransportRequest, TransportResponse,
+    OpenAiResponsesProvider, PromptCachePlan, ProviderError, ProviderEvent, ProviderFuture,
+    ProviderToolCall, TokenUsage, ToolDefinition, TransportError, TransportRequest,
+    TransportResponse,
 };
 use serde_json::{Value, json};
 
@@ -71,7 +72,17 @@ fn sample_request(model: &str) -> ChatRequest {
             parameters: json!({"type": "object"}),
         }],
         structured_output: None,
+        prompt_cache: None,
     }
+}
+
+fn cached_sample_request(model: &str) -> ChatRequest {
+    let mut request = sample_request(model);
+    request.prompt_cache = Some(PromptCachePlan {
+        key: Some("opencreative:test-cache-key".to_owned()),
+        stable_prefix: true,
+    });
+    request
 }
 
 fn recorded_body(recorded: &RecordedRequest) -> Value {
@@ -107,7 +118,7 @@ async fn openai_chat_request_maps_messages_tools_and_tool_calls() {
     .expect("创建适配器");
     let (_cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
     let _stream = provider
-        .stream(sample_request("test-model"), cancel_rx)
+        .stream(cached_sample_request("test-model"), cancel_rx)
         .await
         .expect("请求映射成功");
     let value = recorded_body(&recorded);
@@ -117,6 +128,8 @@ async fn openai_chat_request_maps_messages_tools_and_tool_calls() {
     assert_eq!(value["messages"][2]["tool_calls"][0]["type"], "function");
     assert_eq!(value["messages"][3]["tool_call_id"], "call_1");
     assert_eq!(value["tools"][0]["function"]["name"], "read_file");
+    assert_eq!(value["prompt_cache_key"], "opencreative:test-cache-key");
+    assert_eq!(value["stream_options"]["include_usage"], true);
 }
 
 #[tokio::test]
@@ -126,7 +139,7 @@ async fn openai_chat_stream_accumulates_text_tool_calls_and_usage() {
         json!({"choices":[{"delta":{"content":"好"}}]}),
         json!({"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"read_file","arguments":"{\"path\":"}}]}}]}),
         json!({"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"a.txt\"}"}}]}}]}),
-        json!({"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":5}}),
+        json!({"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":5,"prompt_tokens_details":{"cached_tokens":4}}}),
     ];
     let mut body = sse_body(&frames);
     body.push_str("data: [DONE]\n\n");
@@ -154,6 +167,8 @@ async fn openai_chat_stream_accumulates_text_tool_calls_and_usage() {
         TokenUsage {
             input_tokens: 10,
             output_tokens: 5,
+            cache_read_tokens: 4,
+            cache_write_tokens: 0,
         }
     );
 }
@@ -177,6 +192,7 @@ async fn openai_chat_maps_rate_limit_status() {
                 messages: Vec::new(),
                 tools: Vec::new(),
                 structured_output: None,
+                prompt_cache: None,
             },
             cancel_rx,
         )
@@ -200,7 +216,7 @@ async fn openai_responses_request_maps_messages_tools_and_instructions() {
     .expect("创建适配器");
     let (_cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
     let _stream = provider
-        .stream(sample_request("gpt-4.1"), cancel_rx)
+        .stream(cached_sample_request("gpt-4.1"), cancel_rx)
         .await
         .expect("请求映射成功");
     let value = recorded_body(&recorded);
@@ -210,6 +226,7 @@ async fn openai_responses_request_maps_messages_tools_and_instructions() {
     assert_eq!(value["input"][1]["type"], "function_call");
     assert_eq!(value["input"][2]["type"], "function_call_output");
     assert_eq!(value["tools"][0]["name"], "read_file");
+    assert_eq!(value["prompt_cache_key"], "opencreative:test-cache-key");
 }
 
 #[tokio::test]
@@ -222,7 +239,7 @@ async fn openai_responses_stream_emits_text_tool_calls_usage_and_completion() {
         json!({"type":"response.function_call_arguments.delta","item_id":"fc_1","delta":"{\"path\":"}),
         json!({"type":"response.function_call_arguments.delta","item_id":"fc_1","delta":"\"a.txt\"}"}),
         json!({"type":"response.output_item.done","output_index":0,"item":{"type":"function_call","id":"fc_1","call_id":"call_1","name":"read_file","arguments":"{\"path\":\"a.txt\"}"}}),
-        json!({"type":"response.completed","response":{"usage":{"input_tokens":8,"output_tokens":4}}}),
+        json!({"type":"response.completed","response":{"usage":{"input_tokens":8,"output_tokens":4,"input_tokens_details":{"cached_tokens":3,"cache_write_tokens":2}}}}),
     ];
     let provider = OpenAiResponsesProvider::with_transport(
         OpenAiResponsesConfig::new("test-key").with_base_url("http://localhost:1/v1"),
@@ -255,6 +272,8 @@ async fn openai_responses_stream_emits_text_tool_calls_usage_and_completion() {
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0].arguments, r#"{"path":"a.txt"}"#);
     assert_eq!(usage.expect("用量事件").input_tokens, 8);
+    assert_eq!(usage.expect("用量事件").cache_read_tokens, 3);
+    assert_eq!(usage.expect("用量事件").cache_write_tokens, 2);
     assert!(completed);
 }
 
@@ -272,22 +291,24 @@ async fn anthropic_request_maps_system_messages_tools_and_tool_results() {
     .expect("创建适配器");
     let (_cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
     let _stream = provider
-        .stream(sample_request("claude-sonnet-4-5"), cancel_rx)
+        .stream(cached_sample_request("claude-sonnet-4-5"), cancel_rx)
         .await
         .expect("请求映射成功");
     let value = recorded_body(&recorded);
     assert_eq!(value["model"], "claude-sonnet-4-5");
-    assert_eq!(value["system"], "系统提示");
+    assert_eq!(value["system"][0]["text"], "系统提示");
+    assert_eq!(value["system"][0]["cache_control"]["type"], "ephemeral");
     assert_eq!(value["max_tokens"], 4096);
     assert_eq!(value["messages"][1]["content"][0]["type"], "tool_use");
     assert_eq!(value["messages"][2]["content"][0]["type"], "tool_result");
     assert_eq!(value["tools"][0]["input_schema"]["type"], "object");
+    assert_eq!(value["tools"][0]["cache_control"]["type"], "ephemeral");
 }
 
 #[tokio::test]
 async fn anthropic_stream_emits_text_tool_calls_and_usage() {
     let frames = [
-        json!({"type":"message_start","message":{"usage":{"input_tokens":12}}}),
+        json!({"type":"message_start","message":{"usage":{"input_tokens":12,"cache_read_input_tokens":5,"cache_creation":{"ephemeral_5m_input_tokens":2,"ephemeral_1h_input_tokens":1}}}}),
         json!({"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}),
         json!({"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"你好"}}),
         json!({"type":"content_block_stop","index":0}),
@@ -330,7 +351,9 @@ async fn anthropic_stream_emits_text_tool_calls_and_usage() {
     assert_eq!(calls[0].id, "toolu_1");
     assert_eq!(calls[0].arguments, r#"{"path":"a.txt"}"#);
     let usage = usage.expect("用量事件");
-    assert_eq!(usage.input_tokens, 12);
+    assert_eq!(usage.input_tokens, 20);
     assert_eq!(usage.output_tokens, 6);
+    assert_eq!(usage.cache_read_tokens, 5);
+    assert_eq!(usage.cache_write_tokens, 3);
     assert!(completed);
 }

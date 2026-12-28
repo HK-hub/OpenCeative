@@ -5,6 +5,7 @@
 
 mod request;
 mod stream;
+mod usage;
 
 use std::fmt;
 use std::sync::Arc;

@@ -29,6 +29,7 @@ async fn mock_provider_streams_normalized_events_and_records_requests() {
         messages: vec![ChatMessage::user("你好")],
         tools: Vec::new(),
         structured_output: None,
+        prompt_cache: None,
     };
     let mut stream = provider
         .stream(request.clone(), cancel_rx.clone())
@@ -57,6 +58,7 @@ async fn unconfigured_provider_reports_not_configured() {
                 messages: Vec::new(),
                 tools: Vec::new(),
                 structured_output: None,
+                prompt_cache: None,
             },
             cancel_rx,
         )

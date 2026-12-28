@@ -62,6 +62,10 @@ pub struct ModelCallRecord {
     pub input_tokens: u64,
     /// 输出 token。
     pub output_tokens: u64,
+    /// 缓存读取 token。
+    pub cache_read_tokens: u64,
+    /// 缓存写入 token。
+    pub cache_write_tokens: u64,
     /// 输入估算成本（micro-USD）。
     pub input_cost_micros: u64,
     /// 输出估算成本（micro-USD）。

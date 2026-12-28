@@ -66,6 +66,8 @@ fn reasoning_message_and_cost_dtos_round_trip() {
         requests: 1,
         input_tokens: 2,
         output_tokens: 3,
+        cache_read_tokens: 1,
+        cache_write_tokens: 1,
         total_cost_micros: 4,
         catalog_priced_requests: 1,
         unknown_pricing_requests: 0,
@@ -74,6 +76,8 @@ fn reasoning_message_and_cost_dtos_round_trip() {
             requests: 1,
             input_tokens: 2,
             output_tokens: 3,
+            cache_read_tokens: 1,
+            cache_write_tokens: 1,
             total_cost_micros: 4,
         }],
     };

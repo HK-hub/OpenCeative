@@ -76,8 +76,20 @@ impl CostCalculator for CatalogCostCalculator {
     fn estimate(&self, model: &str, usage: TokenUsage) -> CostEstimate {
         match self.catalog.resolve(model) {
             Ok(descriptor) => {
+                let cache_read_tokens = usage.cache_read_tokens.min(usage.input_tokens);
+                let remaining = usage.input_tokens.saturating_sub(cache_read_tokens);
+                let cache_write_tokens = usage.cache_write_tokens.min(remaining);
+                let uncached_input_tokens = remaining.saturating_sub(cache_write_tokens);
                 let input_cost_micros =
-                    tokens_to_micros(usage.input_tokens, descriptor.input_cost_per_million);
+                    tokens_to_micros(uncached_input_tokens, descriptor.input_cost_per_million)
+                        .saturating_add(tokens_to_micros(
+                            cache_read_tokens,
+                            descriptor.cache_read_cost_per_million,
+                        ))
+                        .saturating_add(tokens_to_micros(
+                            cache_write_tokens,
+                            descriptor.cache_write_cost_per_million,
+                        ));
                 let output_cost_micros =
                     tokens_to_micros(usage.output_tokens, descriptor.output_cost_per_million);
                 CostEstimate {

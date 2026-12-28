@@ -330,6 +330,8 @@ async fn token_budget_failure_is_recorded_after_model_usage() {
             usage: TokenUsage {
                 input_tokens: 80,
                 output_tokens: 30,
+                cache_read_tokens: 0,
+                cache_write_tokens: 0,
             },
             ..ChatResponse::default()
         },
@@ -359,6 +361,8 @@ async fn output_budget_failure_is_recorded_after_model_usage() {
             usage: TokenUsage {
                 input_tokens: 10,
                 output_tokens: 11,
+                cache_read_tokens: 0,
+                cache_write_tokens: 0,
             },
             ..ChatResponse::default()
         },
@@ -381,6 +385,8 @@ async fn cost_budget_failure_is_recorded_after_model_usage() {
             usage: TokenUsage {
                 input_tokens: 1_000,
                 output_tokens: 500,
+                cache_read_tokens: 0,
+                cache_write_tokens: 0,
             },
             ..ChatResponse::default()
         },

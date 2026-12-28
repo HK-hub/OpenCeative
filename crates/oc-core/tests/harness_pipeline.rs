@@ -342,6 +342,7 @@ async fn provider_sse_bridge_handles_crlf_comments_multiline_and_split_chunks() 
                 messages: vec![ChatMessage::user("你好")],
                 tools: Vec::new(),
                 structured_output: None,
+                prompt_cache: None,
             },
             cancel_rx,
         )

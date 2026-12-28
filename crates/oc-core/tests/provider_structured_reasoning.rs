@@ -116,6 +116,7 @@ async fn openai_chat_maps_structured_output_and_replays_reasoning() {
             "answer_schema",
             answer_schema(),
         )),
+        prompt_cache: None,
     };
     let (_tx, rx) = tokio::sync::watch::channel(false);
     let response = provider.complete(request, rx).await.expect("结构化响应");
@@ -175,6 +176,7 @@ async fn openai_responses_maps_structured_output_and_reasoning_roundtrip() {
             "answer_schema",
             answer_schema(),
         )),
+        prompt_cache: None,
     };
     let (_tx, rx) = tokio::sync::watch::channel(false);
     let response = provider.complete(request, rx).await.expect("结构化响应");
@@ -244,6 +246,7 @@ async fn anthropic_maps_structured_output_and_reasoning_roundtrip() {
             "answer_schema",
             answer_schema(),
         )),
+        prompt_cache: None,
     };
     let (_tx, rx) = tokio::sync::watch::channel(false);
     let response = provider.complete(request, rx).await.expect("结构化响应");
@@ -281,6 +284,7 @@ async fn structured_output_schema_mismatch_is_rejected() {
             "answer_schema",
             answer_schema(),
         )),
+        prompt_cache: None,
     };
     let (_tx, rx) = tokio::sync::watch::channel(false);
     let error = provider
@@ -319,6 +323,8 @@ async fn driver_persists_and_reprojects_reasoning_history() {
             usage: TokenUsage {
                 input_tokens: 20,
                 output_tokens: 10,
+                cache_read_tokens: 0,
+                cache_write_tokens: 0,
             },
             structured_output: None,
         },
@@ -399,6 +405,7 @@ async fn reasoning_stream_events_keep_indices_and_completion_order() {
                 messages: Vec::new(),
                 tools: Vec::new(),
                 structured_output: None,
+                prompt_cache: None,
             },
             rx,
         )

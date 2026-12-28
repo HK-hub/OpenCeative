@@ -96,6 +96,7 @@ async fn retrying_provider_retries_transient_error_and_succeeds() {
                 messages: Vec::new(),
                 tools: Vec::new(),
                 structured_output: None,
+                prompt_cache: None,
             },
             cancel_rx,
         )
@@ -119,6 +120,7 @@ async fn retrying_provider_retries_transient_error_and_succeeds() {
                     messages: Vec::new(),
                     tools: Vec::new(),
                     structured_output: None,
+                    prompt_cache: None,
                 },
                 cancel_rx,
             )

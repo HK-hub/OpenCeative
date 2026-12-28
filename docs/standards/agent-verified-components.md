@@ -21,6 +21,7 @@
 | 忽略规则/文件遍历 | Codex `:440`；Rig `:319`；Goose `:44` | `ignore 0.4` | `ignore =0.4.35` | grep/glob 复用 ripgrep 生态 |
 | Retry-After HTTP-date | Codex `:432`（`httpdate 1.0.3`）；Rig `:316`（`httpdate 1`） | `httpdate` | `httpdate =1.0.3` | 支持 HTTP-date + `x-ms-retry-after-ms` |
 | Token 估算 | Goose `crates/goose/Cargo.toml:140`（`tiktoken-rs 0.12`）；OpenClaude/Cline 使用 `js-tiktoken`/`tiktoken` | `tiktoken-rs` | `tiktoken-rs =0.12.1` + `lru =0.19.2` | 使用 Goose 同款 `o200k_base` 与有界缓存 |
+| Prompt Cache 前缀指纹 | Rig `test-support/rig-test-support/src/cache_prefix.rs`；Goose `cache_semantics.rs`；Pi `openai-responses-prompt-cache.test.ts` | `ring 0.17.14` SHA-256（已有依赖） | `DefaultPromptCacheStrategy` | `opencreative:` + 16 字节 hex，45 字符；不新增依赖 |
 | 缓存 | Codex `:458`（`lru 0.18`）；Goose `:50`（`lru 0.19`） | `lru` | `lru =0.19.2` | 仅用于 Token 估算缓存 |
 | SQLite/ORM | Codex `:534`、Rig `:381`、Goose `crates/goose/Cargo.toml:174` 使用 `sqlx`；Rig `:361` 使用 `rusqlite` | `sqlx`（SeaORM 底层） | `sea-orm =2.0.4` | **有意分歧**：按 ADR-0003 用 SeaORM 统一实体/仓储/迁移；底层仍复用 `sqlx-sqlite` |
 | 重试/退避 | Codex `async-utils/src/backoff.rs`；Goose `crates/oi-kit-provider-types/src/retry.rs`；Rig `provider_response.rs`；DeepSeek `retryIntervalsMs` | 领域策略 + `httpdate` | `RetryPolicy`/`ExponentialBackoffRetry` + `httpdate` | 未发现通用 Rust 重试 crate 能同时覆盖 Provider 分类与 Retry-After 截断 |

@@ -21,6 +21,10 @@ pub struct ModelCostSummary {
     pub input_tokens: u64,
     /// 累计输出 token。
     pub output_tokens: u64,
+    /// 累计缓存读取 token。
+    pub cache_read_tokens: u64,
+    /// 累计缓存写入 token。
+    pub cache_write_tokens: u64,
     /// 累计估算成本（微美元）。
     pub total_cost_micros: u64,
 }
@@ -34,6 +38,10 @@ pub struct CostSummary {
     pub input_tokens: u64,
     /// 累计输出 token。
     pub output_tokens: u64,
+    /// 累计缓存读取 token。
+    pub cache_read_tokens: u64,
+    /// 累计缓存写入 token。
+    pub cache_write_tokens: u64,
     /// 累计估算成本（微美元）。
     pub total_cost_micros: u64,
     /// 使用目录定价的调用次数。
@@ -91,6 +99,12 @@ pub fn aggregate_records<'a>(records: impl Iterator<Item = &'a ModelCallRecord>)
         summary.requests = summary.requests.saturating_add(1);
         summary.input_tokens = summary.input_tokens.saturating_add(record.input_tokens);
         summary.output_tokens = summary.output_tokens.saturating_add(record.output_tokens);
+        summary.cache_read_tokens = summary
+            .cache_read_tokens
+            .saturating_add(record.cache_read_tokens);
+        summary.cache_write_tokens = summary
+            .cache_write_tokens
+            .saturating_add(record.cache_write_tokens);
         summary.total_cost_micros = summary
             .total_cost_micros
             .saturating_add(record.total_cost_micros);
@@ -113,6 +127,12 @@ pub fn aggregate_records<'a>(records: impl Iterator<Item = &'a ModelCallRecord>)
         entry.requests = entry.requests.saturating_add(1);
         entry.input_tokens = entry.input_tokens.saturating_add(record.input_tokens);
         entry.output_tokens = entry.output_tokens.saturating_add(record.output_tokens);
+        entry.cache_read_tokens = entry
+            .cache_read_tokens
+            .saturating_add(record.cache_read_tokens);
+        entry.cache_write_tokens = entry
+            .cache_write_tokens
+            .saturating_add(record.cache_write_tokens);
         entry.total_cost_micros = entry
             .total_cost_micros
             .saturating_add(record.total_cost_micros);

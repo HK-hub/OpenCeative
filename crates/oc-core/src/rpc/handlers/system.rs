@@ -124,6 +124,8 @@ fn cost_result(summary: CostSummary) -> RuntimeCostResult {
         requests: summary.requests,
         input_tokens: summary.input_tokens,
         output_tokens: summary.output_tokens,
+        cache_read_tokens: summary.cache_read_tokens,
+        cache_write_tokens: summary.cache_write_tokens,
         total_cost_micros: summary.total_cost_micros,
         catalog_priced_requests: summary.catalog_priced_requests,
         unknown_pricing_requests: summary.unknown_pricing_requests,
@@ -135,6 +137,8 @@ fn cost_result(summary: CostSummary) -> RuntimeCostResult {
                 requests: entry.requests,
                 input_tokens: entry.input_tokens,
                 output_tokens: entry.output_tokens,
+                cache_read_tokens: entry.cache_read_tokens,
+                cache_write_tokens: entry.cache_write_tokens,
                 total_cost_micros: entry.total_cost_micros,
             })
             .collect(),

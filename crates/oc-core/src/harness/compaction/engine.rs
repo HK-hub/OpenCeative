@@ -18,6 +18,16 @@ use super::types::{
     CompactionEngine, CompactionError, CompactionFuture, CompactionOutcome, CompactionRequest,
 };
 
+const SNAPSHOT_SYSTEM_PROMPT: &str = "system_prompt";
+const SNAPSHOT_MODEL: &str = "model";
+const SNAPSHOT_PROMPT_VERSION: &str = "prompt_version";
+const SNAPSHOT_USAGE: &str = "usage";
+const SNAPSHOT_INPUT_TOKENS: &str = "input_tokens";
+const SNAPSHOT_OUTPUT_TOKENS: &str = "output_tokens";
+const SNAPSHOT_CACHE_READ_TOKENS: &str = "cache_read_tokens";
+const SNAPSHOT_CACHE_WRITE_TOKENS: &str = "cache_write_tokens";
+const SNAPSHOT_CREATED_AT_MS: &str = "created_at_ms";
+
 /// 默认压缩引擎：读取消息 → 选择切点 → 生成摘要 → 追加压缩记录。
 pub struct DefaultCompactionEngine {
     messages: Arc<dyn MessageRepository>,
@@ -183,14 +193,16 @@ impl DefaultCompactionEngine {
         let now = self.clock.now_ms();
         let snapshot = json!({
             event_payload::COMPACTION_TRIGGER: request.reason.as_str(),
-            "system_prompt": request.policy.system_prompt,
-            "model": summary_output.model,
-            "prompt_version": COMPACTION_PROMPT_VERSION,
-            "usage": {
-                "input_tokens": summary_output.usage.input_tokens,
-                "output_tokens": summary_output.usage.output_tokens,
+            SNAPSHOT_SYSTEM_PROMPT: request.policy.system_prompt,
+            SNAPSHOT_MODEL: summary_output.model,
+            SNAPSHOT_PROMPT_VERSION: COMPACTION_PROMPT_VERSION,
+            SNAPSHOT_USAGE: {
+                SNAPSHOT_INPUT_TOKENS: summary_output.usage.input_tokens,
+                SNAPSHOT_OUTPUT_TOKENS: summary_output.usage.output_tokens,
+                SNAPSHOT_CACHE_READ_TOKENS: summary_output.usage.cache_read_tokens,
+                SNAPSHOT_CACHE_WRITE_TOKENS: summary_output.usage.cache_write_tokens,
             },
-            "created_at_ms": now,
+            SNAPSHOT_CREATED_AT_MS: now,
         });
         Compaction {
             summary: summary_output.summary,

@@ -10,7 +10,7 @@ use tokio::sync::watch;
 use crate::constants::event_payload;
 use crate::domain::models::{MessageDraft, ModelCallKind};
 use crate::harness::budget::{BudgetExceeded, BudgetKind};
-use crate::harness::context::ContextProjection;
+use crate::harness::context::{ContextProjection, PromptCacheRequest};
 use crate::harness::error::HarnessError;
 use crate::harness::provider::{
     ChatRequest, ChatResponse, ProviderError, ProviderToolCall, ReasoningBlock, ReasoningKind,
@@ -66,11 +66,19 @@ impl StateMachineAgentLoop {
         projection: ContextProjection,
         tools: Vec<ToolDefinition>,
     ) -> ChatRequest {
+        let model = self.settings.default_model.clone();
+        let prompt_cache = self.prompt_cache.plan(&PromptCacheRequest {
+            model: &model,
+            system_prompt: &self.settings.system_prompt,
+            tools: &tools,
+            supports_prompt_cache: self.provider.capabilities(&model).supports_prompt_cache,
+        });
         ChatRequest {
-            model: self.settings.default_model.clone(),
+            model,
             messages: projection.messages,
             tools,
             structured_output: None,
+            prompt_cache,
         }
     }
 

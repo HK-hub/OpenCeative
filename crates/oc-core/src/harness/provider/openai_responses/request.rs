@@ -23,6 +23,8 @@ pub(super) struct ResponsesRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     instructions: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    prompt_cache_key: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     text: Option<ResponsesText>,
     include: Vec<&'static str>,
 }
@@ -66,6 +68,10 @@ impl ResponsesRequest {
             tools,
             stream: true,
             instructions: (!instructions.is_empty()).then(|| instructions.join("\n\n")),
+            prompt_cache_key: request
+                .prompt_cache
+                .as_ref()
+                .and_then(|plan| plan.key.clone()),
             text,
             include: vec![INCLUDE_REASONING_CIPHERTEXT],
         })

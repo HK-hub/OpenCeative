@@ -269,6 +269,15 @@ pub struct ToolDefinition {
     pub parameters: Value,
 }
 
+/// 协议无关的 Prompt Cache 计划。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PromptCachePlan {
+    /// OpenAI Chat/Responses 使用的稳定路由键。
+    pub key: Option<String>,
+    /// 是否在 Anthropic 系统提示与最后一个工具上写入缓存断点。
+    pub stable_prefix: bool,
+}
+
 /// 一次模型请求。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChatRequest {
@@ -280,15 +289,21 @@ pub struct ChatRequest {
     pub tools: Vec<ToolDefinition>,
     /// 可选结构化输出声明。
     pub structured_output: Option<StructuredOutputSpec>,
+    /// 可选的 Prompt Cache 计划；`None` 表示不发送缓存字段。
+    pub prompt_cache: Option<PromptCachePlan>,
 }
 
-/// 统一后的 token 用量。
+/// 统一后的 token 用量；cache read/write 是输入 token 内的 breakdown。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct TokenUsage {
-    /// 输入 token 数。
+    /// 输入 token 总数，包含缓存读取与缓存写入。
     pub input_tokens: u64,
     /// 输出 token 数。
     pub output_tokens: u64,
+    /// 从缓存读取的输入 token 数。
+    pub cache_read_tokens: u64,
+    /// 写入缓存的输入 token 数。
+    pub cache_write_tokens: u64,
 }
 
 /// 模型一次完整响应；由统一事件流聚合而来。

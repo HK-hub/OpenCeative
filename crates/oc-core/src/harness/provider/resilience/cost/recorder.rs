@@ -82,6 +82,8 @@ impl CostRecorder {
                 model: estimate.model.clone(),
                 input_tokens: estimate.usage.input_tokens,
                 output_tokens: estimate.usage.output_tokens,
+                cache_read_tokens: estimate.usage.cache_read_tokens,
+                cache_write_tokens: estimate.usage.cache_write_tokens,
                 input_cost_micros: estimate.input_cost_micros,
                 output_cost_micros: estimate.output_cost_micros,
                 total_cost_micros: estimate.total_cost_micros,

@@ -32,7 +32,7 @@ pub use types::{
 };
 
 /// 在 `initialize` 握手阶段协商的协议版本标识。
-pub const PROTOCOL_VERSION: &str = "2026-12-25";
+pub const PROTOCOL_VERSION: &str = "2026-12-28";
 
 /// 本地 IPC 单帧（换行分隔 JSON-RPC）最大字节数。
 ///

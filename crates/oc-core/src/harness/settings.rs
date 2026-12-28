@@ -90,6 +90,8 @@ pub struct HarnessSettings {
     pub keep_recent_tokens: u64,
     /// 生成压缩摘要时传给模型的最大字符数。
     pub max_compaction_input_chars: usize,
+    /// 是否启用 Prompt Cache 前缀策略与缓存 usage 统计。
+    pub prompt_cache_enabled: bool,
     /// 网页抓取总超时时间（毫秒）。
     pub web_fetch_timeout_ms: u64,
     /// 网页抓取响应体最大字节数。
@@ -124,6 +126,7 @@ impl Default for HarnessSettings {
             reserve_tokens: DEFAULT_RESERVE_TOKENS,
             keep_recent_tokens: DEFAULT_KEEP_RECENT_TOKENS,
             max_compaction_input_chars: DEFAULT_MAX_COMPACTION_INPUT_CHARS,
+            prompt_cache_enabled: true,
             web_fetch_timeout_ms: DEFAULT_WEB_FETCH_TIMEOUT_MS,
             web_fetch_max_bytes: DEFAULT_WEB_FETCH_MAX_BYTES,
             web_fetch_max_chars: DEFAULT_WEB_FETCH_MAX_CHARS,

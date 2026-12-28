@@ -12,7 +12,8 @@ use crate::harness::compaction::{
     RecentTokenCutPointSelector, build_compaction_trigger,
 };
 use crate::harness::context::{
-    ContextAssembler, DefaultContextAssembler, TiktokenTokenEstimator, TokenEstimator,
+    ContextAssembler, DefaultContextAssembler, PromptCacheStrategy, TiktokenTokenEstimator,
+    TokenEstimator, build_prompt_cache_strategy,
 };
 use crate::harness::driver::TurnRegistry;
 use crate::harness::execution::{ExecutionEnvironmentRegistry, ExecutionEnvironmentResolver};
@@ -41,6 +42,8 @@ pub struct Harness {
     pub executor: Arc<dyn ToolExecutor>,
     /// 上下文组装器端口。
     pub context: Arc<dyn ContextAssembler>,
+    /// Prompt Cache 前缀策略端口。
+    pub prompt_cache: Arc<dyn PromptCacheStrategy>,
     /// 压缩引擎端口。
     pub compaction: Arc<dyn CompactionEngine>,
     /// 自动压缩触发策略端口。
@@ -70,6 +73,7 @@ struct RuntimeDefaults {
     ids: Arc<dyn IdGenerator>,
     telemetry: Arc<dyn TelemetrySink>,
     context: Arc<dyn ContextAssembler>,
+    prompt_cache: Arc<dyn PromptCacheStrategy>,
     compaction: Arc<dyn CompactionEngine>,
     compaction_trigger: Arc<dyn CompactionTrigger>,
     cost_recorder: Arc<CostRecorder>,
@@ -87,6 +91,7 @@ impl RuntimeDefaults {
         let estimator: Arc<dyn TokenEstimator> = Arc::new(TiktokenTokenEstimator::new());
         let context: Arc<dyn ContextAssembler> =
             Arc::new(DefaultContextAssembler::builtin(Arc::clone(&estimator)));
+        let prompt_cache = build_prompt_cache_strategy(settings);
         let compaction: Arc<dyn CompactionEngine> = Arc::new(DefaultCompactionEngine::new(
             repositories.messages.clone(),
             repositories.compactions.clone(),
@@ -105,6 +110,7 @@ impl RuntimeDefaults {
             ids,
             telemetry,
             context,
+            prompt_cache,
             compaction,
             compaction_trigger,
             cost_recorder,
@@ -160,6 +166,7 @@ impl Harness {
             policy,
             executor,
             context: runtime.context,
+            prompt_cache: runtime.prompt_cache,
             compaction: runtime.compaction,
             compaction_trigger: runtime.compaction_trigger,
             settings,

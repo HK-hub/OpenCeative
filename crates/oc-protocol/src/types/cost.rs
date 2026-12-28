@@ -34,6 +34,10 @@ pub struct ModelCostSummaryDto {
     pub input_tokens: u64,
     /// 累计输出 token。
     pub output_tokens: u64,
+    /// 累计缓存读取 token。
+    pub cache_read_tokens: u64,
+    /// 累计缓存写入 token。
+    pub cache_write_tokens: u64,
     /// 累计估算成本（micro-USD）。
     pub total_cost_micros: u64,
 }
@@ -47,6 +51,10 @@ pub struct RuntimeCostResult {
     pub input_tokens: u64,
     /// 累计输出 token。
     pub output_tokens: u64,
+    /// 累计缓存读取 token。
+    pub cache_read_tokens: u64,
+    /// 累计缓存写入 token。
+    pub cache_write_tokens: u64,
     /// 累计估算成本（micro-USD）。
     pub total_cost_micros: u64,
     /// 使用目录定价的调用次数。

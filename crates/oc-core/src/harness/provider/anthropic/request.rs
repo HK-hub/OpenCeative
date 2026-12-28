@@ -14,13 +14,14 @@ const BLOCK_TYPE_REDACTED_THINKING: &str = "redacted_thinking";
 const BLOCK_TYPE_TOOL_USE: &str = "tool_use";
 const BLOCK_TYPE_TOOL_RESULT: &str = "tool_result";
 const JSON_SCHEMA_TYPE: &str = "json_schema";
+const CACHE_CONTROL_EPHEMERAL: &str = "ephemeral";
 
 #[derive(Debug, serde::Serialize)]
 pub(super) struct AnthropicRequest {
     model: String,
     max_tokens: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    system: Option<String>,
+    system: Option<Vec<AnthropicSystemBlock>>,
     messages: Vec<AnthropicMessage>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     tools: Vec<AnthropicTool>,
@@ -48,10 +49,27 @@ struct AnthropicMessage {
 }
 
 #[derive(Debug, serde::Serialize)]
+struct AnthropicSystemBlock {
+    #[serde(rename = "type")]
+    kind: &'static str,
+    text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cache_control: Option<AnthropicCacheControl>,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+struct AnthropicCacheControl {
+    #[serde(rename = "type")]
+    kind: &'static str,
+}
+
+#[derive(Debug, serde::Serialize)]
 struct AnthropicTool {
     name: String,
     description: String,
     input_schema: Value,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cache_control: Option<AnthropicCacheControl>,
 }
 
 impl AnthropicRequest {
@@ -85,15 +103,25 @@ impl AnthropicRequest {
                 ),
             }
         }
-        let tools = request
+        let cache_enabled = request
+            .prompt_cache
+            .as_ref()
+            .is_some_and(|plan| plan.stable_prefix);
+        let mut tools: Vec<AnthropicTool> = request
             .tools
             .iter()
             .map(|tool| AnthropicTool {
                 name: tool.name.clone(),
                 description: tool.description.clone(),
                 input_schema: tool.parameters.clone(),
+                cache_control: None,
             })
             .collect();
+        if cache_enabled && let Some(last_tool) = tools.last_mut() {
+            last_tool.cache_control = Some(AnthropicCacheControl {
+                kind: CACHE_CONTROL_EPHEMERAL,
+            });
+        }
         let output_config = match &request.structured_output {
             Some(spec) => {
                 spec.validate()?;
@@ -104,7 +132,15 @@ impl AnthropicRequest {
         Ok(Self {
             model: request.model.clone(),
             max_tokens,
-            system: (!system_parts.is_empty()).then(|| system_parts.join("\n\n")),
+            system: (!system_parts.is_empty()).then(|| {
+                vec![AnthropicSystemBlock {
+                    kind: BLOCK_TYPE_TEXT,
+                    text: system_parts.join("\n\n"),
+                    cache_control: cache_enabled.then_some(AnthropicCacheControl {
+                        kind: CACHE_CONTROL_EPHEMERAL,
+                    }),
+                }]
+            }),
             messages,
             tools,
             output_config,

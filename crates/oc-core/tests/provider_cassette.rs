@@ -23,6 +23,8 @@ fn sample_response() -> ChatResponse {
         usage: TokenUsage {
             input_tokens: 12,
             output_tokens: 5,
+            cache_read_tokens: 0,
+            cache_write_tokens: 0,
         },
         structured_output: None,
     }
@@ -37,6 +39,7 @@ fn sample_request(model: &str) -> ChatRequest {
         ],
         tools: Vec::new(),
         structured_output: None,
+        prompt_cache: None,
     }
 }
 

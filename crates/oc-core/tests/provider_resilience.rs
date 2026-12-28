@@ -107,6 +107,7 @@ fn request() -> ChatRequest {
         messages: Vec::new(),
         tools: Vec::new(),
         structured_output: None,
+        prompt_cache: None,
     }
 }
 
