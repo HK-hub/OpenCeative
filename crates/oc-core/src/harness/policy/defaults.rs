@@ -23,6 +23,7 @@ const MUTATING_TOOLS: [&str; 5] = [
     tools::MOVE_FILE,
     tools::RUN_COMMAND,
 ];
+const MEMORY_TOOLS: [&str; 2] = [tools::REMEMBER, tools::FORGET];
 
 /// 构造 code 模式默认声明式规则集合。
 pub fn default_code_rules() -> Vec<PolicyRule> {
@@ -31,6 +32,11 @@ pub fn default_code_rules() -> Vec<PolicyRule> {
         &MUTATING_TOOLS,
         PolicyAction::Ask,
         "变更型工具",
+    ));
+    rules.extend(default_rules(
+        &MEMORY_TOOLS,
+        PolicyAction::Allow,
+        "本地记忆工具",
     ));
     rules
 }

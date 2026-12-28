@@ -17,6 +17,7 @@ use crate::harness::context::{
     PromptCacheStrategy, TiktokenTokenEstimator, TokenEstimator, build_prompt_cache_strategy,
 };
 use crate::harness::execution::{ExecutionEnvironmentRegistry, ExecutionEnvironmentResolver};
+use crate::harness::memory::{DefaultMemoryRanker, ExponentialMemoryDecay, MemoryRanker};
 use crate::harness::policy::{PolicyEvaluator, PolicyPipeline};
 use crate::harness::provider::{ChatProvider, CostRecorder, build_persistent_cost_recorder};
 use crate::harness::settings::HarnessSettings;
@@ -45,6 +46,8 @@ struct DriverRuntime {
     ids: Arc<dyn IdGenerator>,
     telemetry: Arc<dyn TelemetrySink>,
     context: Arc<dyn ContextAssembler>,
+    estimator: Arc<dyn TokenEstimator>,
+    memory_ranker: Arc<dyn MemoryRanker>,
     budget_planner: Arc<dyn ContextBudgetPlanner>,
     prompt_cache: Arc<dyn PromptCacheStrategy>,
     compaction: Arc<dyn CompactionEngine>,
@@ -65,12 +68,15 @@ impl DriverRuntime {
         let estimator: Arc<dyn TokenEstimator> = Arc::new(TiktokenTokenEstimator::new());
         let context: Arc<dyn ContextAssembler> =
             Arc::new(DefaultContextAssembler::builtin(Arc::clone(&estimator)));
+        let memory_ranker: Arc<dyn MemoryRanker> = Arc::new(DefaultMemoryRanker::new(
+            ExponentialMemoryDecay::new(settings.memory.decay_half_life_days),
+        ));
         let budget_planner: Arc<dyn ContextBudgetPlanner> = Arc::new(DefaultContextBudgetPlanner);
         let prompt_cache = build_prompt_cache_strategy(settings);
         let compaction: Arc<dyn CompactionEngine> = Arc::new(DefaultCompactionEngine::new(
             repositories.messages.clone(),
             repositories.compactions.clone(),
-            estimator,
+            Arc::clone(&estimator),
             Arc::new(RecentTokenCutPointSelector),
             Arc::new(ProviderSummaryGenerator::new(Arc::clone(provider))),
             Arc::clone(&clock),
@@ -86,6 +92,8 @@ impl DriverRuntime {
             ids,
             telemetry,
             context,
+            estimator,
+            memory_ranker,
             budget_planner,
             prompt_cache,
             compaction,
@@ -126,6 +134,10 @@ impl StateMachineAgentLoop {
             run_snapshots: repositories.run_snapshots.clone(),
             provider,
             context: runtime.context,
+            estimator: runtime.estimator,
+            memory_store: repositories.memories.clone(),
+            memory_retriever: repositories.memory_retriever.clone(),
+            memory_ranker: runtime.memory_ranker,
             budget_planner: runtime.budget_planner,
             prompt_cache: runtime.prompt_cache,
             compaction: runtime.compaction,
@@ -151,6 +163,12 @@ impl StateMachineAgentLoop {
             run_snapshots: harness.repositories.run_snapshots.clone(),
             provider: Arc::clone(&harness.provider),
             context: Arc::clone(&harness.context),
+            estimator: Arc::clone(&harness.estimator),
+            memory_store: harness.repositories.memories.clone(),
+            memory_retriever: harness.repositories.memory_retriever.clone(),
+            memory_ranker: Arc::new(DefaultMemoryRanker::new(ExponentialMemoryDecay::new(
+                harness.settings.memory.decay_half_life_days,
+            ))),
             budget_planner: Arc::clone(&harness.budget_planner),
             prompt_cache: Arc::clone(&harness.prompt_cache),
             compaction: Arc::clone(&harness.compaction),

@@ -64,6 +64,7 @@ atomic-circuit-breaker = "=16.0.0"
 httpdate = "=1.0.3"
 tiktoken-rs = { version = "=0.12.1", default-features = false }
 lru = { version = "=0.19.2", default-features = false }
+regex = { version = "=1.13.2", default-features = false, features = ["std", "perf", "unicode"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

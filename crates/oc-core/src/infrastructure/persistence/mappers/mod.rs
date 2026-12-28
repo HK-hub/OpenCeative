@@ -8,6 +8,7 @@ mod common;
 mod compaction;
 mod config;
 mod event;
+mod memory;
 mod message;
 mod model_call;
 mod project;
@@ -21,6 +22,7 @@ pub(crate) use config::{
     config_definition_to_domain, config_history_to_domain, config_value_to_domain,
 };
 pub(crate) use event::{event_kind_to_str, event_to_domain};
+pub(crate) use memory::{memory_to_domain, memory_to_model};
 pub(crate) use message::{message_role_to_str, message_to_domain};
 pub(crate) use model_call::{model_call_to_domain, model_call_to_model};
 pub(crate) use project::project_to_domain;

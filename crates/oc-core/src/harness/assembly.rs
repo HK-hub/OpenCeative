@@ -27,7 +27,7 @@ use crate::harness::tool_executor::{
     DefaultToolExecutor, DefaultToolResultPolicy, ToolExecutor, ToolExecutorDeps,
 };
 use crate::harness::tool_schema::JsonSchemaValidator;
-use crate::harness::tools::{InMemoryToolRegistry, ToolRegistry};
+use crate::harness::tools::{BuiltinToolDeps, InMemoryToolRegistry, ToolRegistry};
 
 /// Core 持有的 Harness 运行时依赖集合。
 #[derive(Clone)]
@@ -42,6 +42,8 @@ pub struct Harness {
     pub executor: Arc<dyn ToolExecutor>,
     /// 上下文组装器端口。
     pub context: Arc<dyn ContextAssembler>,
+    /// Token 估算端口（上下文预算、记忆裁剪共用）。
+    pub estimator: Arc<dyn TokenEstimator>,
     /// 上下文预算规划端口。
     pub budget_planner: Arc<dyn ContextBudgetPlanner>,
     /// Prompt Cache 前缀策略端口。
@@ -75,6 +77,7 @@ struct RuntimeDefaults {
     ids: Arc<dyn IdGenerator>,
     telemetry: Arc<dyn TelemetrySink>,
     context: Arc<dyn ContextAssembler>,
+    estimator: Arc<dyn TokenEstimator>,
     budget_planner: Arc<dyn ContextBudgetPlanner>,
     prompt_cache: Arc<dyn PromptCacheStrategy>,
     compaction: Arc<dyn CompactionEngine>,
@@ -99,7 +102,7 @@ impl RuntimeDefaults {
         let compaction: Arc<dyn CompactionEngine> = Arc::new(DefaultCompactionEngine::new(
             repositories.messages.clone(),
             repositories.compactions.clone(),
-            estimator,
+            Arc::clone(&estimator),
             Arc::new(RecentTokenCutPointSelector),
             Arc::new(ProviderSummaryGenerator::new(Arc::clone(provider))),
             Arc::clone(&clock),
@@ -114,6 +117,7 @@ impl RuntimeDefaults {
             ids,
             telemetry,
             context,
+            estimator,
             budget_planner,
             prompt_cache,
             compaction,
@@ -146,7 +150,12 @@ impl Harness {
         let repositories = repositories.clone();
         let runtime = RuntimeDefaults::build(&provider, &repositories, settings.as_ref());
         let environment_resolver = build_environment_resolver(&repositories);
-        let tools: Arc<dyn ToolRegistry> = Arc::new(InMemoryToolRegistry::builtin_code());
+        let tools: Arc<dyn ToolRegistry> = Arc::new(InMemoryToolRegistry::builtin_code_with_deps(
+            BuiltinToolDeps {
+                memory: Some(Arc::clone(&repositories.memories)),
+                ..BuiltinToolDeps::default()
+            },
+        ));
         let policy: Arc<dyn PolicyEvaluator> = Arc::new(PolicyPipeline::builtin(Arc::new(
             RulePolicyEvaluator::new(default_code_rules()),
         )));
@@ -171,6 +180,7 @@ impl Harness {
             policy,
             executor,
             context: runtime.context,
+            estimator: runtime.estimator,
             budget_planner: runtime.budget_planner,
             prompt_cache: runtime.prompt_cache,
             compaction: runtime.compaction,

@@ -140,5 +140,18 @@ pub const KEY_PROVIDER_CIRCUIT_BREAKER_HALF_OPEN_SUCCESS_THRESHOLD: &str =
 /// 历史查询默认条数上限。
 pub const DEFAULT_CONFIG_HISTORY_LIMIT: u32 = 100;
 
+/// 配置键：是否启用长期记忆召回与注入。
+pub const KEY_MEMORY_ENABLED: &str = "memory.enabled";
+/// 配置键：是否允许 remember/forget 工具写入与删除记忆。
+pub const KEY_MEMORY_WRITE_ENABLED: &str = "memory.write_enabled";
+/// 配置键：单次召回注入的最大记忆条数。
+pub const KEY_MEMORY_RECALL_TOP_K: &str = "memory.recall.top_k";
+/// 配置键：单次召回注入的最大 token 预算。
+pub const KEY_MEMORY_RECALL_MAX_TOKENS: &str = "memory.recall.max_tokens";
+/// 配置键：单条记忆允许的最大字符数。
+pub const KEY_MEMORY_MAX_CONTENT_CHARS: &str = "memory.max_content_chars";
+/// 配置键：记忆时间衰减半衰期（天）。
+pub const KEY_MEMORY_DECAY_HALF_LIFE_DAYS: &str = "memory.decay_half_life_days";
+
 pub(super) const MAX_CONFIG_HISTORY_LIMIT: u32 = 1_000;
 pub(super) const CREDENTIAL_REF_PREFIX: &str = "credential:";

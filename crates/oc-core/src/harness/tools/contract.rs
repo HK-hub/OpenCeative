@@ -27,6 +27,24 @@ pub struct ToolOutput {
     pub is_error: bool,
 }
 
+impl ToolOutput {
+    /// 构造成功结果。
+    pub fn success(content: impl Into<String>) -> Self {
+        Self {
+            content: content.into(),
+            is_error: false,
+        }
+    }
+
+    /// 构造工具级失败结果；失败文本会回传给模型。
+    pub fn error(content: impl Into<String>) -> Self {
+        Self {
+            content: content.into(),
+            is_error: true,
+        }
+    }
+}
+
 /// 工具执行错误。
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ToolError {
@@ -60,6 +78,9 @@ pub enum ToolError {
     /// Web 抓取或搜索失败。
     #[error("Web 工具错误：{0}")]
     Web(String),
+    /// 长期记忆读写失败。
+    #[error("记忆工具错误：{0}")]
+    Memory(String),
 }
 
 /// 工具执行上下文。
@@ -67,6 +88,8 @@ pub enum ToolError {
 pub struct ToolContext {
     /// 会话固定的工作目录。
     pub cwd: PathBuf,
+    /// 当前会话标识；由执行器注入，单独构造时为空。
+    pub session_id: Option<String>,
     /// Harness 运行设置。
     pub settings: Arc<HarnessSettings>,
     /// 当前 turn 的取消信号。
@@ -91,11 +114,18 @@ impl ToolContext {
         }
         Ok(Self {
             cwd,
+            session_id: None,
             settings,
             cancel,
             execution,
             shell_resolver: Arc::new(SystemShellResolver::default()),
         })
+    }
+
+    /// 注入当前会话标识。
+    pub fn with_session_id(mut self, session_id: impl Into<String>) -> Self {
+        self.session_id = Some(session_id.into());
+        self
     }
 
     /// 注入自定义终端 shell 解析器（组合根或测试替身使用）。

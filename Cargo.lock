@@ -1913,6 +1913,7 @@ dependencies = [
  "oc-plugin-api",
  "oc-protocol",
  "portable-pty",
+ "regex",
  "reqwest 0.12.28",
  "ring",
  "rmcp",

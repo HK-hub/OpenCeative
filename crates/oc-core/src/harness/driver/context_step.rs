@@ -16,6 +16,9 @@ use crate::harness::compaction::{
 };
 use crate::harness::context::{ContextBudgetInput, ContextProjection, ContextRequest};
 use crate::harness::error::HarnessError;
+use crate::harness::memory::{
+    MemoryQuery, MemorySnippet, query_terms, recall_scopes, to_snippets, within_token_budget,
+};
 use crate::harness::provider::{ProviderError, ToolDefinition};
 
 use super::loop_runner::LoopState;
@@ -27,11 +30,14 @@ const OVERFLOW_COMPACTION_METRIC: &str = "compaction.overflow";
 const COMPACTION_TRIGGER_ATTR: &str = "trigger";
 const TOKEN_COUNT_EXACT_METRIC: &str = "token.count.exact";
 const TOKEN_COUNT_FALLBACK_METRIC: &str = "token.count.fallback";
+const MEMORY_RECALL_METRIC: &str = "memory.recall.hits";
+const MEMORY_RECALL_FAILED_METRIC: &str = "memory.recall.failed";
 
 struct ModelContext {
     messages: Vec<MessageNode>,
     compaction: Option<Compaction>,
     tools: Vec<ToolDefinition>,
+    memory: Vec<MemorySnippet>,
 }
 
 impl StateMachineAgentLoop {
@@ -47,6 +53,7 @@ impl StateMachineAgentLoop {
             messages: &context.messages,
             compaction: context.compaction.as_ref(),
             tools: &context.tools,
+            memory: &context.memory,
         });
         let fallback_tokens = self.estimate_model_context(&context);
         let estimated_tokens = self
@@ -153,10 +160,12 @@ impl StateMachineAgentLoop {
             .latest_compaction(&state.session.id)
             .await?;
         let tools = self.tools.definitions();
+        let memory = self.recall_memory(state, &messages).await;
         Ok(ModelContext {
             messages,
             compaction,
             tools,
+            memory,
         })
     }
 
@@ -166,6 +175,7 @@ impl StateMachineAgentLoop {
             messages: &context.messages,
             compaction: context.compaction.as_ref(),
             tools: &context.tools,
+            memory: &context.memory,
         })
     }
 
@@ -178,8 +188,62 @@ impl StateMachineAgentLoop {
             messages: &context.messages,
             compaction: context.compaction.as_ref(),
             tools: &context.tools,
+            memory: &context.memory,
         });
         (projection, context.tools.clone())
+    }
+
+    /// 按最后一条用户消息召回长期记忆；失败只降级为空，不影响 turn。
+    async fn recall_memory(
+        &self,
+        state: &LoopState<'_>,
+        messages: &[MessageNode],
+    ) -> Vec<MemorySnippet> {
+        let settings = self.settings.memory;
+        if !settings.enabled {
+            return Vec::new();
+        }
+        let Some(query) = messages
+            .iter()
+            .rev()
+            .find(|message| message.role == oc_protocol::MessageRole::User)
+            .map(|message| message.content.as_str())
+        else {
+            return Vec::new();
+        };
+        let terms = query_terms(query);
+        let now_ms = self.clock.now_ms();
+        let request = MemoryQuery {
+            scopes: recall_scopes(&state.session.cwd, &state.session.id),
+            terms: terms.clone(),
+            limit: settings.recall_top_k,
+            include_pinned: true,
+            now_ms,
+        };
+        let candidates = match self.memory_retriever.retrieve(request).await {
+            Ok(candidates) => candidates,
+            Err(error) => {
+                tracing::warn!(error = %error, "记忆召回失败，本轮跳过记忆注入");
+                self.telemetry.counter(MEMORY_RECALL_FAILED_METRIC, 1, &[]);
+                return Vec::new();
+            }
+        };
+        let ranked = self.memory_ranker.rank(candidates, &terms, now_ms);
+        let hits: Vec<_> = ranked.into_iter().take(settings.recall_top_k).collect();
+        let snippets =
+            within_token_budget(to_snippets(&hits), settings.recall_max_tokens, |text| {
+                self.estimator.estimate_text(text)
+            });
+        if snippets.is_empty() {
+            return Vec::new();
+        }
+        let ids: Vec<String> = snippets.iter().map(|snippet| snippet.id.clone()).collect();
+        if let Err(error) = self.memory_store.record_recall(&ids, now_ms).await {
+            tracing::warn!(error = %error, "记忆召回计数写入失败");
+        }
+        self.telemetry
+            .counter(MEMORY_RECALL_METRIC, ids.len() as u64, &[]);
+        snippets
     }
 
     async fn compact_context(

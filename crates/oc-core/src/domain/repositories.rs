@@ -22,6 +22,7 @@ use crate::domain::models::{
     ApprovalRecord, ApprovalResolution, CostQuery, MessageDraft, ModelCallRecord, OutboxEvent,
     RunSnapshot, SpillRef,
 };
+use crate::harness::memory::{MemoryRetriever, MemoryStore};
 use crate::harness::provider::CostSummary;
 
 /// 仓储端口异步结果类型。
@@ -266,4 +267,8 @@ pub struct Repositories {
     pub approvals: Arc<dyn ApprovalRepository>,
     /// 模型调用账单仓储。
     pub model_calls: Arc<dyn ModelCallRepository>,
+    /// 长期记忆写入仓储。
+    pub memories: Arc<dyn MemoryStore>,
+    /// 长期记忆检索端口。
+    pub memory_retriever: Arc<dyn MemoryRetriever>,
 }

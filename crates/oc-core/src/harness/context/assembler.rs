@@ -8,6 +8,7 @@ use super::types::{ContextProjection, ContextRequest};
 use crate::harness::context::fragments::{
     CompactionSummaryFragment, ConversationFragment, SystemPromptFragment,
 };
+use crate::harness::memory::{MemoryFragment, render_memory};
 
 const SUMMARY_OVERHEAD_TOKENS: u64 = 8;
 
@@ -24,6 +25,7 @@ impl DefaultContextAssembler {
             providers: vec![
                 Arc::new(SystemPromptFragment),
                 Arc::new(CompactionSummaryFragment),
+                Arc::new(MemoryFragment),
                 Arc::new(ConversationFragment),
             ],
             estimator,
@@ -75,6 +77,10 @@ impl ContextAssembler for DefaultContextAssembler {
             tokens = tokens
                 .saturating_add(self.estimator.estimate_text(&compaction.summary))
                 .saturating_add(SUMMARY_OVERHEAD_TOKENS);
+        }
+        if !request.memory.is_empty() {
+            tokens =
+                tokens.saturating_add(self.estimator.estimate_text(&render_memory(request.memory)));
         }
         let start = compaction_start_index(request.messages, request.compaction);
         for message in &request.messages[start..] {

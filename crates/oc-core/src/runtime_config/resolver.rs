@@ -9,6 +9,8 @@ use crate::config_system::{
     KEY_HARNESS_DEFAULT_MODEL, KEY_HARNESS_EXACT_TOKEN_COUNTING, KEY_HARNESS_KEEP_RECENT_TOKENS,
     KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS, KEY_HARNESS_PROMPT_CACHE_ENABLED,
     KEY_HARNESS_RESERVE_TOKENS, KEY_HARNESS_SYSTEM_PROMPT, KEY_MCP_SERVERS,
+    KEY_MEMORY_DECAY_HALF_LIFE_DAYS, KEY_MEMORY_ENABLED, KEY_MEMORY_MAX_CONTENT_CHARS,
+    KEY_MEMORY_RECALL_MAX_TOKENS, KEY_MEMORY_RECALL_TOP_K, KEY_MEMORY_WRITE_ENABLED,
     KEY_PROVIDER_ANTHROPIC_API_KEY, KEY_PROVIDER_ANTHROPIC_BASE_URL, KEY_PROVIDER_OPENAI_API_KEY,
     KEY_PROVIDER_OPENAI_BASE_URL, KEY_PROVIDER_PROTOCOL, KEY_TOOLS_COMMAND_PTY_COLS,
     KEY_TOOLS_COMMAND_PTY_MAX_CAPTURE_BYTES, KEY_TOOLS_COMMAND_PTY_ROWS, KEY_TOOLS_COMMAND_SHELL,
@@ -26,6 +28,7 @@ use crate::config_system::{
     KEY_TOOLS_WEB_SEARCH_TAVILY_BASE_URL, KEY_TOOLS_WEB_SEARCH_TIMEOUT_MS,
 };
 use crate::harness::mcp::McpServerConfig;
+use crate::harness::memory::MemorySettings;
 use crate::harness::provider::ProviderProtocol;
 use crate::harness::settings::HarnessSettings;
 use crate::harness::terminal::TerminalShell;
@@ -150,6 +153,17 @@ async fn resolve_base_settings(
         .await?,
         prompt_cache_enabled: bool_value(resolver, KEY_HARNESS_PROMPT_CACHE_ENABLED, scope).await?,
         exact_token_counting: bool_value(resolver, KEY_HARNESS_EXACT_TOKEN_COUNTING, scope).await?,
+        memory: MemorySettings {
+            enabled: bool_value(resolver, KEY_MEMORY_ENABLED, scope).await?,
+            write_enabled: bool_value(resolver, KEY_MEMORY_WRITE_ENABLED, scope).await?,
+            recall_top_k: usize_value(resolver, KEY_MEMORY_RECALL_TOP_K, scope).await?,
+            recall_max_tokens: u64_value(resolver, KEY_MEMORY_RECALL_MAX_TOKENS, scope).await?,
+            max_content_chars: usize_value(resolver, KEY_MEMORY_MAX_CONTENT_CHARS, scope).await?,
+            decay_half_life_days: u32::try_from(
+                u64_value(resolver, KEY_MEMORY_DECAY_HALF_LIFE_DAYS, scope).await?,
+            )
+            .map_err(|_| invalid_value(KEY_MEMORY_DECAY_HALF_LIFE_DAYS, "超出 u32 可表示范围"))?,
+        },
         ..HarnessSettings::default()
     })
 }

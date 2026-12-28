@@ -42,6 +42,7 @@ atomic-circuit-breaker.workspace = true
 httpdate.workspace = true
 tiktoken-rs.workspace = true
 lru.workspace = true
+regex.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 nix = { workspace = true, features = ["signal", "process"] }

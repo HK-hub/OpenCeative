@@ -16,9 +16,10 @@ use crate::domain::repositories::{
 
 use super::repositories::{
     SqliteApprovalRepository, SqliteCompactionRepository, SqliteConfigRepository,
-    SqliteControllerLeaseRepository, SqliteEventRepository, SqliteMessageRepository,
-    SqliteModelCallRepository, SqliteOutboxRepository, SqliteProjectRepository,
-    SqliteRunSnapshotRepository, SqliteSessionRepository, SqliteSpillRepository,
+    SqliteControllerLeaseRepository, SqliteEventRepository, SqliteMemoryRetriever,
+    SqliteMemoryStore, SqliteMessageRepository, SqliteModelCallRepository, SqliteOutboxRepository,
+    SqliteProjectRepository, SqliteRunSnapshotRepository, SqliteSessionRepository,
+    SqliteSpillRepository,
 };
 
 const SQLITE_MEMORY_URL: &str = "sqlite::memory:";
@@ -111,6 +112,8 @@ fn build_repositories(connection: DatabaseConnection) -> Repositories {
             as Arc<dyn SpillRepository>,
         outbox: Arc::new(SqliteOutboxRepository::new(connection.clone()))
             as Arc<dyn OutboxRepository>,
+        memories: Arc::new(SqliteMemoryStore::new(connection.clone())),
+        memory_retriever: Arc::new(SqliteMemoryRetriever::new(connection.clone())),
         approvals: Arc::new(SqliteApprovalRepository::new(connection))
             as Arc<dyn ApprovalRepository>,
         model_calls: Arc::new(SqliteModelCallRepository::new(model_call_connection))

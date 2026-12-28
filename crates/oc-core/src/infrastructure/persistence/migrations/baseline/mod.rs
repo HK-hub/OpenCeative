@@ -7,6 +7,7 @@ mod billing;
 mod config;
 mod conversation;
 mod core;
+mod memory;
 mod run_state;
 mod runtime;
 
@@ -19,6 +20,7 @@ use super::seeds::{baseline_seeds, seed_configs};
 pub(super) async fn migrate(tx: &DatabaseTransaction) -> Result<(), StoreError> {
     core::create(tx).await?;
     conversation::create(tx).await?;
+    memory::create(tx).await?;
     billing::create(tx).await?;
     runtime::create(tx).await?;
     config::create(tx).await?;

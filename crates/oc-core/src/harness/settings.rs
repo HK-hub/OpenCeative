@@ -10,6 +10,7 @@ use crate::harness::execution::{
     DEFAULT_PTY_CAPTURE_BYTES, DEFAULT_TERMINAL_COLS, DEFAULT_TERMINAL_ROWS, MAX_PTY_CAPTURE_BYTES,
     MAX_TERMINAL_DIMENSION, MIN_PTY_CAPTURE_BYTES,
 };
+use crate::harness::memory::MemorySettings;
 use crate::harness::terminal::{MAX_TERMINAL_SHELL_PATH_CHARS, TerminalShell};
 use crate::harness::web::{WebSearchSettings, WebSearchSettingsError};
 
@@ -94,6 +95,8 @@ pub struct HarnessSettings {
     pub prompt_cache_enabled: bool,
     /// 是否在模型请求前调用 Provider 精确 token 计数。
     pub exact_token_counting: bool,
+    /// 长期记忆开关、召回预算与写入约束。
+    pub memory: MemorySettings,
     /// 网页抓取总超时时间（毫秒）。
     pub web_fetch_timeout_ms: u64,
     /// 网页抓取响应体最大字节数。
@@ -130,6 +133,7 @@ impl Default for HarnessSettings {
             max_compaction_input_chars: DEFAULT_MAX_COMPACTION_INPUT_CHARS,
             prompt_cache_enabled: true,
             exact_token_counting: false,
+            memory: MemorySettings::default(),
             web_fetch_timeout_ms: DEFAULT_WEB_FETCH_TIMEOUT_MS,
             web_fetch_max_bytes: DEFAULT_WEB_FETCH_MAX_BYTES,
             web_fetch_max_chars: DEFAULT_WEB_FETCH_MAX_CHARS,
@@ -187,6 +191,9 @@ impl HarnessSettings {
             return Err(HarnessSettingsError::ZeroCompactionInputLimit);
         }
         self.validate_web_settings()?;
+        self.memory
+            .validate()
+            .map_err(HarnessSettingsError::Memory)?;
         Ok(())
     }
 
@@ -285,4 +292,7 @@ pub enum HarnessSettingsError {
     /// Web 搜索配置无效。
     #[error("Web 搜索配置无效：{0}")]
     WebSearch(#[from] WebSearchSettingsError),
+    /// 记忆配置无效。
+    #[error("记忆配置无效：{0}")]
+    Memory(String),
 }

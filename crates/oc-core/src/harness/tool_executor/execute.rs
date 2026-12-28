@@ -49,6 +49,7 @@ impl DefaultToolExecutor {
             environment,
         )
         .map_err(|error| HarnessError::ToolSetup(error.to_string()))?
+        .with_session_id(request.session_id.clone())
         .with_shell_resolver(Arc::clone(&self.deps.shell_resolver));
         let output = self
             .run_tool(request, &prepared.tool, prepared.arguments, &context)

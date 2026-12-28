@@ -46,7 +46,11 @@ fn registry_contains_expected_builtins() {
     ] {
         assert!(registry.get(name).is_some(), "缺少内置工具：{name}");
     }
-    assert_eq!(registry.definitions().len(), 12);
+    assert_eq!(
+        registry.definitions().len(),
+        12,
+        "无记忆端口时只注册 12 个内置工具"
+    );
 }
 
 #[tokio::test]

@@ -2,6 +2,7 @@
 
 mod compaction_trigger;
 mod context_budget;
+mod memory;
 mod prompt_cache;
 mod provider_resilience;
 mod provider_transport;

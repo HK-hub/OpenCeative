@@ -88,6 +88,10 @@ pub mod tools {
     pub const WEB_SEARCH: &str = "web_search";
     /// 维护会话任务清单。
     pub const TODO_WRITE: &str = "todo_write";
+    /// 写入或更新一条跨会话记忆。
+    pub const REMEMBER: &str = "remember";
+    /// 按标识删除一条记忆。
+    pub const FORGET: &str = "forget";
 }
 
 /// 协议暴露的稳定 JSON-RPC 方法名。

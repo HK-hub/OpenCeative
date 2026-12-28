@@ -15,6 +15,7 @@ pub mod driver;
 pub mod error;
 pub mod execution;
 pub mod mcp;
+pub mod memory;
 pub mod policy;
 pub mod provider;
 pub mod search;

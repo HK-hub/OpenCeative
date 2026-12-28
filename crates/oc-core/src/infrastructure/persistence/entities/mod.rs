@@ -8,6 +8,7 @@ pub mod config_definition;
 pub mod config_history;
 pub mod config_value;
 pub mod event;
+pub mod memory_entry;
 pub mod message;
 pub mod model_call;
 pub mod outbox_event;

@@ -13,6 +13,7 @@ use crate::harness::budget::BudgetManager;
 use crate::harness::compaction::{CompactionEngine, CompactionTrigger};
 use crate::harness::context::{ContextAssembler, ContextBudgetPlanner, PromptCacheStrategy};
 use crate::harness::error::HarnessError;
+use crate::harness::memory::{MemoryRanker, MemoryRetriever, MemoryStore};
 use crate::harness::provider::{ChatProvider, CostRecorder};
 use crate::harness::settings::HarnessSettings;
 use crate::harness::telemetry::TelemetrySink;
@@ -32,6 +33,10 @@ pub struct StateMachineAgentLoop {
     pub(super) run_snapshots: Arc<dyn RunSnapshotRepository>,
     pub(super) provider: Arc<dyn ChatProvider>,
     pub(super) context: Arc<dyn ContextAssembler>,
+    pub(super) estimator: Arc<dyn crate::harness::context::TokenEstimator>,
+    pub(super) memory_store: Arc<dyn MemoryStore>,
+    pub(super) memory_retriever: Arc<dyn MemoryRetriever>,
+    pub(super) memory_ranker: Arc<dyn MemoryRanker>,
     pub(super) budget_planner: Arc<dyn ContextBudgetPlanner>,
     pub(super) prompt_cache: Arc<dyn PromptCacheStrategy>,
     pub(super) compaction: Arc<dyn CompactionEngine>,

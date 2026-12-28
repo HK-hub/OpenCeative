@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, RwLock};
 
+use crate::harness::memory::MemoryStore;
 use crate::harness::provider::ToolDefinition;
 use crate::harness::search::{RipgrepSearch, SearchBackend};
 use crate::harness::web::{
@@ -13,12 +14,14 @@ use super::command::RunCommandTool;
 use super::contract::{Tool, ToolRegistry, ToolSpec};
 use super::delete::DeleteFileTool;
 use super::edit::EditFileTool;
+use super::forget::ForgetTool;
 use super::fs::{StdWorkspaceFs, WorkspaceFs};
 use super::glob::GlobTool;
 use super::grep::GrepTool;
 use super::list::ListDirTool;
 use super::move_file::MoveFileTool;
 use super::read::ReadFileTool;
+use super::remember::RememberTool;
 use super::todo::TodoWriteTool;
 use super::web_fetch::WebFetchTool;
 use super::web_search::WebSearchTool;
@@ -35,6 +38,8 @@ pub struct BuiltinToolDeps {
     pub web_fetcher: Arc<dyn WebFetcher>,
     /// Web 搜索端口。
     pub web_search: Arc<dyn WebSearchBackend>,
+    /// 长期记忆写入端口；为空时不注册 remember/forget 工具。
+    pub memory: Option<Arc<dyn MemoryStore>>,
 }
 
 impl Default for BuiltinToolDeps {
@@ -44,6 +49,7 @@ impl Default for BuiltinToolDeps {
             search: Arc::new(RipgrepSearch),
             web_fetcher: Arc::new(ReqwestWebFetcher::new()),
             web_search: Arc::new(CompositeWebSearchBackend::builtin()),
+            memory: None,
         }
     }
 }
@@ -81,8 +87,9 @@ impl InMemoryToolRegistry {
             search,
             web_fetcher,
             web_search,
+            memory,
         } = deps;
-        let tools: Vec<Arc<dyn Tool>> = vec![
+        let mut tools: Vec<Arc<dyn Tool>> = vec![
             Arc::new(ReadFileTool::new(Arc::clone(&fs))),
             Arc::new(WriteFileTool::new(Arc::clone(&fs))),
             Arc::new(EditFileTool::new(Arc::clone(&fs))),
@@ -96,6 +103,10 @@ impl InMemoryToolRegistry {
             Arc::new(WebFetchTool::new(web_fetcher)),
             Arc::new(WebSearchTool::new(web_search)),
         ];
+        if let Some(store) = memory {
+            tools.push(Arc::new(RememberTool::new(Arc::clone(&store))));
+            tools.push(Arc::new(ForgetTool::new(store)));
+        }
         for tool in tools {
             ToolRegistry::register(&registry, tool);
         }
