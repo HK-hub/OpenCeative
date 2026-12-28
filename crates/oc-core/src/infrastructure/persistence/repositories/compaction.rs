@@ -49,8 +49,14 @@ impl CompactionRepository for SqliteCompactionRepository {
             )?
             .insert(&tx)
             .await?;
+            let trigger = compaction
+                .system_snapshot
+                .as_ref()
+                .and_then(|snapshot| snapshot.get(event_payload::COMPACTION_TRIGGER))
+                .cloned();
             let payload = json!({
                 event_payload::COMPACTION_ID: compaction_id,
+                event_payload::COMPACTION_TRIGGER: trigger,
                 event_payload::FIRST_KEPT_MESSAGE_ID: compaction.first_kept_message_id,
                 event_payload::TOKENS_BEFORE: compaction.tokens_before,
                 event_payload::SUMMARY: compaction.summary,

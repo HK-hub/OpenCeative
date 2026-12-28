@@ -10,7 +10,9 @@ use serde_json::Value;
 
 use crate::domain::models::ModelCallKind;
 use crate::harness::HarnessError;
-use crate::harness::compaction::{CompactionOutcome, CompactionPolicy, CompactionRequest};
+use crate::harness::compaction::{
+    CompactionOutcome, CompactionPolicy, CompactionReason, CompactionRequest,
+};
 use crate::harness::provider::CostRecordRequest;
 
 use super::super::response::{
@@ -142,6 +144,7 @@ impl CoreService {
         let settings = &self.harness.settings;
         CompactionRequest {
             session_id,
+            reason: CompactionReason::Manual,
             instructions,
             policy: CompactionPolicy {
                 system_prompt: settings.system_prompt.clone(),

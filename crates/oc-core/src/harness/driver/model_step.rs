@@ -1,6 +1,6 @@
 //! 模型步：上下文准备、自动压缩、Provider 调用与响应落库。
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use oc_agent::AgentRun;
 use oc_protocol::{EventKind, ToolCallSpec, ToolTicket};
@@ -9,19 +9,19 @@ use tokio::sync::watch;
 
 use crate::constants::event_payload;
 use crate::domain::models::{MessageDraft, ModelCallKind};
-use crate::harness::budget::{BudgetExceeded, BudgetKind, BudgetUsageUpdate};
-use crate::harness::compaction::{CompactionError, CompactionRequest};
-use crate::harness::context::{ContextProjection, ContextRequest};
+use crate::harness::budget::{BudgetExceeded, BudgetKind};
+use crate::harness::context::ContextProjection;
 use crate::harness::error::HarnessError;
 use crate::harness::provider::{
-    ChatRequest, ChatResponse, CostEstimate, CostRecordRequest, ProviderError, ProviderToolCall,
-    ReasoningBlock, ReasoningKind, TokenUsage, ToolDefinition,
+    ChatRequest, ChatResponse, ProviderError, ProviderToolCall, ReasoningBlock, ReasoningKind,
+    ToolDefinition,
 };
 use crate::harness::telemetry::{SpanSpec, SpanStatus};
 use crate::harness::tool_executor::arguments_digest;
 
 use super::loop_runner::LoopState;
 use super::state_machine::StateMachineAgentLoop;
+use super::support::{elapsed_ms, usage_update};
 use super::types::TurnMeta;
 
 const MODEL_CALL_SPAN: &str = "model.call";
@@ -29,7 +29,6 @@ const TELEMETRY_MODEL_ATTR: &str = "model";
 const MODEL_LATENCY_METRIC: &str = "model.latency_ms";
 const TOKENS_INPUT_METRIC: &str = "tokens.input";
 const TOKENS_OUTPUT_METRIC: &str = "tokens.output";
-const AUTO_COMPACTION_METRIC: &str = "compaction.auto";
 const CANCELLED_REASON: &str = "cancelled";
 
 impl StateMachineAgentLoop {
@@ -40,13 +39,21 @@ impl StateMachineAgentLoop {
         cancel: watch::Receiver<bool>,
     ) -> Result<(), HarnessError> {
         let (projection, tools) = self.prepare_model_context(state, cancel.clone()).await?;
-        let request = ChatRequest {
-            model: self.settings.default_model.clone(),
-            messages: projection.messages,
-            tools,
-            structured_output: None,
+        let request = self.chat_request(projection, tools);
+        let response = match self.complete_model(state, request, cancel.clone()).await {
+            Ok(response) => response,
+            Err(HarnessError::Provider(ProviderError::ContextOverflow(message))) => {
+                let overflow = ProviderError::ContextOverflow(message);
+                match self.recover_context_overflow(state, cancel.clone()).await? {
+                    Some((projection, tools)) => {
+                        let retry = self.chat_request(projection, tools);
+                        self.complete_model(state, retry, cancel).await?
+                    }
+                    None => return Err(HarnessError::Provider(overflow)),
+                }
+            }
+            Err(error) => return Err(error),
         };
-        let response = self.complete_model(state, request, cancel).await?;
         if response.tool_calls.is_empty() {
             self.finish_text_response(state, run, response).await
         } else {
@@ -54,70 +61,17 @@ impl StateMachineAgentLoop {
         }
     }
 
-    async fn prepare_model_context(
+    fn chat_request(
         &self,
-        state: &LoopState<'_>,
-        cancel: watch::Receiver<bool>,
-    ) -> Result<(ContextProjection, Vec<ToolDefinition>), HarnessError> {
-        let session = state.session;
-        let tools = self.tools.definitions();
-        let mut messages = self.messages.list_messages(&session.id).await?;
-        let mut compaction = self.compactions.latest_compaction(&session.id).await?;
-        let estimated = self.context.estimate(&ContextRequest {
-            system_prompt: &self.settings.system_prompt,
-            messages: &messages,
-            compaction: compaction.as_ref(),
-            tools: &tools,
-        });
-        if self.settings.auto_compact && estimated >= self.settings.effective_context_limit() {
-            self.budget
-                .check_wall_time(state.meta.run_id, self.clock.now_ms())?;
-            self.check_model_usage_budgets(state.meta.run_id)?;
-            let compaction_model = self.settings.default_model.clone();
-            let policy = self.compaction_policy(tools.clone());
-            let started = Instant::now();
-            match self
-                .compaction
-                .compact(
-                    CompactionRequest {
-                        session_id: session.id.clone(),
-                        instructions: None,
-                        policy,
-                    },
-                    cancel,
-                )
-                .await
-            {
-                Ok(Some(outcome)) => {
-                    let estimate = self
-                        .record_model_cost(
-                            state,
-                            ModelCallKind::Compaction,
-                            &compaction_model,
-                            outcome.summary_usage,
-                            elapsed_ms(started),
-                        )
-                        .await?;
-                    self.budget.record_model_usage(
-                        state.meta.run_id,
-                        usage_update(outcome.summary_usage, estimate.total_cost_micros),
-                    )?;
-                    compaction = self.compactions.latest_compaction(&session.id).await?;
-                    messages = self.messages.list_messages(&session.id).await?;
-                    self.telemetry.counter(AUTO_COMPACTION_METRIC, 1, &[]);
-                }
-                Ok(None) => {}
-                Err(CompactionError::Cancelled) => return Err(HarnessError::Cancelled),
-                Err(error) => return Err(HarnessError::Compaction(error)),
-            }
+        projection: ContextProjection,
+        tools: Vec<ToolDefinition>,
+    ) -> ChatRequest {
+        ChatRequest {
+            model: self.settings.default_model.clone(),
+            messages: projection.messages,
+            tools,
+            structured_output: None,
         }
-        let projection = self.context.assemble(&ContextRequest {
-            system_prompt: &self.settings.system_prompt,
-            messages: &messages,
-            compaction: compaction.as_ref(),
-            tools: &tools,
-        });
-        Ok((projection, tools))
     }
 
     async fn complete_model(
@@ -165,32 +119,18 @@ impl StateMachineAgentLoop {
         self.budget
             .check_wall_time(state.meta.run_id, self.clock.now_ms())?;
         self.check_model_usage_budgets(state.meta.run_id)?;
-        let budget = self.budget.snapshot(state.meta.run_id, self.clock.now_ms());
-        let remaining = budget
-            .limits
-            .max_wall_time_ms
-            .saturating_sub(budget.usage.elapsed_ms);
-        if remaining == 0 {
-            return Err(BudgetExceeded::new(
-                BudgetKind::WallTimeMs,
-                budget.usage.elapsed_ms,
-                budget.limits.max_wall_time_ms,
-            )
-            .into());
-        }
-        let provider_result = tokio::time::timeout(
-            Duration::from_millis(remaining),
-            self.provider.complete(request, cancel),
-        )
-        .await;
+        let remaining = self.remaining_wall_time(state.meta.run_id)?;
+        let provider_result =
+            tokio::time::timeout(remaining, self.provider.complete(request, cancel)).await;
         let response = match provider_result {
             Ok(Ok(response)) => response,
             Ok(Err(ProviderError::Cancelled)) => return Err(HarnessError::Cancelled),
             Ok(Err(error)) => return Err(HarnessError::Provider(error)),
             Err(_) => {
+                let budget = self.budget.snapshot(state.meta.run_id, self.clock.now_ms());
                 return Err(BudgetExceeded::new(
                     BudgetKind::WallTimeMs,
-                    budget.limits.max_wall_time_ms,
+                    budget.usage.elapsed_ms,
                     budget.limits.max_wall_time_ms,
                 )
                 .into());
@@ -220,46 +160,6 @@ impl StateMachineAgentLoop {
         self.budget
             .check_wall_time(state.meta.run_id, self.clock.now_ms())?;
         Ok(response)
-    }
-
-    fn check_model_usage_budgets(
-        &self,
-        run_id: &str,
-    ) -> Result<(), crate::harness::budget::BudgetExceeded> {
-        for kind in [
-            BudgetKind::TotalTokens,
-            BudgetKind::OutputTokens,
-            BudgetKind::CostMicros,
-        ] {
-            self.budget.check_limit(run_id, kind)?;
-        }
-        Ok(())
-    }
-
-    async fn record_model_cost(
-        &self,
-        state: &LoopState<'_>,
-        kind: ModelCallKind,
-        model: &str,
-        usage: TokenUsage,
-        latency_ms: u64,
-    ) -> Result<CostEstimate, HarnessError> {
-        let estimate = self
-            .cost_recorder
-            .record(CostRecordRequest {
-                id: self.ids.new_id(),
-                project_id: state.session.project_id.clone(),
-                session_id: state.session.id.clone(),
-                run_id: Some(state.meta.run_id.to_owned()),
-                turn_id: Some(state.meta.turn_id.to_owned()),
-                kind,
-                model: model.to_owned(),
-                usage,
-                latency_ms,
-                created_at_ms: self.clock.now_ms(),
-            })
-            .await?;
-        Ok(estimate)
     }
 
     async fn finish_text_response(
@@ -368,16 +268,4 @@ fn to_message_reasoning(blocks: &[ReasoningBlock]) -> Vec<oc_protocol::MessageRe
             provider_item_id: block.provider_item_id.clone(),
         })
         .collect()
-}
-
-fn elapsed_ms(started: Instant) -> u64 {
-    u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX)
-}
-
-fn usage_update(usage: TokenUsage, cost_micros: u64) -> BudgetUsageUpdate {
-    BudgetUsageUpdate {
-        total_tokens: usage.input_tokens.saturating_add(usage.output_tokens),
-        output_tokens: usage.output_tokens,
-        cost_micros,
-    }
 }

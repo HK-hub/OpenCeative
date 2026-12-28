@@ -64,6 +64,7 @@ pub(crate) mod event_payload {
     pub(crate) const SUMMARY: &str = "summary";
     pub(crate) const DECISION: &str = "decision";
     pub(crate) const COMPACTION_ID: &str = "compaction_id";
+    pub(crate) const COMPACTION_TRIGGER: &str = "trigger";
     pub(crate) const FIRST_KEPT_MESSAGE_ID: &str = "first_kept_message_id";
     pub(crate) const TOKENS_BEFORE: &str = "tokens_before";
     pub(crate) const CALL_INDEX: &str = "call_index";

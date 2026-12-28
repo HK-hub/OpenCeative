@@ -8,11 +8,16 @@ mod cut_point;
 mod engine;
 mod summary;
 mod transcript;
+mod trigger;
 mod types;
 
 pub use cut_point::{CutPointSelector, RecentTokenCutPointSelector};
 pub use engine::DefaultCompactionEngine;
 pub use summary::{ProviderSummaryGenerator, SummaryGenerator, SummaryInput, SummaryOutput};
+pub use trigger::{
+    CompactionReason, CompactionSignal, CompactionTrigger, DisabledCompactionTrigger,
+    ThresholdCompactionTrigger, build_compaction_trigger,
+};
 pub use types::{
     CompactionEngine, CompactionError, CompactionFuture, CompactionOutcome, CompactionPolicy,
     CompactionRequest,

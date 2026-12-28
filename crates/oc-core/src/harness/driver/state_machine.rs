@@ -10,7 +10,7 @@ use crate::domain::repositories::{
     SessionRepository,
 };
 use crate::harness::budget::BudgetManager;
-use crate::harness::compaction::CompactionEngine;
+use crate::harness::compaction::{CompactionEngine, CompactionTrigger};
 use crate::harness::context::ContextAssembler;
 use crate::harness::error::HarnessError;
 use crate::harness::provider::{ChatProvider, CostRecorder};
@@ -33,6 +33,7 @@ pub struct StateMachineAgentLoop {
     pub(super) provider: Arc<dyn ChatProvider>,
     pub(super) context: Arc<dyn ContextAssembler>,
     pub(super) compaction: Arc<dyn CompactionEngine>,
+    pub(super) compaction_trigger: Arc<dyn CompactionTrigger>,
     pub(super) tools: Arc<dyn ToolRegistry>,
     pub(super) executor: Arc<dyn ToolExecutor>,
     pub(super) settings: Arc<HarnessSettings>,

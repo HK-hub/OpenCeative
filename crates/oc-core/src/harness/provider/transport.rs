@@ -20,12 +20,44 @@ const RETRY_AFTER_HEADER: &str = "retry-after";
 const RETRY_AFTER_MS_HEADER: &str = "x-ms-retry-after-ms";
 const MILLIS_PER_SECOND: u64 = 1_000;
 const NANOS_PER_MILLI: u128 = 1_000_000;
-const CONTEXT_OVERFLOW_MARKERS: [&str; 4] = [
+const CONTEXT_OVERFLOW_MARKERS: [&str; 13] = [
     "context length",
     "context_length_exceeded",
+    "context window",
+    "context_window_exceeded",
+    "context limit",
     "maximum context",
-    "too many tokens",
+    "max context",
+    "maximum prompt length",
+    "max prompt length",
+    "input is too long",
+    "input too long",
+    "prompt is too long",
+    "prompt too long",
 ];
+const REDUCE_LENGTH_MARKER: &str = "reduce the length";
+const REDUCE_LENGTH_SUBJECTS: [&str; 4] = ["message", "messages", "input", "prompt"];
+const TOKEN_SUBJECT_MARKERS: [&str; 8] = [
+    "input token",
+    "input length",
+    "prompt token",
+    "prompt length",
+    "message token",
+    "messages token",
+    "request token",
+    "total token",
+];
+const LIMIT_MARKERS: [&str; 8] = [
+    "model limit",
+    "model's limit",
+    "maximum allowed",
+    "max allowed",
+    "maximum number of tokens",
+    "token limit",
+    "tokens limit",
+    "context limit",
+];
+const OVERFLOW_MARKERS: [&str; 4] = ["exceed", "too long", "too large", "over the limit"];
 
 /// 响应体字节流。
 pub type ByteStream = Pin<Box<dyn Stream<Item = Result<Bytes, TransportError>> + Send>>;
@@ -242,7 +274,7 @@ fn duration_to_millis_ceil(duration: Duration) -> u64 {
     u64::try_from(duration.as_nanos().div_ceil(NANOS_PER_MILLI)).unwrap_or(u64::MAX)
 }
 
-fn classify_http_status(
+pub(crate) fn classify_http_status(
     status: u16,
     retry_after_ms: Option<u64>,
     message: String,
@@ -256,11 +288,29 @@ fn classify_http_status(
     }
 }
 
-fn is_context_overflow(message: &str) -> bool {
-    let lower = message.to_ascii_lowercase();
-    CONTEXT_OVERFLOW_MARKERS
+pub(crate) fn is_context_overflow(message: &str) -> bool {
+    let lower = message.to_lowercase();
+    if CONTEXT_OVERFLOW_MARKERS
         .iter()
         .any(|marker| lower.contains(marker))
+    {
+        return true;
+    }
+    if lower.contains(REDUCE_LENGTH_MARKER)
+        && REDUCE_LENGTH_SUBJECTS
+            .iter()
+            .any(|subject| lower.contains(subject))
+    {
+        return true;
+    }
+    // 部分厂商不直接说 context，只报告“输入 token 超过允许上限”；三段同时
+    // 命中才判定，避免把普通参数错误误分类为上下文超限。
+    let mentions_tokens = TOKEN_SUBJECT_MARKERS
+        .iter()
+        .any(|marker| lower.contains(marker));
+    let mentions_limit = LIMIT_MARKERS.iter().any(|marker| lower.contains(marker));
+    let mentions_overflow = OVERFLOW_MARKERS.iter().any(|marker| lower.contains(marker));
+    mentions_tokens && mentions_limit && mentions_overflow
 }
 
 /// 把 JSON 序列化为 [`Value`]，失败时转为协议错误。

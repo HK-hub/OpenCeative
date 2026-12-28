@@ -8,6 +8,8 @@ use oc_protocol::Compaction;
 use crate::harness::execution::CancelToken;
 use crate::harness::provider::{TokenUsage, ToolDefinition};
 
+use super::trigger::CompactionReason;
+
 /// 压缩端口异步结果类型。
 pub type CompactionFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -48,6 +50,8 @@ pub struct CompactionPolicy {
 pub struct CompactionRequest {
     /// 目标会话。
     pub session_id: String,
+    /// 本次压缩的触发原因。
+    pub reason: CompactionReason,
     /// 额外压缩指引。
     pub instructions: Option<String>,
     /// 压缩策略。

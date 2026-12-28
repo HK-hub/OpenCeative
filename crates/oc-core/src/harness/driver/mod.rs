@@ -6,6 +6,7 @@
 //! HTTP 或文件系统。
 
 mod assembly;
+mod context_step;
 mod error;
 mod loop_runner;
 mod model_step;

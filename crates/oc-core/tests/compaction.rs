@@ -1,13 +1,14 @@
 //! 验证压缩切点、摘要生成、引擎元数据与 Token 估算。
 
 use std::sync::Arc;
+use std::sync::Mutex;
 
 use oc_core::StoreError;
 use oc_core::domain::models::MessageDraft;
 use oc_core::domain::repositories::{CompactionRepository, MessageRepository, RepoFuture};
 use oc_core::harness::ChatResponse;
 use oc_core::harness::{
-    CompactionEngine, CompactionPolicy, CompactionRequest, CutPointSelector,
+    CompactionEngine, CompactionPolicy, CompactionReason, CompactionRequest, CutPointSelector,
     DefaultCompactionEngine, ManualClock, MockProvider, ProviderSummaryGenerator,
     RecentTokenCutPointSelector, SummaryGenerator, SummaryInput, SummaryOutput,
     TiktokenTokenEstimator, TokenEstimator,
@@ -125,6 +126,33 @@ impl SummaryGenerator for FixedSummary {
     }
 }
 
+struct CapturingSummary {
+    transcript: Arc<Mutex<String>>,
+}
+
+impl SummaryGenerator for CapturingSummary {
+    fn summarize(
+        &self,
+        input: SummaryInput,
+        _cancel: oc_core::harness::CancelToken,
+    ) -> oc_core::harness::compaction::CompactionFuture<
+        '_,
+        Result<SummaryOutput, oc_core::harness::compaction::CompactionError>,
+    > {
+        Box::pin(async move {
+            *self
+                .transcript
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = input.transcript.clone();
+            Ok(SummaryOutput {
+                summary: "更新后的摘要".to_owned(),
+                usage: Default::default(),
+                model: input.model,
+            })
+        })
+    }
+}
+
 #[tokio::test]
 async fn engine_appends_compaction_with_metadata_and_usage() {
     let history = Arc::new(InMemoryHistory {
@@ -148,6 +176,7 @@ async fn engine_appends_compaction_with_metadata_and_usage() {
         .compact(
             CompactionRequest {
                 session_id: "session".to_owned(),
+                reason: CompactionReason::Manual,
                 instructions: Some("保留关键决策".to_owned()),
                 policy: CompactionPolicy {
                     system_prompt: "系统".to_owned(),
@@ -167,7 +196,69 @@ async fn engine_appends_compaction_with_metadata_and_usage() {
         outcome.compaction.first_kept_message_id.as_deref(),
         Some("m3")
     );
-    assert!(outcome.compaction.system_snapshot.is_some());
+    let snapshot = outcome.compaction.system_snapshot.expect("包含快照");
+    assert_eq!(snapshot["trigger"], "manual");
+}
+
+#[tokio::test]
+async fn repeated_compaction_summarizes_only_messages_after_previous_boundary() {
+    let messages = vec![
+        message("m1", MessageRole::User, "更早问题"),
+        message("m2", MessageRole::Assistant, "更早回答"),
+        message("m3", MessageRole::User, "保留一"),
+        message("m4", MessageRole::User, "最近"),
+    ];
+    let estimator = TiktokenTokenEstimator::new();
+    let keep_recent_tokens = estimator.estimate_message(&messages[3]);
+    let previous = Compaction {
+        summary: "旧摘要".to_owned(),
+        first_kept_message_id: Some("m3".to_owned()),
+        tokens_before: 10,
+        system_snapshot: None,
+    };
+    let history = Arc::new(InMemoryHistory {
+        messages,
+        compaction: Some(previous),
+    });
+    let transcript = Arc::new(Mutex::new(String::new()));
+    let engine = DefaultCompactionEngine::new(
+        Arc::clone(&history) as Arc<dyn MessageRepository>,
+        Arc::clone(&history) as Arc<dyn CompactionRepository>,
+        Arc::new(estimator),
+        Arc::new(RecentTokenCutPointSelector),
+        Arc::new(CapturingSummary {
+            transcript: Arc::clone(&transcript),
+        }),
+        Arc::new(ManualClock::new(123)),
+    );
+    let (_cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
+    let outcome = engine
+        .compact(
+            CompactionRequest {
+                session_id: "session".to_owned(),
+                reason: CompactionReason::OverflowRecovery,
+                instructions: None,
+                policy: CompactionPolicy {
+                    system_prompt: "系统".to_owned(),
+                    model: "mock".to_owned(),
+                    keep_recent_tokens,
+                    max_input_chars: 8_000,
+                    tools: Vec::new(),
+                },
+            },
+            cancel_rx,
+        )
+        .await
+        .expect("二次压缩成功")
+        .expect("存在新压缩结果");
+    assert_eq!(outcome.compaction.summary, "更新后的摘要");
+    let captured = transcript
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    assert!(captured.contains("旧摘要"));
+    assert!(captured.contains("保留一"));
+    assert!(!captured.contains("更早问题"));
 }
 
 #[tokio::test]

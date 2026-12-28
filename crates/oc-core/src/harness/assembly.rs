@@ -8,8 +8,8 @@ use crate::harness::approval::ApprovalGateway;
 use crate::harness::budget::{BudgetManager, InMemoryBudgetManager};
 use crate::harness::clock::{Clock, IdGenerator, SystemClock, UuidIdGenerator};
 use crate::harness::compaction::{
-    CompactionEngine, DefaultCompactionEngine, ProviderSummaryGenerator,
-    RecentTokenCutPointSelector,
+    CompactionEngine, CompactionTrigger, DefaultCompactionEngine, ProviderSummaryGenerator,
+    RecentTokenCutPointSelector, build_compaction_trigger,
 };
 use crate::harness::context::{
     ContextAssembler, DefaultContextAssembler, TiktokenTokenEstimator, TokenEstimator,
@@ -43,6 +43,8 @@ pub struct Harness {
     pub context: Arc<dyn ContextAssembler>,
     /// 压缩引擎端口。
     pub compaction: Arc<dyn CompactionEngine>,
+    /// 自动压缩触发策略端口。
+    pub compaction_trigger: Arc<dyn CompactionTrigger>,
     /// Harness 设置。
     pub settings: Arc<HarnessSettings>,
     /// 每会话至多一个运行中 turn 的协调器与恢复器。
@@ -69,11 +71,16 @@ struct RuntimeDefaults {
     telemetry: Arc<dyn TelemetrySink>,
     context: Arc<dyn ContextAssembler>,
     compaction: Arc<dyn CompactionEngine>,
+    compaction_trigger: Arc<dyn CompactionTrigger>,
     cost_recorder: Arc<CostRecorder>,
 }
 
 impl RuntimeDefaults {
-    fn build(provider: &Arc<dyn ChatProvider>, repositories: &Repositories) -> Self {
+    fn build(
+        provider: &Arc<dyn ChatProvider>,
+        repositories: &Repositories,
+        settings: &HarnessSettings,
+    ) -> Self {
         let clock: Arc<dyn Clock> = Arc::new(SystemClock);
         let ids: Arc<dyn IdGenerator> = Arc::new(UuidIdGenerator);
         let telemetry: Arc<dyn TelemetrySink> = Arc::new(InMemoryTelemetry::new());
@@ -88,6 +95,7 @@ impl RuntimeDefaults {
             Arc::new(ProviderSummaryGenerator::new(Arc::clone(provider))),
             Arc::clone(&clock),
         ));
+        let compaction_trigger = build_compaction_trigger(settings);
         let cost_recorder = build_persistent_cost_recorder(
             Arc::clone(&telemetry),
             repositories.model_calls.clone(),
@@ -98,6 +106,7 @@ impl RuntimeDefaults {
             telemetry,
             context,
             compaction,
+            compaction_trigger,
             cost_recorder,
         }
     }
@@ -124,7 +133,7 @@ impl Harness {
         settings.validate()?;
         let settings = Arc::new(settings);
         let repositories = repositories.clone();
-        let runtime = RuntimeDefaults::build(&provider, &repositories);
+        let runtime = RuntimeDefaults::build(&provider, &repositories, settings.as_ref());
         let environment_resolver = build_environment_resolver(&repositories);
         let tools: Arc<dyn ToolRegistry> = Arc::new(InMemoryToolRegistry::builtin_code());
         let policy: Arc<dyn PolicyEvaluator> = Arc::new(PolicyPipeline::builtin(Arc::new(
@@ -152,6 +161,7 @@ impl Harness {
             executor,
             context: runtime.context,
             compaction: runtime.compaction,
+            compaction_trigger: runtime.compaction_trigger,
             settings,
             turns,
             telemetry: runtime.telemetry,

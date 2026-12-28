@@ -1,14 +1,20 @@
 //! Driver 快照、事件、阶段名与压缩策略辅助。
 
+use std::time::{Duration, Instant};
+
 use oc_agent::{AgentRun, RunPhase};
 use oc_protocol::EventKind;
 use serde_json::Value;
 
-use crate::domain::models::RunSnapshot;
+use crate::domain::models::{ModelCallKind, RunSnapshot};
+use crate::harness::budget::{BudgetExceeded, BudgetKind, BudgetUsageUpdate};
 use crate::harness::compaction::CompactionPolicy;
 use crate::harness::error::HarnessError;
-use crate::harness::provider::{ProviderToolCall, ToolDefinition};
+use crate::harness::provider::{
+    CostEstimate, CostRecordRequest, ProviderToolCall, TokenUsage, ToolDefinition,
+};
 
+use super::loop_runner::LoopState;
 use super::state_machine::StateMachineAgentLoop;
 use super::types::TurnMeta;
 
@@ -21,6 +27,61 @@ impl StateMachineAgentLoop {
             max_input_chars: self.settings.max_compaction_input_chars,
             tools,
         }
+    }
+
+    pub(super) fn check_model_usage_budgets(&self, run_id: &str) -> Result<(), BudgetExceeded> {
+        for kind in [
+            BudgetKind::TotalTokens,
+            BudgetKind::OutputTokens,
+            BudgetKind::CostMicros,
+        ] {
+            self.budget.check_limit(run_id, kind)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn remaining_wall_time(&self, run_id: &str) -> Result<Duration, BudgetExceeded> {
+        let now = self.clock.now_ms();
+        self.budget.check_wall_time(run_id, now)?;
+        let budget = self.budget.snapshot(run_id, now);
+        let remaining = budget
+            .limits
+            .max_wall_time_ms
+            .saturating_sub(budget.usage.elapsed_ms);
+        if remaining == 0 {
+            return Err(BudgetExceeded::new(
+                BudgetKind::WallTimeMs,
+                budget.usage.elapsed_ms,
+                budget.limits.max_wall_time_ms,
+            ));
+        }
+        Ok(Duration::from_millis(remaining))
+    }
+
+    pub(super) async fn record_model_cost(
+        &self,
+        state: &LoopState<'_>,
+        kind: ModelCallKind,
+        model: &str,
+        usage: TokenUsage,
+        latency_ms: u64,
+    ) -> Result<CostEstimate, HarnessError> {
+        let estimate = self
+            .cost_recorder
+            .record(CostRecordRequest {
+                id: self.ids.new_id(),
+                project_id: state.session.project_id.clone(),
+                session_id: state.session.id.clone(),
+                run_id: Some(state.meta.run_id.to_owned()),
+                turn_id: Some(state.meta.turn_id.to_owned()),
+                kind,
+                model: model.to_owned(),
+                usage,
+                latency_ms,
+                created_at_ms: self.clock.now_ms(),
+            })
+            .await?;
+        Ok(estimate)
     }
 
     pub(super) fn build_snapshot(
@@ -60,6 +121,18 @@ impl StateMachineAgentLoop {
     ) -> Result<(), HarnessError> {
         self.events.append_event(session_id, kind, payload).await?;
         Ok(())
+    }
+}
+
+pub(super) fn elapsed_ms(started: Instant) -> u64 {
+    u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX)
+}
+
+pub(super) fn usage_update(usage: TokenUsage, cost_micros: u64) -> BudgetUsageUpdate {
+    BudgetUsageUpdate {
+        total_tokens: usage.input_tokens.saturating_add(usage.output_tokens),
+        output_tokens: usage.output_tokens,
+        cost_micros,
     }
 }
 

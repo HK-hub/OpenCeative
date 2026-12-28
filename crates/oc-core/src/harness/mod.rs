@@ -38,8 +38,10 @@ pub use budget::{
 pub use clock::{Clock, IdGenerator, ManualClock, SystemClock, UuidIdGenerator};
 pub use compaction::{
     CompactionEngine, CompactionError, CompactionFuture, CompactionOutcome, CompactionPolicy,
-    CompactionRequest, CutPointSelector, DefaultCompactionEngine, ProviderSummaryGenerator,
+    CompactionReason, CompactionRequest, CompactionSignal, CompactionTrigger, CutPointSelector,
+    DefaultCompactionEngine, DisabledCompactionTrigger, ProviderSummaryGenerator,
     RecentTokenCutPointSelector, SummaryGenerator, SummaryInput, SummaryOutput,
+    ThresholdCompactionTrigger, build_compaction_trigger,
 };
 pub use context::{
     CompactionSummaryFragment, ContextAssembler, ContextFragmentProvider, ContextProjection,

@@ -5,6 +5,7 @@ use std::sync::Arc;
 use oc_protocol::Compaction;
 use serde_json::json;
 
+use crate::constants::event_payload;
 use crate::domain::repositories::{CompactionRepository, MessageRepository};
 use crate::harness::clock::Clock;
 use crate::harness::context::{TokenEstimator, compaction_start_index};
@@ -107,9 +108,13 @@ impl DefaultCompactionEngine {
         if cut_index == 0 || cut_index >= messages.len() {
             return Ok(None);
         }
+        let start_index = compaction_start_index(&messages, previous.as_ref());
+        if start_index >= cut_index {
+            return Ok(None);
+        }
         let tokens_before = self.estimate_tokens_before(request, &messages, previous.as_ref());
         let transcript = render_transcript(
-            &messages[..cut_index],
+            &messages[start_index..cut_index],
             previous.as_ref(),
             request.policy.max_input_chars,
         );
@@ -177,6 +182,7 @@ impl DefaultCompactionEngine {
     ) -> Compaction {
         let now = self.clock.now_ms();
         let snapshot = json!({
+            event_payload::COMPACTION_TRIGGER: request.reason.as_str(),
             "system_prompt": request.policy.system_prompt,
             "model": summary_output.model,
             "prompt_version": COMPACTION_PROMPT_VERSION,

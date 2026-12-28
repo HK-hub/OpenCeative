@@ -9,6 +9,7 @@ pub mod config_support;
 pub mod harness_support;
 pub mod mcp;
 pub mod mcp_handlers;
+pub mod overflow_support;
 pub mod web_search;
 
 use std::fs;

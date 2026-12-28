@@ -13,7 +13,7 @@ use crate::harness::execution::CancelToken;
 /// 用于确定性测试与录制的脚本化 Provider。
 #[derive(Debug, Default)]
 pub struct MockProvider {
-    responses: Mutex<VecDeque<ChatResponse>>,
+    responses: Mutex<VecDeque<Result<ChatResponse, ProviderError>>>,
     requests: Mutex<Vec<ChatRequest>>,
 }
 
@@ -21,14 +21,19 @@ impl MockProvider {
     /// 使用预置响应队列创建 Mock Provider。
     pub fn new(responses: Vec<ChatResponse>) -> Self {
         Self {
-            responses: Mutex::new(responses.into()),
+            responses: Mutex::new(responses.into_iter().map(Ok).collect()),
             requests: Mutex::new(Vec::new()),
         }
     }
 
     /// 追加一条脚本化响应。
     pub fn push_response(&self, response: ChatResponse) {
-        self.lock_responses().push_back(response);
+        self.lock_responses().push_back(Ok(response));
+    }
+
+    /// 追加一条脚本化错误，用于验证恢复、失败与取消路径。
+    pub fn push_error(&self, error: ProviderError) {
+        self.lock_responses().push_back(Err(error));
     }
 
     /// 返回已记录的全部请求快照。
@@ -36,7 +41,9 @@ impl MockProvider {
         self.lock_requests().clone()
     }
 
-    fn lock_responses(&self) -> std::sync::MutexGuard<'_, VecDeque<ChatResponse>> {
+    fn lock_responses(
+        &self,
+    ) -> std::sync::MutexGuard<'_, VecDeque<Result<ChatResponse, ProviderError>>> {
         self.responses
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -63,7 +70,7 @@ impl ChatProvider for MockProvider {
             let response = self
                 .lock_responses()
                 .pop_front()
-                .ok_or_else(|| ProviderError::Protocol("MockProvider 响应已耗尽".to_owned()))?;
+                .ok_or_else(|| ProviderError::Protocol("MockProvider 响应已耗尽".to_owned()))??;
             let mut events: Vec<Result<ProviderEvent, ProviderError>> = Vec::new();
             events.push(Ok(ProviderEvent::ResponseStarted {
                 model: request.model,

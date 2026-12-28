@@ -1,0 +1,181 @@
+//! 模型步上下文编排：加载、阈值触发、溢出恢复与压缩计费。
+//!
+//! 本模块只编排已有端口：Token 估算与投影由 `ContextAssembler` 完成，
+//! 切点与摘要由 `CompactionEngine` 完成；压缩产生的摘要调用必须计入
+//! 持久化账单与当前 run 预算，并受剩余墙钟时间约束。
+
+use std::time::Instant;
+
+use oc_protocol::{Compaction, MessageNode};
+use tokio::sync::watch;
+
+use crate::domain::models::ModelCallKind;
+use crate::harness::budget::{BudgetExceeded, BudgetKind};
+use crate::harness::compaction::{
+    CompactionError, CompactionReason, CompactionRequest, CompactionSignal,
+};
+use crate::harness::context::{ContextProjection, ContextRequest};
+use crate::harness::error::HarnessError;
+use crate::harness::provider::ToolDefinition;
+
+use super::loop_runner::LoopState;
+use super::state_machine::StateMachineAgentLoop;
+use super::support::{elapsed_ms, usage_update};
+
+const AUTO_COMPACTION_METRIC: &str = "compaction.auto";
+const OVERFLOW_COMPACTION_METRIC: &str = "compaction.overflow";
+const COMPACTION_TRIGGER_ATTR: &str = "trigger";
+
+struct ModelContext {
+    messages: Vec<MessageNode>,
+    compaction: Option<Compaction>,
+    tools: Vec<ToolDefinition>,
+}
+
+impl StateMachineAgentLoop {
+    /// 准备模型上下文；达到阈值时按触发策略压缩一次。
+    pub(super) async fn prepare_model_context(
+        &self,
+        state: &LoopState<'_>,
+        cancel: watch::Receiver<bool>,
+    ) -> Result<(ContextProjection, Vec<ToolDefinition>), HarnessError> {
+        let mut context = self.load_model_context(state).await?;
+        let estimated_tokens = self.estimate_model_context(&context);
+        let signal = CompactionSignal::BeforeModelRequest { estimated_tokens };
+        if let Some(reason) = self.compaction_trigger.evaluate(signal) {
+            self.compact_context(state, &mut context, reason, cancel, AUTO_COMPACTION_METRIC)
+                .await?;
+        }
+        Ok(self.project_model_context(&context))
+    }
+
+    /// Provider 返回上下文超限后，执行一次压缩并重新投影上下文。
+    ///
+    /// 返回 `Ok(None)` 表示自动压缩被关闭或压缩无进展；调用方必须保留
+    /// 原始 `ContextOverflow` 错误，不得循环重试。
+    pub(super) async fn recover_context_overflow(
+        &self,
+        state: &LoopState<'_>,
+        cancel: watch::Receiver<bool>,
+    ) -> Result<Option<(ContextProjection, Vec<ToolDefinition>)>, HarnessError> {
+        let Some(reason) = self
+            .compaction_trigger
+            .evaluate(CompactionSignal::ProviderOverflow)
+        else {
+            return Ok(None);
+        };
+        let mut context = self.load_model_context(state).await?;
+        let compacted = self
+            .compact_context(
+                state,
+                &mut context,
+                reason,
+                cancel,
+                OVERFLOW_COMPACTION_METRIC,
+            )
+            .await?;
+        if !compacted {
+            return Ok(None);
+        }
+        Ok(Some(self.project_model_context(&context)))
+    }
+
+    async fn load_model_context(
+        &self,
+        state: &LoopState<'_>,
+    ) -> Result<ModelContext, HarnessError> {
+        let messages = self.messages.list_messages(&state.session.id).await?;
+        let compaction = self
+            .compactions
+            .latest_compaction(&state.session.id)
+            .await?;
+        let tools = self.tools.definitions();
+        Ok(ModelContext {
+            messages,
+            compaction,
+            tools,
+        })
+    }
+
+    fn estimate_model_context(&self, context: &ModelContext) -> u64 {
+        self.context.estimate(&ContextRequest {
+            system_prompt: &self.settings.system_prompt,
+            messages: &context.messages,
+            compaction: context.compaction.as_ref(),
+            tools: &context.tools,
+        })
+    }
+
+    fn project_model_context(
+        &self,
+        context: &ModelContext,
+    ) -> (ContextProjection, Vec<ToolDefinition>) {
+        let projection = self.context.assemble(&ContextRequest {
+            system_prompt: &self.settings.system_prompt,
+            messages: &context.messages,
+            compaction: context.compaction.as_ref(),
+            tools: &context.tools,
+        });
+        (projection, context.tools.clone())
+    }
+
+    async fn compact_context(
+        &self,
+        state: &LoopState<'_>,
+        context: &mut ModelContext,
+        reason: CompactionReason,
+        cancel: watch::Receiver<bool>,
+        metric: &'static str,
+    ) -> Result<bool, HarnessError> {
+        self.budget
+            .check_wall_time(state.meta.run_id, self.clock.now_ms())?;
+        self.check_model_usage_budgets(state.meta.run_id)?;
+        let remaining = self.remaining_wall_time(state.meta.run_id)?;
+        let model = self.settings.default_model.clone();
+        let policy = self.compaction_policy(context.tools.clone());
+        let request = CompactionRequest {
+            session_id: state.session.id.clone(),
+            reason,
+            instructions: None,
+            policy,
+        };
+        let started = Instant::now();
+        let outcome =
+            match tokio::time::timeout(remaining, self.compaction.compact(request, cancel)).await {
+                Ok(Ok(Some(outcome))) => outcome,
+                Ok(Ok(None)) => return Ok(false),
+                Ok(Err(CompactionError::Cancelled)) => return Err(HarnessError::Cancelled),
+                Ok(Err(error)) => return Err(HarnessError::Compaction(error)),
+                Err(_) => {
+                    let budget = self.budget.snapshot(state.meta.run_id, self.clock.now_ms());
+                    return Err(BudgetExceeded::new(
+                        BudgetKind::WallTimeMs,
+                        budget.usage.elapsed_ms,
+                        budget.limits.max_wall_time_ms,
+                    )
+                    .into());
+                }
+            };
+        let estimate = self
+            .record_model_cost(
+                state,
+                ModelCallKind::Compaction,
+                &model,
+                outcome.summary_usage,
+                elapsed_ms(started),
+            )
+            .await?;
+        self.budget.record_model_usage(
+            state.meta.run_id,
+            usage_update(outcome.summary_usage, estimate.total_cost_micros),
+        )?;
+        context.compaction = self
+            .compactions
+            .latest_compaction(&state.session.id)
+            .await?;
+        context.messages = self.messages.list_messages(&state.session.id).await?;
+        self.telemetry
+            .counter(metric, 1, &[(COMPACTION_TRIGGER_ATTR, reason.as_str())]);
+        Ok(true)
+    }
+}

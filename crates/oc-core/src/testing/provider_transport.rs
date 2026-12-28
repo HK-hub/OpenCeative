@@ -3,7 +3,10 @@
 use std::collections::BTreeMap;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use crate::harness::provider::transport::{parse_retry_after_ms, retry_after_ms_from_headers};
+use crate::harness::provider::ProviderError;
+use crate::harness::provider::transport::{
+    classify_http_status, is_context_overflow, parse_retry_after_ms, retry_after_ms_from_headers,
+};
 
 fn now() -> SystemTime {
     UNIX_EPOCH + Duration::from_secs(1_000_000)
@@ -42,4 +45,39 @@ fn retry_after_headers_prefer_millisecond_header_then_retry_after() {
     let date = httpdate::fmt_http_date(now() + Duration::from_secs(4));
     let only_date = headers(&date);
     assert_eq!(retry_after_ms_from_headers(&only_date, now()), Some(4_000));
+}
+
+#[test]
+fn context_overflow_classifier_covers_major_vendor_phrases() {
+    for phrase in [
+        "prompt is too long: 210000 tokens > 200000 maximum",
+        "This model's maximum context length is 128000 tokens",
+        "Your input exceeds the context window of this model",
+        "input token count exceeds the maximum allowed",
+        "Please reduce the length of the messages",
+    ] {
+        assert!(is_context_overflow(phrase), "应识别溢出短语：{phrase}");
+    }
+    assert!(!is_context_overflow("invalid max_tokens value"));
+    assert!(!is_context_overflow("unknown model identifier"));
+}
+
+#[test]
+fn context_overflow_status_mapping_is_limited_to_client_payload_errors() {
+    assert!(matches!(
+        classify_http_status(400, None, "prompt is too long".to_owned()),
+        ProviderError::ContextOverflow(_)
+    ));
+    assert!(matches!(
+        classify_http_status(422, None, "maximum context length exceeded".to_owned()),
+        ProviderError::ContextOverflow(_)
+    ));
+    assert!(matches!(
+        classify_http_status(413, None, "payload too large".to_owned()),
+        ProviderError::HttpStatus { status: 413, .. }
+    ));
+    assert!(matches!(
+        classify_http_status(400, None, "invalid temperature".to_owned()),
+        ProviderError::InvalidRequest(_)
+    ));
 }

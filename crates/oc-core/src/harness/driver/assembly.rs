@@ -9,8 +9,8 @@ use crate::harness::approval::ApprovalGateway;
 use crate::harness::budget::{BudgetManager, InMemoryBudgetManager};
 use crate::harness::clock::{Clock, IdGenerator, SystemClock, UuidIdGenerator};
 use crate::harness::compaction::{
-    CompactionEngine, DefaultCompactionEngine, ProviderSummaryGenerator,
-    RecentTokenCutPointSelector,
+    CompactionEngine, CompactionTrigger, DefaultCompactionEngine, ProviderSummaryGenerator,
+    RecentTokenCutPointSelector, build_compaction_trigger,
 };
 use crate::harness::context::{
     ContextAssembler, DefaultContextAssembler, TiktokenTokenEstimator, TokenEstimator,
@@ -45,12 +45,17 @@ struct DriverRuntime {
     telemetry: Arc<dyn TelemetrySink>,
     context: Arc<dyn ContextAssembler>,
     compaction: Arc<dyn CompactionEngine>,
+    compaction_trigger: Arc<dyn CompactionTrigger>,
     cost_recorder: Arc<CostRecorder>,
     budget: Arc<dyn BudgetManager>,
 }
 
 impl DriverRuntime {
-    fn build(provider: &Arc<dyn ChatProvider>, repositories: &Repositories) -> Self {
+    fn build(
+        provider: &Arc<dyn ChatProvider>,
+        repositories: &Repositories,
+        settings: &HarnessSettings,
+    ) -> Self {
         let clock: Arc<dyn Clock> = Arc::new(SystemClock);
         let ids: Arc<dyn IdGenerator> = Arc::new(UuidIdGenerator);
         let telemetry: Arc<dyn TelemetrySink> = Arc::new(InMemoryTelemetry::new());
@@ -65,6 +70,7 @@ impl DriverRuntime {
             Arc::new(ProviderSummaryGenerator::new(Arc::clone(provider))),
             Arc::clone(&clock),
         ));
+        let compaction_trigger = build_compaction_trigger(settings);
         let cost_recorder = build_persistent_cost_recorder(
             Arc::clone(&telemetry),
             repositories.model_calls.clone(),
@@ -76,6 +82,7 @@ impl DriverRuntime {
             telemetry,
             context,
             compaction,
+            compaction_trigger,
             cost_recorder,
             budget,
         }
@@ -92,7 +99,7 @@ impl StateMachineAgentLoop {
         approvals: Arc<dyn ApprovalGateway>,
         settings: Arc<HarnessSettings>,
     ) -> Self {
-        let runtime = DriverRuntime::build(&provider, &repositories);
+        let runtime = DriverRuntime::build(&provider, &repositories, settings.as_ref());
         let policy: Arc<dyn PolicyEvaluator> = Arc::new(PolicyPipeline::builtin(policy));
         let executor = assemble_executor(ExecutorParts {
             repositories: &repositories,
@@ -113,6 +120,7 @@ impl StateMachineAgentLoop {
             provider,
             context: runtime.context,
             compaction: runtime.compaction,
+            compaction_trigger: runtime.compaction_trigger,
             tools,
             executor,
             settings,
@@ -135,6 +143,7 @@ impl StateMachineAgentLoop {
             provider: Arc::clone(&harness.provider),
             context: Arc::clone(&harness.context),
             compaction: Arc::clone(&harness.compaction),
+            compaction_trigger: Arc::clone(&harness.compaction_trigger),
             tools: Arc::clone(&harness.tools),
             executor: Arc::clone(&harness.executor),
             settings: Arc::clone(&harness.settings),
