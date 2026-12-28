@@ -39,14 +39,15 @@ impl StateMachineAgentLoop {
         cancel: watch::Receiver<bool>,
     ) -> Result<(), HarnessError> {
         let (projection, tools) = self.prepare_model_context(state, cancel.clone()).await?;
-        let request = self.chat_request(projection, tools);
+        let system_prompt = state.system_prompt.clone();
+        let request = self.chat_request(projection, tools, &system_prompt);
         let response = match self.complete_model(state, request, cancel.clone()).await {
             Ok(response) => response,
             Err(HarnessError::Provider(ProviderError::ContextOverflow(message))) => {
                 let overflow = ProviderError::ContextOverflow(message);
                 match self.recover_context_overflow(state, cancel.clone()).await? {
                     Some((projection, tools)) => {
-                        let retry = self.chat_request(projection, tools);
+                        let retry = self.chat_request(projection, tools, &system_prompt);
                         self.complete_model(state, retry, cancel).await?
                     }
                     None => return Err(HarnessError::Provider(overflow)),
@@ -65,11 +66,12 @@ impl StateMachineAgentLoop {
         &self,
         projection: ContextProjection,
         tools: Vec<ToolDefinition>,
+        system_prompt: &str,
     ) -> ChatRequest {
         let model = self.settings.default_model.clone();
         let prompt_cache = self.prompt_cache.plan(&PromptCacheRequest {
             model: &model,
-            system_prompt: &self.settings.system_prompt,
+            system_prompt,
             tools: &tools,
             supports_prompt_cache: self.provider.capabilities(&model).supports_prompt_cache,
         });

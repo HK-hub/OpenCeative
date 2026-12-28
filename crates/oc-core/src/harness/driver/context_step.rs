@@ -53,14 +53,14 @@ impl StateMachineAgentLoop {
     ) -> Result<(ContextProjection, Vec<ToolDefinition>), HarnessError> {
         let mut context = self.load_model_context(state).await?;
         let projection = self.context.assemble(&ContextRequest {
-            system_prompt: &self.settings.system_prompt,
+            system_prompt: &state.system_prompt,
             messages: &context.messages,
             compaction: context.compaction.as_ref(),
             tools: &context.tools,
             memory: &context.memory,
             skills: &context.skills,
         });
-        let fallback_tokens = self.estimate_model_context(&context);
+        let fallback_tokens = self.estimate_model_context(&context, &state.system_prompt);
         let estimated_tokens = self
             .exact_or_estimated_tokens(
                 state,
@@ -85,7 +85,7 @@ impl StateMachineAgentLoop {
             self.compact_context(state, &mut context, reason, cancel, AUTO_COMPACTION_METRIC)
                 .await?;
         }
-        Ok(self.project_model_context(&context))
+        Ok(self.project_model_context(&context, &state.system_prompt))
     }
 
     async fn exact_or_estimated_tokens(
@@ -99,7 +99,7 @@ impl StateMachineAgentLoop {
         if !self.settings.exact_token_counting {
             return Ok(fallback_tokens);
         }
-        let request = self.chat_request(projection.clone(), tools.to_vec());
+        let request = self.chat_request(projection.clone(), tools.to_vec(), &state.system_prompt);
         let remaining = self.remaining_wall_time(state.meta.run_id)?;
         match tokio::time::timeout(remaining, self.provider.count_tokens(request, cancel)).await {
             Ok(Ok(count)) => {
@@ -152,7 +152,9 @@ impl StateMachineAgentLoop {
         if !compacted {
             return Ok(None);
         }
-        Ok(Some(self.project_model_context(&context)))
+        Ok(Some(
+            self.project_model_context(&context, &state.system_prompt),
+        ))
     }
 
     async fn load_model_context(
@@ -176,9 +178,9 @@ impl StateMachineAgentLoop {
         })
     }
 
-    fn estimate_model_context(&self, context: &ModelContext) -> u64 {
+    fn estimate_model_context(&self, context: &ModelContext, system_prompt: &str) -> u64 {
         self.context.estimate(&ContextRequest {
-            system_prompt: &self.settings.system_prompt,
+            system_prompt,
             messages: &context.messages,
             compaction: context.compaction.as_ref(),
             tools: &context.tools,
@@ -190,9 +192,10 @@ impl StateMachineAgentLoop {
     fn project_model_context(
         &self,
         context: &ModelContext,
+        system_prompt: &str,
     ) -> (ContextProjection, Vec<ToolDefinition>) {
         let projection = self.context.assemble(&ContextRequest {
-            system_prompt: &self.settings.system_prompt,
+            system_prompt,
             messages: &context.messages,
             compaction: context.compaction.as_ref(),
             tools: &context.tools,
@@ -303,7 +306,7 @@ impl StateMachineAgentLoop {
         self.check_model_usage_budgets(state.meta.run_id)?;
         let remaining = self.remaining_wall_time(state.meta.run_id)?;
         let model = self.settings.default_model.clone();
-        let policy = self.compaction_policy(context.tools.clone());
+        let policy = self.compaction_policy(context.tools.clone(), &state.system_prompt);
         let request = CompactionRequest {
             session_id: state.session.id.clone(),
             reason,

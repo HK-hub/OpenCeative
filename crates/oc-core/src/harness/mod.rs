@@ -19,6 +19,7 @@ pub mod hooks;
 pub mod mcp;
 pub mod memory;
 pub mod policy;
+pub mod prompts;
 pub mod provider;
 pub mod search;
 pub mod settings;
@@ -95,6 +96,10 @@ pub use policy::{
     DangerousCommandGuardrail, Guardrail, PathEscapeGuardrail, PolicyAction, PolicyDecision,
     PolicyEvaluator, PolicyInput, PolicyObligations, PolicyPipeline, PolicyRule, PolicyRuleScope,
     PolicyScope, PolicySubject, RulePolicyEvaluator, default_code_rules, risk_label,
+};
+pub use prompts::{
+    DEFAULT_PROMPT_TEMPLATE, IDENTITY_HEADER, PromptCategory, PromptRegistry, PromptTemplate,
+    PromptVariables, builtin_registry, compose, render_template,
 };
 pub use provider::{
     AnthropicConfig, AnthropicMessagesProvider, AtomicCircuitBreaker, ByteStream, CASSETTE_VERSION,

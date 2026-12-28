@@ -6,6 +6,7 @@ mod context_budget;
 mod hooks;
 mod memory;
 mod prompt_cache;
+mod prompts;
 mod provider_resilience;
 mod provider_transport;
 mod pty_queries;

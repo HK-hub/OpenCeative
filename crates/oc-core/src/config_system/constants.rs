@@ -22,7 +22,10 @@ pub const KEY_HARNESS_AUTO_COMPACT: &str = "harness.auto_compact";
 /// 配置键：模型默认模型标识。
 pub const KEY_HARNESS_DEFAULT_MODEL: &str = "harness.default_model";
 /// 配置键：系统提示词。
-pub const KEY_HARNESS_SYSTEM_PROMPT: &str = "harness.system_prompt";
+/// 配置键：系统提示词模板标识。
+pub const KEY_HARNESS_PROMPT_TEMPLATE: &str = "harness.prompt_template";
+/// 配置键：用户身份/偏好提示词。
+pub const KEY_HARNESS_IDENTITY_PROMPT: &str = "harness.identity_prompt";
 /// 配置键：模型上下文窗口 token 上限。
 pub const KEY_HARNESS_CONTEXT_WINDOW_TOKENS: &str = "harness.context_window_tokens";
 /// 配置键：输出预留 token 数。

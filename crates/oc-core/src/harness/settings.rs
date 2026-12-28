@@ -11,6 +11,9 @@ use crate::harness::execution::{
     MAX_TERMINAL_DIMENSION, MIN_PTY_CAPTURE_BYTES,
 };
 use crate::harness::memory::MemorySettings;
+use crate::harness::prompts::{
+    DEFAULT_PROMPT_TEMPLATE, PromptVariables, builtin_registry, compose,
+};
 use crate::harness::skills::SkillSettings;
 use crate::harness::terminal::{MAX_TERMINAL_SHELL_PATH_CHARS, TerminalShell};
 use crate::harness::web::{WebSearchSettings, WebSearchSettingsError};
@@ -21,8 +24,6 @@ pub use crate::harness::web::{
 
 /// 未配置模型时使用的默认模型标识。
 pub const DEFAULT_MODEL_ID: &str = "gpt-4o-mini";
-/// 默认系统提示词；后续可由用户、项目或模式能力包覆盖。
-pub const DEFAULT_SYSTEM_PROMPT: &str = "你是 OpenCreative 的本地编码助手。请先理解工作区，再使用工具完成任务；修改文件前优先阅读相关代码，并在完成后如实报告结果。";
 /// 单条本地命令的默认超时时间（毫秒）。
 pub const DEFAULT_COMMAND_TIMEOUT_MS: u64 = 120_000;
 /// 单次 `read_file` 默认最多读取的字节数。
@@ -64,8 +65,12 @@ pub const MAX_WEB_FETCH_USER_AGENT_LENGTH: usize = 512;
 pub struct HarnessSettings {
     /// 请求 Provider 时使用的默认模型标识。
     pub default_model: String,
-    /// 每次模型请求注入的系统提示词。
-    pub system_prompt: String,
+    /// 系统提示词模板标识（code/design/work/general）。
+    pub prompt_template: String,
+    /// 用户身份与偏好提示词，追加在模板正文之后。
+    pub identity_prompt: String,
+    /// 直接覆盖渲染结果的提示词（Agent 定义用）；为空表示按模板渲染。
+    pub prompt_override: Option<String>,
     /// Agent 状态机与未来 Agent Profile 共享的预算设置。
     pub agent: AgentSettings,
     /// 单条命令超时时间，单位为毫秒。
@@ -126,7 +131,9 @@ impl Default for HarnessSettings {
     fn default() -> Self {
         Self {
             default_model: DEFAULT_MODEL_ID.to_owned(),
-            system_prompt: DEFAULT_SYSTEM_PROMPT.to_owned(),
+            prompt_template: DEFAULT_PROMPT_TEMPLATE.to_owned(),
+            identity_prompt: String::new(),
+            prompt_override: None,
             agent: AgentSettings::default(),
             command_timeout_ms: DEFAULT_COMMAND_TIMEOUT_MS,
             command_pty_cols: DEFAULT_TERMINAL_COLS,
@@ -164,8 +171,8 @@ impl HarnessSettings {
         if self.default_model.trim().is_empty() {
             return Err(HarnessSettingsError::EmptyDefaultModel);
         }
-        if self.system_prompt.trim().is_empty() {
-            return Err(HarnessSettingsError::EmptySystemPrompt);
+        if self.prompt_template.trim().is_empty() {
+            return Err(HarnessSettingsError::EmptyPromptTemplate);
         }
         self.agent.validate()?;
         if self.command_timeout_ms == 0 {
@@ -247,6 +254,26 @@ impl HarnessSettings {
         self.context_window_tokens
             .saturating_sub(self.reserve_tokens)
     }
+
+    /// 渲染生效的系统提示词：显式覆盖优先，否则按 `prompt_template` 渲染并追加身份提示词。
+    pub fn render_system_prompt(&self, workspace: &str) -> String {
+        if let Some(prompt) = &self.prompt_override {
+            return prompt.clone();
+        }
+        let registry = builtin_registry();
+        let Some(template) = registry
+            .get(&self.prompt_template)
+            .or_else(|| registry.get(DEFAULT_PROMPT_TEMPLATE))
+        else {
+            return self.identity_prompt.clone();
+        };
+        let variables = PromptVariables {
+            workspace: workspace.to_owned(),
+            platform: PromptVariables::detect_platform().to_owned(),
+            identity: self.identity_prompt.clone(),
+        };
+        compose(template, &variables)
+    }
 }
 
 fn validate_command_shell_path(path: &str) -> Result<(), HarnessSettingsError> {
@@ -268,9 +295,9 @@ pub enum HarnessSettingsError {
     /// 默认模型标识为空。
     #[error("default_model 不能为空")]
     EmptyDefaultModel,
-    /// 系统提示词为空。
-    #[error("system_prompt 不能为空")]
-    EmptySystemPrompt,
+    /// 系统提示词模板标识为空。
+    #[error("prompt_template 不能为空")]
+    EmptyPromptTemplate,
     /// Agent 预算设置无效。
     #[error("Agent 预算设置无效：{0}")]
     Agent(#[from] AgentSettingsError),

@@ -37,7 +37,7 @@ impl ReActCore {
     pub fn effective_settings(&self) -> HarnessSettings {
         let mut settings = self.context.settings.as_ref().clone();
         if let Some(prompt) = &self.definition.system_prompt {
-            settings.system_prompt = prompt.clone();
+            settings.prompt_override = Some(prompt.clone());
         }
         settings
     }

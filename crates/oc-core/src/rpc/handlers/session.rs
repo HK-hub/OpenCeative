@@ -147,7 +147,7 @@ impl CoreService {
             reason: CompactionReason::Manual,
             instructions,
             policy: CompactionPolicy {
-                system_prompt: settings.system_prompt.clone(),
+                system_prompt: settings.render_system_prompt(""),
                 model: settings.default_model.clone(),
                 keep_recent_tokens: settings.keep_recent_tokens,
                 max_input_chars: settings.max_compaction_input_chars,

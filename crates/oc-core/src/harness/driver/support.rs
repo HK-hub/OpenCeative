@@ -23,9 +23,13 @@ const TOKENS_CACHE_WRITE_METRIC: &str = "tokens.cache_write";
 const CACHE_MODEL_ATTR: &str = "model";
 
 impl StateMachineAgentLoop {
-    pub(super) fn compaction_policy(&self, tools: Vec<ToolDefinition>) -> CompactionPolicy {
+    pub(super) fn compaction_policy(
+        &self,
+        tools: Vec<ToolDefinition>,
+        system_prompt: &str,
+    ) -> CompactionPolicy {
         CompactionPolicy {
-            system_prompt: self.settings.system_prompt.clone(),
+            system_prompt: system_prompt.to_owned(),
             model: self.settings.default_model.clone(),
             keep_recent_tokens: self.settings.keep_recent_tokens,
             max_input_chars: self.settings.max_compaction_input_chars,

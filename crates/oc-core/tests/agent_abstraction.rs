@@ -88,12 +88,15 @@ async fn default_react_agent_exposes_all_builtin_tools_and_settings_prompt() {
     let (tools, system_messages) =
         run_agent("oc-agent-default", AgentDefinition::react_default()).await;
     assert!(tools.len() >= 12, "默认不限制工具，实际 {} 个", tools.len());
-    let default_prompt = HarnessSettings::default().system_prompt;
+    // 未覆盖时使用默认模板渲染结果：应包含默认时间模板的身份句与工作区变量。
+    let rendered = system_messages
+        .iter()
+        .filter_map(|content| content.as_deref())
+        .find(|content| content.contains("OpenCreative"))
+        .expect("应存在模板渲染出的系统提示词");
     assert!(
-        system_messages
-            .iter()
-            .any(|content| content.as_deref() == Some(default_prompt.as_str())),
-        "未覆盖时应使用全局系统提示词"
+        rendered.contains("编码助手"),
+        "默认应渲染 code 模板：{rendered}"
     );
 }
 

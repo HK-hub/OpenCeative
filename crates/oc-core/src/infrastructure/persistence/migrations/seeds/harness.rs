@@ -9,16 +9,17 @@ use crate::config_system::{
     KEY_EXECUTION_SANDBOX_EXTRA_WRITABLE_PATHS, KEY_EXECUTION_SANDBOX_FILESYSTEM,
     KEY_EXECUTION_SANDBOX_HELPER_PATH, KEY_EXECUTION_SANDBOX_NETWORK, KEY_HARNESS_AUTO_COMPACT,
     KEY_HARNESS_CONTEXT_WINDOW_TOKENS, KEY_HARNESS_DEFAULT_MODEL, KEY_HARNESS_EXACT_TOKEN_COUNTING,
-    KEY_HARNESS_KEEP_RECENT_TOKENS, KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS,
-    KEY_HARNESS_MAX_PARALLEL_TOOL_CALLS, KEY_HARNESS_PARALLEL_TOOL_CALLS,
-    KEY_HARNESS_PROMPT_CACHE_ENABLED, KEY_HARNESS_RESERVE_TOKENS, KEY_HARNESS_SYSTEM_PROMPT,
+    KEY_HARNESS_IDENTITY_PROMPT, KEY_HARNESS_KEEP_RECENT_TOKENS,
+    KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS, KEY_HARNESS_MAX_PARALLEL_TOOL_CALLS,
+    KEY_HARNESS_PARALLEL_TOOL_CALLS, KEY_HARNESS_PROMPT_CACHE_ENABLED, KEY_HARNESS_PROMPT_TEMPLATE,
+    KEY_HARNESS_RESERVE_TOKENS,
 };
 
 pub(super) fn seeds() -> Vec<SeedConfig> {
     SEEDS.to_vec()
 }
 
-const SEEDS: [SeedConfig; 25] = [
+const SEEDS: [SeedConfig; 26] = [
     SeedConfig {
         key: KEY_EXECUTION_ENVIRONMENT,
         category: "execution",
@@ -150,12 +151,22 @@ const SEEDS: [SeedConfig; 25] = [
         is_secret_ref: false,
     },
     SeedConfig {
-        key: KEY_HARNESS_SYSTEM_PROMPT,
+        key: KEY_HARNESS_PROMPT_TEMPLATE,
         category: "harness",
-        tags_json: r#"["prompt","system"]"#,
+        tags_json: r#"["prompt","template"]"#,
+        value_type: "enum",
+        default_value_json: r#""code""#,
+        description: "系统提示词模板：code（编码）/design（设计）/work（办公）/general（通用）",
+        constraints_json: r#"{"allowed_values":["code","design","work","general"]}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_HARNESS_IDENTITY_PROMPT,
+        category: "harness",
+        tags_json: r#"["prompt","identity"]"#,
         value_type: "string",
-        default_value_json: r#""你是 OpenCreative 的本地编码助手。请先理解工作区，再使用工具完成任务；修改文件前优先阅读相关代码，并在完成后如实报告结果。""#,
-        description: "每次模型请求注入的系统提示词",
+        default_value_json: r#""""#,
+        description: "用户自定义身份与偏好提示词，追加在系统提示词模板之后",
         constraints_json: "{}",
         is_secret_ref: false,
     },

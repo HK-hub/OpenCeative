@@ -23,6 +23,8 @@ pub(super) struct LoopState<'a> {
     pub(super) pending_tool_calls: Vec<ProviderToolCall>,
     /// 本步已完成的调用 id；快照据此过滤未完成项。
     pub(super) completed_tool_calls: Vec<String>,
+    /// 本 turn 生效的系统提示词（按模板 + 身份 + 工作区渲染）。
+    pub(super) system_prompt: String,
 }
 
 impl StateMachineAgentLoop {
@@ -38,6 +40,7 @@ impl StateMachineAgentLoop {
             meta,
             pending_tool_calls: Vec::new(),
             completed_tool_calls: Vec::new(),
+            system_prompt: self.settings.render_system_prompt(&session.cwd),
         };
         loop {
             if *cancel.borrow() {

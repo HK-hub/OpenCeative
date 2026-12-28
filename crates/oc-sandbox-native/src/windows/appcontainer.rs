@@ -88,16 +88,17 @@ pub fn ensure_profile() -> Result<ProfileSid, AppContainerError> {
         )
     };
     if hr < 0 {
-        if hr != PROFILE_ALREADY_EXISTS {
-            return Err(AppContainerError::Profile(format!("HRESULT {hr:#x}")));
-        }
-        // 配置文件已存在：派生同一 SID。
+        // 创建失败时（含并发进程刚刚创建导致的非 ALREADY_EXISTS 错误）统一尝试派生：
+        // 派生成功即说明配置文件可用，避免多个沙箱进程同时首启时的竞态失败。
         // SAFETY: 名称与输出指针有效。
         let derived = unsafe { DeriveAppContainerSidFromAppContainerName(name.as_ptr(), &mut sid) };
         if derived < 0 || sid.is_null() {
-            return Err(AppContainerError::Profile(format!(
-                "派生 SID 失败：HRESULT {derived:#x}"
-            )));
+            let reason = if hr == PROFILE_ALREADY_EXISTS {
+                format!("派生 SID 失败：HRESULT {derived:#x}")
+            } else {
+                format!("创建失败 HRESULT {hr:#x}，派生失败 HRESULT {derived:#x}")
+            };
+            return Err(AppContainerError::Profile(reason));
         }
     }
     if sid.is_null() {
