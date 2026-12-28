@@ -91,27 +91,29 @@
 5. 开发阶段不保留双协议/旧字段兼容分支：破坏性变更直接提升 `PROTOCOL_VERSION`、更新 schema 与生成物并删除旧实现；稳定发布后新增可选字段属于兼容变更，删除字段、改变语义、收紧/放宽枚举必须提升协议版本或新增方法，废弃先标记并保留至少一个兼容周期。
 6. 慢消费者不得拖垮 Core；允许在明确水位后断开并要求重同步。ACP/MCP 适配器不得把外部协议类型泄漏进 Core 领域模型。
 
-## 9. Harness 设计门禁与参考调研（强制）
+## 9. 技术设计门禁、全量 Agent 调研、网络检索与理论基础（强制）
 
-1. 修改任何 Harness 组件、流程或算法前，必须确认 `docs/design/harness/` 对应方案已由用户审核通过；未审核前代码冻结。
-2. 实施任何 Harness 组件、流程、算法或增强前，必须先遍历调研 `references/` 下全部参考 Agent 项目（当前包括 aider、claude-code、cline、codex、crush、deepseek-harness、gemini-cli、goose、openclaude、opencode、openhands、pi、qwen-code、rig）；确实不相关的项目必须在调研记录中逐项列明排除原因，不得静默跳过。对每个相关项目必须记录：模块/文件证据路径、内部设计方案、设计模式、核心算法与数据结构、使用的依赖 crate/SDK/工具、错误与测试方式、可借鉴项与不适用项。
-3. 技术方案实施时，必须优先采用参考 Agent 已验证的同类框架、组件、SDK、依赖包、算法与数据方案；调研记录必须逐项注明哪些参考项目使用了该组件/方案，以及版本、用法与证据路径。参考 Agent 已有成熟实践时，禁止只吸收设计理念后另写一套同等基础实现。
-4. 同语言生态优先：Rust Core 优先复用 Codex、Rig、Goose 等 Rust 项目的实证依赖；TypeScript/Go 参考项目用于设计、算法与协议行为交叉验证。参考 Agent 未使用的通用能力，才按官方 SDK/高 star/持续维护/大规模生产验证标准另选，并记录不选参考方案的原因与风险。
-5. 调研记录必须给出横向方案对比矩阵，并单独对比候选开源组件、SDK、crate、CLI 工具与协议实现的维护活跃度、许可证、功能覆盖、生产采用证据和集成成本；优先复用官方或高 star、持续维护、已有大规模生产验证的组件。禁止在存在成熟方案时从零自研通用能力，禁止用未经生产验证的 demo/玩具实现替代成熟组件。
-6. 方案必须包含：目标/非目标、全量参考项目对比、参考 Agent 已验证组件对照、开源组件/SDK/工具选型对比、理论与工程依据、目标架构、trait/port 签名、算法/流程、扩展点与配置、并发/取消/恢复、安全、可观测、测试与验收、当前差距与影响范围；自研代码必须限定在领域编排、端口适配或成熟组件确实缺失的边界，并写明不可复用替代方案的原因。
-7. 实现必须逐条对应已审核方案与验收标准；发现方案缺陷必须先修订方案并说明影响，禁止代码静默偏离。禁止为赶进度写最小演示、假实现、硬编码 happy path 或缺少取消/错误/恢复/并发/安全测试的玩具代码。
-8. 任何关键技术、组件、协议、工具、存储、TUI/桌面架构选型前必须先调研 `references/` 全部相关项目实际实现、依赖与测试，输出对比表并优先选择参考 Agent 已验证或成熟开源组件/SDK；再向用户提供选项。无法使用选项式提问工具时，必须按推荐方案实施并在 `docs/research/` 记录决策、候选组件对比与理由。
-9. `references/` 是只读参考目录，已被 Git 忽略；禁止修改其工作树、复制其源码、提交其内容或把第三方源码带入产品。
-10. 调研记录必须写入 `docs/research/YYYYMMDD-主题.md`，包含全部参考项目提交号、证据路径、对比表、组件/SDK/工具选型表、选项、推荐、用户确认与不采纳项；未经调研与对比不得开始编码。
+1. **强制触发范围**：新增或修改任何模块、组件、工具、算法、逻辑、架构、协议、数据模型、存储、依赖/SDK/工具包、技能/插件/钩子、UI/TUI/桌面方案、构建发布设施或跨模块机制前，都必须完成本节调研与方案流程。Harness 组件还必须确认 `docs/design/harness/` 对应方案已由用户审核通过；未审核前代码冻结。仅无行为变化的机械重构、格式化或 ADR 已明确锁定的纯实现细节可简化流程，但仍必须核对现行 ADR、规则与参考项目事实。
+2. **本地参考项目全量覆盖**：任何技术落地前，必须遍历调研 `references/` 下全部参考 Agent 项目（当前包括 aider、claude-code、cline、codex、crush、deepseek-harness、gemini-cli、goose、openclaude、opencode、openhands、pi、qwen-code、rig）；确实不相关的项目必须在调研记录中逐项列明排除原因，不得静默跳过。对每个相关项目必须记录：仓库与提交号、模块/文件证据路径、内部设计方案、设计模式、核心算法与数据结构、依赖 crate/SDK/工具与版本、错误/取消/恢复处理、测试方式、可借鉴项与不适用项。
+3. **实施前必须网络检索外部方案**：禁止只依赖本地 `references/`、旧调研记录或模型记忆。每次技术选型或方案设计前，必须实际执行网络搜索并记录检索词、检索日期、来源 URL、版本/提交/发布日期，覆盖：官方文档/协议规范、高 star 开源仓库源码与 releases、issue/安全公告、主流 Agent 框架与独立实现、工程实践与基准。外部 Agent 候选池至少评估 AgentScope、rig-core（本地 `references/rig` 需同时核对最新版本）、LangGraph、AutoGen/Microsoft Agent Framework、Semantic Kernel、OpenAI Agents SDK、PydanticAI、Mastra、CrewAI、LlamaIndex、Haystack 中与主题直接相关的项目；每次至少对 2 个本地 `references/` 之外的直接相关 Agent 项目做源码/文档级对比。
+4. **理论基础与前沿论文**：架构、算法、状态机、上下文/压缩/记忆、调度、评测、安全、UI/TUI 交互等设计必须检索相关理论基础、前沿论文、标准与权威工程报告；记录标题、作者/机构、年份、arXiv/DOI/URL，并逐条映射到本项目的设计决策、适用边界与不适用原因。非纯机械改动至少引用 2 个一手理论/标准来源（优先 arXiv、ACM/IEEE、官方规范、厂商工程论文）；纯工程集成至少引用 1 个官方规范或权威工程报告，并在文档中说明不适用的理论维度。
+5. **实证复用优先**：技术方案必须优先采用参考 Agent 已生产验证的同类框架、组件、SDK、依赖包、算法与数据方案，其次采用官方 SDK 或高 star、持续维护、许可证兼容且有大规模生产采用证据的开源组件。调研记录必须逐项注明参考项目或外部项目是否采用、版本、用法、证据路径与许可证；参考 Agent 已有成熟实践时，禁止只吸收理念后另写一套同等基础实现，禁止以“依赖太重”“先写 demo”“更可控”为理由跳过成熟方案。
+6. **开源组件成熟度对比**：必须给出候选组件矩阵，记录版本、许可证、stars/下载量/生产采用、最近 release/commit、维护活跃度、安全公告、功能覆盖、协议/API 匹配度、测试与文档质量、集成成本、参考 Agent 采用情况。高 star 只用于筛选，不等同于正确性；必须结合生产采用、维护状态与架构适配性判断。候选不足时必须记录检索结果与排除原因，不能宣称“没有成熟方案”而未提供检索证据。
+7. **方案完整度**：方案必须包含：目标/非目标、全量参考项目对比（含已检查排除项）、网络检索记录、外部 Agent 框架对比、理论基础/论文映射、参考 Agent 已验证组件对照、开源组件/SDK/工具成熟度对比、目标架构、trait/port 签名、算法/流程、扩展点与配置、并发/取消/恢复、安全、可观测、测试与验收、当前差距与影响范围。自研代码必须限定在领域编排、端口适配或成熟组件确实缺失的边界，并写明替代方案与不可复用证据。
+8. **选项确认门禁**：完成调研与方案对比后，必须向用户提供 2～4 个真实可选项、推荐项、代价与风险，并使用选项式 ask-user-question 工具确认；用户未确认前不得开始编码或写死高影响方案。无法使用选项工具时，必须记录无法询问原因并按推荐方案实施，同时写入 `docs/research/`。
+9. **实现门禁**：实现必须逐条对应已确认方案与验收标准；发现方案缺陷必须先修订方案并说明影响，禁止代码静默偏离。禁止为赶进度写最小演示、假实现、硬编码 happy path、未经生产验证的玩具组件或缺少取消/错误/恢复/并发/安全测试的残缺实现。
+10. **证据与只读约束**：`references/` 是只读参考目录，已被 Git 忽略；禁止修改其工作树、复制其源码、提交其内容或把第三方源码带入产品。调研记录必须使用 `docs/research/YYYYMMDD-主题.md` 与 `docs/research/0000-template.md`，包含全部参考项目提交号、网络检索日志、理论/论文映射、候选组件成熟度矩阵、证据 URL/路径、方案选项、用户确认与不采纳项；调研记录缺失即视为未完成调研，不得开始编码。
+11. **项目 Skill 执行**：任何设计/选型任务开始前应加载并执行项目 Skill `technical-selection-research`（位于 `.agents/skills/`、`.claude/skills/`、`.opencode/skills/`，内容保持一致）；Skill 是本节流程的可执行清单，不替代规则正文。
 
 ## 10. 开源组件复用与自研边界（强制）
 
 1. 协议、SDK、传输、序列化、Schema 校验、glob/搜索、SSE、HTTP/HTML 抓取与转换、Token 估算、Retry-After 解析、重试退避、后台任务调度、密钥/凭据库、遥测/OTel、CLI/TUI、UI 等通用能力必须优先复用参考 Agent 已验证的 crate/SDK/工具包；其次复用官方或高 star、持续维护、许可证兼容（MIT/Apache-2.0/BSD 等）的成熟组件；禁止自写协议栈、解析器、渲染器、调度器、密码存储、重试框架等已有成熟实现的基础设施。
-2. 新增通用依赖前必须对比候选的维护活跃度、许可证、版本与协议覆盖、安全供应链、API 抽象匹配度，并把选择理由写入 `docs/research/` 或 ADR。
+2. 新增通用依赖或自研模块前必须执行网络检索并对比候选的官方文档、最新版本/提交、维护活跃度、许可证、stars/下载量/生产采用、安全公告与供应链、版本与协议覆盖、API 抽象匹配度，并把检索日志与选择理由写入 `docs/research/` 或 ADR；禁止用模型记忆替代源码/文档/发布记录核实。
 3. 选择顺序：参考 Agent 已验证组件/SDK > 其他官方 SDK > 主流高 star 社区 crate > 轻量自研适配层；自研只保留配置模型、领域编排、错误分类、缓存与 port 适配，禁止重复实现协议帧、握手、传输、解析、匹配、Schema 校验、密钥存储/加密、重试与调度框架、密钥安全能力。新增通用依赖或自研模块前必须提交对比表，说明参考 Agent 是否采用、候选组件、版本、许可证、维护状态、生产使用证据与不选原因；不得以“依赖太重/先写个 demo”为理由跳过成熟方案。
 4. 仅在无可用组件、许可证/安全不合规、依赖过重或抽象严重错配时允许自研；必须记录替代方案与风险并通过 ADR。
 5. 依赖版本统一在 workspace `Cargo.toml` 固定；升级依赖单独提交并跑全量回归；禁止复制第三方源码进产品。
-6. 已落地示例：HTTP/序列化/Schema/CLI/遥测使用参考 Agent 已验证的 `reqwest`、`serde`、`schemars`、`clap`、`tracing`；MCP 使用官方 `rmcp`；JSON Schema 校验使用 `jsonschema`；grep/glob 使用 ripgrep 引擎 `ignore` + `grep-searcher` + `grep-regex`；SSE 使用 `sse-stream`；IPC 行帧使用 `tokio-util` `LinesCodec`；PTY 使用 `portable-pty`、无头终端查询应答使用 `vt100`、PATH 可执行文件发现使用 `which`；Retry-After 日期解析使用 Codex/Rig 已验证的 `httpdate`；Token 估算与缓存使用 Goose 已验证的 `tiktoken-rs` + `lru`；Provider 限流使用高 star 的 `governor`、熔断使用 `atomic-circuit-breaker`（参考 Agent 未使用通用熔断 crate，选型理由见调研记录）；密钥包装使用 `secrecy`；数据库按 DDD 采用 SeaORM。参考 Agent 实证清单见 `docs/standards/agent-verified-components.md`。
+6. 外部 Agent 框架调研池至少包含 AgentScope、rig-core、LangGraph、AutoGen/Microsoft Agent Framework、Semantic Kernel、OpenAI Agents SDK、PydanticAI、Mastra、CrewAI、LlamaIndex、Haystack；每次根据主题选择相关候选源码/官方文档对比，不能只比较本地已有克隆。
+7. 已落地示例：HTTP/序列化/Schema/CLI/遥测使用参考 Agent 已验证的 `reqwest`、`serde`、`schemars`、`clap`、`tracing`；MCP 使用官方 `rmcp`；JSON Schema 校验使用 `jsonschema`；grep/glob 使用 ripgrep 引擎 `ignore` + `grep-searcher` + `grep-regex`；SSE 使用 `sse-stream`；IPC 行帧使用 `tokio-util` `LinesCodec`；PTY 使用 `portable-pty`、无头终端查询应答使用 `vt100`、PATH 可执行文件发现使用 `which`；Retry-After 日期解析使用 Codex/Rig 已验证的 `httpdate`；Token 估算与缓存使用 Goose 已验证的 `tiktoken-rs` + `lru`；Provider 限流使用高 star 的 `governor`、熔断使用 `atomic-circuit-breaker`（参考 Agent 未使用通用熔断 crate，选型理由见调研记录）；密钥包装使用 `secrecy`；数据库按 DDD 采用 SeaORM。参考 Agent 实证清单见 `docs/standards/agent-verified-components.md`。
 
 ## 11. 工具、执行与安全（强制）
 
@@ -170,7 +172,7 @@
 2. 提交主题必须为 `type(scope): 中文摘要`，类型与 scope 使用英文，正文解释“为什么”；分支名使用英文 kebab-case。
 3. 禁止提交密钥、本地数据库、`target/`、`node_modules/`、构建产物、个人 IDE 配置；禁止强制推送覆盖主分支历史。
 4. 修改公共契约、依赖方向、持久化不变量或安全模型必须链接 ADR/RFC；依赖升级必须单独提交并跑全量回归。
-5. 完成定义：行为符合已审核方案与规范；公共契约变更已有 ADR/RFC；新增/修改行为有测试且覆盖失败路径；公开 API 与复杂逻辑有中文注释；无魔法字符串/数字；协议 schema 与 TypeScript 生成物同步；日志/错误/测试不含密钥；前端检索记录、主题与双语验证完成；SQLite 变更含迁移/事务/恢复测试；文档与规则同步；`cargo xtask check` 通过；提交信息合规。
+5. 完成定义：行为符合已审核方案与规范；公共契约变更已有 ADR/RFC；新增/修改行为有测试且覆盖失败路径；公开 API 与复杂逻辑有中文注释；无魔法字符串/数字；协议 schema 与 TypeScript 生成物同步；日志/错误/测试不含密钥；前端检索记录、主题与双语验证完成；SQLite 变更含迁移/事务/恢复测试；技术落地具备 `docs/research/` 网络检索、理论/论文、全量参考 Agent、开源组件成熟度矩阵与用户选项确认记录；项目 Skill 与规则同步；`cargo xtask check` 通过；提交信息合规。
 
 ## 17. 必跑命令
 
@@ -188,4 +190,5 @@ cargo xtask check
 1. 根目录 `AGENTS.md` 保存全部强制规则；更深目录 `AGENTS.md` 只添加该目录的补充约束，不得复制全文或放宽规则。
 2. 根目录 `CLAUDE.md` 通过 `@AGENTS.md` 引入同一套规则；`.claude/rules/` 保存 Claude Code 自动加载的精简硬约束，必须与 `AGENTS.md` 保持一致。
 3. `docs/rules/` 保存可执行规则索引与细则；`docs/standards/` 保存解释性规范；`docs/adr/` 保存架构决策；`docs/design/harness/` 保存已审核 Harness 技术方案；`docs/research/` 保存调研证据与选型决策。
-4. 规则或规范变更必须同步更新所有受影响位置；禁止只改代码不改规则、只改规则不改实现。
+4. 项目 Skill 标准位置：`.agents/skills/<skill-name>/SKILL.md`（Codex 与 OpenCode 通用优先）、`.claude/skills/<skill-name>/SKILL.md`（Claude Code）、`.opencode/skills/<skill-name>/SKILL.md`（OpenCode 显式目录）。同名 Skill 内容必须逐字一致，修改后同步全部位置；Skill 遵循 `name` 与目录名一致、`description` 说明触发场景、正文精简可执行、引用仓库规则与模板。
+5. 规则或规范变更必须同步更新所有受影响位置；禁止只改代码不改规则、只改规则不改实现。

@@ -25,7 +25,7 @@
 | 测试规范 | `docs/standards/testing.md` | Vitest、Playwright、Cargo test |
 | 安全与凭据规范 | `docs/standards/security.md` | 密钥扫描、安全评审 |
 | Git 与评审规范 | `docs/standards/git.md` | PR 模板、CI 必过项 |
-| 参考项目调研前置 | `docs/rules/reference-research.md`、`docs/standards/research.md` | 调研记录、对比表、选项式确认 |
+| 技术选型与实施前调研前置（本地全量 + 网络检索 + 理论/论文） | `docs/rules/reference-research.md`、`docs/standards/research.md`、`docs/research/0000-template.md` | 项目 Skill、调研记录、检索日志、论文映射、选项式确认 |
 | 依赖复用与自研边界 | `docs/standards/rust.md`、`docs/rules/reference-research.md` | 调研记录、ADR、评审 |
 | 主流 Agent 已验证组件优先 | `docs/standards/agent-verified-components.md`、`docs/rules/reference-research.md` | 调研记录、依赖对比表、评审 |
 | 无内部兼容与单一命名 | `docs/standards/rust.md`、`docs/standards/architecture.md`、`docs/standards/sqlite.md` | 代码扫描、评审、旧库拒绝测试 |
@@ -42,7 +42,7 @@
 6. **MUST NOT** 在日志、错误、测试快照或提交中写入密钥与凭据。
 7. **MUST NOT** 在 Renderer 启用 Node 集成或暴露未白名单的 IPC。
 8. **SHOULD** 优先删除重复抽象；新增通用层必须有至少两个真实调用方。
-9. **MUST** 在设计关键细节、关键组件或技术方案前，先遍历调研 `references/` 全部 Agent 项目（逐项记录相关/排除理由，至少 3 个直接相关项目源码级证据），输出模块设计、模式、算法、依赖组件/SDK/工具对比表与建议，再用选项式提问确认决策；禁止未调研直接编码。
+9. **MUST** 在设计关键细节、关键组件或技术方案前，先遍历调研 `references/` 全部 Agent 项目（逐项记录相关/排除理由，至少 3 个直接相关项目源码级证据），并实际网络检索外部 Agent 框架、官方规范、高星组件 releases/安全公告与相关前沿论文；输出含理论映射与组件成熟度的对比表与建议，再用选项式提问确认决策；禁止未调研直接编码。
 10. **MUST NOT** 修改 `references/` 中的第三方克隆，也不得复制其源码到产品；调研记录必须引用仓库与提交号。
 11. **MUST** Web 前端全部使用 shadcn/ui 体系：先找官网/registry 组合，再找兼容包，最后用 shadcn 原子组件组合；禁止引入其他 UI 框架和自造基础件。
 12. **MUST** 首期支持 Light/Dark 主题与 `zh-CN` / `en-US` 切换，并覆盖全部用户可见文案与状态。
@@ -57,3 +57,4 @@
 21. **MUST** 规则位置保持同步：根目录与嵌套 `AGENTS.md`、`CLAUDE.md`、`.claude/rules/`、`docs/rules/`、`docs/standards/` 必须一致；代码改动必须同步更新受影响规则与文档，禁止只改实现不改规范。
 22. **MUST NOT** 在开发阶段保留内部兼容：禁止兼容别名/兼容门面/旧类型名、旧表/旧字段/旧配置键、双读双写、兼容反序列化与“兼容旧调用”的构造器/转发层；同一概念只允许一个规范名称与定义；重构必须同步替换全部调用方并删除旧实现，旧数据库/旧快照由版本校验直接拒绝。对外协议版本协商、MCP 外部协议代际与 OpenAI 兼容端点属于规范兼容，不在禁止范围。
 23. **MUST** 在编码前检查参考 Agent 的依赖清单（`Cargo.toml`/`package.json`/`go.mod`）与 `docs/standards/agent-verified-components.md`；若参考 Agent 已使用同类组件/SDK/算法，优先采用；若参考 Agent 未采用或选型不同，必须在 `docs/research/` 写明实证与原因。
+24. **MUST** 在任何模块、组件、算法、架构、协议、存储、UI/TUI/桌面、依赖/SDK 落地前执行项目 Skill `technical-selection-research`：遍历 `references/` 全部项目 + 实际网络检索外部 Agent 框架（如 AgentScope、rig-core 等）+ 理论与前沿论文 + 高星开源组件成熟度对比，记录检索日志/URL/版本并完成用户选项确认；禁止凭模型记忆或“先写 demo”跳过调研与已验证组件。

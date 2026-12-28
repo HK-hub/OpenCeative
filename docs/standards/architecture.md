@@ -53,7 +53,7 @@ apps/desktop -> packages/protocol / packages/ui
 
 以下变更必须先有 ADR：依赖方向调整、公共协议破坏性修改、持久化不变量变化、权限/沙箱模型变化、引入新的运行时或跨进程边界。跨多个 crate/package 的演进方案先写 RFC。
 
-技术组件选型必须先查参考 Agent 的依赖实证（`docs/standards/agent-verified-components.md`）；参考 Agent 已验证的同类组件/SDK/算法优先复用，确有差异必须在 `docs/research/` 记录证据与原因。禁止以“轻量自研”替代已验证方案。
+技术组件选型必须先执行项目 Skill `technical-selection-research`：全量核对本地 `references/` 与 `docs/standards/agent-verified-components.md`，同时实际网络检索外部 Agent 框架、官方规范、高星开源组件 releases/安全公告与相关前沿论文，输出理论映射与候选成熟度矩阵。参考 Agent 已验证的同类组件/SDK/算法优先复用，确有差异或自研必须在 `docs/research/` 记录证据、版本、许可证与原因。禁止以“轻量自研”替代已验证方案，禁止凭模型记忆选型。
 
 ## 模块与目录粒度
 

@@ -35,6 +35,6 @@ cargo xtask schema --check
 cargo xtask check
 ```
 
-当前工程骨架仅包含 Rust Core 与协议生成链路；TypeScript/Electron/TUI 客户端待原型评审后实现。涉及关键技术细节前，必须先调研 `references/` 中的主流实现并形成对比记录。
+当前工程骨架仅包含 Rust Core 与协议生成链路；TypeScript/Electron/TUI 客户端待原型评审后实现。涉及任何模块、组件、算法、架构或依赖落地前，必须先执行项目 Skill `technical-selection-research`：全量调研 `references/` 主流实现、网络检索外部 Agent 框架/官方文档/高星组件/前沿论文，形成含理论映射与成熟度矩阵的对比记录并完成用户确认。
 
 首个 alpha 的范围与验收标准见 [alpha 范围](docs/design/v3/04-alpha范围与验收.md)。
