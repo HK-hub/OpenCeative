@@ -58,9 +58,10 @@ pub(super) async fn record_approval_requested(
 ) -> Result<(), HarnessError> {
     append_event(
         deps,
-        &request.session_id,
+        &draft.approval_session_id,
         EventKind::ApprovalRequested,
-        json!({
+        {
+            let mut payload = json!({
             event_payload::RUN_ID: request.run_id,
             event_payload::TURN_ID: request.turn_id,
             event_payload::APPROVAL_ID: draft.id.as_str(),
@@ -70,7 +71,15 @@ pub(super) async fn record_approval_requested(
             event_payload::SUMMARY: draft.summary.as_str(),
             event_payload::CALL_INDEX: request.call_index,
             event_payload::ARGUMENTS_DIGEST: draft.digest.as_str(),
-        }),
+            });
+            if let Some(origin) = &draft.origin_session_id {
+                payload[event_payload::ORIGIN_SESSION_ID] = json!(origin);
+            }
+            if let Some(label) = &draft.origin_label {
+                payload[event_payload::ORIGIN_LABEL] = json!(label);
+            }
+            payload
+        },
     )
     .await
 }
@@ -78,12 +87,13 @@ pub(super) async fn record_approval_requested(
 pub(super) async fn record_approval_resolved(
     deps: &ToolExecutorDeps,
     request: &ToolExecutionRequest,
+    approval_session_id: &str,
     approval_id: &str,
     decision_label: &str,
 ) -> Result<(), HarnessError> {
     append_event(
         deps,
-        &request.session_id,
+        approval_session_id,
         EventKind::ApprovalResolved,
         json!({
             event_payload::RUN_ID: request.run_id,

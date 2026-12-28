@@ -11,8 +11,8 @@ use common::team_support::{
     wait_for_member_status, wait_for_message_count,
 };
 use oc_core::harness::team::{
-    TeamMemberStatus, TeamMessageDraft, TeamMessageKind, TeamSendRequest, TeamSettings,
-    TeamSpawnRequest,
+    TeamMemberStatus, TeamMessageDraft, TeamMessageKind, TeamMessagePriority, TeamSendRequest,
+    TeamSettings, TeamSpawnRequest,
 };
 use oc_protocol::{MessageRole, tools};
 
@@ -118,6 +118,7 @@ async fn check_inbox_consumes_pending_messages_once() {
             recipient_session_id: member.session_id.clone(),
             recipient_name: "alice".to_owned(),
             kind: TeamMessageKind::Message,
+            priority: TeamMessagePriority::Lead,
             content: "INBOX-PULL-MARK".to_owned(),
             created_at_ms: NOW_MS,
         }])

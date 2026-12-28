@@ -13,6 +13,7 @@ pub struct Model {
     pub recipient_session_id: String,
     pub recipient_name: String,
     pub kind: String,
+    pub priority: i32,
     pub content: String,
     pub created_at_ms: i64,
     pub delivered_at_ms: Option<i64>,

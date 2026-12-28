@@ -47,6 +47,21 @@ pub enum TeamError {
     /// 当前会话已有活动 turn 且无法立即驱动队友轮次。
     #[error("会话已有活动 turn：{0}")]
     ActiveTurn(String),
+    /// 操作被取消信号中止。
+    #[error("团队操作已取消")]
+    Cancelled,
+    /// 团队协议请求不存在。
+    #[error("团队协议请求不存在：{0}")]
+    RequestNotFound(String),
+    /// 同目标同类别已有待处理请求。
+    #[error("同目标已存在待处理的团队协议请求")]
+    RequestPending,
+    /// 团队协议请求已失效或等待方已退出。
+    #[error("团队协议请求已失效或不再等待：{0}")]
+    RequestNotPending(String),
+    /// 团队协议请求已超过有效期。
+    #[error("团队协议请求已过期：{0}")]
+    RequestExpired(String),
     /// 存储层错误。
     #[error("存储错误：{0}")]
     Store(String),

@@ -3,33 +3,39 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use oc_protocol::Session;
-use tokio::sync::{Notify, watch};
+use tokio::sync::watch;
 
 use super::delivery;
 use super::error::TeamError;
-use super::message;
 use super::ports::{TeamFuture, TeamManager};
 use super::recipients::{Recipient, resolve_recipients};
 use super::runtime::TeamRuntime;
-use super::state::{WorkerHandle, WorkerMap, lock_workers};
+use super::state::{PlanWaiterMap, ShutdownWaiterMap, WorkerMap, lock_workers};
 use super::types::{
-    MAX_TEAM_INBOX_BATCH, TEAM_LEAD_NAME, Team, TeamDraft, TeamMember, TeamMemberDraft,
-    TeamMemberInsert, TeamMemberStatus, TeamMembership, TeamMessage, TeamMessageDraft,
-    TeamMessageKind, TeamRoster, TeamSendReceipt, TeamSendRequest, TeamSpawnRequest,
+    MAX_TEAM_INBOX_BATCH, TEAM_LEAD_NAME, TeamMember, TeamMembership, TeamMessage,
+    TeamMessageDraft, TeamMessageKind, TeamMessagePriority, TeamRoster, TeamSendReceipt,
+    TeamSendRequest, TeamSpawnRequest,
 };
-use super::validation::{
-    PreparedSpawn, derive_team_name, validate_message_content, validate_spawn,
-};
-use super::worker::{TeammateWorkerContext, run_teammate};
-
-const TEAMMATE_TITLE_PREFIX: &str = "队友：";
+use super::validation::{validate_message_content, validate_spawn};
 
 /// 默认团队管理器：SQLite 团队/邮箱 + 进程内 teammate worker。
 pub struct DefaultTeamManager {
-    runtime: TeamRuntime,
-    workers: WorkerMap,
-    spawn_lock: tokio::sync::Mutex<()>,
+    pub(super) runtime: TeamRuntime,
+    pub(super) workers: WorkerMap,
+    pub(super) spawn_lock: tokio::sync::Mutex<()>,
+    pub(super) shutdown_waiters: ShutdownWaiterMap,
+    pub(super) plan_waiters: PlanWaiterMap,
+}
+
+/// 控制消息入队参数（shutdown/plan approval 请求等）。
+pub(super) struct ControlMessage<'a> {
+    pub(super) team_id: &'a str,
+    pub(super) sender_session_id: &'a str,
+    pub(super) sender_name: &'a str,
+    pub(super) recipient_session_id: &'a str,
+    pub(super) recipient_name: &'a str,
+    pub(super) kind: TeamMessageKind,
+    pub(super) content: String,
 }
 
 impl DefaultTeamManager {
@@ -39,10 +45,15 @@ impl DefaultTeamManager {
             runtime,
             workers: Arc::new(Mutex::new(BTreeMap::new())),
             spawn_lock: tokio::sync::Mutex::new(()),
+            shutdown_waiters: Arc::new(Mutex::new(BTreeMap::new())),
+            plan_waiters: Arc::new(Mutex::new(BTreeMap::new())),
         }
     }
 
-    async fn require_membership(&self, session_id: &str) -> Result<TeamMembership, TeamError> {
+    pub(super) async fn require_membership(
+        &self,
+        session_id: &str,
+    ) -> Result<TeamMembership, TeamError> {
         self.runtime
             .repositories
             .team
@@ -51,137 +62,10 @@ impl DefaultTeamManager {
             .ok_or(TeamError::NoTeam)
     }
 
-    fn notify_worker(&self, session_id: &str) {
+    pub(super) fn notify_worker(&self, session_id: &str) {
         if let Some(handle) = lock_workers(&self.workers).get(session_id) {
             handle.wake.notify_one();
         }
-    }
-
-    async fn ensure_team_for_spawn(&self, prepared: &PreparedSpawn) -> Result<Team, TeamError> {
-        let lead = self.load_lead_session(&prepared.lead_session_id).await?;
-        self.ensure_lead_can_own_team(&lead).await?;
-        let team = self.ensure_team_row(&lead).await?;
-        self.ensure_member_slot(&team.lead_session_id, &prepared.name)
-            .await?;
-        Ok(team)
-    }
-
-    async fn load_lead_session(&self, session_id: &str) -> Result<Session, TeamError> {
-        let lead = self
-            .runtime
-            .repositories
-            .sessions
-            .get_session(session_id)
-            .await?
-            .ok_or_else(|| TeamError::SessionNotFound(session_id.to_owned()))?;
-        if lead.parent_session_id.is_some() || lead.delegation_depth > 0 {
-            return Err(TeamError::RootSessionRequired(session_id.to_owned()));
-        }
-        Ok(lead)
-    }
-
-    async fn ensure_lead_can_own_team(&self, lead: &Session) -> Result<(), TeamError> {
-        if let Some(membership) = self
-            .runtime
-            .repositories
-            .team
-            .find_membership(&lead.id)
-            .await?
-            && membership.member.is_some()
-        {
-            return Err(TeamError::LeadRequired(lead.id.clone()));
-        }
-        Ok(())
-    }
-
-    async fn ensure_team_row(&self, lead: &Session) -> Result<Team, TeamError> {
-        let now = self.runtime.clock.now_ms();
-        let team = self
-            .runtime
-            .repositories
-            .team
-            .ensure_team(TeamDraft {
-                lead_session_id: lead.id.clone(),
-                project_id: lead.project_id.clone(),
-                name: derive_team_name(&lead.title),
-                created_at_ms: now,
-            })
-            .await?;
-        Ok(team)
-    }
-
-    async fn ensure_member_slot(&self, team_id: &str, name: &str) -> Result<(), TeamError> {
-        let members = self.runtime.repositories.team.list_members(team_id).await?;
-        if members.len() >= self.runtime.settings.team.max_members {
-            return Err(TeamError::MemberLimit(
-                self.runtime.settings.team.max_members,
-            ));
-        }
-        if members.iter().any(|member| member.name == name) {
-            return Err(TeamError::NameTaken(name.to_owned()));
-        }
-        Ok(())
-    }
-
-    async fn register_teammate(
-        &self,
-        team_id: &str,
-        prepared: &PreparedSpawn,
-    ) -> Result<TeamMember, TeamError> {
-        let child = self
-            .runtime
-            .repositories
-            .sessions
-            .create_subagent_session(team_id, format!("{TEAMMATE_TITLE_PREFIX}{}", prepared.name))
-            .await?;
-        let draft = TeamMemberDraft {
-            session_id: child.id,
-            team_id: team_id.to_owned(),
-            name: prepared.name.clone(),
-            role: prepared.role.clone(),
-            status: TeamMemberStatus::Running,
-            created_at_ms: self.runtime.clock.now_ms(),
-        };
-        match self
-            .runtime
-            .repositories
-            .team
-            .create_member(draft, self.runtime.settings.team.max_members)
-            .await?
-        {
-            TeamMemberInsert::Created(member) => Ok(member),
-            TeamMemberInsert::LimitReached(limit) => Err(TeamError::MemberLimit(limit)),
-            TeamMemberInsert::NameTaken(name) => Err(TeamError::NameTaken(name)),
-        }
-    }
-
-    fn start_worker(&self, team_id: &str, member: &TeamMember, prompt: &str) {
-        let (cancel_tx, cancel_rx) = watch::channel(false);
-        let wake = Arc::new(Notify::new());
-        {
-            let mut workers = lock_workers(&self.workers);
-            workers.insert(
-                member.session_id.clone(),
-                WorkerHandle {
-                    team_id: team_id.to_owned(),
-                    cancel_tx,
-                    wake: Arc::clone(&wake),
-                },
-            );
-        }
-        let context = TeammateWorkerContext {
-            runtime: self.runtime.clone(),
-            team_id: team_id.to_owned(),
-            session_id: member.session_id.clone(),
-            name: member.name.clone(),
-            role: member.role.clone(),
-            initial_prompt: message::format_initial_prompt(&member.name, &member.role, prompt),
-            shutdown_rx: cancel_rx,
-            wake,
-            workers: Arc::clone(&self.workers),
-        };
-        // worker 与调用方解耦：spawn 立即返回，后台等待消息/执行 turn。
-        drop(tokio::spawn(run_teammate(context)));
     }
 
     async fn enqueue_and_dispatch(
@@ -193,6 +77,8 @@ impl DefaultTeamManager {
         content: String,
     ) -> Result<TeamSendReceipt, TeamError> {
         let now = self.runtime.clock.now_ms();
+        let sender_is_lead = sender_session_id == team_id;
+        let priority = TeamMessagePriority::for_message(TeamMessageKind::Message, sender_is_lead);
         let drafts: Vec<TeamMessageDraft> = recipients
             .iter()
             .map(|recipient| TeamMessageDraft {
@@ -202,6 +88,7 @@ impl DefaultTeamManager {
                 recipient_session_id: recipient.session_id.clone(),
                 recipient_name: recipient.name.clone(),
                 kind: TeamMessageKind::Message,
+                priority,
                 content: content.clone(),
                 created_at_ms: now,
             })
@@ -224,6 +111,31 @@ impl DefaultTeamManager {
                 .map(|recipient| recipient.name)
                 .collect(),
         })
+    }
+
+    pub(super) async fn enqueue_control(
+        &self,
+        message: ControlMessage<'_>,
+    ) -> Result<TeamMessage, TeamError> {
+        let draft = TeamMessageDraft {
+            team_id: message.team_id.to_owned(),
+            sender_session_id: message.sender_session_id.to_owned(),
+            sender_name: message.sender_name.to_owned(),
+            recipient_session_id: message.recipient_session_id.to_owned(),
+            recipient_name: message.recipient_name.to_owned(),
+            kind: message.kind,
+            priority: TeamMessagePriority::for_message(message.kind, false),
+            content: message.content,
+            created_at_ms: self.runtime.clock.now_ms(),
+        };
+        let mut sent = self
+            .runtime
+            .repositories
+            .team
+            .enqueue_messages(vec![draft])
+            .await?;
+        sent.pop()
+            .ok_or_else(|| TeamError::Internal("控制消息未生成".to_owned()))
     }
 }
 
@@ -282,6 +194,36 @@ impl TeamManager for DefaultTeamManager {
             )
             .await
         })
+    }
+
+    fn request_shutdown(
+        &self,
+        request: super::requests::TeamShutdownRequest,
+        mut cancel: watch::Receiver<bool>,
+    ) -> TeamFuture<'_, Result<super::requests::TeamShutdownOutcome, TeamError>> {
+        Box::pin(async move { super::shutdown::request_shutdown(self, request, &mut cancel).await })
+    }
+
+    fn respond_shutdown(
+        &self,
+        request: super::requests::TeamShutdownResponseRequest,
+    ) -> TeamFuture<'_, Result<super::requests::TeamShutdownOutcome, TeamError>> {
+        Box::pin(async move { super::shutdown::respond_shutdown(self, request).await })
+    }
+
+    fn submit_plan(
+        &self,
+        request: super::requests::TeamPlanSubmitRequest,
+        mut cancel: watch::Receiver<bool>,
+    ) -> TeamFuture<'_, Result<super::requests::TeamPlanDecision, TeamError>> {
+        Box::pin(async move { super::plan::submit_plan(self, request, &mut cancel).await })
+    }
+
+    fn resolve_plan(
+        &self,
+        request: super::requests::TeamPlanResolveRequest,
+    ) -> TeamFuture<'_, Result<super::requests::TeamPlanDecision, TeamError>> {
+        Box::pin(async move { super::plan::resolve_plan(self, request).await })
     }
 
     fn check_inbox(&self, session_id: &str) -> TeamFuture<'_, Result<Vec<TeamMessage>, TeamError>> {
@@ -343,6 +285,16 @@ impl TeamManager for DefaultTeamManager {
             for session_id in &targets {
                 self.runtime.turns.cancel(session_id);
             }
+            let _ = self
+                .runtime
+                .repositories
+                .team_requests
+                .cancel_pending_requests(
+                    &lead_session_id,
+                    "团队已强制关闭",
+                    self.runtime.clock.now_ms(),
+                )
+                .await;
             Ok(u64::try_from(targets.len()).unwrap_or(u64::MAX))
         })
     }

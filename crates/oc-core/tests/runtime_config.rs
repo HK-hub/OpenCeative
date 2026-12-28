@@ -18,6 +18,7 @@ use oc_core::config_system::{
     KEY_PROVIDER_RATE_LIMIT_MAX_WAIT_MS, KEY_PROVIDER_RETRY_BASE_DELAY_MS,
     KEY_PROVIDER_RETRY_MAX_ATTEMPTS, KEY_PROVIDER_RETRY_MAX_DELAY_MS, KEY_TEAM_ENABLED,
     KEY_TEAM_MAX_MEMBERS, KEY_TEAM_MAX_MESSAGE_CHARS, KEY_TEAM_MAX_MODEL_CALLS,
+    KEY_TEAM_PERMISSION_BUBBLING, KEY_TEAM_PLAN_APPROVAL_TIMEOUT_MS, KEY_TEAM_SHUTDOWN_GRACE_MS,
     KEY_TOOLS_COMMAND_SHELL, KEY_TOOLS_COMMAND_SHELL_PATH, ResolvedConfig,
 };
 use oc_core::harness::provider::{
@@ -188,6 +189,9 @@ async fn runtime_config_resolves_team_settings_and_overrides() {
         KEY_TEAM_MAX_MEMBERS,
         KEY_TEAM_MAX_MODEL_CALLS,
         KEY_TEAM_MAX_MESSAGE_CHARS,
+        KEY_TEAM_PERMISSION_BUBBLING,
+        KEY_TEAM_SHUTDOWN_GRACE_MS,
+        KEY_TEAM_PLAN_APPROVAL_TIMEOUT_MS,
     ] {
         assert!(
             definitions
@@ -201,6 +205,9 @@ async fn runtime_config_resolves_team_settings_and_overrides() {
         (KEY_TEAM_MAX_MEMBERS, json!(4)),
         (KEY_TEAM_MAX_MODEL_CALLS, json!(8)),
         (KEY_TEAM_MAX_MESSAGE_CHARS, json!(4_000)),
+        (KEY_TEAM_PERMISSION_BUBBLING, json!(false)),
+        (KEY_TEAM_SHUTDOWN_GRACE_MS, json!(5_000)),
+        (KEY_TEAM_PLAN_APPROVAL_TIMEOUT_MS, json!(20_000)),
     ] {
         config
             .set(ConfigWrite {
@@ -222,6 +229,9 @@ async fn runtime_config_resolves_team_settings_and_overrides() {
     assert_eq!(runtime.settings.team.max_members, 4);
     assert_eq!(runtime.settings.team.max_model_calls, 8);
     assert_eq!(runtime.settings.team.max_message_chars, 4_000);
+    assert!(!runtime.settings.team.permission_bubbling);
+    assert_eq!(runtime.settings.team.shutdown_grace_ms, 5_000);
+    assert_eq!(runtime.settings.team.plan_approval_timeout_ms, 20_000);
 }
 
 #[tokio::test]

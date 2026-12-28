@@ -12,6 +12,7 @@ pub mod mcp;
 pub mod mcp_handlers;
 pub mod overflow_support;
 pub mod subagent_support;
+pub mod team_approval_support;
 pub mod team_support;
 pub mod web_search;
 

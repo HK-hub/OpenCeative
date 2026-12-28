@@ -7,9 +7,11 @@ use oc_protocol::{TurnResultStatus, TurnStartResult};
 use tokio::sync::{Notify, watch};
 
 use crate::harness::agent::{Agent, AgentBuildContext, AgentDefinition, AgentKind, ReActAgent};
+use crate::harness::approval::ApprovalGateway;
 use crate::harness::driver::{AgentLoop, LoopRequest, TurnGuard};
 use crate::harness::error::HarnessError;
 
+use super::approval::TeamApprovalGateway;
 use super::delivery;
 use super::error::TeamError;
 use super::message;
@@ -19,6 +21,7 @@ use super::state::{WorkerMap, remove_worker};
 use super::tool_scope::TeamToolRegistry;
 use super::types::{
     MAX_TEAM_INBOX_BATCH, TEAM_LEAD_NAME, TeamMemberStatus, TeamMessageDraft, TeamMessageKind,
+    TeamMessagePriority,
 };
 
 struct TurnInput {
@@ -36,6 +39,7 @@ pub(super) struct TeammateWorkerContext {
     pub(super) role: String,
     pub(super) initial_prompt: String,
     pub(super) shutdown_rx: watch::Receiver<bool>,
+    pub(super) graceful_rx: watch::Receiver<bool>,
     pub(super) wake: Arc<Notify>,
     pub(super) workers: WorkerMap,
 }
@@ -67,6 +71,10 @@ pub(super) async fn run_teammate(mut ctx: TeammateWorkerContext) {
         set_status(&ctx, TeamMemberStatus::Running).await;
         let result = run_input(&loop_impl, &ctx, input).await;
         if *ctx.shutdown_rx.borrow() {
+            break;
+        }
+        if *ctx.graceful_rx.borrow() {
+            final_status = TeamMemberStatus::Stopped;
             break;
         }
         if let Some(status) = handle_turn_result(&ctx, result).await {
@@ -206,10 +214,23 @@ async fn build_teammate_loop(ctx: &TeammateWorkerContext) -> Result<Arc<dyn Agen
         provider: Arc::clone(&ctx.runtime.provider),
         tools: scoped_tools,
         policy: Arc::clone(&ctx.runtime.policy),
-        approvals: Arc::clone(&ctx.runtime.approvals),
+        approvals: teammate_approvals(ctx),
         settings: Arc::new(prompt::teammate_settings(&ctx.runtime.settings)),
     };
     Ok(ReActAgent::new(definition, context).build_loop())
+}
+
+fn teammate_approvals(ctx: &TeammateWorkerContext) -> Arc<dyn ApprovalGateway> {
+    if !ctx.runtime.settings.team.permission_bubbling {
+        return Arc::clone(&ctx.runtime.approvals);
+    }
+    Arc::new(TeamApprovalGateway::new(
+        Arc::clone(&ctx.runtime.approvals),
+        ctx.runtime.repositories.clone(),
+        ctx.team_id.clone(),
+        ctx.session_id.clone(),
+        ctx.name.clone(),
+    ))
 }
 
 async fn load_teammate_prompt(
@@ -259,6 +280,7 @@ async fn report_result(ctx: &TeammateWorkerContext, response: &str, error: Optio
         recipient_session_id: ctx.team_id.clone(),
         recipient_name: TEAM_LEAD_NAME.to_owned(),
         kind: TeamMessageKind::Result,
+        priority: TeamMessagePriority::Peer,
         content,
         created_at_ms: ctx.runtime.clock.now_ms(),
     };

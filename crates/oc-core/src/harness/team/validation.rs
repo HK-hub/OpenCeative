@@ -114,6 +114,32 @@ pub(super) fn validate_message_content(
     Ok(content.to_owned())
 }
 
+/// 校验可选文本参数（关闭原因、计划摘要/反馈）；空白归一化为 `None`。
+pub(super) fn validate_optional_text(
+    value: Option<String>,
+    max_chars: usize,
+    label: &str,
+) -> Result<Option<String>, TeamError> {
+    let Some(raw) = value else {
+        return Ok(None);
+    };
+    let text = raw.trim().to_owned();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    if text.contains('\0') {
+        return Err(TeamError::InvalidRequest(format!(
+            "{label}不能包含 NUL 字符"
+        )));
+    }
+    if text.chars().count() > max_chars {
+        return Err(TeamError::InvalidRequest(format!(
+            "{label}不能超过 {max_chars} 个字符"
+        )));
+    }
+    Ok(Some(text))
+}
+
 /// 从 lead 会话标题派生团队名称。
 pub(super) fn derive_team_name(title: &str) -> String {
     let cleaned: String = title

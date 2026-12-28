@@ -236,6 +236,7 @@ impl TeamRepository for SqliteTeamRepository {
                     recipient_session_id: draft.recipient_session_id,
                     recipient_name: draft.recipient_name,
                     kind: draft.kind,
+                    priority: draft.priority,
                     content: draft.content,
                     created_at_ms: draft.created_at_ms,
                     delivered_at_ms: None,
@@ -258,11 +259,26 @@ impl TeamRepository for SqliteTeamRepository {
         let recipient_session_id = recipient_session_id.to_owned();
         Box::pin(async move {
             let tx = db.begin().await?;
+            let first = entities::team_message::Entity::find()
+                .filter(
+                    entities::team_message::Column::RecipientSessionId.eq(&recipient_session_id),
+                )
+                .filter(entities::team_message::Column::DeliveredAtMs.is_null())
+                .order_by_asc(entities::team_message::Column::Priority)
+                .order_by_asc(entities::team_message::Column::CreatedAtMs)
+                .order_by_asc(rowid())
+                .one(&tx)
+                .await?;
+            let Some(first) = first else {
+                tx.commit().await?;
+                return Ok(Vec::new());
+            };
             let models = entities::team_message::Entity::find()
                 .filter(
                     entities::team_message::Column::RecipientSessionId.eq(&recipient_session_id),
                 )
                 .filter(entities::team_message::Column::DeliveredAtMs.is_null())
+                .filter(entities::team_message::Column::Priority.eq(first.priority))
                 .order_by_asc(entities::team_message::Column::CreatedAtMs)
                 .order_by_asc(rowid())
                 .limit(u64::from(limit.max(1)))

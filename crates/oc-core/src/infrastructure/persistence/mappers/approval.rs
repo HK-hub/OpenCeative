@@ -9,6 +9,8 @@ pub(crate) fn approval_to_domain(model: entities::approval::Model) -> ApprovalRe
     ApprovalRecord {
         id: model.id,
         session_id: model.session_id,
+        origin_session_id: model.origin_session_id,
+        origin_label: model.origin_label,
         run_id: model.run_id,
         turn_id: model.turn_id,
         tool_call_id: model.tool_call_id,
@@ -27,6 +29,8 @@ pub(crate) fn approval_to_model(record: ApprovalRecord) -> entities::approval::A
     entities::approval::ActiveModel {
         id: sea_orm::ActiveValue::Set(record.id),
         session_id: sea_orm::ActiveValue::Set(record.session_id),
+        origin_session_id: sea_orm::ActiveValue::Set(record.origin_session_id),
+        origin_label: sea_orm::ActiveValue::Set(record.origin_label),
         tool_call_id: sea_orm::ActiveValue::Set(record.tool_call_id),
         risk: sea_orm::ActiveValue::Set(record.risk),
         summary: sea_orm::ActiveValue::Set(record.summary),

@@ -34,6 +34,10 @@ async fn harness_registers_team_tools_and_default_policy() {
         tools::SEND_MESSAGE,
         tools::CHECK_INBOX,
         tools::TEAM_LIST,
+        tools::SHUTDOWN_TEAMMATE,
+        tools::SHUTDOWN_RESPONSE,
+        tools::SUBMIT_PLAN,
+        tools::PLAN_APPROVAL_RESPONSE,
     ] {
         assert!(
             harness.tools.get(name).is_some(),
@@ -51,6 +55,22 @@ async fn harness_registers_team_tools_and_default_policy() {
         (tools::SEND_MESSAGE, ApprovalRisk::Low, PolicyAction::Allow),
         (tools::CHECK_INBOX, ApprovalRisk::Low, PolicyAction::Allow),
         (tools::TEAM_LIST, ApprovalRisk::Low, PolicyAction::Allow),
+        (
+            tools::SHUTDOWN_TEAMMATE,
+            ApprovalRisk::Medium,
+            PolicyAction::Ask,
+        ),
+        (
+            tools::SHUTDOWN_RESPONSE,
+            ApprovalRisk::Low,
+            PolicyAction::Allow,
+        ),
+        (tools::SUBMIT_PLAN, ApprovalRisk::Low, PolicyAction::Allow),
+        (
+            tools::PLAN_APPROVAL_RESPONSE,
+            ApprovalRisk::Low,
+            PolicyAction::Allow,
+        ),
     ] {
         let decision = evaluator.evaluate(&PolicyInput::new(
             tool,
@@ -88,6 +108,10 @@ async fn disabled_team_does_not_register_tools_or_spawn() {
         tools::SEND_MESSAGE,
         tools::CHECK_INBOX,
         tools::TEAM_LIST,
+        tools::SHUTDOWN_TEAMMATE,
+        tools::SHUTDOWN_RESPONSE,
+        tools::SUBMIT_PLAN,
+        tools::PLAN_APPROVAL_RESPONSE,
     ] {
         assert!(harness.tools.get(name).is_none(), "禁用时不得注册 {name}");
     }

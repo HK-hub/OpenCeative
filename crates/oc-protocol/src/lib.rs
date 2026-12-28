@@ -132,6 +132,14 @@ pub mod tools {
     pub const CHECK_INBOX: &str = "check_inbox";
     /// 列出当前团队的 lead 与成员。
     pub const TEAM_LIST: &str = "team_list";
+    /// lead 向指定 teammate 发起协作式关闭请求。
+    pub const SHUTDOWN_TEAMMATE: &str = "shutdown_teammate";
+    /// teammate 响应协作式关闭请求。
+    pub const SHUTDOWN_RESPONSE: &str = "shutdown_response";
+    /// teammate 提交计划并等待 lead 审批。
+    pub const SUBMIT_PLAN: &str = "submit_plan";
+    /// lead 批准或拒绝 teammate 提交的计划。
+    pub const PLAN_APPROVAL_RESPONSE: &str = "plan_approval_response";
 }
 
 /// 协议暴露的稳定 JSON-RPC 方法名。

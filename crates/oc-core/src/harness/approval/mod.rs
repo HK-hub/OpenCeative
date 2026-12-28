@@ -13,4 +13,4 @@ mod types;
 pub use auto::AutoApprovalGateway;
 pub use broker::ApprovalBroker;
 pub use ports::ApprovalGateway;
-pub use types::{ApprovalError, ApprovalPrompt, DEFAULT_APPROVAL_TTL_MS};
+pub use types::{ApprovalError, ApprovalPrompt, ApprovalScope, DEFAULT_APPROVAL_TTL_MS};

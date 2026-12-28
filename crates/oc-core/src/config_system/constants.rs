@@ -110,6 +110,12 @@ pub const KEY_TEAM_MAX_MEMBERS: &str = "team.max_members";
 pub const KEY_TEAM_MAX_MODEL_CALLS: &str = "team.max_model_calls";
 /// 配置键：团队邮箱单条消息的最大字符数。
 pub const KEY_TEAM_MAX_MESSAGE_CHARS: &str = "team.max_message_chars";
+/// 配置键：team 中 teammate 审批是否冒泡到 lead 会话。
+pub const KEY_TEAM_PERMISSION_BUBBLING: &str = "team.permission_bubbling";
+/// 配置键：协作式关闭等待队友响应的宽限毫秒数。
+pub const KEY_TEAM_SHUTDOWN_GRACE_MS: &str = "team.shutdown_grace_ms";
+/// 配置键：计划审批请求的有效期毫秒数。
+pub const KEY_TEAM_PLAN_APPROVAL_TIMEOUT_MS: &str = "team.plan_approval_timeout_ms";
 /// 配置键：单次等待后台子代理的上限（毫秒）。
 pub const KEY_SUBAGENT_MAX_WAIT_MS: &str = "subagent.max_wait_ms";
 /// 配置键：网页抓取总超时毫秒数。

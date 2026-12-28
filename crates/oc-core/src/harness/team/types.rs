@@ -19,8 +19,14 @@ const STATUS_RUNNING: &str = "running";
 const STATUS_IDLE: &str = "idle";
 const STATUS_FAILED: &str = "failed";
 const STATUS_CANCELLED: &str = "cancelled";
+const STATUS_STOPPED: &str = "stopped";
 const KIND_MESSAGE: &str = "message";
 const KIND_RESULT: &str = "result";
+const KIND_SHUTDOWN_REQUEST: &str = "shutdown_request";
+const KIND_PLAN_APPROVAL_REQUEST: &str = "plan_approval_request";
+const PRIORITY_CONTROL: i32 = 0;
+const PRIORITY_LEAD: i32 = 1;
+const PRIORITY_PEER: i32 = 2;
 
 /// 团队成员生命周期状态。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,6 +39,8 @@ pub enum TeamMemberStatus {
     Failed,
     /// 被关闭/取消并退出。
     Cancelled,
+    /// 已通过协作式关闭流程优雅停止。
+    Stopped,
 }
 
 impl TeamMemberStatus {
@@ -43,6 +51,7 @@ impl TeamMemberStatus {
             Self::Idle => STATUS_IDLE,
             Self::Failed => STATUS_FAILED,
             Self::Cancelled => STATUS_CANCELLED,
+            Self::Stopped => STATUS_STOPPED,
         }
     }
 
@@ -53,6 +62,7 @@ impl TeamMemberStatus {
             STATUS_IDLE => Some(Self::Idle),
             STATUS_FAILED => Some(Self::Failed),
             STATUS_CANCELLED => Some(Self::Cancelled),
+            STATUS_STOPPED => Some(Self::Stopped),
             _ => None,
         }
     }
@@ -70,6 +80,10 @@ pub enum TeamMessageKind {
     Message,
     /// teammate 一轮结束时自动回传的最终结果。
     Result,
+    /// lead 请求 teammate 协作式关闭。
+    ShutdownRequest,
+    /// teammate 请求 lead 审批计划。
+    PlanApprovalRequest,
 }
 
 impl TeamMessageKind {
@@ -78,6 +92,8 @@ impl TeamMessageKind {
         match self {
             Self::Message => KIND_MESSAGE,
             Self::Result => KIND_RESULT,
+            Self::ShutdownRequest => KIND_SHUTDOWN_REQUEST,
+            Self::PlanApprovalRequest => KIND_PLAN_APPROVAL_REQUEST,
         }
     }
 
@@ -86,7 +102,57 @@ impl TeamMessageKind {
         match raw {
             KIND_MESSAGE => Some(Self::Message),
             KIND_RESULT => Some(Self::Result),
+            KIND_SHUTDOWN_REQUEST => Some(Self::ShutdownRequest),
+            KIND_PLAN_APPROVAL_REQUEST => Some(Self::PlanApprovalRequest),
             _ => None,
+        }
+    }
+
+    /// 是否属于需要最高优先级处理的控制消息。
+    pub fn is_control(self) -> bool {
+        matches!(self, Self::ShutdownRequest | Self::PlanApprovalRequest)
+    }
+}
+
+/// 团队邮箱消息优先级（数值越小优先级越高）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum TeamMessagePriority {
+    /// 协议控制消息（shutdown/plan approval 请求），最高优先级。
+    Control,
+    /// lead 发送的普通消息，避免被成员间聊天饿死。
+    Lead,
+    /// 成员之间或结果回传等普通消息。
+    Peer,
+}
+
+impl TeamMessagePriority {
+    /// 转换为数据库稳定整数。
+    pub fn as_i32(self) -> i32 {
+        match self {
+            Self::Control => PRIORITY_CONTROL,
+            Self::Lead => PRIORITY_LEAD,
+            Self::Peer => PRIORITY_PEER,
+        }
+    }
+
+    /// 从数据库整数解析。
+    pub fn parse(raw: i32) -> Option<Self> {
+        match raw {
+            PRIORITY_CONTROL => Some(Self::Control),
+            PRIORITY_LEAD => Some(Self::Lead),
+            PRIORITY_PEER => Some(Self::Peer),
+            _ => None,
+        }
+    }
+
+    /// 根据消息类别与发送方计算优先级。
+    pub fn for_message(kind: TeamMessageKind, sender_is_lead: bool) -> Self {
+        if kind.is_control() {
+            Self::Control
+        } else if sender_is_lead {
+            Self::Lead
+        } else {
+            Self::Peer
         }
     }
 }
@@ -140,6 +206,8 @@ pub struct TeamMessage {
     pub recipient_name: String,
     /// 消息类别。
     pub kind: TeamMessageKind,
+    /// 消息优先级；仓储领取时只返回当前最高优先级层。
+    pub priority: TeamMessagePriority,
     /// 消息正文。
     pub content: String,
     /// 入队时间。
@@ -204,6 +272,8 @@ pub struct TeamMessageDraft {
     pub recipient_name: String,
     /// 消息类别。
     pub kind: TeamMessageKind,
+    /// 消息优先级。
+    pub priority: TeamMessagePriority,
     /// 消息正文。
     pub content: String,
     /// 入队时间。

@@ -5,6 +5,16 @@ use oc_protocol::ApprovalRisk;
 /// 默认审批有效期：10 分钟。
 pub const DEFAULT_APPROVAL_TTL_MS: u64 = 10 * 60 * 1_000;
 
+/// 审批归属范围：`session_id` 是承载审批提示与 controller 校验的会话，
+/// 可选 `origin_label` 标识实际发起工具调用的队友/代理。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApprovalScope {
+    /// 承载审批展示与解析权限的会话标识（队友审批冒泡时为 lead 会话）。
+    pub session_id: String,
+    /// 发起审批的代理展示标签（例如 teammate 名称）。
+    pub origin_label: Option<String>,
+}
+
 /// 发送给审批网关的提示与绑定信息。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApprovalPrompt {

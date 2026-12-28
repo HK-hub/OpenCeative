@@ -21,6 +21,7 @@ mod session;
 mod spill;
 mod task;
 mod team;
+mod team_request;
 
 pub use approval::SqliteApprovalRepository;
 pub use compaction::SqliteCompactionRepository;
@@ -38,3 +39,4 @@ pub use session::SqliteSessionRepository;
 pub use spill::SqliteSpillRepository;
 pub use task::SqliteTaskRepository;
 pub use team::SqliteTeamRepository;
+pub use team_request::SqliteTeamRequestRepository;

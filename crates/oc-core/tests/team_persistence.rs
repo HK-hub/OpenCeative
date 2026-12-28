@@ -7,7 +7,7 @@ use oc_core::Repositories;
 use oc_core::SqliteDatabase;
 use oc_core::harness::team::{
     TeamDraft, TeamMemberDraft, TeamMemberInsert, TeamMemberStatus, TeamMessageDraft,
-    TeamMessageKind,
+    TeamMessageKind, TeamMessagePriority,
 };
 
 const T0: u64 = 10_000;
@@ -336,6 +336,7 @@ fn message_draft(
         recipient_session_id: recipient.0.to_owned(),
         recipient_name: recipient.1.to_owned(),
         kind: TeamMessageKind::Message,
+        priority: TeamMessagePriority::Peer,
         content: content.to_owned(),
         created_at_ms,
     }

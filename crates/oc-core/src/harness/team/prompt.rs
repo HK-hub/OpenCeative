@@ -6,7 +6,7 @@ use crate::harness::settings::HarnessSettings;
 
 use super::types::{TEAM_LEAD_NAME, TeamMember};
 
-const TEAMMATE_ADDENDUM: &str = "\n\n## 团队协作\n- 你是团队 \"{team}\" 的成员 \"{name}\"，角色：{role}；团队 lead 的收件人名称是 \"lead\"。\n- 你与其他成员共享同一工作目录与文件系统，编辑会立即互相可见；并行修改前先用 send_message 与相关成员协商范围，避免覆盖。\n- 普通文本回复只会作为本轮结果由系统自动回传 lead；要与其他成员直接沟通必须调用 send_message。\n- send_message 的 to 可以是成员名、\"lead\" 或 \"*\"（广播，慎用）；check_inbox 可读取尚未自动注入的待处理消息；team_list 可查看成员与状态。\n- 你不能再创建队友或子代理；需要额外协助时发送消息给 lead。\n- 收到新消息后继续工作并给出简洁结果；不要空转或重复执行已完成的工作。\n";
+const TEAMMATE_ADDENDUM: &str = "\n\n## 团队协作\n- 你是团队 \"{team}\" 的成员 \"{name}\"，角色：{role}；团队 lead 的收件人名称是 \"lead\"。\n- 你与其他成员共享同一工作目录与文件系统，编辑会立即互相可见；并行修改前先用 send_message 与相关成员协商范围，避免覆盖。\n- 普通文本回复只会作为本轮结果由系统自动回传 lead；要与其他成员直接沟通必须调用 send_message。\n- send_message 的 to 可以是成员名、\"lead\" 或 \"*\"（广播，慎用）；check_inbox 可读取尚未自动注入的待处理消息；team_list 可查看成员与状态。\n- 收到 shutdown_request 时必须调用 shutdown_response（携带对应 request_id）：批准会结束你的会话，拒绝必须说明原因并继续工作。\n- 需要 lead 审查计划时调用 submit_plan；该工具会阻塞直到 lead 批准或拒绝，未获批准前不要执行计划中的修改。\n- 你不能再创建队友、审批计划或发起关闭请求；需要额外协助时发送消息给 lead。\n- 收到新消息后继续工作并给出简洁结果；不要空转或重复执行已完成的工作。\n";
 const ROSTER_HEADER: &str = "\n当前团队成员：\n";
 
 /// 渲染 teammate 系统提示词：基础模板 + 团队协作约束 + 当前 roster。
@@ -70,6 +70,8 @@ fn is_disallowed_tool(name: &str) -> bool {
     matches!(
         name,
         tool_names::SPAWN_TEAMMATE
+            | tool_names::SHUTDOWN_TEAMMATE
+            | tool_names::PLAN_APPROVAL_RESPONSE
             | tool_names::SUBAGENT
             | tool_names::SUBAGENT_LIST
             | tool_names::SUBAGENT_WAIT

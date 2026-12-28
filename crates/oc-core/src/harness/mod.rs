@@ -41,8 +41,8 @@ pub use agent::{
     ReActAgentBuilder, ReActCore, ScopedToolRegistry, validate_definition,
 };
 pub use approval::{
-    ApprovalBroker, ApprovalError, ApprovalGateway, ApprovalPrompt, AutoApprovalGateway,
-    DEFAULT_APPROVAL_TTL_MS,
+    ApprovalBroker, ApprovalError, ApprovalGateway, ApprovalPrompt, ApprovalScope,
+    AutoApprovalGateway, DEFAULT_APPROVAL_TTL_MS,
 };
 pub use assembly::Harness;
 pub use background::{
@@ -171,13 +171,19 @@ pub use tasks::{
 };
 pub use team::{
     DEFAULT_TEAM_MAX_MEMBERS, DEFAULT_TEAM_MAX_MESSAGE_CHARS, DEFAULT_TEAM_MAX_MODEL_CALLS,
-    DefaultTeamManager, MAX_TEAM_INBOX_BATCH, MAX_TEAM_MAX_MEMBERS, MAX_TEAM_MAX_MESSAGE_CHARS,
-    MAX_TEAM_MAX_MODEL_CALLS, MAX_TEAM_MEMBER_NAME_CHARS, MAX_TEAM_PROMPT_CHARS,
-    MAX_TEAM_ROLE_CHARS, MIN_TEAM_MAX_MESSAGE_CHARS, TEAM_BROADCAST_TARGET, TEAM_LEAD_ALIAS,
-    TEAM_LEAD_NAME, Team, TeamDraft, TeamError, TeamFuture, TeamManager, TeamMember,
-    TeamMemberDraft, TeamMemberInsert, TeamMemberStatus, TeamMembership, TeamMessage,
-    TeamMessageDraft, TeamMessageKind, TeamRoster, TeamRuntime, TeamSendReceipt, TeamSendRequest,
-    TeamSettings, TeamSpawnRequest, is_lead_target,
+    DEFAULT_TEAM_PERMISSION_BUBBLING, DEFAULT_TEAM_PLAN_APPROVAL_TIMEOUT_MS,
+    DEFAULT_TEAM_SHUTDOWN_GRACE_MS, DefaultTeamManager, MAX_TEAM_INBOX_BATCH, MAX_TEAM_MAX_MEMBERS,
+    MAX_TEAM_MAX_MESSAGE_CHARS, MAX_TEAM_MAX_MODEL_CALLS, MAX_TEAM_MEMBER_NAME_CHARS,
+    MAX_TEAM_PLAN_APPROVAL_TIMEOUT_MS, MAX_TEAM_PROMPT_CHARS, MAX_TEAM_ROLE_CHARS,
+    MAX_TEAM_SHUTDOWN_GRACE_MS, MIN_TEAM_MAX_MESSAGE_CHARS, MIN_TEAM_PLAN_APPROVAL_TIMEOUT_MS,
+    MIN_TEAM_SHUTDOWN_GRACE_MS, TEAM_BROADCAST_TARGET, TEAM_LEAD_ALIAS, TEAM_LEAD_NAME, Team,
+    TeamDraft, TeamError, TeamFuture, TeamManager, TeamMember, TeamMemberDraft, TeamMemberInsert,
+    TeamMemberStatus, TeamMembership, TeamMessage, TeamMessageDraft, TeamMessageKind,
+    TeamMessagePriority, TeamPlanDecision, TeamPlanResolveRequest, TeamPlanSubmitRequest,
+    TeamRequest, TeamRequestDraft, TeamRequestInsert, TeamRequestKind, TeamRequestResolution,
+    TeamRequestStatus, TeamRoster, TeamRuntime, TeamSendReceipt, TeamSendRequest, TeamSettings,
+    TeamShutdownOutcome, TeamShutdownRequest, TeamShutdownResponseRequest, TeamSpawnRequest,
+    is_lead_target,
 };
 pub use telemetry::{
     FinishedSpan, HistogramSample, InMemoryTelemetry, NoopTelemetry, SpanAttributes, SpanHandle,

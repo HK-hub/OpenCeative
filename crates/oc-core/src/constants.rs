@@ -62,6 +62,8 @@ pub(crate) mod event_payload {
     pub(crate) const TOOL_NAME: &str = "tool_name";
     pub(crate) const STATUS: &str = "status";
     pub(crate) const APPROVAL_ID: &str = "approval_id";
+    pub(crate) const ORIGIN_SESSION_ID: &str = "origin_session_id";
+    pub(crate) const ORIGIN_LABEL: &str = "origin_label";
     pub(crate) const RISK: &str = "risk";
     pub(crate) const SUMMARY: &str = "summary";
     pub(crate) const DECISION: &str = "decision";

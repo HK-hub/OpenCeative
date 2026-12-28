@@ -3,7 +3,9 @@
 use oc_protocol::ApprovalDecision;
 
 use crate::domain::models::ApprovalRecord;
-use crate::harness::approval::{ApprovalError, ApprovalPrompt, DEFAULT_APPROVAL_TTL_MS};
+use crate::harness::approval::{
+    ApprovalError, ApprovalPrompt, ApprovalScope, DEFAULT_APPROVAL_TTL_MS,
+};
 use crate::harness::error::HarnessError;
 use crate::harness::execution::CancelToken;
 use crate::harness::policy::{PolicyAction, PolicyDecision, risk_label};
@@ -35,6 +37,9 @@ struct PendingApproval {
 /// 待持久化与事件化的审批草案；集中承载审批创建阶段产生的不变量。
 pub(super) struct ApprovalDraft {
     pub(super) id: String,
+    pub(super) approval_session_id: String,
+    pub(super) origin_session_id: Option<String>,
+    pub(super) origin_label: Option<String>,
     pub(super) digest: String,
     pub(super) summary: String,
     pub(super) risk: oc_protocol::ApprovalRisk,
@@ -53,6 +58,7 @@ impl DefaultToolExecutor {
             return Ok(ApprovalStage::Authorized(None));
         }
         let pending = self.open_approval(request, prepared).await?;
+        let approval_session_id = pending.prompt.session_id.clone();
         match self
             .deps
             .approvals
@@ -60,12 +66,19 @@ impl DefaultToolExecutor {
             .await
         {
             Ok(decision) => {
-                self.finish_approval(request, prepared, pending.id, decision)
-                    .await
+                self.finish_approval(
+                    request,
+                    prepared,
+                    &pending.id,
+                    &approval_session_id,
+                    decision,
+                )
+                .await
             }
             Err(ApprovalError::Cancelled) => Err(HarnessError::Cancelled),
             Err(ApprovalError::Expired) => {
-                self.expire_approval(request, prepared, pending.id).await
+                self.expire_approval(request, prepared, &pending.id, &approval_session_id)
+                    .await
             }
             Err(error) => Err(HarnessError::Approval(error)),
         }
@@ -75,31 +88,45 @@ impl DefaultToolExecutor {
         &self,
         request: &ToolExecutionRequest,
         prepared: &PreparedCall,
-        approval_id: String,
+        approval_id: &str,
+        approval_session_id: &str,
         decision: ApprovalDecision,
     ) -> Result<ApprovalStage, HarnessError> {
         let label = approval_decision_label(decision);
-        record_approval_resolved(&self.deps, request, &approval_id, label).await?;
+        record_approval_resolved(&self.deps, request, approval_session_id, approval_id, label)
+            .await?;
         if decision == ApprovalDecision::Deny {
             return self
-                .reject_after_approval(request, &prepared.decision, approval_id, REJECTED_BY_USER)
+                .reject_after_approval(
+                    request,
+                    &prepared.decision,
+                    approval_id.to_owned(),
+                    REJECTED_BY_USER,
+                )
                 .await;
         }
-        Ok(ApprovalStage::Authorized(Some(approval_id)))
+        Ok(ApprovalStage::Authorized(Some(approval_id.to_owned())))
     }
 
     async fn expire_approval(
         &self,
         request: &ToolExecutionRequest,
         prepared: &PreparedCall,
-        approval_id: String,
+        approval_id: &str,
+        approval_session_id: &str,
     ) -> Result<ApprovalStage, HarnessError> {
-        record_approval_resolved(&self.deps, request, &approval_id, APPROVAL_DECISION_EXPIRED)
-            .await?;
+        record_approval_resolved(
+            &self.deps,
+            request,
+            approval_session_id,
+            approval_id,
+            APPROVAL_DECISION_EXPIRED,
+        )
+        .await?;
         self.reject_after_approval(
             request,
             &prepared.decision,
-            approval_id,
+            approval_id.to_owned(),
             APPROVAL_EXPIRED_MESSAGE,
         )
         .await
@@ -110,6 +137,35 @@ impl DefaultToolExecutor {
         request: &ToolExecutionRequest,
         prepared: &PreparedCall,
     ) -> Result<PendingApproval, HarnessError> {
+        let scope = self.deps.approvals.approval_scope(&request.session_id);
+        let draft = self.build_approval_draft(request, prepared, scope.as_ref());
+        self.persist_pending(request, prepared, &draft).await?;
+        record_approval_requested(&self.deps, request, &draft).await?;
+        let prompt = ApprovalPrompt {
+            id: draft.id.clone(),
+            session_id: draft.approval_session_id.clone(),
+            run_id: request.run_id.clone(),
+            tool_call_id: request.call.id.clone(),
+            tool_name: request.call.name.clone(),
+            risk: draft.risk,
+            summary: draft.summary.clone(),
+            call_index: request.call_index,
+            arguments_digest: draft.digest.clone(),
+            controller_epoch: request.controller_epoch,
+            expires_at_ms: draft.expires_at_ms,
+        };
+        Ok(PendingApproval {
+            id: draft.id,
+            prompt,
+        })
+    }
+
+    fn build_approval_draft(
+        &self,
+        request: &ToolExecutionRequest,
+        prepared: &PreparedCall,
+        scope: Option<&ApprovalScope>,
+    ) -> ApprovalDraft {
         let id = self.deps.ids.new_id();
         let digest = arguments_digest(&request.call.arguments);
         let ttl_ms = prepared
@@ -118,40 +174,36 @@ impl DefaultToolExecutor {
             .approval_ttl_ms
             .unwrap_or(DEFAULT_APPROVAL_TTL_MS);
         let now_ms = self.deps.clock.now_ms();
-        let expires_at_ms = Some(now_ms.saturating_add(ttl_ms));
         let risk = prepared.tool.risk();
-        let draft = ApprovalDraft {
+        let (approval_session_id, origin_session_id, origin_label) = scope
+            .filter(|scope| scope.session_id != request.session_id)
+            .map_or_else(
+                || (request.session_id.clone(), None, None),
+                |scope| {
+                    (
+                        scope.session_id.clone(),
+                        Some(request.session_id.clone()),
+                        scope.origin_label.clone(),
+                    )
+                },
+            );
+        let summary = approval_summary(
+            prepared.tool.name(),
+            risk,
+            &request.call.arguments,
+            origin_label.as_deref(),
+        );
+        ApprovalDraft {
             id,
+            approval_session_id,
+            origin_session_id,
+            origin_label,
             digest,
-            summary: format!(
-                "工具 {} 请求执行（风险 {}），参数：{}",
-                prepared.tool.name(),
-                risk_label(risk),
-                truncate_chars(&request.call.arguments, APPROVAL_SUMMARY_LIMIT)
-            ),
+            summary,
             risk,
             now_ms,
-            expires_at_ms,
-        };
-        self.persist_pending(request, prepared, &draft).await?;
-        record_approval_requested(&self.deps, request, &draft).await?;
-        let prompt = ApprovalPrompt {
-            id: draft.id.clone(),
-            session_id: request.session_id.clone(),
-            run_id: request.run_id.clone(),
-            tool_call_id: request.call.id.clone(),
-            tool_name: request.call.name.clone(),
-            risk: draft.risk,
-            summary: draft.summary,
-            call_index: request.call_index,
-            arguments_digest: draft.digest,
-            controller_epoch: request.controller_epoch,
-            expires_at_ms: draft.expires_at_ms,
-        };
-        Ok(PendingApproval {
-            id: draft.id,
-            prompt,
-        })
+            expires_at_ms: Some(now_ms.saturating_add(ttl_ms)),
+        }
     }
 
     async fn persist_pending(
@@ -166,7 +218,9 @@ impl DefaultToolExecutor {
         store
             .create_pending(ApprovalRecord {
                 id: draft.id.clone(),
-                session_id: request.session_id.clone(),
+                session_id: draft.approval_session_id.clone(),
+                origin_session_id: draft.origin_session_id.clone(),
+                origin_label: draft.origin_label.clone(),
                 run_id: Some(request.run_id.clone()),
                 turn_id: Some(request.turn_id.clone()),
                 tool_call_id: request.call.id.clone(),
@@ -200,5 +254,25 @@ impl DefaultToolExecutor {
             approval_id: Some(approval_id),
             status: STATUS_REJECTED.to_owned(),
         }))
+    }
+}
+
+fn approval_summary(
+    tool_name: &str,
+    risk: oc_protocol::ApprovalRisk,
+    arguments: &str,
+    origin_label: Option<&str>,
+) -> String {
+    let arguments = truncate_chars(arguments, APPROVAL_SUMMARY_LIMIT);
+    match origin_label {
+        Some(label) => format!(
+            "队友 {} 的工具 {tool_name} 请求执行（风险 {}），参数：{arguments}",
+            truncate_chars(label, APPROVAL_SUMMARY_LIMIT),
+            risk_label(risk),
+        ),
+        None => format!(
+            "工具 {tool_name} 请求执行（风险 {}），参数：{arguments}",
+            risk_label(risk),
+        ),
     }
 }

@@ -38,8 +38,9 @@ use crate::harness::tool_executor::{
 use crate::harness::tool_schema::JsonSchemaValidator;
 use crate::harness::tools::{
     BuiltinToolDeps, CheckInboxTool, CronCreateTool, CronDeleteTool, CronListTool,
-    InMemoryToolRegistry, SendMessageTool, SpawnTeammateTool, SubagentKillTool, SubagentListTool,
-    SubagentTool, SubagentWaitTool, TeamListTool, ToolRegistry,
+    InMemoryToolRegistry, PlanApprovalResponseTool, SendMessageTool, ShutdownResponseTool,
+    ShutdownTeammateTool, SpawnTeammateTool, SubagentKillTool, SubagentListTool, SubagentTool,
+    SubagentWaitTool, SubmitPlanTool, TeamListTool, ToolRegistry,
 };
 
 /// Core 持有的 Harness 运行时依赖集合。
@@ -302,6 +303,10 @@ fn register_team_tools(registry: &InMemoryToolRegistry, manager: &Arc<dyn TeamMa
     registry.register(Arc::new(SendMessageTool::new(manager)));
     registry.register(Arc::new(CheckInboxTool::new(manager)));
     registry.register(Arc::new(TeamListTool::new(manager)));
+    registry.register(Arc::new(ShutdownTeammateTool::new(manager)));
+    registry.register(Arc::new(ShutdownResponseTool::new(manager)));
+    registry.register(Arc::new(SubmitPlanTool::new(manager)));
+    registry.register(Arc::new(PlanApprovalResponseTool::new(manager)));
 }
 
 fn register_subagent_tools(registry: &InMemoryToolRegistry, parts: &ToolAssembly<'_>) {

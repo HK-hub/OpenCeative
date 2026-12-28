@@ -172,6 +172,8 @@ async fn approval_repository_enforces_session_decision_and_expiry() {
     let record = |id: &str, expires_at_ms: Option<u64>| ApprovalRecord {
         id: id.to_owned(),
         session_id: session_id.clone(),
+        origin_session_id: None,
+        origin_label: None,
         run_id: Some("run-1".to_owned()),
         turn_id: Some("turn-1".to_owned()),
         tool_call_id: "call-1".to_owned(),

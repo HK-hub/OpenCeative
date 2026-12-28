@@ -28,10 +28,10 @@ use crate::harness::cron::{
 use crate::harness::memory::{MemoryRetriever, MemoryStore};
 use crate::harness::provider::CostSummary;
 use crate::harness::tasks::{TaskDraft, TaskItem, TaskStatus};
-use crate::harness::team::{
-    Team, TeamDraft, TeamMember, TeamMemberDraft, TeamMemberInsert, TeamMemberStatus,
-    TeamMembership, TeamMessage, TeamMessageDraft,
-};
+
+mod team;
+
+pub use team::{TeamRepository, TeamRequestRepository};
 
 /// 仓储端口异步结果类型。
 pub type RepoFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -333,58 +333,6 @@ pub trait CronRepository: Send + Sync {
     ) -> RepoFuture<'_, Result<Vec<CronRun>, StoreError>>;
 }
 
-/// Agent Teams 仓储接口（s15 团队、成员与邮箱）。
-pub trait TeamRepository: Send + Sync {
-    /// 幂等地确保 lead 会话的团队存在；已存在时返回现有团队。
-    fn ensure_team(&self, draft: TeamDraft) -> RepoFuture<'_, Result<Team, StoreError>>;
-    /// 按 lead 会话标识读取团队。
-    fn get_team(&self, lead_session_id: &str) -> RepoFuture<'_, Result<Option<Team>, StoreError>>;
-    /// 解析会话所属团队及成员身份（lead 的 `member` 为 `None`）。
-    fn find_membership(
-        &self,
-        session_id: &str,
-    ) -> RepoFuture<'_, Result<Option<TeamMembership>, StoreError>>;
-    /// 在人数上限内创建成员，并原子检查团队内名称唯一。
-    fn create_member(
-        &self,
-        draft: TeamMemberDraft,
-        max_members: usize,
-    ) -> RepoFuture<'_, Result<TeamMemberInsert, StoreError>>;
-    /// 按加入顺序列出团队成员。
-    fn list_members(&self, team_id: &str) -> RepoFuture<'_, Result<Vec<TeamMember>, StoreError>>;
-    /// 按名称读取团队成员。
-    fn get_member_by_name(
-        &self,
-        team_id: &str,
-        name: &str,
-    ) -> RepoFuture<'_, Result<Option<TeamMember>, StoreError>>;
-    /// 更新成员生命周期状态；成员不存在返回 `false`。
-    fn update_member_status(
-        &self,
-        session_id: &str,
-        status: TeamMemberStatus,
-        now_ms: u64,
-    ) -> RepoFuture<'_, Result<bool, StoreError>>;
-    /// 事务内批量入队邮箱消息。
-    fn enqueue_messages(
-        &self,
-        drafts: Vec<TeamMessageDraft>,
-    ) -> RepoFuture<'_, Result<Vec<TeamMessage>, StoreError>>;
-    /// 原子领取并标记投递时间；并发调用不会重复领取同一条待处理消息。
-    fn claim_pending_messages(
-        &self,
-        recipient_session_id: &str,
-        limit: u32,
-        now_ms: u64,
-    ) -> RepoFuture<'_, Result<Vec<TeamMessage>, StoreError>>;
-    /// 按入队顺序列出一个团队的邮箱消息（审计/测试）。
-    fn list_messages(
-        &self,
-        team_id: &str,
-        limit: u32,
-    ) -> RepoFuture<'_, Result<Vec<TeamMessage>, StoreError>>;
-}
-
 /// 仓储集合：由组合根装配，应用层按需注入单个接口或整体使用。
 #[derive(Clone)]
 pub struct Repositories {
@@ -416,6 +364,8 @@ pub struct Repositories {
     pub cron: Arc<dyn CronRepository>,
     /// Agent Teams 仓储（s15 团队、成员与邮箱）。
     pub team: Arc<dyn TeamRepository>,
+    /// Agent Teams 协议请求仓储（s16 shutdown/plan approval）。
+    pub team_requests: Arc<dyn TeamRequestRepository>,
     /// 模型调用账单仓储。
     pub model_calls: Arc<dyn ModelCallRepository>,
     /// 长期记忆写入仓储。

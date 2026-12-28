@@ -134,6 +134,8 @@ fn approvals_table() -> sea_orm::sea_query::TableCreateStatement {
     for column in [
         string_pk(entities::approval::Column::Id),
         string_required(entities::approval::Column::SessionId),
+        string_optional(entities::approval::Column::OriginSessionId),
+        string_optional(entities::approval::Column::OriginLabel),
         string_required(entities::approval::Column::ToolCallId),
         string_required(entities::approval::Column::Risk),
         text_required(entities::approval::Column::Summary),

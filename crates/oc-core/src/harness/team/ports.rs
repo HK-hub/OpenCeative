@@ -3,7 +3,13 @@
 use std::future::Future;
 use std::pin::Pin;
 
+use tokio::sync::watch;
+
 use super::error::TeamError;
+use super::requests::{
+    TeamPlanDecision, TeamPlanResolveRequest, TeamPlanSubmitRequest, TeamShutdownOutcome,
+    TeamShutdownRequest, TeamShutdownResponseRequest,
+};
 use super::types::{
     TeamMember, TeamMessage, TeamRoster, TeamSendReceipt, TeamSendRequest, TeamSpawnRequest,
 };
@@ -21,6 +27,32 @@ pub trait TeamManager: Send + Sync {
         &self,
         request: TeamSendRequest,
     ) -> TeamFuture<'_, Result<TeamSendReceipt, TeamError>>;
+
+    /// lead 发起协作式关闭，阻塞等待 teammate 响应或宽限超时。
+    fn request_shutdown(
+        &self,
+        request: TeamShutdownRequest,
+        cancel: watch::Receiver<bool>,
+    ) -> TeamFuture<'_, Result<TeamShutdownOutcome, TeamError>>;
+
+    /// teammate 响应关闭请求。
+    fn respond_shutdown(
+        &self,
+        request: TeamShutdownResponseRequest,
+    ) -> TeamFuture<'_, Result<TeamShutdownOutcome, TeamError>>;
+
+    /// teammate 提交计划并阻塞等待 lead 审批。
+    fn submit_plan(
+        &self,
+        request: TeamPlanSubmitRequest,
+        cancel: watch::Receiver<bool>,
+    ) -> TeamFuture<'_, Result<TeamPlanDecision, TeamError>>;
+
+    /// lead 批准或拒绝计划请求。
+    fn resolve_plan(
+        &self,
+        request: TeamPlanResolveRequest,
+    ) -> TeamFuture<'_, Result<TeamPlanDecision, TeamError>>;
 
     /// 领取并消费当前会话的待处理邮箱消息。
     fn check_inbox(&self, session_id: &str) -> TeamFuture<'_, Result<Vec<TeamMessage>, TeamError>>;

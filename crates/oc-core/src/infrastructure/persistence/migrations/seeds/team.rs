@@ -1,22 +1,23 @@
-//! 基线种子：Agent Teams 开关、成员上限、单轮模型预算与消息字符上限。
+//! 基线种子：Agent Teams 开关、配额、消息限制与 shutdown/plan 协议配置。
 
 use super::config::SeedConfig;
 use crate::config_system::{
     KEY_TEAM_ENABLED, KEY_TEAM_MAX_MEMBERS, KEY_TEAM_MAX_MESSAGE_CHARS, KEY_TEAM_MAX_MODEL_CALLS,
+    KEY_TEAM_PERMISSION_BUBBLING, KEY_TEAM_PLAN_APPROVAL_TIMEOUT_MS, KEY_TEAM_SHUTDOWN_GRACE_MS,
 };
 
 pub(super) fn seeds() -> Vec<SeedConfig> {
     SEEDS.to_vec()
 }
 
-const SEEDS: [SeedConfig; 4] = [
+const SEEDS: [SeedConfig; 7] = [
     SeedConfig {
         key: KEY_TEAM_ENABLED,
         category: "team",
         tags_json: r#"["team","agents"]"#,
         value_type: "boolean",
         default_value_json: "true",
-        description: "是否启用 Agent Teams 工具（spawn_teammate/send_message/check_inbox/team_list）与队友 worker",
+        description: "是否启用 Agent Teams 工具（spawn/send/inbox/list/shutdown/plan）与队友 worker",
         constraints_json: "{}",
         is_secret_ref: false,
     },
@@ -48,6 +49,36 @@ const SEEDS: [SeedConfig; 4] = [
         default_value_json: "16000",
         description: "团队邮箱单条消息最大字符数（256..=65536）",
         constraints_json: r#"{"min":256,"max":65536}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_TEAM_PERMISSION_BUBBLING,
+        category: "team",
+        tags_json: r#"["team","permission","approval"]"#,
+        value_type: "boolean",
+        default_value_json: "true",
+        description: "是否把 teammate 的权限审批请求冒泡到 lead 会话的人类审批通道",
+        constraints_json: "{}",
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_TEAM_SHUTDOWN_GRACE_MS,
+        category: "team",
+        tags_json: r#"["team","shutdown","timeout"]"#,
+        value_type: "duration_ms",
+        default_value_json: "30000",
+        description: "协作式关闭等待 teammate 响应的宽限毫秒数（100..=600000）",
+        constraints_json: r#"{"min":100,"max":600000}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_TEAM_PLAN_APPROVAL_TIMEOUT_MS,
+        category: "team",
+        tags_json: r#"["team","plan","approval","timeout"]"#,
+        value_type: "duration_ms",
+        default_value_json: "600000",
+        description: "计划审批请求的有效期毫秒数（100..=3600000）",
+        constraints_json: r#"{"min":100,"max":3600000}"#,
         is_secret_ref: false,
     },
 ];

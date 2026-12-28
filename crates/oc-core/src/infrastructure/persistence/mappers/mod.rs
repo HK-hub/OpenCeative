@@ -37,5 +37,5 @@ pub(crate) use session::session_to_domain;
 pub(crate) use task::{task_to_domain, task_to_model};
 pub(crate) use team::{
     team_member_to_domain, team_member_to_model, team_message_to_domain, team_message_to_model,
-    team_to_domain, team_to_model,
+    team_request_to_domain, team_request_to_model, team_to_domain, team_to_model,
 };

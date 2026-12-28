@@ -290,6 +290,10 @@ pub struct ApprovalRecord {
     pub id: String,
     /// 所属会话。
     pub session_id: String,
+    /// 原始发起工具调用的会话（队友审批冒泡时指向 teammate 会话）。
+    pub origin_session_id: Option<String>,
+    /// 原始发起方的展示标签（例如 teammate 名称）。
+    pub origin_label: Option<String>,
     /// 所属 run。
     pub run_id: Option<String>,
     /// 所属 turn。

@@ -16,6 +16,20 @@ pub const DEFAULT_TEAM_MAX_MESSAGE_CHARS: usize = 16_000;
 pub const MIN_TEAM_MAX_MESSAGE_CHARS: usize = 256;
 /// 单条团队消息硬上限。
 pub const MAX_TEAM_MAX_MESSAGE_CHARS: usize = 65_536;
+/// 默认 teammate 审批冒泡开关。
+pub const DEFAULT_TEAM_PERMISSION_BUBBLING: bool = true;
+/// 默认协作式关闭宽限毫秒数。
+pub const DEFAULT_TEAM_SHUTDOWN_GRACE_MS: u64 = 30_000;
+/// 协作式关闭宽限最小毫秒数。
+pub const MIN_TEAM_SHUTDOWN_GRACE_MS: u64 = 100;
+/// 协作式关闭宽限硬上限。
+pub const MAX_TEAM_SHUTDOWN_GRACE_MS: u64 = 600_000;
+/// 默认计划审批超时毫秒数（10 分钟）。
+pub const DEFAULT_TEAM_PLAN_APPROVAL_TIMEOUT_MS: u64 = 600_000;
+/// 计划审批超时最小毫秒数。
+pub const MIN_TEAM_PLAN_APPROVAL_TIMEOUT_MS: u64 = 100;
+/// 计划审批超时硬上限（1 小时）。
+pub const MAX_TEAM_PLAN_APPROVAL_TIMEOUT_MS: u64 = 3_600_000;
 
 /// Agent Teams 运行设置。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,6 +42,12 @@ pub struct TeamSettings {
     pub max_model_calls: u32,
     /// 团队邮箱单条消息最大字符数。
     pub max_message_chars: usize,
+    /// 是否把 teammate 审批请求冒泡到 lead 会话的人类审批通道。
+    pub permission_bubbling: bool,
+    /// 协作式关闭等待 teammate 响应的宽限毫秒数。
+    pub shutdown_grace_ms: u64,
+    /// 计划审批请求有效期毫秒数。
+    pub plan_approval_timeout_ms: u64,
 }
 
 impl Default for TeamSettings {
@@ -37,6 +57,9 @@ impl Default for TeamSettings {
             max_members: DEFAULT_TEAM_MAX_MEMBERS,
             max_model_calls: DEFAULT_TEAM_MAX_MODEL_CALLS,
             max_message_chars: DEFAULT_TEAM_MAX_MESSAGE_CHARS,
+            permission_bubbling: DEFAULT_TEAM_PERMISSION_BUBBLING,
+            shutdown_grace_ms: DEFAULT_TEAM_SHUTDOWN_GRACE_MS,
+            plan_approval_timeout_ms: DEFAULT_TEAM_PLAN_APPROVAL_TIMEOUT_MS,
         }
     }
 }
@@ -59,6 +82,20 @@ impl TeamSettings {
         {
             return Err(format!(
                 "team.max_message_chars 必须在 {MIN_TEAM_MAX_MESSAGE_CHARS}..={MAX_TEAM_MAX_MESSAGE_CHARS} 之间"
+            ));
+        }
+        if self.shutdown_grace_ms < MIN_TEAM_SHUTDOWN_GRACE_MS
+            || self.shutdown_grace_ms > MAX_TEAM_SHUTDOWN_GRACE_MS
+        {
+            return Err(format!(
+                "team.shutdown_grace_ms 必须在 {MIN_TEAM_SHUTDOWN_GRACE_MS}..={MAX_TEAM_SHUTDOWN_GRACE_MS} 之间"
+            ));
+        }
+        if self.plan_approval_timeout_ms < MIN_TEAM_PLAN_APPROVAL_TIMEOUT_MS
+            || self.plan_approval_timeout_ms > MAX_TEAM_PLAN_APPROVAL_TIMEOUT_MS
+        {
+            return Err(format!(
+                "team.plan_approval_timeout_ms 必须在 {MIN_TEAM_PLAN_APPROVAL_TIMEOUT_MS}..={MAX_TEAM_PLAN_APPROVAL_TIMEOUT_MS} 之间"
             ));
         }
         Ok(())

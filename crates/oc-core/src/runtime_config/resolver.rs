@@ -18,7 +18,8 @@ use crate::config_system::{
     KEY_PROVIDER_PROTOCOL, KEY_SKILLS_ENABLED, KEY_SKILLS_MAX_TOKENS, KEY_SUBAGENT_ENABLED,
     KEY_SUBAGENT_MAX_CONCURRENT, KEY_SUBAGENT_MAX_DEPTH, KEY_SUBAGENT_MAX_MODEL_CALLS,
     KEY_SUBAGENT_MAX_WAIT_MS, KEY_TEAM_ENABLED, KEY_TEAM_MAX_MEMBERS, KEY_TEAM_MAX_MESSAGE_CHARS,
-    KEY_TEAM_MAX_MODEL_CALLS, KEY_TOOLS_BACKGROUND_MAX_CONCURRENT,
+    KEY_TEAM_MAX_MODEL_CALLS, KEY_TEAM_PERMISSION_BUBBLING, KEY_TEAM_PLAN_APPROVAL_TIMEOUT_MS,
+    KEY_TEAM_SHUTDOWN_GRACE_MS, KEY_TOOLS_BACKGROUND_MAX_CONCURRENT,
     KEY_TOOLS_BACKGROUND_MAX_OUTPUT_BYTES, KEY_TOOLS_BACKGROUND_MAX_WAIT_MS,
     KEY_TOOLS_COMMAND_PTY_COLS, KEY_TOOLS_COMMAND_PTY_MAX_CAPTURE_BYTES,
     KEY_TOOLS_COMMAND_PTY_ROWS, KEY_TOOLS_COMMAND_SHELL, KEY_TOOLS_COMMAND_SHELL_PATH,
@@ -207,6 +208,10 @@ async fn resolve_base_settings(
             )
             .map_err(|_| invalid_value(KEY_TEAM_MAX_MODEL_CALLS, "超出 u32 可表示范围"))?,
             max_message_chars: usize_value(resolver, KEY_TEAM_MAX_MESSAGE_CHARS, scope).await?,
+            permission_bubbling: bool_value(resolver, KEY_TEAM_PERMISSION_BUBBLING, scope).await?,
+            shutdown_grace_ms: u64_value(resolver, KEY_TEAM_SHUTDOWN_GRACE_MS, scope).await?,
+            plan_approval_timeout_ms: u64_value(resolver, KEY_TEAM_PLAN_APPROVAL_TIMEOUT_MS, scope)
+                .await?,
         },
         skills: SkillSettings {
             enabled: bool_value(resolver, KEY_SKILLS_ENABLED, scope).await?,

@@ -1,6 +1,6 @@
 # 10 多 Agent 编排与 Team
 
-> 状态：已审核（2026-12-25，后续阶段）；s15 Agent Teams 已完成实施并验收（2026-12-28），s16/s17/s18 待推进
+> 状态：已审核（2026-12-25，后续阶段）；s15 Agent Teams 已验收、s16 结构化团队协议已实施待验收（2026-12-28），s17/s18 待推进
 
 ## 1. 目标与非目标
 
@@ -96,4 +96,6 @@ pub trait BudgetManager: Send + Sync {
 
 2026-12-28 已完成 **s15 Agent Teams（方案 A）**：`harness/team/` 提供 `TeamManager` 端口 + `DefaultTeamManager` + `TeamRuntime` + `TeamSettings`；SQLite baseline 新增 `teams`/`team_members`/`team_messages`（SeaORM 实体、Mapper、`TeamRepository`/`SqliteTeamRepository`），以 lead 会话为团队根、teammate 为独立子会话（复用 `create_subagent_session`）；消息先写 SQLite 邮箱再唤醒，`claim_pending_messages` 事务内写入 `delivered_at_ms` 保证只消费一次；teammate worker 首轮执行初始任务，完成后进入 idle，收到 `send_message` 后继续多轮，每轮结果以 `kind=result` 自动回传 lead；lead 空闲时后台投递任务注入 `<teammate-message>` 并运行 `run_injected_turn`，忙碌时通过 `TurnRegistry::wait_idle` 等待当前 turn 结束，不打断进行中的 turn；`check_inbox` 支持显式消费 pending 消息；teammate 的 `task_*` 工具经 `BoardScopedTaskRepository` 共享 lead 任务板；新增 `spawn_teammate`（Medium→Ask）/`send_message`/`check_inbox`/`team_list`（Low→Allow）工具，teammate 白名单移除 `spawn_teammate`、`subagent*`、`cron_*`；4 条 `team.*` 配置进入 baseline（配置总数 101）；研究记录见 `docs/research/20261228-agent-teams.md`、ADR-0007。
 
-仍待后续阶段：s16 结构化团队协议（shutdown/plan approval/permission 冒泡/消息优先级）、s17 任务 owner/claim/revision/CAS 自动认领、s18 Git worktree 隔离、跨 Agent 预算聚合与 ReviewGate、跨进程/多实例消息总线与租约、跨重启 worker 恢复、fork 上下文/续聊/审批镜像与 RPC/UI 管理端点。
+2026-12-28 已完成 **s16 结构化团队协议（方案 A，待用户验收）**：`team_messages.priority` 分层（`Control > Lead > Peer`，最高层优先且层内 FIFO）与 `shutdown_request`/`plan_approval_request` 控制消息、信封标签转义；新增 `team_requests` 表与 `TeamRequestRepository`（唯一 pending、原子 `pending→approved/rejected/expired/cancelled`、过期 fail closed、团队关闭取消 pending）；`TeamManager` 新增阻塞式 `request_shutdown`/`respond_shutdown`/`submit_plan`/`resolve_plan`，批准关闭后 teammate 进入 `Stopped` 终态、拒绝必须带原因继续工作、超时强制取消，计划审批批准/拒绝带 feedback、超时/取消 fail closed；新增 4 个工具 `shutdown_teammate`/`shutdown_response`/`submit_plan`/`plan_approval_response`（内置工具 34 → 38）；`ApprovalGateway::approval_scope` + `TeamApprovalGateway` 将 teammate 审批冒泡到 lead 的人类审批通道，记录 `origin_session_id`/`origin_label` 并继续校验 lead controller epoch；新增 3 条 `team.*` 配置（配置总数 104）；不改变对外协议 DTO/schema；研究记录见 `docs/research/20261228-team-protocol.md`、ADR-0008。
+
+仍待后续阶段：s17 任务 owner/claim/revision/CAS 自动认领、s18 Git worktree 隔离、跨 Agent 预算聚合与 ReviewGate、跨进程/多实例消息总线与租约、跨重启 worker 恢复、fork 上下文/续聊/审批镜像与 RPC/UI 管理端点。

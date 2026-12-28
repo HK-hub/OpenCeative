@@ -1,6 +1,8 @@
 //! 团队工具输出格式化。
 
-use crate::harness::team::{TeamMember, TeamMessage, TeamRoster, TeamSendReceipt};
+use crate::harness::team::{
+    TeamMember, TeamMessage, TeamPlanDecision, TeamRoster, TeamSendReceipt, TeamShutdownOutcome,
+};
 
 const EMPTY_INBOX: &str = "收件箱为空";
 const TEAM_LEAD_ROLE: &str = "lead";
@@ -64,6 +66,67 @@ pub(super) fn render_roster(roster: &TeamRoster, self_session_id: &str) -> Strin
         ));
     }
     rendered
+}
+
+pub(super) fn render_shutdown_outcome(target: &str, outcome: &TeamShutdownOutcome) -> String {
+    match outcome {
+        TeamShutdownOutcome::Approved => {
+            format!("已关闭 teammate {target}：对方批准并优雅停止")
+        }
+        TeamShutdownOutcome::Rejected { reason } => {
+            format!("teammate {target} 拒绝关闭并继续工作：{reason}")
+        }
+        TeamShutdownOutcome::Expired => {
+            format!("teammate {target} 未在宽限期内响应，已强制停止")
+        }
+        TeamShutdownOutcome::Cancelled => "关闭请求已取消".to_owned(),
+    }
+}
+
+pub(super) fn render_shutdown_response(outcome: &TeamShutdownOutcome) -> String {
+    match outcome {
+        TeamShutdownOutcome::Approved => "已批准关闭请求，将在本轮结束后退出".to_owned(),
+        TeamShutdownOutcome::Rejected { reason } => {
+            format!("已拒绝关闭请求并继续工作：{reason}")
+        }
+        TeamShutdownOutcome::Expired => "关闭请求已过期".to_owned(),
+        TeamShutdownOutcome::Cancelled => "关闭请求已取消".to_owned(),
+    }
+}
+
+pub(super) fn render_plan_decision(decision: &TeamPlanDecision, as_approver: bool) -> String {
+    let feedback = decision
+        .feedback
+        .as_deref()
+        .map(sanitize_display)
+        .filter(|text| !text.is_empty());
+    let suffix = feedback
+        .map(|text| format!("；反馈：{text}"))
+        .unwrap_or_default();
+    if as_approver {
+        let action = if decision.approved {
+            "已批准"
+        } else {
+            "已拒绝"
+        };
+        format!("{action}计划请求 {}{suffix}", decision.request_id)
+    } else if decision.approved {
+        format!(
+            "计划请求 {} 已获 lead 批准，可以继续执行{suffix}",
+            decision.request_id
+        )
+    } else {
+        let reason = decision
+            .feedback
+            .as_deref()
+            .map(sanitize_display)
+            .filter(|text| !text.is_empty())
+            .unwrap_or_else(|| "未提供反馈".to_owned());
+        format!(
+            "计划请求 {} 被 lead 拒绝：{reason}；请修改后重新调用 submit_plan",
+            decision.request_id
+        )
+    }
 }
 
 fn sanitize_display(value: &str) -> String {

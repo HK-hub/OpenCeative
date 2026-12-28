@@ -1,4 +1,4 @@
-//! Agent Teams 工具类别：`spawn_teammate` / `send_message` / `check_inbox` / `team_list`。
+//! Agent Teams 工具类别：spawn/send/inbox/roster 与 shutdown/plan approval 协议工具。
 //!
 //! 工具以 `Weak` 持有 `TeamManager`，避免与团队运行时持有的工具注册表形成引用环。
 
@@ -11,13 +11,21 @@ use super::contract::{ToolContext, ToolError};
 mod check_inbox;
 mod format;
 mod list;
+mod plan_approval_response;
 mod send_message;
+mod shutdown_response;
+mod shutdown_teammate;
 mod spawn;
+mod submit_plan;
 
 pub use check_inbox::CheckInboxTool;
 pub use list::TeamListTool;
+pub use plan_approval_response::PlanApprovalResponseTool;
 pub use send_message::SendMessageTool;
+pub use shutdown_response::ShutdownResponseTool;
+pub use shutdown_teammate::ShutdownTeammateTool;
 pub use spawn::SpawnTeammateTool;
+pub use submit_plan::SubmitPlanTool;
 
 const NO_SESSION: &str = "团队工具需要会话上下文";
 const MANAGER_UNAVAILABLE: &str = "团队管理器不可用";
@@ -39,6 +47,7 @@ pub(super) fn upgrade_manager(
 
 pub(super) fn map_team_error(error: TeamError) -> ToolError {
     match error {
+        TeamError::Cancelled => ToolError::Cancelled,
         TeamError::InvalidRequest(_)
         | TeamError::RootSessionRequired(_)
         | TeamError::LeadRequired(_)
@@ -50,7 +59,11 @@ pub(super) fn map_team_error(error: TeamError) -> ToolError {
         | TeamError::UnknownRecipient(_)
         | TeamError::CannotMessageSelf
         | TeamError::MemberNotActive(_)
-        | TeamError::SessionNotFound(_) => ToolError::InvalidArguments(error.to_string()),
+        | TeamError::SessionNotFound(_)
+        | TeamError::RequestNotFound(_)
+        | TeamError::RequestPending
+        | TeamError::RequestNotPending(_)
+        | TeamError::RequestExpired(_) => ToolError::InvalidArguments(error.to_string()),
         other => ToolError::Team(other.to_string()),
     }
 }

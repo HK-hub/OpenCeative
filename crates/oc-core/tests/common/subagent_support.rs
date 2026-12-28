@@ -62,6 +62,17 @@ impl RoutingProvider {
         });
     }
 
+    /// 追加一条按消息文本匹配的路由（用于运行时获取动态请求标识后注册响应）。
+    pub fn add_route(&self, key: &str, response: ChatResponse) {
+        self.routes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push_back(RouteEntry {
+                key: key.to_owned(),
+                response,
+            });
+    }
+
     /// 返回已记录的全部请求快照。
     pub fn requests(&self) -> Vec<ChatRequest> {
         self.requests

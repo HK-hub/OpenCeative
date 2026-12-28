@@ -2,9 +2,14 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use oc_core::Repositories;
-use oc_core::harness::tools::{CheckInboxTool, SendMessageTool, SpawnTeammateTool, TeamListTool};
+use oc_core::harness::team::{TeamRequest, TeamRequestKind, TeamRequestStatus};
+use oc_core::harness::tools::{
+    CheckInboxTool, PlanApprovalResponseTool, SendMessageTool, ShutdownResponseTool,
+    ShutdownTeammateTool, SpawnTeammateTool, SubmitPlanTool, TeamListTool,
+};
 use oc_core::harness::{
     ApprovalGateway, AutoApprovalGateway, BuiltinToolDeps, ChatProvider, ChatResponse, Clock,
     DefaultTeamManager, HarnessSettings, InMemoryToolRegistry, ManualClock, PolicyEvaluator,
@@ -80,6 +85,10 @@ pub async fn case_with_routes(
     registry.register(Arc::new(SendMessageTool::new(&manager)));
     registry.register(Arc::new(CheckInboxTool::new(&manager)));
     registry.register(Arc::new(TeamListTool::new(&manager)));
+    registry.register(Arc::new(ShutdownTeammateTool::new(&manager)));
+    registry.register(Arc::new(ShutdownResponseTool::new(&manager)));
+    registry.register(Arc::new(SubmitPlanTool::new(&manager)));
+    registry.register(Arc::new(PlanApprovalResponseTool::new(&manager)));
     let tools: Arc<dyn ToolRegistry> = Arc::new(registry);
     TeamCase {
         root,
@@ -140,7 +149,61 @@ pub async fn wait_for_member_status(
     .await;
 }
 
-/// 关闭团队并等待全部 teammate worker 进入 Cancelled 状态（避免测试遗留后台任务）。
+/// 等待指定类别与状态的团队协议请求出现。
+pub async fn wait_for_request(
+    case: &TeamCase,
+    kind: TeamRequestKind,
+    status: TeamRequestStatus,
+) -> TeamRequest {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        let rows = case
+            .repositories
+            .team_requests
+            .list_requests(&case.lead_session_id, 50)
+            .await
+            .expect("列出团队请求");
+        if let Some(row) = rows
+            .into_iter()
+            .find(|row| row.kind == kind && row.status == status)
+        {
+            return row;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "等待团队请求超时：kind={kind:?} status={status:?}"
+        );
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+}
+
+/// 等待成员注册后返回其会话标识。
+pub async fn member_session(case: &TeamCase, name: &str) -> String {
+    wait_until(5_000, || {
+        let repositories = case.repositories.clone();
+        let team_id = case.lead_session_id.clone();
+        let name = name.to_owned();
+        async move {
+            repositories
+                .team
+                .get_member_by_name(&team_id, &name)
+                .await
+                .ok()
+                .flatten()
+                .is_some()
+        }
+    })
+    .await;
+    case.repositories
+        .team
+        .get_member_by_name(&case.lead_session_id, name)
+        .await
+        .expect("读取成员")
+        .expect("成员存在")
+        .session_id
+}
+
+/// 关闭团队并等待全部 teammate worker 停止（Cancelled 或已优雅 Stopped）。
 pub async fn shutdown_and_wait(case: &TeamCase) {
     let _ = case
         .manager
@@ -157,11 +220,7 @@ pub async fn shutdown_and_wait(case: &TeamCase) {
                 .team
                 .list_members(&lead_session_id)
                 .await
-                .map(|members| {
-                    members.iter().all(|member| {
-                        member.status == oc_core::harness::TeamMemberStatus::Cancelled
-                    })
-                })
+                .map(|members| members.iter().all(|member| !member.status.is_active()))
                 .unwrap_or(false)
         }
     })
