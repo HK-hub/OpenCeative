@@ -10,8 +10,9 @@ use std::sync::Arc;
 
 use crate::config_system::{
     ConfigResolver, EffectiveScope, KEY_EXECUTION_ENVIRONMENT, KEY_EXECUTION_SANDBOX_BACKEND,
-    KEY_EXECUTION_SANDBOX_CONTAINER_IMAGE, KEY_EXECUTION_SANDBOX_EXTRA_WRITABLE_PATHS,
-    KEY_EXECUTION_SANDBOX_FILESYSTEM, KEY_EXECUTION_SANDBOX_NETWORK,
+    KEY_EXECUTION_SANDBOX_CONTAINER_IMAGE, KEY_EXECUTION_SANDBOX_CONTAINER_RUNTIME,
+    KEY_EXECUTION_SANDBOX_EXTRA_WRITABLE_PATHS, KEY_EXECUTION_SANDBOX_FILESYSTEM,
+    KEY_EXECUTION_SANDBOX_HELPER_PATH, KEY_EXECUTION_SANDBOX_NETWORK,
 };
 use crate::runtime_config::readers::{optional_string, string_list_value, string_value};
 
@@ -150,15 +151,29 @@ async fn build_policy(
             .into_iter()
             .map(PathBuf::from)
             .collect();
-    let container_image = optional_string(config, KEY_EXECUTION_SANDBOX_CONTAINER_IMAGE, scope)
-        .await
-        .map_err(unavailable)?
-        .filter(|image| !image.trim().is_empty());
+    let container_image = non_empty(
+        optional_string(config, KEY_EXECUTION_SANDBOX_CONTAINER_IMAGE, scope)
+            .await
+            .map_err(unavailable)?,
+    );
+    let container_runtime = non_empty(
+        optional_string(config, KEY_EXECUTION_SANDBOX_CONTAINER_RUNTIME, scope)
+            .await
+            .map_err(unavailable)?,
+    );
+    let helper_path = non_empty(
+        optional_string(config, KEY_EXECUTION_SANDBOX_HELPER_PATH, scope)
+            .await
+            .map_err(unavailable)?,
+    )
+    .map(PathBuf::from);
     let policy = SandboxPolicy {
         filesystem,
         network,
         extra_writable_paths,
         container_image,
+        container_runtime,
+        helper_path,
     };
     policy.validate()?;
     Ok(policy)
@@ -188,4 +203,8 @@ async fn parse_network(
 
 fn unavailable(error: impl std::fmt::Display) -> ExecutionEnvironmentError {
     ExecutionEnvironmentError::Unavailable(error.to_string())
+}
+
+fn non_empty(value: Option<String>) -> Option<String> {
+    value.filter(|text| !text.trim().is_empty())
 }

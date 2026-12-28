@@ -10,7 +10,8 @@ mod registry;
 mod types;
 
 pub use backends::{
-    BubblewrapBackend, ContainerBackend, ContainerRuntime, FirejailBackend, SandboxExecBackend,
+    BubblewrapBackend, ContainerBackend, ContainerRuntime, DEFAULT_GVISOR_RUNTIME, FirejailBackend,
+    GvisorBackend, LandlockBackend, SandboxExecBackend,
 };
 pub use ports::{SandboxBackend, SandboxProbe};
 pub use probe::PathSandboxProbe;

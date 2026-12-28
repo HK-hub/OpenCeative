@@ -21,12 +21,16 @@ pub enum SandboxBackendId {
     Bubblewrap,
     /// Linux：firejail（受限 profile + 网络开关）。
     Firejail,
+    /// Linux：Landlock（助手进程应用内核规则后 exec）。
+    Landlock,
     /// macOS：sandbox-exec（Seatbelt SBPL）。
     SandboxExec,
     /// 跨平台：docker run。
     Docker,
     /// 跨平台：podman run。
     Podman,
+    /// 跨平台：docker + gVisor（runsc）运行时。
+    Gvisor,
 }
 
 impl SandboxBackendId {
@@ -35,9 +39,11 @@ impl SandboxBackendId {
         match self {
             Self::Bubblewrap => "bubblewrap",
             Self::Firejail => "firejail",
+            Self::Landlock => "landlock",
             Self::SandboxExec => "sandbox_exec",
             Self::Docker => "docker",
             Self::Podman => "podman",
+            Self::Gvisor => "gvisor",
         }
     }
 
@@ -49,9 +55,11 @@ impl SandboxBackendId {
         Some(match raw {
             "bubblewrap" => Some(Self::Bubblewrap),
             "firejail" => Some(Self::Firejail),
+            "landlock" => Some(Self::Landlock),
             "sandbox_exec" => Some(Self::SandboxExec),
             "docker" => Some(Self::Docker),
             "podman" => Some(Self::Podman),
+            "gvisor" => Some(Self::Gvisor),
             _ => return None,
         })
     }
@@ -59,9 +67,9 @@ impl SandboxBackendId {
     /// 该后端是否可能在当前操作系统上运行。
     pub fn supported_on_current_platform(self) -> bool {
         match self {
-            Self::Bubblewrap | Self::Firejail => cfg!(target_os = "linux"),
+            Self::Bubblewrap | Self::Firejail | Self::Landlock => cfg!(target_os = "linux"),
             Self::SandboxExec => cfg!(target_os = "macos"),
-            Self::Docker | Self::Podman => true,
+            Self::Docker | Self::Podman | Self::Gvisor => true,
         }
     }
 
@@ -70,9 +78,11 @@ impl SandboxBackendId {
         match self {
             Self::Bubblewrap => "bwrap",
             Self::Firejail => "firejail",
+            Self::Landlock => "oc-sandbox-helper",
             Self::SandboxExec => "sandbox-exec",
             Self::Docker => "docker",
             Self::Podman => "podman",
+            Self::Gvisor => "docker",
         }
     }
 }
@@ -150,6 +160,10 @@ pub struct SandboxPolicy {
     pub extra_writable_paths: Vec<PathBuf>,
     /// 容器后端使用的镜像；为空时容器后端不可用。
     pub container_image: Option<String>,
+    /// 容器运行时类（如 gVisor 的 `runsc`）；为空表示默认运行时。
+    pub container_runtime: Option<String>,
+    /// 原生助手可执行文件路径；为空表示使用当前可执行文件同目录的助手。
+    pub helper_path: Option<PathBuf>,
 }
 
 impl Default for SandboxPolicy {
@@ -159,6 +173,8 @@ impl Default for SandboxPolicy {
             network: SandboxNetwork::Deny,
             extra_writable_paths: Vec::new(),
             container_image: None,
+            container_runtime: None,
+            helper_path: None,
         }
     }
 }

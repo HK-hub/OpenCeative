@@ -4,9 +4,9 @@ use std::path::PathBuf;
 
 use oc_core::harness::{
     BubblewrapBackend, ContainerBackend, ContainerRuntime, ExecutionEnvironment,
-    ExecutionEnvironmentError, ExecutionMode, ExecutionRequest, FirejailBackend, SandboxBackend,
-    SandboxExecBackend, SandboxFilesystem, SandboxNetwork, SandboxPolicy,
-    SandboxedExecutionEnvironment,
+    ExecutionEnvironmentError, ExecutionMode, ExecutionRequest, FirejailBackend, GvisorBackend,
+    LandlockBackend, SandboxBackend, SandboxExecBackend, SandboxFilesystem, SandboxNetwork,
+    SandboxPolicy, SandboxedExecutionEnvironment,
 };
 
 fn request(cwd: &str) -> ExecutionRequest {
@@ -26,6 +26,8 @@ fn policy(filesystem: SandboxFilesystem, network: SandboxNetwork) -> SandboxPoli
         network,
         extra_writable_paths: Vec::new(),
         container_image: None,
+        container_runtime: None,
+        helper_path: None,
     }
 }
 
@@ -169,6 +171,79 @@ fn podman_uses_its_own_binary() {
     assert!(joined.contains("--network bridge"));
     assert!(joined.contains("--read-only"));
     assert!(joined.contains("-v /workspace/demo:/workspace/demo:ro"));
+}
+
+#[test]
+fn gvisor_container_uses_runsc_runtime_by_default() {
+    let backend = GvisorBackend;
+    let mut policy = policy(SandboxFilesystem::WorkspaceWrite, SandboxNetwork::Deny);
+    policy.container_image = Some("gcr.io/distroless/static".to_owned());
+    let wrapped = backend
+        .wrap(request("/workspace/demo"), &policy)
+        .expect("gvisor 参数");
+    assert_eq!(wrapped.program, "docker");
+    let joined = wrapped.args.join(" ");
+    assert!(joined.contains("--runtime=runsc"), "实际：{joined}");
+
+    policy.container_runtime = Some("runsc-custom".to_owned());
+    let wrapped = backend
+        .wrap(request("/workspace/demo"), &policy)
+        .expect("自定义运行时");
+    assert!(wrapped.args.join(" ").contains("--runtime=runsc-custom"));
+}
+
+#[test]
+fn landlock_wraps_helper_and_grants_workspace_write() {
+    let backend = LandlockBackend;
+    let helper = std::env::temp_dir().join("oc-sandbox-helper");
+    let mut policy = policy(SandboxFilesystem::WorkspaceWrite, SandboxNetwork::Deny);
+    policy.helper_path = Some(helper.clone());
+    let wrapped = backend
+        .wrap(request("/workspace/demo"), &policy)
+        .expect("landlock 参数");
+    assert_eq!(wrapped.program, helper.to_string_lossy());
+    assert_eq!(
+        wrapped.args,
+        vec![
+            "landlock".to_owned(),
+            "--write".to_owned(),
+            "/workspace/demo".to_owned(),
+            "--".to_owned(),
+            "cargo".to_owned(),
+            "test".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn landlock_read_only_grants_no_workspace_write() {
+    let backend = LandlockBackend;
+    let mut policy = policy(SandboxFilesystem::ReadOnly, SandboxNetwork::Deny);
+    policy.helper_path = Some(std::env::temp_dir().join("oc-sandbox-helper"));
+    let wrapped = backend
+        .wrap(request("/workspace/demo"), &policy)
+        .expect("只读参数");
+    assert!(
+        !wrapped.args.iter().any(|arg| arg == "--write"),
+        "只读模式不应授予写权限：{:?}",
+        wrapped.args
+    );
+}
+
+#[test]
+fn landlock_without_helper_reports_actionable_error() {
+    let backend = LandlockBackend;
+    let mut policy = policy(SandboxFilesystem::WorkspaceWrite, SandboxNetwork::Deny);
+    policy.helper_path = None;
+    let error = backend
+        .wrap(request("/workspace/demo"), &policy)
+        .expect_err("缺少助手必须失败");
+    let message = error.to_string();
+    assert!(message.contains("oc-sandbox-helper"), "实际：{message}");
+    assert!(
+        message.contains("execution.sandbox.helper_path"),
+        "实际：{message}"
+    );
 }
 
 #[test]

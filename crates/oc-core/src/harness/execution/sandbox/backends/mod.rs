@@ -3,9 +3,13 @@
 mod bubblewrap;
 mod container;
 mod firejail;
+mod gvisor;
+mod landlock;
 mod sandbox_exec;
 
 pub use bubblewrap::BubblewrapBackend;
 pub use container::{ContainerBackend, ContainerRuntime};
 pub use firejail::FirejailBackend;
+pub use gvisor::{DEFAULT_GVISOR_RUNTIME, GvisorBackend};
+pub use landlock::LandlockBackend;
 pub use sandbox_exec::SandboxExecBackend;

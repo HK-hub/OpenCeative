@@ -1,0 +1,22 @@
+[package]
+name = "oc-sandbox-native"
+description = "OpenCreative 原生沙箱助手：在进程内应用内核沙箱原语后 exec 目标命令"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "oc-sandbox-helper"
+path = "src/main.rs"
+
+[dependencies]
+thiserror.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+landlock = "=0.4.8"
+
+[lints]
+workspace = true

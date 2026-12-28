@@ -6,7 +6,8 @@ use std::sync::Arc;
 use crate::harness::execution::types::ExecutionEnvironmentError;
 
 use super::backends::{
-    BubblewrapBackend, ContainerBackend, ContainerRuntime, FirejailBackend, SandboxExecBackend,
+    BubblewrapBackend, ContainerBackend, ContainerRuntime, FirejailBackend, GvisorBackend,
+    LandlockBackend, SandboxExecBackend,
 };
 use super::ports::{SandboxBackend, SandboxProbe};
 use super::probe::PathSandboxProbe;
@@ -55,9 +56,11 @@ impl SandboxRegistry {
         let mut registry = Self::empty();
         registry.insert(Arc::new(BubblewrapBackend));
         registry.insert(Arc::new(FirejailBackend));
+        registry.insert(Arc::new(LandlockBackend));
         registry.insert(Arc::new(SandboxExecBackend));
         registry.insert(Arc::new(ContainerBackend::new(ContainerRuntime::Docker)));
         registry.insert(Arc::new(ContainerBackend::new(ContainerRuntime::Podman)));
+        registry.insert(Arc::new(GvisorBackend));
         registry
     }
 

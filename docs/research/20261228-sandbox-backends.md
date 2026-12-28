@@ -97,3 +97,23 @@
 4. 配置：`execution.sandbox.backend`（enum + `auto`）、`execution.sandbox.network`、`execution.sandbox.docker_image`、`execution.sandbox.extra_writable_paths`。
 5. 生效：`execution.environment=sandboxed` 时解析后端；无可用后端 → fail closed 并列出探测结果；`native` 保持零变化。
 6. 测试：各后端参数构造（纯函数）、`auto` 优先级与显式选择、无后端时 fail closed、配置种子与校验、`sandboxed` 下 `run_command` 走包装后的 argv。
+
+## 8. 第二批（2026-12-28）：Landlock、gVisor 与 microVM 边界
+
+用户明确要求「microVM 也需要放开 unsafe/FFI」，据此产出 ADR-0004（唯一例外 crate `crates/oc-sandbox-native`），并落地两项不需要 `unsafe` 的后端：
+
+| 后端 | 机制 | 实现方式 | 能力声明 | 结论 |
+|---|---|---|---|---|
+| `landlock` | Linux Landlock LSM | 新增 `oc-sandbox-native` crate 提供 `oc-sandbox-helper` 助手：进程内 `restrict_self` 后 `exec` 目标命令（`Command::exec`，零 `unsafe`、零 `pre_exec`） | 文件系统隔离=是；网络隔离=否（Landlock ABI v1 不覆盖 TCP） | **已实现** |
+| `gvisor` | gVisor 用户态内核 | `docker run --runtime=runsc`，复用容器后端参数构造 | 进程/文件/网络=是 | **已实现**（依赖宿主安装并注册 runsc） |
+| microVM（Firecracker/Cloud Hypervisor） | 硬件虚拟化 | 需要客户机 agent + vsock + 镜像构建 | — | **不注册后端**：ADR-0004 规定四项前置条件齐备前不得合并，避免半成品 |
+
+网络检索补充（2026-12-28，crates.io 已恢复）：
+
+| 组件 | 版本 | 下载量 | 仓库 | 用途 |
+|---|---|---|---|---|
+| `landlock` | 0.4.8 | 27,246,584 | `landlock-lsm/rust-landlock` | 本批引入（仅 Linux） |
+| `seccompiler` | 0.5.0 | 44,002,299 | `rust-vmm/seccompiler` | 后续 seccomp 后端候选 |
+| `rustix` | 1.1.7 | 1,673,551,672 | `bytecodealliance/rustix` | 后续 syscall 封装候选 |
+
+Landlock 的取舍：只授予「全盘可读 + 工作区/附加根可写」，不尝试模拟网络隔离；需要网络限制时必须叠加 seccomp 或出口代理（下一批）。助手缺失时错误信息必须同时给出期望路径与 `execution.sandbox.helper_path` 配置项。

@@ -62,9 +62,10 @@ pub use driver::{
 };
 pub use error::HarnessError;
 pub use execution::sandbox::{
-    BubblewrapBackend, ContainerBackend, ContainerRuntime, FirejailBackend, PathSandboxProbe,
-    SandboxBackend, SandboxBackendId, SandboxCapabilities, SandboxExecBackend, SandboxFilesystem,
-    SandboxNetwork, SandboxPolicy, SandboxProbe, SandboxRegistry,
+    BubblewrapBackend, ContainerBackend, ContainerRuntime, DEFAULT_GVISOR_RUNTIME, FirejailBackend,
+    GvisorBackend, LandlockBackend, PathSandboxProbe, SandboxBackend, SandboxBackendId,
+    SandboxCapabilities, SandboxExecBackend, SandboxFilesystem, SandboxNetwork, SandboxPolicy,
+    SandboxProbe, SandboxRegistry,
 };
 pub use execution::{
     CancelToken, DEFAULT_PTY_CAPTURE_BYTES, DEFAULT_TERMINAL_COLS, DEFAULT_TERMINAL_ROWS,

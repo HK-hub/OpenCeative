@@ -7,6 +7,7 @@ members = [
     "crates/oc-core",
     "crates/oc-client",
     "crates/oc-cli",
+    "crates/oc-sandbox-native",
     "crates/xtask",
     "plugins/oc-plugin-code",
 ]
@@ -17,6 +18,7 @@ default-members = [
     "crates/oc-core",
     "crates/oc-client",
     "crates/oc-cli",
+    "crates/oc-sandbox-native",
     "crates/xtask",
     "plugins/oc-plugin-code",
 ]

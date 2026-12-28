@@ -13,6 +13,10 @@ pub const KEY_EXECUTION_SANDBOX_CONTAINER_IMAGE: &str = "execution.sandbox.conta
 /// 配置键：沙箱额外可写根（绝对路径列表）。
 pub const KEY_EXECUTION_SANDBOX_EXTRA_WRITABLE_PATHS: &str =
     "execution.sandbox.extra_writable_paths";
+/// 配置键：容器运行时类（如 gVisor 的 runsc）。
+pub const KEY_EXECUTION_SANDBOX_CONTAINER_RUNTIME: &str = "execution.sandbox.container_runtime";
+/// 配置键：原生沙箱助手可执行文件路径。
+pub const KEY_EXECUTION_SANDBOX_HELPER_PATH: &str = "execution.sandbox.helper_path";
 /// 配置键：是否自动压缩上下文。
 pub const KEY_HARNESS_AUTO_COMPACT: &str = "harness.auto_compact";
 /// 配置键：模型默认模型标识。

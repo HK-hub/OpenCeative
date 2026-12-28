@@ -42,7 +42,7 @@
 ## 4. Rust 编码与错误处理
 
 1. 使用仓库固定工具链与 Rust 2024 edition；所有代码必须通过 `rustfmt` 与 `cargo clippy --workspace --all-targets -- -D warnings`。
-2. 普通 crate 必须 `#![forbid(unsafe_code)]`；平台 unsafe 仅允许在经 ADR 批准的独立适配 crate，并附 `// SAFETY:` 证明、Miri 与平台测试。
+2. 普通 crate 必须 `#![forbid(unsafe_code)]`；平台 unsafe 仅允许在经 ADR 批准的独立适配 crate，并附 `// SAFETY:` 证明、Miri 与平台测试。当前唯一批准例外是 `crates/oc-sandbox-native`（ADR-0004：Landlock/seccomp、Windows AppContainer/Job Object、microVM 的 API 与 vsock FFI）；其它 crate 新增 `unsafe` 必须另立 ADR，且不得放宽本条其余约束。
 3. 库代码必须返回 `thiserror` 窄错误；边界层再转换为用户可读错误；禁止无上下文 `unwrap()`/`expect()`/`panic!`，测试代码除外。
 4. 错误信息必须可诊断但不泄密：禁止包含 Secret、Token、Authorization header、Cookie、完整环境变量或用户私密内容。
 5. 异步代码禁止跨 `.await` 持有 `std::sync::Mutex` 守卫；禁止阻塞 Tokio 工作线程，CPU/阻塞 IO 使用 `spawn_blocking`。
