@@ -24,6 +24,7 @@ use crate::domain::models::{
 };
 use crate::harness::memory::{MemoryRetriever, MemoryStore};
 use crate::harness::provider::CostSummary;
+use crate::harness::tasks::{TaskDraft, TaskItem, TaskStatus};
 
 /// 仓储端口异步结果类型。
 pub type RepoFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -240,6 +241,31 @@ pub trait ModelCallRepository: Send + Sync {
     ) -> RepoFuture<'_, Result<Vec<ModelCallRecord>, StoreError>>;
 }
 
+/// 会话任务仓储接口（s12 任务板）。
+pub trait TaskRepository: Send + Sync {
+    /// 在会话内创建任务（初始状态 `pending`）。
+    fn create(
+        &self,
+        session_id: &str,
+        draft: TaskDraft,
+    ) -> RepoFuture<'_, Result<TaskItem, StoreError>>;
+    /// 读取会话内单个任务。
+    fn get(
+        &self,
+        session_id: &str,
+        id: &str,
+    ) -> RepoFuture<'_, Result<Option<TaskItem>, StoreError>>;
+    /// 列出会话全部任务（按创建顺序）。
+    fn list(&self, session_id: &str) -> RepoFuture<'_, Result<Vec<TaskItem>, StoreError>>;
+    /// 更新任务状态；任务不存在返回 `None`。
+    fn update_status(
+        &self,
+        session_id: &str,
+        id: &str,
+        status: TaskStatus,
+    ) -> RepoFuture<'_, Result<Option<TaskItem>, StoreError>>;
+}
+
 /// 仓储集合：由组合根装配，应用层按需注入单个接口或整体使用。
 #[derive(Clone)]
 pub struct Repositories {
@@ -265,6 +291,8 @@ pub struct Repositories {
     pub outbox: Arc<dyn OutboxRepository>,
     /// 审批记录仓储。
     pub approvals: Arc<dyn ApprovalRepository>,
+    /// 会话任务仓储（s12 任务板）。
+    pub tasks: Arc<dyn TaskRepository>,
     /// 模型调用账单仓储。
     pub model_calls: Arc<dyn ModelCallRepository>,
     /// 长期记忆写入仓储。

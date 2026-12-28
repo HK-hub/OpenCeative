@@ -18,6 +18,7 @@ mod project;
 mod run_snapshot;
 mod session;
 mod spill;
+mod task;
 
 pub use approval::SqliteApprovalRepository;
 pub use compaction::SqliteCompactionRepository;
@@ -32,3 +33,4 @@ pub use project::SqliteProjectRepository;
 pub use run_snapshot::SqliteRunSnapshotRepository;
 pub use session::SqliteSessionRepository;
 pub use spill::SqliteSpillRepository;
+pub use task::SqliteTaskRepository;

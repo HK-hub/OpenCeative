@@ -19,7 +19,7 @@ use super::repositories::{
     SqliteControllerLeaseRepository, SqliteEventRepository, SqliteMemoryRetriever,
     SqliteMemoryStore, SqliteMessageRepository, SqliteModelCallRepository, SqliteOutboxRepository,
     SqliteProjectRepository, SqliteRunSnapshotRepository, SqliteSessionRepository,
-    SqliteSpillRepository,
+    SqliteSpillRepository, SqliteTaskRepository,
 };
 
 const SQLITE_MEMORY_URL: &str = "sqlite::memory:";
@@ -114,6 +114,7 @@ fn build_repositories(connection: DatabaseConnection) -> Repositories {
             as Arc<dyn OutboxRepository>,
         memories: Arc::new(SqliteMemoryStore::new(connection.clone())),
         memory_retriever: Arc::new(SqliteMemoryRetriever::new(connection.clone())),
+        tasks: Arc::new(SqliteTaskRepository::new(connection.clone())),
         approvals: Arc::new(SqliteApprovalRepository::new(connection))
             as Arc<dyn ApprovalRepository>,
         model_calls: Arc::new(SqliteModelCallRepository::new(model_call_connection))

@@ -8,8 +8,10 @@ use serde_json::{Value, json};
 
 use crate::harness::web::{WebFetchError, WebFetchRequest, WebFetchResponse, WebFetcher};
 
-use super::contract::{Tool, ToolCapabilities, ToolContext, ToolError, ToolFuture, ToolOutput};
-use super::support::{EXTERNAL_WEB_CONTENT_NOTICE, check_cancelled, parse_arguments};
+use super::super::contract::{
+    Tool, ToolCapabilities, ToolContext, ToolError, ToolFuture, ToolOutput,
+};
+use super::super::support::{EXTERNAL_WEB_CONTENT_NOTICE, check_cancelled, parse_arguments};
 
 #[derive(Debug, Deserialize)]
 struct WebFetchArgs {

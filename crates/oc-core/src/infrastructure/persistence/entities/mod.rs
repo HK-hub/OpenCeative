@@ -17,5 +17,6 @@ pub mod run_snapshot;
 pub mod schema_migration;
 pub mod session;
 pub mod spill;
+pub mod task;
 pub mod tool_call;
 pub mod worktree;

@@ -15,18 +15,17 @@ use super::command::RunCommandTool;
 use super::contract::{Tool, ToolRegistry, ToolSpec};
 use super::delete::DeleteFileTool;
 use super::edit::EditFileTool;
-use super::forget::ForgetTool;
 use super::fs::{StdWorkspaceFs, WorkspaceFs};
 use super::glob::GlobTool;
 use super::grep::GrepTool;
 use super::list::ListDirTool;
 use super::load_skill::LoadSkillTool;
+use super::memory::{ForgetTool, RememberTool};
 use super::move_file::MoveFileTool;
 use super::read::ReadFileTool;
-use super::remember::RememberTool;
+use super::tasks::{TaskCreateTool, TaskGetTool, TaskListTool, TaskUpdateTool};
 use super::todo::TodoWriteTool;
-use super::web_fetch::WebFetchTool;
-use super::web_search::WebSearchTool;
+use super::web::{WebFetchTool, WebSearchTool};
 use super::write::WriteFileTool;
 
 /// 内置工具装配依赖：文件系统、搜索与 Web 端口均通过端口注入。
@@ -44,6 +43,8 @@ pub struct BuiltinToolDeps {
     pub memory: Option<Arc<dyn MemoryStore>>,
     /// 技能目录端口；为空时不注册 load_skill 工具。
     pub skills: Option<Arc<dyn SkillCatalog>>,
+    /// 会话任务仓储；为空时不注册 task_* 工具。
+    pub tasks: Option<Arc<dyn crate::domain::repositories::TaskRepository>>,
 }
 
 impl Default for BuiltinToolDeps {
@@ -55,6 +56,7 @@ impl Default for BuiltinToolDeps {
             web_search: Arc::new(CompositeWebSearchBackend::builtin()),
             memory: None,
             skills: None,
+            tasks: None,
         }
     }
 }
@@ -94,6 +96,7 @@ impl InMemoryToolRegistry {
             web_search,
             memory,
             skills,
+            tasks,
         } = deps;
         let mut tools: Vec<Arc<dyn Tool>> = vec![
             Arc::new(ReadFileTool::new(Arc::clone(&fs))),
@@ -115,6 +118,12 @@ impl InMemoryToolRegistry {
         }
         if let Some(catalog) = skills {
             tools.push(Arc::new(LoadSkillTool::new(catalog)));
+        }
+        if let Some(repository) = tasks {
+            tools.push(Arc::new(TaskCreateTool::new(Arc::clone(&repository))));
+            tools.push(Arc::new(TaskGetTool::new(Arc::clone(&repository))));
+            tools.push(Arc::new(TaskUpdateTool::new(Arc::clone(&repository))));
+            tools.push(Arc::new(TaskListTool::new(repository)));
         }
         for tool in tools {
             ToolRegistry::register(&registry, tool);

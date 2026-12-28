@@ -14,6 +14,7 @@ mod model_call;
 mod project;
 mod run_snapshot;
 mod session;
+mod task;
 
 pub(crate) use approval::{approval_to_domain, approval_to_model};
 pub(crate) use common::{to_i64, to_u64};
@@ -28,3 +29,4 @@ pub(crate) use model_call::{model_call_to_domain, model_call_to_model};
 pub(crate) use project::project_to_domain;
 pub(crate) use run_snapshot::{run_snapshot_to_domain, run_snapshot_to_model};
 pub(crate) use session::session_to_domain;
+pub(crate) use task::{task_to_domain, task_to_model};

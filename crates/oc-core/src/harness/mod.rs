@@ -24,6 +24,7 @@ pub mod provider;
 pub mod search;
 pub mod settings;
 pub mod skills;
+pub mod tasks;
 pub mod telemetry;
 pub mod terminal;
 pub mod tool_executor;
@@ -132,6 +133,10 @@ pub use settings::{HarnessSettings, HarnessSettingsError};
 pub use skills::{
     FileSkillCatalog, SKILL_INDEX_HEADER, SkillCatalog, SkillDocument, SkillError,
     SkillIndexFragment, SkillMetadata, SkillRoot, SkillScope, SkillSettings, render_skill_index,
+};
+pub use tasks::{
+    TaskDraft, TaskError, TaskItem, TaskStatus, ensure_dependencies_exist, ensure_transition,
+    validate_draft,
 };
 pub use telemetry::{
     FinishedSpan, HistogramSample, InMemoryTelemetry, NoopTelemetry, SpanAttributes, SpanHandle,

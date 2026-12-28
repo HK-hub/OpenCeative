@@ -6,8 +6,8 @@ use oc_protocol::{ApprovalRisk, tools as tool_names};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::contract::{Tool, ToolContext, ToolError, ToolFuture, ToolOutput};
-use super::support::{check_cancelled, parse_arguments};
+use super::super::contract::{Tool, ToolContext, ToolError, ToolFuture, ToolOutput};
+use super::super::support::{check_cancelled, parse_arguments};
 use crate::harness::memory::{
     MemoryDraft, MemoryKind, MemoryScope, MemorySource, MemoryStore, MemoryTrust,
     MemoryWritePolicy, SecretMemoryPolicy, USER_SCOPE_ID,

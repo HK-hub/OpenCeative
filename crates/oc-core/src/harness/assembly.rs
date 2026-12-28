@@ -167,6 +167,7 @@ impl Harness {
             BuiltinToolDeps {
                 memory: Some(Arc::clone(&repositories.memories)),
                 skills,
+                tasks: Some(Arc::clone(&repositories.tasks)),
                 ..BuiltinToolDeps::default()
             },
         ));

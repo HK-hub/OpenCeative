@@ -94,6 +94,14 @@ pub mod tools {
     pub const FORGET: &str = "forget";
     /// 按名称加载 Skill 完整指令（渐进式披露第二层）。
     pub const LOAD_SKILL: &str = "load_skill";
+    /// 创建一条会话任务（可带依赖）。
+    pub const TASK_CREATE: &str = "task_create";
+    /// 更新任务状态。
+    pub const TASK_UPDATE: &str = "task_update";
+    /// 列出会话任务。
+    pub const TASK_LIST: &str = "task_list";
+    /// 读取单条任务详情。
+    pub const TASK_GET: &str = "task_get";
 }
 
 /// 协议暴露的稳定 JSON-RPC 方法名。

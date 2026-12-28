@@ -21,7 +21,7 @@
 2. 单个生产 `.rs` 文件不得超过 400 行（目标 ≤ 300 行）；单个测试文件不得超过 500 行。超限必须在继续修改前拆分为目录模块，`mod.rs` 只做模块说明、`mod` 声明与 re-export。
 3. 单个函数/方法体（不含签名与文档注释）不得超过 50 行；控制流嵌套不得超过 4 层；参数不得超过 5 个，超出必须改为请求/配置结构体。超限必须抽取私有辅助函数或类型。
 4. 一个 `.rs` 文件只能包含一个主要组件、算法或适配器；禁止在同一文件混放多个内置工具、多个 Provider 协议实现、多个独立算法或多个不相关处理器。
-5. 内置工具必须按“一工具一目录”组织：`crates/oc-core/src/harness/tools/<tool>/mod.rs` 实现 `Tool`，参数与辅助逻辑按需拆分为同目录文件；共享辅助只能放 `tools/support/`；新工具必须在 `tools/registry.rs` 注册。禁止把多个工具放回同一个 `tools.rs`。
+5. 内置工具按**功能类别**组织：`crates/oc-core/src/harness/tools/<category>/` 下按“一工具一文件”放具体实现（如 `tasks/{create,get,update,list}.rs`、`memory/{remember,forget}.rs`、`web/{fetch,search}.rs`），类别入口 `mod.rs` 只做模块声明与 re-export；只有一个工具的类别可用 `tools/<tool>/mod.rs`。共享辅助只能放 `tools/support/`；新工具必须在 `tools/registry.rs` 注册。禁止把同一类别的多个工具各自提升为 `tools/` 顶层目录，也禁止把多个工具塞回同一个文件。
 6. 所有 Harness 组件必须按领域建目录，例如 `harness/provider/`、`harness/policy/`、`harness/driver/`、`harness/execution/`、`harness/compaction/`、`harness/mcp/`、`harness/search/`、`harness/tool_executor/`；目录内按职责拆分为 `mod.rs`（导出/装配）、`ports.rs`/`types.rs`（契约与 DTO）、具体实现或算法文件。
 7. 组合根只负责装配与注入；具体适配器与算法不得被上层直接实例化或跨层引用。
 8. 新增模块优先使用目录 + `mod.rs`；禁止为省事把多个子组件塞进单文件。存量超限文件必须在下次修改时拆分到限值内，禁止新增超限文件。

@@ -10,6 +10,7 @@ mod core;
 mod memory;
 mod run_state;
 mod runtime;
+mod task;
 
 use sea_orm::DatabaseTransaction;
 
@@ -25,5 +26,6 @@ pub(super) async fn migrate(tx: &DatabaseTransaction) -> Result<(), StoreError> 
     runtime::create(tx).await?;
     config::create(tx).await?;
     run_state::create(tx).await?;
+    task::create(tx).await?;
     seed_configs(tx, baseline_seeds()).await
 }

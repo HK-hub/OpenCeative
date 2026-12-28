@@ -11,5 +11,6 @@ mod provider_resilience;
 mod provider_transport;
 mod pty_queries;
 mod sandbox;
+mod tasks;
 mod terminal_shell;
 mod tool_scheduling;
