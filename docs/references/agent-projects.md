@@ -9,9 +9,21 @@ pwsh ./scripts/sync-agent-references.ps1
 pwsh ./scripts/sync-agent-references.ps1 -Update
 ```
 
+## 参考集变更记录
+
+| 日期 | 变更 | 理由 |
+|---|---|---|
+| 2026-12-28 | 移出 `goose`（`aaif-goose/goose`） | 不属于主流 Agent 生态；按维护者判断降低调研权重，避免占用全量调研成本 |
+| 2026-12-28 | 新增 `grok-build`（`xai-org/grok-build`，`2bdd1d6a6369`） | Rust 全栈 Agent，权限规则/沙箱/egress/PTY/MCP/ACP 分 crate，与本项目技术栈直接可比 |
+| 2026-12-28 | 新增 `minimax-code`（`MiniMax-AI/minimax-code`，`83d6ef829e74`） | TS Agentic Harness，TUI/CLI/SDK/ACP 多端、SQLite 工作状态、上下文压缩与 QuickJS 工具编排 |
+
+历史调研文档（`docs/research/2026MMDD-*.md`）中出现的 `references/goose` 证据属于当时的快照记录，仅作历史留存；再次使用前必须重新核对现行 `references/` 中对应项目或外部最新源码，不得直接把旧 Goose 结论套用到新方案。
+
+`references/goose` 若仍存在于本机，只是历史残留目录，不再由 `scripts/sync-agent-references.ps1` 管理，也不参与任何“全量参考调研”。需要清理时可手工执行：`Remove-Item -LiteralPath .\references\goose -Recurse -Force`。
+
 ## 项目快照
 
-快照日期：2026-12-24。各目录为 `--depth 1` 浅克隆；提交号仅代表该次调研快照，使用前可运行 `-Update` 获取最新提交并同步更新本表。
+快照日期：2026-12-24；2026-12-28 移出 `goose`（非主流，已从参考集合移除）、新增 `grok-build` 与 `minimax-code`。各目录为 `--depth 1` 浅克隆；提交号仅代表该次调研快照，使用前可运行 `-Update` 获取最新提交并同步更新本表。
 
 | 本地目录 | 仓库 | 快照提交 | 重点研究 |
 |---|---|---|---|
@@ -20,8 +32,9 @@ pwsh ./scripts/sync-agent-references.ps1 -Update
 | `references/openclaude` | `Twigpine/openclaude` | `02223d95c6c8` | 终端 Agent 交互、Provider/插件/会话设计 |
 | `references/deepseek-harness` | `deepseek-ai/deepseek-harness` | `e018ed8b99ec` | Harness 架构、插件、上下文与 Agent 循环 |
 | `references/rig` | `0xPlaygrounds/rig` | `96958b725c2c` | AgentRun 状态机、Provider 目录、ticket、插件与回放 |
+| `references/grok-build` | `xai-org/grok-build` | `2bdd1d6a6369` | Rust CLI/TUI、Agent 运行时、沙箱与权限规则、MCP、ACP、PTY 与终端 |
+| `references/minimax-code` | `MiniMax-AI/minimax-code` | `83d6ef829e74` | TS Agentic Harness、TUI/CLI/SDK/ACP、SQLite 工作状态、上下文压缩与 QuickJS 工具编排 |
 | `references/pi` | `earendil-works/pi` | `a6f957f279b5` | 最小 Harness、TUI、RPC、扩展、会话树与压缩 |
-| `references/goose` | `aaif-goose/goose` | `bdaead165409` | Rust 核心、MCP/ACP、权限、桌面端协作 |
 | `references/gemini-cli` | `google-gemini/gemini-cli` | `65067659da4d` | CLI/TUI、扩展、MCP、配置与认证 |
 | `references/aider` | `Aider-AI/aider` | `5dc9490bb35f` | Repo map、编辑格式、Git 集成与终端体验 |
 | `references/cline` | `cline/cline` | `9989d14323e8` | IDE Agent、工具审批、任务状态、检查点 |

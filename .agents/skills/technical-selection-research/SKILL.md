@@ -12,7 +12,7 @@ description: 当任务涉及新增或修改任何模块、组件、工具、算�
 1. **先调研后编码**：未产出 `docs/research/YYYYMMDD-主题.md`、完成用户选项确认（或记录无法询问原因）前，禁止编码、禁止写死方案、禁止引入依赖。
 2. **本地全量覆盖**：必须检查 `references/` 下全部参考 Agent，不得只挑 2～3 个方便的项目；不相关项目也逐项写排除理由与检查路径。
 3. **必须实际网络检索**：禁止只依赖本地 clone、旧调研记录或模型记忆。必须搜索并打开关键来源，记录检索词、日期、URL、版本/提交/发布日期。
-4. **必须查外部 Agent**：除本地 `references/` 外，至少选择 3 个与主题直接相关的项目做源码/官方文档对比，越多越好；候选池包括 AgentScope、rig-core、LangGraph、AutoGen/Microsoft Agent Framework、Semantic Kernel、OpenAI Agents SDK、PydanticAI、Mastra、CrewAI、LlamaIndex、Haystack。所有候选权重相同，不得把 AgentScope 设为强制项或默认排除项；每次按主题选择并记录排除理由。
+4. **必须查外部 Agent**：除本地 `references/` 外，至少选择 3 个与主题直接相关的项目做源码/官方文档对比，越多越好；候选池按默认精读优先级列举为 rig-core（架构抽象与 Ports/Adapters 主题默认首读）、AgentScope、LangGraph、AutoGen/Microsoft Agent Framework、Semantic Kernel、OpenAI Agents SDK、PydanticAI、Mastra、CrewAI、LlamaIndex、Haystack。顺序不代表权重，所有候选权重相同；不得把 AgentScope 设为强制项或默认排除项，也不得把 rig-core 设为唯一必选项；每次按主题选择并记录排除理由。
 5. **必须查理论与论文**：架构/算法/状态机/上下文/压缩/记忆/调度/评测/安全/交互设计至少引用 2 个一手论文/标准/权威工程来源，并写清落地映射与不适用边界；纯工程集成至少 1 个官方规范/权威报告并说明理论维度不适用原因。
 6. **复用优先**：参考 Agent 已验证组件/SDK/算法 > 官方 SDK/规范 > 高 star、持续维护、生产采用的成熟开源组件 > 轻量端口适配 > 自研。禁止在存在成熟方案时从零实现通用能力。
 7. **用户选项确认**：给出 2～4 个真实选项与推荐，使用 ask-user-question 工具确认；未确认前不得进入实现（无法使用工具时记录原因并按推荐方案实施）。

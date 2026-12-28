@@ -14,7 +14,7 @@
 |---|---|---|---|
 | Codex | `agent/control`、roles、message board host/client、spawn/residency | 受控 spawn、消息邮箱、角色、预算、可中断 | 成员是受控实体；消息与生命周期有边界 |
 | OpenCode | CLI/TUI subagents、session/runner 多会话 | 子代理会话、父会话关联、事件流 | 子代理应共享 Runner/事件/存储模型 |
-| Goose | `subagent_execution_tool`、session state machine、recipe | 工具化子代理执行与通知 | 子代理调用可作为工具操作并通知父会话 |
+| Grok Build | `xai-grok-subagent-resolution` 独立 crate | 子代理解析与父会话上下文隔离 | 把“子代理选择/解析”从 loop 与工具体中拆出，作为独立可替换策略 |
 | DeepSeek Harness | `subagent`（provider registry + delegation tools）、`team`（shared task board + tools）、`plan` | 任务板共享、委派、计划协作 | 任务板与消息/委派分离；capability seam |
 | Anthropic multi-agent 实践 | orchestrator-workers / 并行研究子代理 | 并行探索/压缩结果，成本显著更高 | 仅在可并行、可分解任务使用；必须预算控制 |
 | rig | native subagents（task cwd/worktree） | 每个子代理可绑定 worktree | 工作区隔离与并行开发结合 |

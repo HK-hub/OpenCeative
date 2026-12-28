@@ -63,7 +63,7 @@
 - 依赖统一在 workspace `Cargo.toml` 固定版本；升级单独提交并跑全量回归；禁止把第三方源码复制进产品（见 `docs/rules/reference-research.md`）。
 - 示例：MCP 采用官方 `rmcp` 3.17.0 承担 Legacy/2026-07-28 双代握手、标准 HTTP 头、MRTR、stdio 与 Streamable HTTP 传输；本项目只实现配置映射、会话缓存、错误分类与 `ToolRegistry` 适配，见 `docs/research/20261225-mcp-dual-era.md`。
 - 示例：Provider 限流复用 `governor 0.10.4` 的 GCRA keyed 令牌桶，熔断复用 `atomic-circuit-breaker 16.0.0` 的锁自由状态机与半开探测门控；本项目只保留 `RateLimiter`/`CircuitBreaker` 端口、时钟映射、错误分类、配置与装饰器编排，见 `docs/research/20261225-provider-resilience-cost.md`。
-- 示例：Retry-After HTTP-date 解析复用 Codex/Rig 已验证的 `httpdate 1.0.3`，Token 估算与缓存复用 Goose 已验证的 `tiktoken-rs 0.12.1` + `lru 0.19.2`；参考 Agent 未使用通用 Rust 限流/熔断 crate，因此 `governor`/`atomic-circuit-breaker` 的选型差异、候选对比与不选原因均已留痕。
+- 示例：Retry-After HTTP-date 解析复用 Codex/Rig 已验证的 `httpdate 1.0.3`，Token 估算与缓存复用 `tiktoken-rs 0.12.1` + `lru 0.19.2`（OpenClaude 使用同族 `js-tiktoken`、Cline 使用 `tiktoken`）；参考 Agent 未使用通用 Rust 限流/熔断 crate，因此 `governor`/`atomic-circuit-breaker` 的选型差异、候选对比与不选原因均已留痕。
 
 ## 异步与并发
 

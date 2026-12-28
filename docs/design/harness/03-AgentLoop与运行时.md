@@ -15,7 +15,7 @@
 | rig | `AgentRun::next_step()` 纯状态机 + driver | run 可序列化，跨版本不保证 | State Machine + Driver + Ticket | 采用状态机与 ticket；定义自己的版本与恢复策略 |
 | OpenCode | `SessionRunner` drain/step/attempt，Outcome 驱动 | 快照、队列、重试与溢出恢复 | Outcome ADT + Effect Services | 采用 Outcome 分类与恢复分支；拒绝 Effect 绑定 |
 | Pi | `agentLoop` 事件流 + `agent-loop.ts` | 消息/compaction 持久化 | Event Stream + Hook | 采用事件流与钩子；拒绝把存储混入 loop |
-| Goose | `StateMachine` 组合 `Operation`/`Inference` + effects | effect handler 可替换 | Step Pipeline + Effects | 采用显式步骤/副作用；控制抽象层数 |
+| Grok Build | `xai-chat-state` actor 持有会话状态 + `xai-agent-lifecycle` 管理生命周期，采样与工具调用以事件流推进 | `xai-grok-session-events` + crash handler | Actor + Event Stream + Lifecycle | 采用“状态 actor 与生命周期分离”；拒绝把 actor 运行时引入 Core 纯状态机 |
 | DeepSeek Harness | `dsh-agent-loop` 可替换；agent 服务独立 | session 数据面独立 | Capability Seam | 采用可替换 loop 与依赖注入 |
 | Codex | agent host/control 协调 + turn 状态 | rollout/state | Orchestrator + Policy | 采用 turn/并发控制；拒绝大而全控制面 |
 

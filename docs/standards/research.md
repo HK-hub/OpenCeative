@@ -21,7 +21,7 @@
 
 默认遍历 `references/` 全部项目（以 `scripts/agent-references.json` 与 `docs/references/agent-projects.md` 为准）：
 
-- 14 个本地快照：Codex、OpenCode、OpenClaude、DeepSeek Harness、Rig、Pi、Goose、Gemini CLI、Aider、Cline、OpenHands、Claude Code、Qwen Code、Crush。
+- 15 个本地快照：Codex、OpenCode、OpenClaude、DeepSeek Harness、Rig、Grok Build、MiniMax Code、Pi、Gemini CLI、Aider、Cline、OpenHands、Claude Code、Qwen Code、Crush。
 - 每个项目记录提交号、证据路径、机制/模式/算法/依赖/测试、可借鉴项与不适用项。
 - 不相关项目逐项写明“已检查，无对应实现/不适配”的原因与检查路径，禁止静默跳过。
 
@@ -31,9 +31,9 @@
 
 1. **官方文档与规范**：协议规范、SDK 文档、Schema、迁移指南、官方安全公告、定价/配额/弃用说明。
 2. **代码与发布记录**：高 star 仓库源码、releases/tags、commit 活跃度、issue/PR、CI、许可证、依赖清单、安全公告。
-3. **外部 Agent 框架**：本地 `references/` 之外至少选择 3 个与主题直接相关的项目做文档/源码级对比，越多越好；以下候选权重相同，按主题选择并记录排除理由：
+3. **外部 Agent 框架**：本地 `references/` 之外至少选择 3 个与主题直接相关的项目做文档/源码级对比，越多越好；以下候选权重相同（列举顺序仅表示默认精读优先级），按主题选择并记录排除理由：
+   - rig / rig-core（同时核对本地 `references/rig` 与最新版本；架构抽象、Ports/Adapters、AgentRun 状态机主题默认首读）
    - AgentScope（`agentscope-ai/agentscope`；arXiv:2402.14034、2508.16279；每次核对最新 commit）
-   - rig / rig-core（同时核对本地 `references/rig` 与最新版本）
    - LangGraph / LangChain
    - AutoGen / Microsoft Agent Framework
    - Semantic Kernel

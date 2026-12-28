@@ -13,7 +13,7 @@
 | 项目 | MCP/ACP 实现 | 架构模式 | 启示 |
 |---|---|---|---|
 | Codex | `codex-mcp`/`rmcp-client` + app-server MCP；`agent-message-board-mcp` | 客户端连接池、stdio/HTTP transport、应用协议分离 | 工具发现/调用/授权统一进入工具管线；协议层独立 |
-| Goose | `goose-mcp`、`oi-kit-agent::mcp`、`goose-acp`、桌面通过 ACP 驱动 | MCP 扩展 + ACP 作为宿主边界 | 桌面/外部宿主通过稳定协议驱动 Core，而非链接内部 |
+| Grok Build | `xai-grok-mcp`（独立 crate，隔离 `rmcp` + `reqwest 0.13` 依赖与 OAuth 凭据库）+ `xai-acp-lib` | 依赖隔离 + 协议边界分层 | 用独立 crate 把 MCP 依赖版本与凭据存储隔离，避免污染主工作区依赖图；ACP 复用独立库 |
 | Pi | `packages/mcp`（client/config/transport/oauth/result-schema/output-limit） | 配置驱动、OAuth、输出限制 | MCP 需要认证/输出限额/结果 schema 校验 |
 | OpenCode | MCP 命令/客户端、MCP apps | 多客户端 server + MCP | MCP 是工具来源之一，不绕过权限 |
 | DeepSeek Harness | `mcp`、`acp`、`sdk` 独立包；`sdk` 为 JSON-RPC | 能力族与协议适配分层 | 把 SDK/ACP/MCP 分别做成独立边界 |

@@ -30,16 +30,22 @@
     "focus": "AgentRun 状态机、Provider 目录、ticket、插件与回放"
   },
   {
+    "name": "grok-build",
+    "repository": "xai-org/grok-build",
+    "branch": "main",
+    "focus": "Rust CLI/TUI、Agent 运行时、沙箱与权限规则、MCP、ACP、PTY 与终端"
+  },
+  {
+    "name": "minimax-code",
+    "repository": "MiniMax-AI/minimax-code",
+    "branch": "main",
+    "focus": "TS Agentic Harness、TUI/CLI/SDK/ACP、SQLite 工作状态、上下文压缩与 QuickJS 工具编排"
+  },
+  {
     "name": "pi",
     "repository": "earendil-works/pi",
     "branch": "main",
     "focus": "最小 Harness、TUI、RPC、扩展、会话树与压缩"
-  },
-  {
-    "name": "goose",
-    "repository": "aaif-goose/goose",
-    "branch": "main",
-    "focus": "Rust 核心、MCP/ACP、权限、桌面端协作"
   },
   {
     "name": "gemini-cli",

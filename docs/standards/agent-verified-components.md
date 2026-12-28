@@ -2,31 +2,32 @@
 
 本清单是 `AGENTS.md` 第 9、10 节的落地索引：做技术选型时先执行项目 Skill `technical-selection-research`，查参考 Agent 是否已经使用同类组件/SDK/依赖/算法，并必须通过网络检索核对最新版本、外部 Agent 框架、官方文档、安全公告与前沿论文；参考 Agent 有生产验证时优先复用，不再按个人偏好另写一套。本清单与本地快照都会过期，只作为调研起点，不替代每次实施重新检索与 `docs/research/` 对比。
 
-## 1. Rust 组件（Codex / Rig / Goose / OpenCode Rust）
+## 1. Rust 组件（Codex / Rig / Grok Build / OpenCode Rust）
 
-证据快照（2026-12-25）：Codex `c38deaa`、Rig `96958b7`、Goose `bdaead1`、OpenCode `b12e47f1`。
+证据快照（2026-12-28）：Codex `c38deaa`、Rig `96958b7`、Grok Build `2bdd1d6`、MiniMax Code `83d6ef8`、OpenCode `b12e47f1`。
 
 | 能力 | 参考 Agent 证据 | 已验证组件/版本 | 本项目采用 | 备注 |
 |---|---|---|---|---|
-| 异步运行时 | Codex `codex-rs/Cargo.toml`；Rig `Cargo.toml`；Goose `Cargo.toml` | `tokio 1` | `tokio =1.54.1` | Core 与本地传输统一 |
-| HTTP 客户端 | Codex `codex-rs/Cargo.toml:498`；Rig `:354`；Goose `:54` | `reqwest`（0.12 / 0.13） | `reqwest =0.12.28` | 复用连接池、TLS、流式响应；自定义 SSRF resolver 属于领域安全边界 |
-| 序列化/Schema | Codex `:508,:511`；Rig `:364,:365`；Goose `:56,:57` | `serde`、`serde_json`、`schemars` | 已采用 | 协议类型唯一事实源 |
-| CLI | Codex `:394`；Goose `:36`；Goose `crates/goose/Cargo.toml:142` | `clap 4` | `clap =4.6.7` | |
-| 结构化日志/遥测 | Codex `:574`；Rig `:405`；Goose `:68` | `tracing 0.1` | `tracing =0.1.44` | OTel 适配后续接入 |
-| MCP SDK | Codex `:499`；Rig `:357`；Goose `:21`；OpenCode 使用官方 TS SDK | `rmcp 3.x`（TS 为 `@modelcontextprotocol/sdk`） | `rmcp =3.17.0` | 复用官方握手、传输、MRTR |
-| JSON Schema 校验 | Goose `crates/goose/Cargo.toml:133` | `jsonschema` | `jsonschema =0.67.0` | |
+| 异步运行时 | Codex `codex-rs/Cargo.toml`；Rig `Cargo.toml`；Grok Build `Cargo.toml:290` | `tokio 1` | `tokio =1.54.1` | Core 与本地传输统一 |
+| HTTP 客户端 | Codex `codex-rs/Cargo.toml:498`；Rig `:354`；Grok Build `Cargo.toml:247` | `reqwest`（0.12 / 0.13） | `reqwest =0.12.28` | 复用连接池、TLS、流式响应；自定义 SSRF resolver 属于领域安全边界 |
+| 序列化/Schema | Codex `:508,:511`；Rig `:364,:365`；Grok Build `Cargo.toml:259-263` | `serde`、`serde_json`、`schemars` | 已采用 | 协议类型唯一事实源 |
+| CLI | Codex `:394`；Grok Build `Cargo.toml:150` | `clap 4` | `clap =4.6.7` | |
+| 结构化日志/遥测 | Codex `:574`；Rig `:405`；Grok Build `Cargo.toml:302-304` | `tracing 0.1` | `tracing =0.1.44` | OTel 适配后续接入 |
+| MCP SDK | Codex `:499`；Rig `:357`；Grok Build `crates/codegen/xai-grok-mcp/Cargo.toml:10`；OpenCode 使用官方 TS SDK | `rmcp 3.x`（TS 为 `@modelcontextprotocol/sdk`） | `rmcp =3.17.0` | 复用官方握手、传输、MRTR |
+| JSON Schema 校验 | Grok Build `Cargo.toml:202` | `jsonschema` | `jsonschema =0.67.0` | |
 | PTY | Codex `:476`；OpenCode `packages/process-daemon/Cargo.toml:16`；Cline 桌面示例 `Cargo.toml:18` | `portable-pty 0.9.0` | `portable-pty =0.9.0` | Codex 另做 Job Object 加固，后续 ADR |
 | 终端解析/VT | Codex `:597`（0.16.2）；Rig `:414`（0.18.1） | `vt100` | `vt100 =0.18.1` | 无头 PTY 查询应答 |
-| PATH 可执行发现 | Codex `:601`；Goose `:75`；DeepSeek/OpenClaude 等价实现 | `which 8` | `which =8.0.7` | shell 固定路径策略由 `SystemShellResolver` 补充 |
-| 忽略规则/文件遍历 | Codex `:440`；Rig `:319`；Goose `:44` | `ignore 0.4` | `ignore =0.4.35` | grep/glob 复用 ripgrep 生态 |
+| PATH 可执行发现 | Codex `:601`；Grok Build `Cargo.toml:322`；DeepSeek/OpenClaude 等价实现 | `which 8` | `which =8.0.7` | shell 固定路径策略由 `SystemShellResolver` 补充 |
+| 忽略规则/文件遍历 | Codex `:440`；Rig `:319`；Grok Build `Cargo.toml:195` | `ignore 0.4` | `ignore =0.4.35` | grep/glob 复用 ripgrep 生态 |
 | Retry-After HTTP-date | Codex `:432`（`httpdate 1.0.3`）；Rig `:316`（`httpdate 1`） | `httpdate` | `httpdate =1.0.3` | 支持 HTTP-date + `x-ms-retry-after-ms` |
-| Token 估算 | Goose `crates/goose/Cargo.toml:140`（`tiktoken-rs 0.12`）；OpenClaude/Cline 使用 `js-tiktoken`/`tiktoken` | `tiktoken-rs` | `tiktoken-rs =0.12.1` + `lru =0.19.2` | 使用 Goose 同款 `o200k_base` 与有界缓存 |
-| Prompt Cache 前缀指纹 | Rig `test-support/rig-test-support/src/cache_prefix.rs`；Goose `cache_semantics.rs`；Pi `openai-responses-prompt-cache.test.ts` | `ring 0.17.14` SHA-256（已有依赖） | `DefaultPromptCacheStrategy` | `opencreative:` + 16 字节 hex，45 字符；不新增依赖 |
-| 缓存 | Codex `:458`（`lru 0.18`）；Goose `:50`（`lru 0.19`） | `lru` | `lru =0.19.2` | 仅用于 Token 估算缓存 |
-| SQLite/ORM | Codex `:534`、Rig `:381`、Goose `crates/goose/Cargo.toml:174` 使用 `sqlx`；Rig `:361` 使用 `rusqlite` | `sqlx`（SeaORM 底层） | `sea-orm =2.0.4` | **有意分歧**：按 ADR-0003 用 SeaORM 统一实体/仓储/迁移；底层仍复用 `sqlx-sqlite` |
-| 重试/退避 | Codex `async-utils/src/backoff.rs`；Goose `crates/oi-kit-provider-types/src/retry.rs`；Rig `provider_response.rs`；DeepSeek `retryIntervalsMs` | 领域策略 + `httpdate` | `RetryPolicy`/`ExponentialBackoffRetry` + `httpdate` | 未发现通用 Rust 重试 crate 能同时覆盖 Provider 分类与 Retry-After 截断 |
-| 限流 | OpenCode `packages/core/src/websearch.ts` cooldown map；DeepSeek retry intervals；Codex/Goose 无通用 Rust 限流 crate | 领域状态 + 高 star 组件 | `governor 0.10.4`（GCRA keyed） | 参考 Agent 均按 Provider 语义自管 cooldown；本项目用高 star GCRA 实现 keyed 限流 |
-| 熔断 | OpenCode per-provider cooldown；Codex/Goose/Pi 只有重试/延迟上限，无通用 Rust 熔断 crate | 领域状态机 | `atomic-circuit-breaker 16.0.0` | 参考 Agent 未使用通用熔断 crate；本项目选择锁自由状态机并记录候选对比 |
+| Token 估算 | OpenClaude `src/context/repoMap/tokenize.ts`（`js-tiktoken 1.0.21` `cl100k_base`）；Cline evals 使用 `tiktoken` | `tiktoken-rs` | `tiktoken-rs =0.12.1` + `lru =0.19.2` | 同族 tiktoken 编码与有界缓存；上游 BPE 数据不重写 |
+| Prompt Cache 前缀指纹 | Rig `test-support/rig-test-support/src/cache_prefix.rs`；Pi `openai-responses-prompt-cache.test.ts`；MiniMax Code 缓存友好压缩 | `ring 0.17.14` SHA-256（已有依赖） | `DefaultPromptCacheStrategy` | `opencreative:` + 16 字节 hex，45 字符；不新增依赖 |
+| 精确 Token 计数 | OpenClaude `src/services/tokenEstimation.ts:131-230`（Anthropic SDK `beta.messages.countTokens` → `/v1/messages/count_tokens`，Bedrock `CountTokensCommand`，失败回退 `js-tiktoken`/char 估算）；Grok Build `crates/common/xai-grok-compaction/src/token.rs`（`ItemTokenCounter` 端口，引擎不内建计数策略，grok-build 侧 bytes/4、Grok chat 侧真实 tokenizer）；PydanticAI Anthropic `count_tokens`；AgentScope `Model.count_tokens` | `tiktoken-rs 0.12.1` + Provider 官方 API | `ChatProvider::count_tokens` / `ContextBudgetPlanner` / `TokenEstimator` 端口 | OpenAI 本地 tiktoken；Anthropic 官方 count_tokens；失败回退 estimator；计数策略由端口注入而非写死 |
+| 缓存 | Codex `:458`（`lru 0.18`）；Grok Build `xai-grok-memory` 使用内存缓存 | `lru` | `lru =0.19.2` | 仅用于 Token 估算缓存 |
+| SQLite/ORM | Codex `:534`、Rig `:381` 使用 `sqlx`；Rig `:361` 使用 `rusqlite`；MiniMax Code `packages/local-runtime` SQLite 工作状态 | `sqlx`（SeaORM 底层） | `sea-orm =2.0.4` | **有意分歧**：按 ADR-0003 用 SeaORM 统一实体/仓储/迁移；底层仍复用 `sqlx-sqlite` |
+| 重试/退避 | Codex `async-utils/src/backoff.rs`；Rig `provider_response.rs`；Grok Build 使用 `tokio-retry 0.3`；DeepSeek `retryIntervalsMs` | 领域策略 + `httpdate` | `RetryPolicy`/`ExponentialBackoffRetry` + `httpdate` | 未发现通用 Rust 重试 crate 能同时覆盖 Provider 分类与 Retry-After 截断 |
+| 限流 | OpenCode `packages/core/src/websearch.ts` cooldown map；DeepSeek retry intervals；Codex/Grok Build 无通用 Rust 限流 crate | 领域状态 + 高 star 组件 | `governor 0.10.4`（GCRA keyed） | 参考 Agent 均按 Provider 语义自管 cooldown；本项目用高 star GCRA 实现 keyed 限流 |
+| 熔断 | OpenCode per-provider cooldown；Codex/Pi/Grok Build 只有重试/延迟上限，无通用 Rust 熔断 crate | 领域状态机 | `atomic-circuit-breaker 16.0.0` | 参考 Agent 未使用通用熔断 crate；本项目选择锁自由状态机并记录候选对比 |
 | 成本/账单 | Pi `packages/ai/src/telemetry.ts`；OpenClaude `usage/ledger.ts`/`modelCost.ts`；Crush `stats.sql.go`；Cline pricing 元数据；Claude Code 估算价 | 领域计价/累计 + SeaORM 持久化 | `CostCalculator` + 异步 `CostLedger` + `model_calls` 仓储（micro-USD） | 无跨 Agent 通用计费 crate；沿用 provider-reported usage + 目录定价分离，预算硬限制由领域 `BudgetManager` 执行 |
 | Cassette 录制/回放 | Rig `rig-cassette`（HTTP/effect-log）+ `serde_yaml`/`axum`；Cline `vcr.ts` 基于全局 fetch；Crush Taskfile VCR | `serde_json` + Tokio 文件 IO | `CassetteStore`/`CassetteProvider`（Provider 端口级） | 不直接依赖 `rig-cassette`：其耦合 Rig HTTP client 与 replay server，抽象错配；吸收 replay 默认、严格匹配、脱敏、未消费校验思想 |
 | 恢复/状态机 | Rig `AgentRun` 可序列化状态机；Codex rollout/state；OpenCode snapshot/event；Pi JSONL；DeepSeek session 数据面 | `serde` + 仓储/事务 | `AgentRun` 纯状态机 + `RunSnapshot` + SeaORM | 无 drop-in Agent 恢复 crate；按参考模式自研领域编排边界 |
@@ -37,7 +38,7 @@
 |---|---|---|
 | Provider 协议/SDK | Cline `sdk/packages/llms/package.json` 使用 Vercel `ai` + `@ai-sdk/*`；OpenCode 使用 `@ai-sdk/openai-compatible` 等；OpenClaude 使用 `@anthropic-ai/sdk`；Crush 使用官方 OpenAI/Anthropic Go SDK | Rust 侧按协议分别实现 adapter，但不改变 `ChatProvider` 端口与统一事件流设计 |
 | MCP | OpenClaude/Cline/Gemini/Qwen 使用 `@modelcontextprotocol/sdk`；Crush 使用 `modelcontextprotocol/go-sdk` | Rust 侧统一使用官方 `rmcp`，不自行实现协议帧 |
-| Token 计数 | OpenClaude `js-tiktoken`；Cline evals `tiktoken`；Goose Rust `tiktoken-rs` | 本项目采用 `tiktoken-rs` + `lru`，并保留 `TokenEstimator` 端口供后续 Anthropic/厂商精确 tokenizer 替换 |
+| Token 计数 | OpenClaude `js-tiktoken`（Repo Map 预算）与 Anthropic 官方 `countTokens`（上下文/工具/MCP 校验）；Cline evals `tiktoken`；OpenCode 为字符估算（`estimateTokens`） | 本项目采用 `tiktoken-rs` + `lru`，并保留 `TokenEstimator` 端口供后续 Anthropic/厂商精确 tokenizer 替换 |
 | SQLite | Crush `modernc.org/sqlite`；OpenCode `drizzle-orm`；Cline `better-sqlite3` | 本项目按 ADR-0003 选择 SeaORM 2 + SQLite 单写者，不引入 Node ORM |
 | PTY | Crush `charmbracelet/x/xpty`；OpenCode `node-pty`；Cline 桌面示例 `portable-pty` | Core 统一复用 Rust `portable-pty`，不引入 Node PTY |
 | 限流/重试 | OpenCode `websearch.ts` cooldown；DeepSeek retryIntervals；Cline `supervision.ts` restart backoff | 采用 cooldown/半开探测思路，但由 Core 的 `RateLimiter`/`CircuitBreaker` 端口统一抽象 |
