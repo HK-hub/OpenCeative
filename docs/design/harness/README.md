@@ -23,7 +23,7 @@
 - **MCP 扩展**：基于官方 `rmcp` 3.17.0 实现 `McpSession`/`McpSessionFactory` 与 `DefaultMcpClientManager`；同时支持 Legacy（≤ 2025-11-25）与 Stateless（2026-07-28）双代协议、stdio 子进程与 Streamable HTTP、凭据注入、MRTR 多轮输入、工具分页缓存与错误映射；`McpToolAdapter` 将 MCP 工具以 `mcp__<server>__<tool>` 注册进 `ToolRegistry`，自动经过策略/审批/输出治理；`mcp.servers` 配置已接入 `RuntimeConfig` 与 CLI 启动；研究记录见 `docs/research/20261225-mcp-dual-era.md`。
 - **依赖复用审计（2026-12-25）**：IPC 行帧统一使用 `tokio-util` `LinesCodec` 并共享 `oc-protocol::MAX_IPC_FRAME_BYTES`；工具 Schema/glob/遍历、SSE、密钥包装已替换为成熟 crate，详见 `docs/research/20261225-harness-dependency-audit.md`。
 - **全量模块目录化重构（2026-12-25）**：按 `AGENTS.md` 与 `.claude/rules/` 的单文件/函数规模与单一职责规则，将剩余 Harness 组件 `driver/`、`policy/`、`tool_executor/`、`context/`、`approval/`、`tools/`、`provider/`、`mcp/`、`execution/`、`compaction/`、`search/` 全部拆为目录模块；同时拆分 Core 的 `config_system/`、`runtime_config/`、`rpc/`（handlers 按领域）、`infrastructure/persistence/`（database、entities 按表、mappers/repositories 按聚合、migrations 单一 baseline）、`oc-protocol/src/types/` 与 `oc-agent` 纯状态机。所有生产文件 ≤ 400 行（目标 ≤ 300）、无内联 `#[cfg(test)]`，测试按领域/场景拆分且单文件 ≤ 500 行；同时删除内部兼容别名/门面、旧表与旧配置键，规则与实证清单见 `AGENTS.md` 与 `docs/standards/agent-verified-components.md`；研究记录见 `docs/research/20261225-harness-module-refactor.md`。
-- **尚待后续阶段**：更多厂商精确 tokenizer、向量/语义记忆与压缩评测集、AppContainer/microVM 沙箱、持久多会话终端/TUI 终端流、ACP/Skills/Sidecar、MCP/provider-native 搜索、搜索 provider 同源重试与 cooldown、并行工具调度、`UnitOfWork`/Projection、Outbox dispatcher、OTel/EvalRunner、子代理/Team。
+- **尚待后续阶段**：更多厂商精确 tokenizer、向量/语义记忆与压缩评测集、microVM 沙箱与出口代理白名单、持久多会话终端/TUI 终端流、ACP/Skills/Sidecar、MCP/provider-native 搜索、搜索 provider 同源重试与 cooldown、并行工具调度、`UnitOfWork`/Projection、Outbox dispatcher、OTel/EvalRunner、子代理/Team。
 
 ## 方案清单
 

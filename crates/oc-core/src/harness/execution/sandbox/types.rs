@@ -31,6 +31,10 @@ pub enum SandboxBackendId {
     Podman,
     /// 跨平台：docker + gVisor（runsc）运行时。
     Gvisor,
+    /// Windows：Job Object 进程树收敛。
+    WindowsJob,
+    /// Windows：AppContainer 低权限容器。
+    WindowsAppContainer,
 }
 
 impl SandboxBackendId {
@@ -44,6 +48,8 @@ impl SandboxBackendId {
             Self::Docker => "docker",
             Self::Podman => "podman",
             Self::Gvisor => "gvisor",
+            Self::WindowsJob => "windows_job",
+            Self::WindowsAppContainer => "windows_appcontainer",
         }
     }
 
@@ -60,6 +66,8 @@ impl SandboxBackendId {
             "docker" => Some(Self::Docker),
             "podman" => Some(Self::Podman),
             "gvisor" => Some(Self::Gvisor),
+            "windows_job" => Some(Self::WindowsJob),
+            "windows_appcontainer" => Some(Self::WindowsAppContainer),
             _ => return None,
         })
     }
@@ -70,6 +78,7 @@ impl SandboxBackendId {
             Self::Bubblewrap | Self::Firejail | Self::Landlock => cfg!(target_os = "linux"),
             Self::SandboxExec => cfg!(target_os = "macos"),
             Self::Docker | Self::Podman | Self::Gvisor => true,
+            Self::WindowsJob | Self::WindowsAppContainer => cfg!(windows),
         }
     }
 
@@ -83,6 +92,7 @@ impl SandboxBackendId {
             Self::Docker => "docker",
             Self::Podman => "podman",
             Self::Gvisor => "docker",
+            Self::WindowsJob | Self::WindowsAppContainer => "oc-sandbox-helper",
         }
     }
 }

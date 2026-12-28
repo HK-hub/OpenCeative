@@ -119,3 +119,19 @@
 Landlock 的取舍：只授予「全盘可读 + 工作区/附加根可写」；网络限制由 seccomp 承担，因此 `network_isolation` 声明为真。seccomp 只阻断明确的网络与高危 syscall（`ptrace`/`mount`/`bpf`/`kexec`/模块加载等），未命中一律放行，避免正常构建因未知 syscall 崩溃。助手缺失时错误信息必须同时给出期望路径与 `execution.sandbox.helper_path` 配置项。
 
 seccomp 的边界（诚实声明）：这是 syscall 黑名单，不是完整的 gVisor 级系统调用面隔离；`allow` 档位只保留高危 syscall 拦截，不做网络限制。
+
+## 9. 第三批（2026-12-28）：Windows AppContainer 与 Job Object
+
+依据 ADR-0004，Windows FFI 全部收敛在 `crates/oc-sandbox-native`（crate 级 `deny(unsafe_code)`，仅 `windows` 模块 `#[allow(unsafe_code)]`，每处 `unsafe` 带 `// SAFETY:`）：
+
+| 后端 | 机制 | 能力声明 | 验证 |
+|---|---|---|---|
+| `windows_job` | `CreateJobObjectW` + `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` + 助手自身入 Job，子进程自动继承 | 进程隔离=是；文件系统/网络=否（不冒充安全边界） | 端到端：`windows-job -- cmd /c echo` 输出与退出码正确 |
+| `windows_appcontainer` | `CreateAppContainerProfile`（已存在时 `DeriveAppContainerSidFromAppContainerName`）+ `icacls` 授予工作区 ACL + `PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES` + `CreateProcessW` | 进程/文件/网络=是（默认不授予任何 capability） | 端到端：容器内可运行 `cmd`；**越界目录写入被拒绝**；授权目录写入成功 |
+
+实现要点（踩坑记录，供后续维护）：
+1. `DeriveAppContainerSidFromAppContainerName` 只按名字**计算** SID，不会创建配置文件目录；缺目录时 `CreateProcessW` 返回 `ERROR_FILE_NOT_FOUND(2)`。因此必须先 `CreateAppContainerProfile`，仅在其返回 `0x800700B7`（已存在）时才派生。
+2. `CreateAppContainerProfile` 的 `pszDescription` 不能为 NULL，否则返回 `E_INVALIDARG(0x80070057)`。
+3. AppContainer SID 必须保持 API 返回的原始指针（`ProfileSid` 守卫持有并在 Drop 时 `FreeSid`），不要复制字节后释放原 SID。
+4. Job 句柄必须在整个子进程运行期间保持打开：助手提前 drop 会触发 kill-on-close 把助手自身也结束（实测表现为“静默无输出、退出码 0”）。
+5. 后端 `auto` 顺序（Windows）：`windows_appcontainer` → `windows_job` → `docker` → `podman`；显式选择不可用后端仍然 fail closed。

@@ -17,12 +17,21 @@ use oc_core::harness::{
 };
 use oc_core::{
     ConfigScopeType, ConfigService, ConfigWrite, CoreService, DefaultConfigValidator,
-    KEY_EXECUTION_ENVIRONMENT,
+    KEY_EXECUTION_ENVIRONMENT, KEY_EXECUTION_SANDBOX_BACKEND,
 };
 use oc_protocol::{
     ApprovalDecision, EventKind, HealthResult, MessageRole, RequestId, RpcRequest,
     TurnResultStatus, methods, tools,
 };
+
+/// 当前平台上必然不可用的沙箱后端：让 fail-closed 断言与环境无关。
+fn impossible_sandbox_backend() -> &'static str {
+    if cfg!(target_os = "linux") {
+        "windows_appcontainer"
+    } else {
+        "bubblewrap"
+    }
+}
 
 fn allow_command_policy() -> RulePolicyEvaluator {
     RulePolicyEvaluator::new(default_code_rules()).with_rule(
@@ -56,6 +65,18 @@ async fn sandboxed_config_fails_closed_for_tool_execution() {
         })
         .await
         .expect("写入 sandboxed");
+    config
+        .set(ConfigWrite {
+            config_key: KEY_EXECUTION_SANDBOX_BACKEND.to_owned(),
+            scope_type: ConfigScopeType::User,
+            scope_id: String::new(),
+            value: serde_json::json!(impossible_sandbox_backend()),
+            expected_version: None,
+            actor: "test".to_owned(),
+            reason: Some("固定不可用后端以保证 fail closed 可复现".to_owned()),
+        })
+        .await
+        .expect("写入不可用后端");
 
     let provider = Arc::new(MockProvider::new(vec![
         tool_response(
@@ -133,6 +154,18 @@ async fn health_reports_configured_execution_environment() {
         })
         .await
         .expect("写入 sandboxed");
+    config
+        .set(ConfigWrite {
+            config_key: KEY_EXECUTION_SANDBOX_BACKEND.to_owned(),
+            scope_type: ConfigScopeType::User,
+            scope_id: String::new(),
+            value: serde_json::json!(impossible_sandbox_backend()),
+            expected_version: None,
+            actor: "test".to_owned(),
+            reason: None,
+        })
+        .await
+        .expect("写入不可用后端");
     let response = service
         .handle(
             &mut state,

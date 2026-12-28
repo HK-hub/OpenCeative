@@ -66,7 +66,8 @@ async fn execution_environment_resolver_reads_database_config() {
     let resolver = ExecutionEnvironmentResolver::new(
         Arc::clone(&registry),
         Arc::clone(&service) as Arc<dyn ConfigResolver>,
-    );
+    )
+    .with_sandbox_registry(Arc::new(oc_core::harness::SandboxRegistry::empty()));
     let default_environment = resolver
         .resolve(&EffectiveScope::default())
         .await

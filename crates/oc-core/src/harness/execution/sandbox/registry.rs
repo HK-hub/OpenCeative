@@ -7,7 +7,7 @@ use crate::harness::execution::types::ExecutionEnvironmentError;
 
 use super::backends::{
     BubblewrapBackend, ContainerBackend, ContainerRuntime, FirejailBackend, GvisorBackend,
-    LandlockBackend, SandboxExecBackend,
+    LandlockBackend, SandboxExecBackend, WindowsAppContainerBackend, WindowsJobBackend,
 };
 use super::ports::{SandboxBackend, SandboxProbe};
 use super::probe::PathSandboxProbe;
@@ -26,6 +26,12 @@ const AUTO_PREFERENCE_MACOS: [SandboxBackendId; 3] = [
 ];
 const AUTO_PREFERENCE_OTHER: [SandboxBackendId; 2] =
     [SandboxBackendId::Docker, SandboxBackendId::Podman];
+const AUTO_PREFERENCE_WINDOWS: [SandboxBackendId; 4] = [
+    SandboxBackendId::WindowsAppContainer,
+    SandboxBackendId::WindowsJob,
+    SandboxBackendId::Docker,
+    SandboxBackendId::Podman,
+];
 
 /// 沙箱后端注册表。
 #[derive(Clone)]
@@ -61,6 +67,8 @@ impl SandboxRegistry {
         registry.insert(Arc::new(ContainerBackend::new(ContainerRuntime::Docker)));
         registry.insert(Arc::new(ContainerBackend::new(ContainerRuntime::Podman)));
         registry.insert(Arc::new(GvisorBackend));
+        registry.insert(Arc::new(WindowsJobBackend));
+        registry.insert(Arc::new(WindowsAppContainerBackend));
         registry
     }
 
@@ -137,6 +145,8 @@ fn platform_preference() -> Vec<SandboxBackendId> {
         AUTO_PREFERENCE_LINUX.to_vec()
     } else if cfg!(target_os = "macos") {
         AUTO_PREFERENCE_MACOS.to_vec()
+    } else if cfg!(windows) {
+        AUTO_PREFERENCE_WINDOWS.to_vec()
     } else {
         AUTO_PREFERENCE_OTHER.to_vec()
     }

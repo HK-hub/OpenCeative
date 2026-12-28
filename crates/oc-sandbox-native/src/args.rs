@@ -5,6 +5,10 @@
 pub enum HelperMode {
     /// Linux 内核原语：Landlock 文件系统限制 + seccomp syscall 过滤。
     Linux,
+    /// Windows Job Object：进程树随助手退出而收敛。
+    WindowsJob,
+    /// Windows AppContainer：低权限容器 + 目录授权。
+    WindowsAppContainer,
 }
 
 impl HelperMode {
@@ -12,6 +16,8 @@ impl HelperMode {
     pub fn parse(raw: &str) -> Option<Self> {
         match raw {
             "linux" => Some(Self::Linux),
+            "windows-job" => Some(Self::WindowsJob),
+            "windows-appcontainer" => Some(Self::WindowsAppContainer),
             _ => None,
         }
     }
@@ -45,6 +51,8 @@ pub struct HelperRequest {
     pub mode: HelperMode,
     /// 允许写入的路径（绝对路径）。
     pub write_paths: Vec<String>,
+    /// 允许访问的路径（AppContainer ACL 授权）。
+    pub allow_paths: Vec<String>,
     /// 网络档位。
     pub network: HelperNetwork,
     /// 目标程序。
@@ -68,6 +76,9 @@ pub enum HelperArgsError {
     /// `--network` 缺少取值或取值非法。
     #[error("--network 只接受 deny 或 allow")]
     InvalidNetwork,
+    /// `--allow` 缺少取值或取值非法。
+    #[error("--allow 只接受绝对路径：{0}")]
+    InvalidAllowPath(String),
     /// 缺少 `--` 分隔符。
     #[error("缺少 `--` 分隔符与目标程序")]
     MissingSeparator,
@@ -89,6 +100,7 @@ where
     let mode_raw = iter.next().ok_or(HelperArgsError::MissingMode)?;
     let mode = HelperMode::parse(&mode_raw).ok_or(HelperArgsError::UnknownMode(mode_raw))?;
     let mut write_paths = Vec::new();
+    let mut allow_paths = Vec::new();
     let mut network = HelperNetwork::default();
     let mut program = None;
     let mut program_args = Vec::new();
@@ -109,6 +121,15 @@ where
                 let value = iter.next().ok_or(HelperArgsError::InvalidNetwork)?;
                 network = HelperNetwork::parse(&value).ok_or(HelperArgsError::InvalidNetwork)?;
             }
+            "--allow" => {
+                let path = iter
+                    .next()
+                    .ok_or_else(|| HelperArgsError::InvalidAllowPath("缺少路径".to_owned()))?;
+                if !is_absolute(&path) {
+                    return Err(HelperArgsError::InvalidAllowPath(path));
+                }
+                allow_paths.push(path);
+            }
             "--" => {
                 program = Some(iter.next().ok_or(HelperArgsError::MissingProgram)?);
             }
@@ -121,6 +142,7 @@ where
     Ok(HelperRequest {
         mode,
         write_paths,
+        allow_paths,
         network,
         program,
         program_args,

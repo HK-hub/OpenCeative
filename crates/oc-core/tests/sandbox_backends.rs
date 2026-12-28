@@ -6,7 +6,7 @@ use oc_core::harness::{
     BubblewrapBackend, ContainerBackend, ContainerRuntime, ExecutionEnvironment,
     ExecutionEnvironmentError, ExecutionMode, ExecutionRequest, FirejailBackend, GvisorBackend,
     LandlockBackend, SandboxBackend, SandboxExecBackend, SandboxFilesystem, SandboxNetwork,
-    SandboxPolicy, SandboxedExecutionEnvironment,
+    SandboxPolicy, SandboxedExecutionEnvironment, WindowsAppContainerBackend, WindowsJobBackend,
 };
 
 fn request(cwd: &str) -> ExecutionRequest {
@@ -251,6 +251,45 @@ fn landlock_without_helper_reports_actionable_error() {
         message.contains("execution.sandbox.helper_path"),
         "实际：{message}"
     );
+}
+
+#[test]
+fn windows_job_wraps_helper_without_granting_paths() {
+    let backend = WindowsJobBackend;
+    let mut policy = policy(SandboxFilesystem::WorkspaceWrite, SandboxNetwork::Deny);
+    policy.helper_path = Some(std::env::temp_dir().join("oc-sandbox-helper"));
+    let wrapped = backend
+        .wrap(request("/workspace/demo"), &policy)
+        .expect("windows-job 参数");
+    assert_eq!(
+        wrapped.args,
+        vec![
+            "windows-job".to_owned(),
+            "--".to_owned(),
+            "cargo".to_owned(),
+            "test".to_owned(),
+        ]
+    );
+    assert!(backend.capabilities().process_isolation);
+    assert!(!backend.capabilities().filesystem_isolation);
+}
+
+#[test]
+fn windows_appcontainer_grants_workspace_and_extras() {
+    let backend = WindowsAppContainerBackend;
+    let extra = std::env::temp_dir().join("oc-ac-extra");
+    let mut policy = policy(SandboxFilesystem::WorkspaceWrite, SandboxNetwork::Deny);
+    policy.helper_path = Some(std::env::temp_dir().join("oc-sandbox-helper"));
+    policy.extra_writable_paths = vec![extra.clone()];
+    let wrapped = backend
+        .wrap(request("/workspace/demo"), &policy)
+        .expect("appcontainer 参数");
+    let joined = wrapped.args.join(" ");
+    assert!(joined.starts_with("windows-appcontainer --allow /workspace/demo"));
+    assert!(joined.contains(&format!("--allow {}", extra.display())));
+    assert!(joined.ends_with("-- cargo test"));
+    let caps = backend.capabilities();
+    assert!(caps.process_isolation && caps.filesystem_isolation && caps.network_isolation);
 }
 
 #[test]

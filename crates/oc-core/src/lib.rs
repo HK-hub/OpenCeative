@@ -22,8 +22,8 @@ pub use config::{CoreConfig, CoreConfigError};
 pub use config_system::{
     ConfigDefinition, ConfigError, ConfigFilter, ConfigHistoryEntry, ConfigResolver,
     ConfigScopeType, ConfigService, ConfigValidator, ConfigValue, ConfigValueType, ConfigWrite,
-    DefaultConfigValidator, EffectiveScope, KEY_EXECUTION_ENVIRONMENT, ResolvedConfig,
-    clamp_history_limit, parse_user_config_value,
+    DefaultConfigValidator, EffectiveScope, KEY_EXECUTION_ENVIRONMENT,
+    KEY_EXECUTION_SANDBOX_BACKEND, ResolvedConfig, clamp_history_limit, parse_user_config_value,
 };
 pub use constants::{
     DEFAULT_EVENT_PAGE_LIMIT, MAX_EVENT_PAGE_LIMIT, OS_SANDBOX_AVAILABLE, SUPPORTED_CAPABILITIES,

@@ -20,5 +20,24 @@ landlock = "=0.4.8"
 seccompiler = "=0.5.0"
 libc.workspace = true
 
-[lints]
-workspace = true
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Security_Isolation",
+    "Win32_System_Console",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+] }
+
+# 本 crate 是 ADR-0004 的唯一 unsafe 例外：把 workspace 的 `forbid` 降为 `deny`，
+# 从而允许 windows 模块内显式 `#[allow(unsafe_code)]`（forbid 无法被局部覆盖）。
+# 其余 lint 与 workspace 保持一致，禁止在此处放宽。
+[lints.rust]
+unsafe_code = "deny"
+unused_must_use = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+all = "warn"

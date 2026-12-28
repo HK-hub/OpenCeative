@@ -11,7 +11,8 @@ mod types;
 
 pub use backends::{
     BubblewrapBackend, ContainerBackend, ContainerRuntime, DEFAULT_GVISOR_RUNTIME, FirejailBackend,
-    GvisorBackend, LandlockBackend, SandboxExecBackend,
+    GvisorBackend, LandlockBackend, SandboxExecBackend, WindowsAppContainerBackend,
+    WindowsJobBackend,
 };
 pub use ports::{SandboxBackend, SandboxProbe};
 pub use probe::PathSandboxProbe;

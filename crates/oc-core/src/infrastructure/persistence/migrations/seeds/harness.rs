@@ -44,8 +44,8 @@ const SEEDS: [SeedConfig; 23] = [
         tags_json: r#"["sandbox","backend"]"#,
         value_type: "enum",
         default_value_json: r#""auto""#,
-        description: "沙箱后端：auto 按平台优先级探测，或显式指定 bubblewrap/firejail/sandbox_exec/docker/podman",
-        constraints_json: r#"{"allowed_values":["auto","bubblewrap","firejail","sandbox_exec","docker","podman"]}"#,
+        description: "沙箱后端：auto 按平台优先级探测，或显式指定 bubblewrap/firejail/landlock/sandbox_exec/docker/podman/gvisor/windows_job/windows_appcontainer",
+        constraints_json: r#"{"allowed_values":["auto","bubblewrap","firejail","landlock","sandbox_exec","docker","podman","gvisor","windows_job","windows_appcontainer"]}"#,
         is_secret_ref: false,
     },
     SeedConfig {
