@@ -118,6 +118,12 @@ pub mod tools {
     pub const SUBAGENT_WAIT: &str = "subagent_wait";
     /// 终止一个运行中的后台子代理。
     pub const SUBAGENT_KILL: &str = "subagent_kill";
+    /// 创建一条定时提示词调度（cron 或一次性）。
+    pub const CRON_CREATE: &str = "cron_create";
+    /// 列出当前会话的定时任务。
+    pub const CRON_LIST: &str = "cron_list";
+    /// 删除当前会话的一条定时任务。
+    pub const CRON_DELETE: &str = "cron_delete";
 }
 
 /// 协议暴露的稳定 JSON-RPC 方法名。

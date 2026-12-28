@@ -9,6 +9,7 @@
 mod background;
 mod command;
 mod contract;
+mod cron;
 mod delete;
 mod edit;
 mod fs;
@@ -34,6 +35,7 @@ pub use command::RunCommandTool;
 pub use contract::{
     Tool, ToolCapabilities, ToolContext, ToolError, ToolFuture, ToolOutput, ToolRegistry, ToolSpec,
 };
+pub use cron::{CronCreateTool, CronDeleteTool, CronListTool};
 pub use delete::DeleteFileTool;
 pub use edit::EditFileTool;
 pub use fs::{DirEntryInfo, PathKind, StdWorkspaceFs, WorkspaceFs};

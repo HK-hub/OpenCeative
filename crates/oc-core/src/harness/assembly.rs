@@ -17,6 +17,7 @@ use crate::harness::context::{
     ContextAssembler, ContextBudgetPlanner, DefaultContextAssembler, DefaultContextBudgetPlanner,
     PromptCacheStrategy, TiktokenTokenEstimator, TokenEstimator, build_prompt_cache_strategy,
 };
+use crate::harness::cron::{CronRuntime, CronScheduler, DefaultCronScheduler};
 use crate::harness::driver::TurnRegistry;
 use crate::harness::execution::{ExecutionEnvironmentRegistry, ExecutionEnvironmentResolver};
 use crate::harness::hooks::HookRegistry;
@@ -35,8 +36,8 @@ use crate::harness::tool_executor::{
 };
 use crate::harness::tool_schema::JsonSchemaValidator;
 use crate::harness::tools::{
-    BuiltinToolDeps, InMemoryToolRegistry, SubagentKillTool, SubagentListTool, SubagentTool,
-    SubagentWaitTool, ToolRegistry,
+    BuiltinToolDeps, CronCreateTool, CronDeleteTool, CronListTool, InMemoryToolRegistry,
+    SubagentKillTool, SubagentListTool, SubagentTool, SubagentWaitTool, ToolRegistry,
 };
 
 /// Core 持有的 Harness 运行时依赖集合。
@@ -46,6 +47,8 @@ pub struct Harness {
     pub provider: Arc<dyn ChatProvider>,
     /// 工具注册表端口。
     pub tools: Arc<dyn ToolRegistry>,
+    /// 定时任务调度端口。
+    pub cron: Arc<dyn CronScheduler>,
     /// 策略评估器端口。
     pub policy: Arc<dyn PolicyEvaluator>,
     /// 工具执行器端口。
@@ -156,6 +159,7 @@ struct ToolAssembly<'a> {
     policy: &'a Arc<dyn PolicyEvaluator>,
     approvals: &'a Arc<dyn ApprovalGateway>,
     turns: &'a Arc<TurnRegistry>,
+    clock: &'a Arc<dyn Clock>,
 }
 
 impl Harness {
@@ -179,13 +183,14 @@ impl Harness {
             repositories.events.clone(),
             Arc::clone(&runtime.clock),
         ));
-        let tools = assemble_tools(ToolAssembly {
+        let (tools, cron) = assemble_tools(ToolAssembly {
             repositories: &repositories,
             provider: &provider,
             settings: &settings,
             policy: &policy,
             approvals: &approvals,
             turns: &turns,
+            clock: &runtime.clock,
         });
         let executor = build_executor(ExecutorAssembly {
             repositories: &repositories,
@@ -201,6 +206,7 @@ impl Harness {
         Ok(Self {
             provider,
             tools,
+            cron,
             policy,
             executor,
             context: runtime.context,
@@ -223,7 +229,7 @@ impl Harness {
     }
 }
 
-fn assemble_tools(parts: ToolAssembly<'_>) -> Arc<dyn ToolRegistry> {
+fn assemble_tools(parts: ToolAssembly<'_>) -> (Arc<dyn ToolRegistry>, Arc<dyn CronScheduler>) {
     // 技能开关关闭时不注册 load_skill，模型也就无法按需加载正文。
     let skills: Option<Arc<dyn SkillCatalog>> = if parts.settings.skills.enabled {
         Some(Arc::new(FileSkillCatalog::user_default()))
@@ -242,7 +248,29 @@ fn assemble_tools(parts: ToolAssembly<'_>) -> Arc<dyn ToolRegistry> {
     if parts.settings.subagent.enabled {
         register_subagent_tools(&registry, &parts);
     }
-    Arc::new(registry)
+    let base_tools: Arc<dyn ToolRegistry> = Arc::new(registry.clone());
+    let cron: Arc<dyn CronScheduler> = Arc::new(DefaultCronScheduler::new(
+        CronRuntime {
+            repositories: parts.repositories.clone(),
+            provider: Arc::clone(parts.provider),
+            tools: base_tools,
+            policy: Arc::clone(parts.policy),
+            approvals: Arc::clone(parts.approvals),
+            turns: Arc::clone(parts.turns),
+        },
+        Arc::clone(parts.settings),
+        Arc::clone(parts.clock),
+    ));
+    if parts.settings.cron.enabled {
+        register_cron_tools(&registry, &cron);
+    }
+    (Arc::new(registry), cron)
+}
+
+fn register_cron_tools(registry: &InMemoryToolRegistry, scheduler: &Arc<dyn CronScheduler>) {
+    registry.register(Arc::new(CronCreateTool::new(scheduler)));
+    registry.register(Arc::new(CronListTool::new(scheduler)));
+    registry.register(Arc::new(CronDeleteTool::new(scheduler)));
 }
 
 fn register_subagent_tools(registry: &InMemoryToolRegistry, parts: &ToolAssembly<'_>) {

@@ -45,6 +45,10 @@ const SUBAGENT_MANAGEMENT_TOOLS: [&str; 3] = [
     tools::SUBAGENT_WAIT,
     tools::SUBAGENT_KILL,
 ];
+/// 定时任务创建工具：安排未来自动执行 turn，默认进入审批。
+const CRON_CREATE_TOOLS: [&str; 1] = [tools::CRON_CREATE];
+/// 定时任务查询/删除工具：仅操作当前会话的调度，默认放行。
+const CRON_MANAGEMENT_TOOLS: [&str; 2] = [tools::CRON_LIST, tools::CRON_DELETE];
 
 /// 构造 code 模式默认声明式规则集合。
 pub fn default_code_rules() -> Vec<PolicyRule> {
@@ -78,6 +82,16 @@ pub fn default_code_rules() -> Vec<PolicyRule> {
         &SUBAGENT_MANAGEMENT_TOOLS,
         PolicyAction::Allow,
         "后台子代理管理工具",
+    ));
+    rules.extend(default_rules(
+        &CRON_CREATE_TOOLS,
+        PolicyAction::Ask,
+        "定时任务创建工具",
+    ));
+    rules.extend(default_rules(
+        &CRON_MANAGEMENT_TOOLS,
+        PolicyAction::Allow,
+        "定时任务管理工具",
     ));
     rules
 }

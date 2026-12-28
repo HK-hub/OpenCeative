@@ -7,6 +7,7 @@ mod billing;
 mod config;
 mod conversation;
 mod core;
+mod cron;
 mod memory;
 mod run_state;
 mod runtime;
@@ -27,5 +28,6 @@ pub(super) async fn migrate(tx: &DatabaseTransaction) -> Result<(), StoreError> 
     config::create(tx).await?;
     run_state::create(tx).await?;
     task::create(tx).await?;
+    cron::create(tx).await?;
     seed_configs(tx, baseline_seeds()).await
 }

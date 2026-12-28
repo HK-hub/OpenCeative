@@ -1,0 +1,36 @@
+//! Cron 调度端口：应用层与工具只依赖该接口。
+
+use std::future::Future;
+use std::pin::Pin;
+
+use super::error::CronError;
+use super::types::{CronCreateRequest, CronSchedule, CronTickReport};
+
+/// Cron 调度异步结果类型。
+pub type CronFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+/// 定时任务调度与管理端口。
+pub trait CronScheduler: Send + Sync {
+    /// 创建绑定到指定会话的定时任务；下一次触发时间按注入时钟计算。
+    fn create(&self, request: CronCreateRequest)
+    -> CronFuture<'_, Result<CronSchedule, CronError>>;
+
+    /// 列出指定会话的定时任务（按创建顺序）。
+    fn list(&self, session_id: &str) -> CronFuture<'_, Result<Vec<CronSchedule>, CronError>>;
+
+    /// 删除指定会话拥有的定时任务；不存在或跨会话返回 `false`。
+    fn delete(
+        &self,
+        session_id: &str,
+        schedule_id: &str,
+    ) -> CronFuture<'_, Result<bool, CronError>>;
+
+    /// 将启动前残留的 `running` 运行记录标记为 `interrupted`，返回更新条数。
+    fn recover_interrupted(&self) -> CronFuture<'_, Result<u64, CronError>>;
+
+    /// 处理当前全部到期槽位（受并发上限约束），返回本次 tick 统计。
+    fn tick(&self) -> CronFuture<'_, Result<CronTickReport, CronError>>;
+
+    /// 返回距离下一个到期槽位或最大休眠间隔的等待毫秒数（至少 1ms）。
+    fn next_wake_delay_ms(&self, max_delay_ms: u64) -> CronFuture<'_, Result<u64, CronError>>;
+}

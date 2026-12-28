@@ -1,6 +1,7 @@
 //! 单一基线配置种子：按领域拆分，首次建库时一次写入。
 
 mod config;
+mod cron;
 mod harness;
 mod memory;
 mod provider;
@@ -14,7 +15,8 @@ pub(crate) use config::seed_configs;
 use config::SeedConfig;
 
 pub(crate) fn baseline_seeds() -> Vec<SeedConfig> {
-    let mut seeds = harness::seeds();
+    let mut seeds = cron::seeds();
+    seeds.extend(harness::seeds());
     seeds.extend(memory::seeds());
     seeds.extend(provider::seeds());
     seeds.extend(skills::seeds());

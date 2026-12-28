@@ -4,6 +4,7 @@ mod agent;
 mod background;
 mod compaction_trigger;
 mod context_budget;
+mod cron;
 mod hooks;
 mod memory;
 mod prompt_cache;

@@ -1,6 +1,6 @@
 # OpenCreative Harness 技术方案包
 
-> 状态：**已审核（2026-12-25）· H1–H5 核心运行时、H2 Provider 能力与全量模块目录化已完成，H6/H7 与扩展协议推进中**
+> 状态：**已审核（2026-12-28）· H1–H5 核心运行时、H2 Provider 能力与全量模块目录化已完成，H6/H7 与扩展协议推进中**
 > 日期：2026-12-24  
 > 审核记录见 [REVIEW.md](./REVIEW.md)；按路线图 H1 开始实施，其他阶段逐阶段验收
 
@@ -8,7 +8,7 @@
 
 本目录是对 Harness 工程所有组件、流程与算法的目标技术方案，不代表当前代码已经达到目标。当前 `oc-core` 中的实现视为“可运行参考实现”，审核前不继续扩展或重构。
 
-## 实施快照（2026-12-25）
+## 实施快照（2026-12-28）
 
 - **持久化**：全面迁移 SeaORM 2 + DDD（`domain::repositories` → `infrastructure::persistence::{entities,mappers,repositories,migrations}`），见 ADR-0003；配置/历史/Outbox、压缩/事件、会话/事件均事务原子写入；新增运行快照、Spill、审批持久化；`Store` 兼容门面与旧 `settings`/`provider_configs` 表已删除，组合根直接依赖 `Repositories`。
 - **Provider**：统一 `ProviderEvent` 流；`openai_chat`、`openai_responses`、`anthropic_messages` 三适配器；`HttpTransport`（`reqwest`）+ SSE 解码（复用 `sse-stream`）；`ProviderRegistry/Factory`、`ModelCatalog`、`RetryPolicy`/`RetryingProvider`；`harness/provider/resilience/` 提供 `RateLimiter`（`governor` GCRA keyed 限流）、`CircuitBreaker`（`atomic-circuit-breaker` 连续失败与半开探测）、`CostCalculator`/`CostLedger`（持久化 `model_calls` 账本）/`CostRecorder` 与 `tokens.cost_micros` 指标；Retry-After 使用 Codex/Rig 已验证的 `httpdate` 并支持 `x-ms-retry-after-ms`/HTTP-date；三协议结构化输出与 reasoning 透传（含签名、redacted/encrypted 内容）、Provider 级 Cassette 录制/回放、真实厂商 `#[ignore]` 契约测试已落地；CLI 已按限流 → 熔断 → 重试装配，13 条弹性配置经单一 baseline 配置中心解析；研究记录见 `docs/research/20261225-provider-resilience-cost.md`、`docs/research/20261225-provider-structured-reasoning-cassette.md`。
@@ -26,7 +26,8 @@
 - **系统提示词体系（2026-12-28）**：内置 7 套模板（枚举 `BuiltinPrompt`：自写 code/design/work/general + 直接内嵌快照原文的 claude-code/codex/opencode 变体），支持 `{{workspace}}`/`{{platform}}`/`{{identity}}` 变量与配置化身份提示词；已克隆 `references/system-prompts-leaks` 作为只读研究语料；研究记录见 `docs/research/20261228-system-prompts.md`。
 - **后台任务（2026-12-28，s13）**：`BackgroundTaskManager` 端口 + `InMemoryBackgroundTaskManager`，经 `ExecutionEnvironment::spawn_streaming` 启动（沙箱策略与 fail-closed 同样作用于后台进程）；有界环形输出（默认 64KiB）+ 字节偏移增量读取（UTF-8 边界安全）+ `wait_output` 有界等待（`watch` 通知，上限可配置）；进程退出后有界排空读取并中止，Unix 进程组 / Windows `taskkill /T` 终止进程树；`background_start`/`background_list`/`background_output`/`background_kill` 归入 `tools/background/`；3 条配置进入 baseline；研究记录见 `docs/research/20261228-background-tasks.md`。
 - **子代理（2026-12-28，s06 A+）**：`harness/subagent/`（`SubagentManager` 端口 + `DefaultSubagentManager` + `SubagentRegistry`：general-purpose/explore/plan）复用 `ReActAgent`/`StateMachineAgentLoop`/`ScopedToolRegistry`；子会话持久化（`sessions.parent_session_id`/`delegation_depth`，继承 controller），父子 `SubagentStarted`/`SubagentCompleted` 事件；工具 `subagent`（同步或 `run_in_background=true`）+ `subagent_list`/`subagent_wait`/`subagent_kill`；后台完成后注入 `<subagent-result>` harness 消息并在父会话空闲时经 `run_injected_turn` 自动唤醒；5 条配置进入 baseline；`PROTOCOL_VERSION` 提升至 `2026-12-28.1`；研究记录见 `docs/research/20261228-subagent.md`、ADR-0005。
-- **尚待后续阶段**：子代理 fork/续聊/worktree/审批镜像/后台任务持久化、后台任务完成自动回灌/后台 PTY、更多厂商精确 tokenizer、向量/语义记忆与压缩评测集、microVM 沙箱与出口代理白名单、持久多会话终端/TUI 终端流、ACP/Sidecar、MCP/provider-native 搜索、搜索 provider 同源重试与 cooldown、`UnitOfWork`/Projection、Outbox dispatcher、OTel/EvalRunner、Team 多代理编排。
+- **定时任务（2026-12-28，s14）**：`harness/cron/`（`CronScheduler` 端口 + `DefaultCronScheduler` + `CronRuntime`）复用 `croner 5.1.2` + `jiff 1.1.1` 计算 5 字段 POSIX/Vixie cron 与 IANA 时区；SQLite baseline 新增 `cron_schedules`/`cron_runs`，`CronRepository` 以 SeaORM 事务实现创建配额、CAS 认领、完成回写、TTL 过期与 `interrupted` 恢复；到期注入 `<scheduled-task>` harness 消息并复用 `TurnRegistry::try_start` + `StateMachineAgentLoop::run_injected_turn` 执行；支持一次性/周期、30 天默认 TTL、停机最多补跑一次、忙碌 `skipped_busy`、失败不立即重试与同调度不重叠；工具 `cron_create`（Medium→Ask）/`cron_list`/`cron_delete`（Low→Allow）归入 `tools/cron/`；`run_cron_worker` 随 CLI `serve` 生命周期启动/退出；6 条 `cron.*` 配置进入 baseline；研究记录见 `docs/research/20261228-cron-scheduler.md`、ADR-0006。
+- **尚待后续阶段**：子代理 fork/续聊/worktree/审批镜像/后台任务持久化、后台任务完成自动回灌/后台 PTY、Cron pause/resume/runNow/update/RPC/UI/事件触发/多进程租约/无人值守审批、更多厂商精确 tokenizer、向量/语义记忆与压缩评测集、microVM 沙箱与出口代理白名单、持久多会话终端/TUI 终端流、ACP/Sidecar、MCP/provider-native 搜索、搜索 provider 同源重试与 cooldown、`UnitOfWork`/Projection、Outbox dispatcher、OTel/EvalRunner、Team 多代理编排。
 
 ## 方案清单
 

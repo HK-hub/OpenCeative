@@ -7,6 +7,8 @@ pub mod compaction;
 pub mod config_definition;
 pub mod config_history;
 pub mod config_value;
+pub mod cron_run;
+pub mod cron_schedule;
 pub mod event;
 pub mod memory_entry;
 pub mod message;

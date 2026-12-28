@@ -90,6 +90,18 @@ pub const KEY_SUBAGENT_MAX_DEPTH: &str = "subagent.max_depth";
 pub const KEY_SUBAGENT_MAX_CONCURRENT: &str = "subagent.max_concurrent";
 /// 配置键：单个子代理模型调用次数上限。
 pub const KEY_SUBAGENT_MAX_MODEL_CALLS: &str = "subagent.max_model_calls";
+/// 配置键：Cron 调度开关。
+pub const KEY_CRON_ENABLED: &str = "cron.enabled";
+/// 配置键：活跃定时任务全局上限。
+pub const KEY_CRON_MAX_SCHEDULES: &str = "cron.max_schedules";
+/// 配置键：单次 tick 并发执行的定时任务上限。
+pub const KEY_CRON_MAX_CONCURRENT: &str = "cron.max_concurrent";
+/// 配置键：周期定时任务自动过期天数（0 表示不过期）。
+pub const KEY_CRON_MAX_AGE_DAYS: &str = "cron.max_age_days";
+/// 配置键：调度 worker 最大休眠间隔（毫秒）。
+pub const KEY_CRON_POLL_INTERVAL_MS: &str = "cron.poll_interval_ms";
+/// 配置键：停机恢复后是否补跑一次过期槽位。
+pub const KEY_CRON_CATCH_UP: &str = "cron.catch_up";
 /// 配置键：单次等待后台子代理的上限（毫秒）。
 pub const KEY_SUBAGENT_MAX_WAIT_MS: &str = "subagent.max_wait_ms";
 /// 配置键：网页抓取总超时毫秒数。

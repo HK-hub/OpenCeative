@@ -10,16 +10,16 @@ use sea_orm::{ConnectOptions, Database, DatabaseConnection};
 use crate::domain::error::StoreError;
 use crate::domain::repositories::{
     ApprovalRepository, CompactionRepository, ConfigRepository, ControllerLeaseRepository,
-    EventRepository, MessageRepository, ModelCallRepository, OutboxRepository, ProjectRepository,
-    Repositories, RunSnapshotRepository, SessionRepository, SpillRepository,
+    CronRepository, EventRepository, MessageRepository, ModelCallRepository, OutboxRepository,
+    ProjectRepository, Repositories, RunSnapshotRepository, SessionRepository, SpillRepository,
 };
 
 use super::repositories::{
     SqliteApprovalRepository, SqliteCompactionRepository, SqliteConfigRepository,
-    SqliteControllerLeaseRepository, SqliteEventRepository, SqliteMemoryRetriever,
-    SqliteMemoryStore, SqliteMessageRepository, SqliteModelCallRepository, SqliteOutboxRepository,
-    SqliteProjectRepository, SqliteRunSnapshotRepository, SqliteSessionRepository,
-    SqliteSpillRepository, SqliteTaskRepository,
+    SqliteControllerLeaseRepository, SqliteCronRepository, SqliteEventRepository,
+    SqliteMemoryRetriever, SqliteMemoryStore, SqliteMessageRepository, SqliteModelCallRepository,
+    SqliteOutboxRepository, SqliteProjectRepository, SqliteRunSnapshotRepository,
+    SqliteSessionRepository, SqliteSpillRepository, SqliteTaskRepository,
 };
 
 const SQLITE_MEMORY_URL: &str = "sqlite::memory:";
@@ -115,6 +115,7 @@ fn build_repositories(connection: DatabaseConnection) -> Repositories {
         memories: Arc::new(SqliteMemoryStore::new(connection.clone())),
         memory_retriever: Arc::new(SqliteMemoryRetriever::new(connection.clone())),
         tasks: Arc::new(SqliteTaskRepository::new(connection.clone())),
+        cron: Arc::new(SqliteCronRepository::new(connection.clone())) as Arc<dyn CronRepository>,
         approvals: Arc::new(SqliteApprovalRepository::new(connection))
             as Arc<dyn ApprovalRepository>,
         model_calls: Arc::new(SqliteModelCallRepository::new(model_call_connection))

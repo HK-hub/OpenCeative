@@ -7,6 +7,7 @@ use oc_agent::{AgentSettings, AgentSettingsError};
 use serde::{Deserialize, Serialize};
 
 use crate::harness::background::BackgroundSettings;
+use crate::harness::cron::CronSettings;
 use crate::harness::execution::{
     DEFAULT_PTY_CAPTURE_BYTES, DEFAULT_TERMINAL_COLS, DEFAULT_TERMINAL_ROWS, MAX_PTY_CAPTURE_BYTES,
     MAX_TERMINAL_DIMENSION, MIN_PTY_CAPTURE_BYTES,
@@ -115,6 +116,8 @@ pub struct HarnessSettings {
     pub background: BackgroundSettings,
     /// 子代理开关、嵌套深度、并发、模型调用预算与等待上限。
     pub subagent: SubagentSettings,
+    /// Cron 定时任务开关、上限、并发、TTL、轮询与补跑策略。
+    pub cron: CronSettings,
     /// Skill 技能开关与注入预算。
     pub skills: SkillSettings,
     /// 长期记忆开关、召回预算与写入约束。
@@ -161,6 +164,7 @@ impl Default for HarnessSettings {
             max_parallel_tool_calls: DEFAULT_MAX_PARALLEL_TOOL_CALLS,
             background: BackgroundSettings::default(),
             subagent: SubagentSettings::default(),
+            cron: CronSettings::default(),
             skills: SkillSettings::default(),
             memory: MemorySettings::default(),
             web_fetch_timeout_ms: DEFAULT_WEB_FETCH_TIMEOUT_MS,
@@ -237,6 +241,7 @@ impl HarnessSettings {
         self.subagent
             .validate()
             .map_err(HarnessSettingsError::Subagent)?;
+        self.cron.validate().map_err(HarnessSettingsError::Cron)?;
         Ok(())
     }
 
@@ -371,4 +376,7 @@ pub enum HarnessSettingsError {
     /// 子代理配置无效。
     #[error("子代理配置无效：{0}")]
     Subagent(String),
+    /// Cron 定时任务配置无效。
+    #[error("Cron 配置无效：{0}")]
+    Cron(String),
 }

@@ -13,10 +13,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use clap::{Args, Parser, Subcommand};
+use oc_core::harness::CronSettings;
 use oc_core::harness::{
     ChatProvider, CompositeCredentialProvider, CredentialProvider, ExposeSecret, McpServerConfig,
     ProviderConfig, ProviderIdentity, ProviderProtocol, ProviderRegistry, SecretString,
-    SystemClock, UnconfiguredProvider, build_resilient_provider,
+    SystemClock, UnconfiguredProvider, build_resilient_provider, run_cron_worker,
 };
 use oc_core::{
     ConfigService, CoreService, DefaultConfigValidator, EffectiveScope, Repositories,
@@ -129,7 +130,7 @@ async fn run_serve(args: ServeArgs) -> Result<(), Box<dyn std::error::Error>> {
     )?);
     report_recovery(&service).await;
     attach_mcp(&service, &runtime.mcp_servers).await;
-    run_server(service, args.endpoint).await
+    run_server(service, args.endpoint, runtime.settings.cron).await
 }
 
 async fn resolve_runtime(
@@ -228,12 +229,26 @@ async fn attach_mcp(service: &CoreService, servers: &[McpServerConfig]) {
 async fn run_server(
     service: Arc<CoreService>,
     endpoint: String,
+    cron: CronSettings,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+    let cron_worker = if cron.enabled {
+        let scheduler = service.cron_scheduler();
+        let worker_shutdown = shutdown_tx.subscribe();
+        // Worker 与 IPC 服务共享关闭信号；服务退出后会等待 worker 收尾。
+        Some(tokio::spawn(async move {
+            run_cron_worker(scheduler, cron.poll_interval_ms, worker_shutdown).await;
+        }))
+    } else {
+        None
+    };
     let server_task = tokio::spawn(async move { serve(endpoint, service, shutdown_rx).await });
     eprintln!("{SERVER_STARTED_MESSAGE}");
-    // 保持关闭信号发送端存活；进程终止时由操作系统回收 IPC 端点。
-    let _shutdown_guard = shutdown_tx;
-    server_task.await??;
+    let server_result = server_task.await;
+    let _ = shutdown_tx.send(true);
+    if let Some(worker) = cron_worker {
+        let _ = worker.await;
+    }
+    server_result??;
     Ok(())
 }

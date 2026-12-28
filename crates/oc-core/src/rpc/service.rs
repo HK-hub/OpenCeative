@@ -9,6 +9,7 @@ use crate::config_system::{ConfigService, DefaultConfigValidator};
 use crate::constants::error_message;
 use crate::domain::models::CostQuery;
 use crate::domain::repositories::Repositories;
+use crate::harness::cron::CronScheduler;
 use crate::harness::driver::{TurnCoordinator, TurnError};
 use crate::harness::mcp::{
     DefaultMcpClientManager, McpClientManager, McpError, McpServerConfig, RmcpSessionFactory,
@@ -118,6 +119,11 @@ impl CoreService {
     /// 执行启动期崩溃恢复：安全终止未完成的 run 并返回报告。
     pub async fn recover_turns(&self) -> Result<RecoveryReport, TurnError> {
         self.harness.turns.recover_turns().await
+    }
+
+    /// 返回启动 Cron 调度 worker 所需的调度器句柄。
+    pub fn cron_scheduler(&self) -> Arc<dyn CronScheduler> {
+        Arc::clone(&self.harness.cron)
     }
 
     /// 按过滤条件返回持久化模型调用账单汇总。

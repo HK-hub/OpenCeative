@@ -87,6 +87,9 @@ pub enum ToolError {
     /// 子代理委派或管理失败。
     #[error("子代理错误：{0}")]
     Subagent(String),
+    /// 定时任务创建、查询或删除失败。
+    #[error("定时任务错误：{0}")]
+    Cron(String),
 }
 
 /// 工具执行上下文。

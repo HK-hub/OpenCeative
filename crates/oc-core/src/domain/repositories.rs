@@ -22,6 +22,9 @@ use crate::domain::models::{
     ApprovalRecord, ApprovalResolution, CostQuery, MessageDraft, ModelCallRecord, OutboxEvent,
     RunSnapshot, SpillRef,
 };
+use crate::harness::cron::{
+    CronDraft, CronRun, CronRunFinish, CronRunStart, CronSchedule, CronScheduleTransition,
+};
 use crate::harness::memory::{MemoryRetriever, MemoryStore};
 use crate::harness::provider::CostSummary;
 use crate::harness::tasks::{TaskDraft, TaskItem, TaskStatus};
@@ -275,6 +278,57 @@ pub trait TaskRepository: Send + Sync {
     ) -> RepoFuture<'_, Result<Option<TaskItem>, StoreError>>;
 }
 
+/// 定时任务仓储接口（s14 Cron Scheduler）。
+pub trait CronRepository: Send + Sync {
+    /// 在活跃任务未达到 `max_active` 时原子创建调度，否则返回 `None`。
+    fn create_schedule(
+        &self,
+        draft: CronDraft,
+        max_active: u64,
+    ) -> RepoFuture<'_, Result<Option<CronSchedule>, StoreError>>;
+    /// 按创建顺序列出指定会话的调度。
+    fn list_schedules(
+        &self,
+        session_id: &str,
+    ) -> RepoFuture<'_, Result<Vec<CronSchedule>, StoreError>>;
+    /// 按标识读取调度。
+    fn get_schedule(&self, id: &str) -> RepoFuture<'_, Result<Option<CronSchedule>, StoreError>>;
+    /// 删除指定会话拥有的调度（级联删除运行历史）；返回是否存在并删除。
+    fn delete_schedule(
+        &self,
+        session_id: &str,
+        id: &str,
+    ) -> RepoFuture<'_, Result<bool, StoreError>>;
+    /// 统计当前活跃调度数。
+    fn count_active_schedules(&self) -> RepoFuture<'_, Result<u64, StoreError>>;
+    /// 按触发时间升序列出到期活跃调度，最多返回 `limit` 条。
+    fn list_due_schedules(
+        &self,
+        now_ms: u64,
+        limit: usize,
+    ) -> RepoFuture<'_, Result<Vec<CronSchedule>, StoreError>>;
+    /// 返回最近一个活跃调度的触发时间。
+    fn next_scheduled_at_ms(&self) -> RepoFuture<'_, Result<Option<u64>, StoreError>>;
+    /// 把已超过 TTL 的活跃调度标记为完成/过期，返回更新条数。
+    fn expire_schedules(&self, now_ms: u64) -> RepoFuture<'_, Result<u64, StoreError>>;
+    /// 以 `expected_next_run_at_ms` 为 CAS 条件推进调度并插入 `running` 运行记录。
+    fn claim_due(
+        &self,
+        transition: CronScheduleTransition,
+        run: CronRunStart,
+    ) -> RepoFuture<'_, Result<bool, StoreError>>;
+    /// 事务内完成运行记录并回写调度最近结果与统计。
+    fn finish_run(&self, finish: CronRunFinish) -> RepoFuture<'_, Result<(), StoreError>>;
+    /// 将残留 `running` 运行记录标记为 `interrupted`，返回更新条数。
+    fn mark_interrupted_runs(&self, now_ms: u64) -> RepoFuture<'_, Result<u64, StoreError>>;
+    /// 按开始时间倒序列出一个调度的运行历史。
+    fn list_runs(
+        &self,
+        schedule_id: &str,
+        limit: u32,
+    ) -> RepoFuture<'_, Result<Vec<CronRun>, StoreError>>;
+}
+
 /// 仓储集合：由组合根装配，应用层按需注入单个接口或整体使用。
 #[derive(Clone)]
 pub struct Repositories {
@@ -302,6 +356,8 @@ pub struct Repositories {
     pub approvals: Arc<dyn ApprovalRepository>,
     /// 会话任务仓储（s12 任务板）。
     pub tasks: Arc<dyn TaskRepository>,
+    /// 定时任务仓储（s14 Cron Scheduler）。
+    pub cron: Arc<dyn CronRepository>,
     /// 模型调用账单仓储。
     pub model_calls: Arc<dyn ModelCallRepository>,
     /// 长期记忆写入仓储。

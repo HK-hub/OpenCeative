@@ -3,8 +3,10 @@
 use std::sync::Arc;
 
 use oc_core::config_system::{
-    ConfigDefinition, ConfigError, ConfigFuture, ConfigResolver, ConfigScopeType, ConfigService,
-    ConfigValueType, ConfigWrite, DefaultConfigValidator, EffectiveScope, KEY_HARNESS_AUTO_COMPACT,
+    ConfigDefinition, ConfigError, ConfigFilter, ConfigFuture, ConfigResolver, ConfigScopeType,
+    ConfigService, ConfigValueType, ConfigWrite, DefaultConfigValidator, EffectiveScope,
+    KEY_CRON_CATCH_UP, KEY_CRON_ENABLED, KEY_CRON_MAX_AGE_DAYS, KEY_CRON_MAX_CONCURRENT,
+    KEY_CRON_MAX_SCHEDULES, KEY_CRON_POLL_INTERVAL_MS, KEY_HARNESS_AUTO_COMPACT,
     KEY_HARNESS_DEFAULT_MODEL, KEY_HARNESS_EXACT_TOKEN_COUNTING, KEY_HARNESS_PROMPT_CACHE_ENABLED,
     KEY_PROVIDER_ANTHROPIC_API_KEY, KEY_PROVIDER_CIRCUIT_BREAKER_ENABLED,
     KEY_PROVIDER_CIRCUIT_BREAKER_FAILURE_THRESHOLD,
@@ -109,6 +111,64 @@ async fn runtime_config_resolves_seeded_defaults_and_overrides() {
             RateLimitDimension::Credential,
         ]
     );
+}
+
+#[tokio::test]
+async fn runtime_config_resolves_cron_settings_and_overrides() {
+    let repositories = SqliteDatabase::open_in_memory()
+        .await
+        .expect("内存库")
+        .repositories();
+    let config = service(&repositories);
+    let definitions = config
+        .list_definitions(ConfigFilter::default())
+        .await
+        .expect("列出定义");
+    for key in [
+        KEY_CRON_ENABLED,
+        KEY_CRON_MAX_SCHEDULES,
+        KEY_CRON_MAX_CONCURRENT,
+        KEY_CRON_MAX_AGE_DAYS,
+        KEY_CRON_POLL_INTERVAL_MS,
+        KEY_CRON_CATCH_UP,
+    ] {
+        assert!(
+            definitions
+                .iter()
+                .any(|definition| definition.config_key == key),
+            "缺少 Cron 配置定义 {key}"
+        );
+    }
+    for (key, value) in [
+        (KEY_CRON_ENABLED, json!(false)),
+        (KEY_CRON_CATCH_UP, json!(false)),
+        (KEY_CRON_MAX_AGE_DAYS, json!(7)),
+        (KEY_CRON_POLL_INTERVAL_MS, json!(5_000)),
+        (KEY_CRON_MAX_SCHEDULES, json!(10)),
+        (KEY_CRON_MAX_CONCURRENT, json!(4)),
+    ] {
+        config
+            .set(ConfigWrite {
+                config_key: key.to_owned(),
+                scope_type: ConfigScopeType::User,
+                scope_id: String::new(),
+                value,
+                expected_version: None,
+                actor: "test".to_owned(),
+                reason: None,
+            })
+            .await
+            .unwrap_or_else(|error| panic!("写入 {key} 失败：{error}"));
+    }
+    let runtime = RuntimeConfig::resolve(&config, &EffectiveScope::default())
+        .await
+        .expect("解析 Cron 覆盖");
+    assert!(!runtime.settings.cron.enabled);
+    assert!(!runtime.settings.cron.catch_up);
+    assert_eq!(runtime.settings.cron.max_age_days, 7);
+    assert_eq!(runtime.settings.cron.poll_interval_ms, 5_000);
+    assert_eq!(runtime.settings.cron.max_schedules, 10);
+    assert_eq!(runtime.settings.cron.max_concurrent, 4);
 }
 
 #[tokio::test]
