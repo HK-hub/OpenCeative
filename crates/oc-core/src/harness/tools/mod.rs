@@ -6,6 +6,7 @@
 //! 新增工具必须新建独立目录并在 `registry` 注册，
 //! 禁止把多个工具塞进同一个文件。
 
+mod background;
 mod command;
 mod contract;
 mod delete;
@@ -25,6 +26,9 @@ mod todo;
 mod web;
 mod write;
 
+pub use background::{
+    BackgroundKillTool, BackgroundListTool, BackgroundOutputTool, BackgroundStartTool,
+};
 pub use command::RunCommandTool;
 pub use contract::{
     Tool, ToolCapabilities, ToolContext, ToolError, ToolFuture, ToolOutput, ToolRegistry, ToolSpec,

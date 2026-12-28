@@ -28,7 +28,7 @@ pub(super) struct PtyParts {
     pub(super) queries: Arc<Mutex<TerminalQueryModel>>,
     pub(super) output: Arc<Mutex<CapturedOutput>>,
     pub(super) stopped: Arc<AtomicBool>,
-    pub(super) timeout_ms: u64,
+    pub(super) timeout_ms: Option<u64>,
     #[cfg(unix)]
     pub(super) pgid: Option<i32>,
     #[cfg(windows)]
@@ -45,7 +45,7 @@ pub(in crate::harness::execution) struct PtyHandle {
     queries: Arc<Mutex<TerminalQueryModel>>,
     output: Arc<Mutex<CapturedOutput>>,
     pub(super) stopped: Arc<AtomicBool>,
-    timeout_ms: u64,
+    timeout_ms: Option<u64>,
     #[cfg(unix)]
     pub(super) pgid: Option<i32>,
     #[cfg(windows)]
@@ -151,9 +151,9 @@ impl PtyHandle {
                 self.terminate_and_reap(&mut wait_rx).await;
                 return Err(ExecutionEnvironmentError::Cancelled);
             }
-            WaitOutcome::TimedOut => {
+            WaitOutcome::TimedOut(limit) => {
                 self.terminate_and_reap(&mut wait_rx).await;
-                return Err(ExecutionEnvironmentError::Timeout(self.timeout_ms));
+                return Err(ExecutionEnvironmentError::Timeout(limit));
             }
         };
         self.shutdown_transport();
@@ -201,24 +201,33 @@ impl PtyHandle {
 enum WaitOutcome {
     Exited(WaitResult),
     Cancelled,
-    TimedOut,
+    TimedOut(u64),
     ChannelClosed,
 }
 
 async fn await_child(
     wait_rx: &mut oneshot::Receiver<WaitResult>,
     cancel: &mut CancelToken,
-    timeout_ms: u64,
+    timeout_ms: Option<u64>,
 ) -> WaitOutcome {
-    tokio::select! {
-        _ = cancel.changed() => WaitOutcome::Cancelled,
-        result = tokio::time::timeout(
-            Duration::from_millis(timeout_ms.max(1)),
-            &mut *wait_rx,
-        ) => match result {
-            Err(_) => WaitOutcome::TimedOut,
-            Ok(Ok(result)) => WaitOutcome::Exited(result),
-            Ok(Err(_)) => WaitOutcome::ChannelClosed,
-        }
+    match timeout_ms {
+        Some(limit) => tokio::select! {
+            _ = cancel.changed() => WaitOutcome::Cancelled,
+            result = tokio::time::timeout(
+                Duration::from_millis(limit.max(1)),
+                &mut *wait_rx,
+            ) => match result {
+                Err(_) => WaitOutcome::TimedOut(limit),
+                Ok(Ok(result)) => WaitOutcome::Exited(result),
+                Ok(Err(_)) => WaitOutcome::ChannelClosed,
+            }
+        },
+        None => tokio::select! {
+            _ = cancel.changed() => WaitOutcome::Cancelled,
+            result = &mut *wait_rx => match result {
+                Ok(result) => WaitOutcome::Exited(result),
+                Err(_) => WaitOutcome::ChannelClosed,
+            }
+        },
     }
 }

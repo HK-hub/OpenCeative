@@ -136,8 +136,8 @@ pub struct ExecutionRequest {
     pub args: Vec<String>,
     /// 工作目录。
     pub cwd: PathBuf,
-    /// 超时时间（毫秒）。
-    pub timeout_ms: u64,
+    /// 超时时间（毫秒）；`None` 表示不设执行超时（后台任务等由调用方控制生命周期的场景）。
+    pub timeout_ms: Option<u64>,
     /// 执行模式（pipe/pty）。
     pub mode: ExecutionMode,
     /// PTY 输出内存捕获上限（字节）；pipe 模式当前忽略该值。

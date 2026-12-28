@@ -36,7 +36,7 @@ fn pty_request(program: String, args: Vec<String>, timeout_ms: u64) -> Execution
         program,
         args,
         cwd: std::env::current_dir().expect("当前目录"),
-        timeout_ms,
+        timeout_ms: Some(timeout_ms),
         mode: ExecutionMode::Pty(TerminalSize::default()),
         max_output_bytes: oc_core::harness::DEFAULT_PTY_CAPTURE_BYTES,
     }

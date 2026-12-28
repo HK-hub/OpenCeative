@@ -14,7 +14,7 @@ fn request(cwd: &str) -> ExecutionRequest {
         program: "cargo".to_owned(),
         args: vec!["test".to_owned()],
         cwd: PathBuf::from(cwd),
-        timeout_ms: 1_000,
+        timeout_ms: Some(1_000),
         mode: ExecutionMode::Pipe,
         max_output_bytes: 8 * 1024 * 1024,
     }

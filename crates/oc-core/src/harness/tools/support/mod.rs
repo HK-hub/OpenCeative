@@ -4,6 +4,7 @@ mod args;
 mod cancel;
 mod path;
 mod search;
+mod shell;
 mod text;
 mod web;
 
@@ -11,5 +12,6 @@ pub(crate) use args::parse_arguments;
 pub(crate) use cancel::check_cancelled;
 pub(crate) use path::{DEFAULT_DIRECTORY, resolve_workspace_path};
 pub(crate) use search::map_search_error;
+pub(crate) use shell::resolve_command_program;
 pub(crate) use text::{TRUNCATED_SUFFIX, truncate_output};
 pub(crate) use web::EXTERNAL_WEB_CONTENT_NOTICE;

@@ -2,19 +2,20 @@
 
 use super::config::SeedConfig;
 use crate::config_system::{
-    KEY_TOOLS_COMMAND_PTY_COLS, KEY_TOOLS_COMMAND_PTY_MAX_CAPTURE_BYTES,
-    KEY_TOOLS_COMMAND_PTY_ROWS, KEY_TOOLS_COMMAND_SHELL, KEY_TOOLS_COMMAND_SHELL_PATH,
-    KEY_TOOLS_COMMAND_TIMEOUT_MS, KEY_TOOLS_MAX_FILE_READ_BYTES, KEY_TOOLS_MAX_LIST_ENTRIES,
-    KEY_TOOLS_MAX_TOOL_OUTPUT_CHARS, KEY_TOOLS_WEB_FETCH_MAX_BYTES, KEY_TOOLS_WEB_FETCH_MAX_CHARS,
-    KEY_TOOLS_WEB_FETCH_MAX_REDIRECTS, KEY_TOOLS_WEB_FETCH_TIMEOUT_MS,
-    KEY_TOOLS_WEB_FETCH_USER_AGENT,
+    KEY_TOOLS_BACKGROUND_MAX_CONCURRENT, KEY_TOOLS_BACKGROUND_MAX_OUTPUT_BYTES,
+    KEY_TOOLS_BACKGROUND_MAX_WAIT_MS, KEY_TOOLS_COMMAND_PTY_COLS,
+    KEY_TOOLS_COMMAND_PTY_MAX_CAPTURE_BYTES, KEY_TOOLS_COMMAND_PTY_ROWS, KEY_TOOLS_COMMAND_SHELL,
+    KEY_TOOLS_COMMAND_SHELL_PATH, KEY_TOOLS_COMMAND_TIMEOUT_MS, KEY_TOOLS_MAX_FILE_READ_BYTES,
+    KEY_TOOLS_MAX_LIST_ENTRIES, KEY_TOOLS_MAX_TOOL_OUTPUT_CHARS, KEY_TOOLS_WEB_FETCH_MAX_BYTES,
+    KEY_TOOLS_WEB_FETCH_MAX_CHARS, KEY_TOOLS_WEB_FETCH_MAX_REDIRECTS,
+    KEY_TOOLS_WEB_FETCH_TIMEOUT_MS, KEY_TOOLS_WEB_FETCH_USER_AGENT,
 };
 
 pub(super) fn seeds() -> Vec<SeedConfig> {
     SEEDS.to_vec()
 }
 
-const SEEDS: [SeedConfig; 14] = [
+const SEEDS: [SeedConfig; 17] = [
     SeedConfig {
         key: KEY_TOOLS_COMMAND_TIMEOUT_MS,
         category: "tools",
@@ -153,6 +154,36 @@ const SEEDS: [SeedConfig; 14] = [
         default_value_json: r#""OpenCreative/0.1 (+https://github.com/HK-hub/OpenCeative)""#,
         description: "网页抓取请求使用的 User-Agent",
         constraints_json: r#"{"max_length":512}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_TOOLS_BACKGROUND_MAX_OUTPUT_BYTES,
+        category: "tools",
+        tags_json: r#"["tools","background","limit"]"#,
+        value_type: "integer",
+        default_value_json: "65536",
+        description: "后台任务单任务保留的输出字节上限（环形缓冲，超出丢弃最旧）",
+        constraints_json: r#"{"min":1024,"max":1048576}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_TOOLS_BACKGROUND_MAX_CONCURRENT,
+        category: "tools",
+        tags_json: r#"["tools","background","concurrency"]"#,
+        value_type: "integer",
+        default_value_json: "4",
+        description: "同时运行的后台任务数量上限",
+        constraints_json: r#"{"min":1,"max":16}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_TOOLS_BACKGROUND_MAX_WAIT_MS,
+        category: "tools",
+        tags_json: r#"["tools","background","timeout"]"#,
+        value_type: "duration_ms",
+        default_value_json: "30000",
+        description: "后台任务单次等待输出（wait_ms）的上限（毫秒）",
+        constraints_json: r#"{"min":100,"max":600000}"#,
         is_secret_ref: false,
     },
 ];

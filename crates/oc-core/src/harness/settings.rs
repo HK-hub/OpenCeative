@@ -6,6 +6,7 @@
 use oc_agent::{AgentSettings, AgentSettingsError};
 use serde::{Deserialize, Serialize};
 
+use crate::harness::background::BackgroundSettings;
 use crate::harness::execution::{
     DEFAULT_PTY_CAPTURE_BYTES, DEFAULT_TERMINAL_COLS, DEFAULT_TERMINAL_ROWS, MAX_PTY_CAPTURE_BYTES,
     MAX_TERMINAL_DIMENSION, MIN_PTY_CAPTURE_BYTES,
@@ -109,6 +110,8 @@ pub struct HarnessSettings {
     pub parallel_tool_calls: bool,
     /// 单批工具调用并发上限（1..=16）。
     pub max_parallel_tool_calls: usize,
+    /// 后台任务输出环与并发上限。
+    pub background: BackgroundSettings,
     /// Skill 技能开关与注入预算。
     pub skills: SkillSettings,
     /// 长期记忆开关、召回预算与写入约束。
@@ -153,6 +156,7 @@ impl Default for HarnessSettings {
             exact_token_counting: false,
             parallel_tool_calls: true,
             max_parallel_tool_calls: DEFAULT_MAX_PARALLEL_TOOL_CALLS,
+            background: BackgroundSettings::default(),
             skills: SkillSettings::default(),
             memory: MemorySettings::default(),
             web_fetch_timeout_ms: DEFAULT_WEB_FETCH_TIMEOUT_MS,
@@ -223,6 +227,9 @@ impl HarnessSettings {
         self.skills
             .validate()
             .map_err(HarnessSettingsError::Skills)?;
+        self.background
+            .validate()
+            .map_err(HarnessSettingsError::Background)?;
         Ok(())
     }
 
@@ -351,4 +358,7 @@ pub enum HarnessSettingsError {
     /// 技能配置无效。
     #[error("技能配置无效：{0}")]
     Skills(String),
+    /// 后台任务配置无效。
+    #[error("后台任务配置无效：{0}")]
+    Background(String),
 }

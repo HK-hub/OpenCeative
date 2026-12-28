@@ -102,6 +102,14 @@ pub mod tools {
     pub const TASK_LIST: &str = "task_list";
     /// 读取单条任务详情。
     pub const TASK_GET: &str = "task_get";
+    /// 启动一个后台任务（长耗时命令）。
+    pub const BACKGROUND_START: &str = "background_start";
+    /// 列出当前会话的后台任务。
+    pub const BACKGROUND_LIST: &str = "background_list";
+    /// 读取后台任务输出的增量片段。
+    pub const BACKGROUND_OUTPUT: &str = "background_output";
+    /// 终止一个后台任务。
+    pub const BACKGROUND_KILL: &str = "background_kill";
 }
 
 /// 协议暴露的稳定 JSON-RPC 方法名。

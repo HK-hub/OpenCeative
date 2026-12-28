@@ -6,6 +6,7 @@ use super::environment::ExecutionEnvironment;
 use super::handle::ExecutionHandle;
 use super::native::NativeExecutionEnvironment;
 use super::sandbox::{SandboxBackend, SandboxBackendId, SandboxCapabilities, SandboxPolicy};
+use super::streaming::StreamingProcess;
 use super::types::{
     CancelToken, ExecutionCapabilities, ExecutionEnvironmentError, ExecutionEnvironmentKind,
     ExecutionFuture, ExecutionRequest, PreparedExecution,
@@ -104,5 +105,12 @@ impl ExecutionEnvironment for SandboxedExecutionEnvironment {
         cancel: CancelToken,
     ) -> ExecutionFuture<'_, Result<ExecutionHandle, ExecutionEnvironmentError>> {
         self.native.spawn(prepared, cancel)
+    }
+
+    fn spawn_streaming(
+        &self,
+        prepared: PreparedExecution,
+    ) -> ExecutionFuture<'_, Result<StreamingProcess, ExecutionEnvironmentError>> {
+        self.native.spawn_streaming(prepared)
     }
 }

@@ -9,7 +9,7 @@ use common::in_memory_repositories;
 use oc_core::harness::{
     CancelToken, ExecutionCapabilities, ExecutionEnvironment, ExecutionEnvironmentError,
     ExecutionEnvironmentKind, ExecutionEnvironmentRegistry, ExecutionEnvironmentResolver,
-    ExecutionFuture, ExecutionHandle, ExecutionRequest, PreparedExecution,
+    ExecutionFuture, ExecutionHandle, ExecutionRequest, PreparedExecution, StreamingProcess,
 };
 use oc_core::{ConfigResolver, ConfigScopeType, ConfigWrite, EffectiveScope, ResolvedConfig};
 use serde_json::json;
@@ -49,6 +49,17 @@ impl ExecutionEnvironment for AvailableSandbox {
         _prepared: PreparedExecution,
         _cancel: CancelToken,
     ) -> ExecutionFuture<'_, Result<ExecutionHandle, ExecutionEnvironmentError>> {
+        Box::pin(async {
+            Err(ExecutionEnvironmentError::Unavailable(
+                "测试替身".to_owned(),
+            ))
+        })
+    }
+
+    fn spawn_streaming(
+        &self,
+        _prepared: PreparedExecution,
+    ) -> ExecutionFuture<'_, Result<StreamingProcess, ExecutionEnvironmentError>> {
         Box::pin(async {
             Err(ExecutionEnvironmentError::Unavailable(
                 "测试替身".to_owned(),

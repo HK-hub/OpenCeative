@@ -12,6 +12,7 @@ mod pty;
 mod resolver;
 pub mod sandbox;
 mod sandboxed;
+mod streaming;
 mod types;
 
 pub use environment::ExecutionEnvironment;
@@ -21,6 +22,7 @@ pub use native::NativeExecutionEnvironment;
 pub(crate) use pty::TerminalQueryModel;
 pub use resolver::{ExecutionEnvironmentRegistry, ExecutionEnvironmentResolver};
 pub use sandboxed::SandboxedExecutionEnvironment;
+pub use streaming::StreamingProcess;
 pub use types::{
     CancelToken, DEFAULT_PTY_CAPTURE_BYTES, DEFAULT_TERMINAL_COLS, DEFAULT_TERMINAL_ROWS,
     ExecutionCapabilities, ExecutionEnvironmentError, ExecutionEnvironmentKind, ExecutionFuture,

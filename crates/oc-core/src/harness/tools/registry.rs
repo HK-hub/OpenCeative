@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, RwLock};
 
+use crate::harness::background::BackgroundTaskManager;
 use crate::harness::memory::MemoryStore;
 use crate::harness::provider::ToolDefinition;
 use crate::harness::search::{RipgrepSearch, SearchBackend};
@@ -11,6 +12,9 @@ use crate::harness::web::{
     CompositeWebSearchBackend, ReqwestWebFetcher, WebFetcher, WebSearchBackend,
 };
 
+use super::background::{
+    BackgroundKillTool, BackgroundListTool, BackgroundOutputTool, BackgroundStartTool,
+};
 use super::command::RunCommandTool;
 use super::contract::{Tool, ToolRegistry, ToolSpec};
 use super::delete::DeleteFileTool;
@@ -45,6 +49,8 @@ pub struct BuiltinToolDeps {
     pub skills: Option<Arc<dyn SkillCatalog>>,
     /// 会话任务仓储；为空时不注册 task_* 工具。
     pub tasks: Option<Arc<dyn crate::domain::repositories::TaskRepository>>,
+    /// 后台任务管理端口；为空时不注册 background_* 工具。
+    pub background: Option<Arc<dyn BackgroundTaskManager>>,
 }
 
 impl Default for BuiltinToolDeps {
@@ -57,6 +63,7 @@ impl Default for BuiltinToolDeps {
             memory: None,
             skills: None,
             tasks: None,
+            background: None,
         }
     }
 }
@@ -97,6 +104,7 @@ impl InMemoryToolRegistry {
             memory,
             skills,
             tasks,
+            background,
         } = deps;
         let mut tools: Vec<Arc<dyn Tool>> = vec![
             Arc::new(ReadFileTool::new(Arc::clone(&fs))),
@@ -124,6 +132,12 @@ impl InMemoryToolRegistry {
             tools.push(Arc::new(TaskGetTool::new(Arc::clone(&repository))));
             tools.push(Arc::new(TaskUpdateTool::new(Arc::clone(&repository))));
             tools.push(Arc::new(TaskListTool::new(repository)));
+        }
+        if let Some(manager) = background {
+            tools.push(Arc::new(BackgroundStartTool::new(Arc::clone(&manager))));
+            tools.push(Arc::new(BackgroundListTool::new(Arc::clone(&manager))));
+            tools.push(Arc::new(BackgroundOutputTool::new(Arc::clone(&manager))));
+            tools.push(Arc::new(BackgroundKillTool::new(manager)));
         }
         for tool in tools {
             ToolRegistry::register(&registry, tool);

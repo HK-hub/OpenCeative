@@ -6,6 +6,7 @@ use crate::config_system::{ConfigResolver, ConfigService, DefaultConfigValidator
 use crate::domain::repositories::Repositories;
 use crate::harness::agent::AgentRegistry;
 use crate::harness::approval::ApprovalGateway;
+use crate::harness::background::InMemoryBackgroundTaskManager;
 use crate::harness::budget::{BudgetManager, InMemoryBudgetManager};
 use crate::harness::clock::{Clock, IdGenerator, SystemClock, UuidIdGenerator};
 use crate::harness::compaction::{
@@ -168,6 +169,9 @@ impl Harness {
                 memory: Some(Arc::clone(&repositories.memories)),
                 skills,
                 tasks: Some(Arc::clone(&repositories.tasks)),
+                background: Some(Arc::new(InMemoryBackgroundTaskManager::new(
+                    settings.background,
+                ))),
                 ..BuiltinToolDeps::default()
             },
         ));

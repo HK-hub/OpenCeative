@@ -8,6 +8,7 @@ use super::environment::ExecutionEnvironment;
 use super::handle::ExecutionHandle;
 use super::pipe::PipeHandle;
 use super::pty;
+use super::streaming::StreamingProcess;
 use super::types::{
     CancelToken, ExecutionCapabilities, ExecutionEnvironmentError, ExecutionEnvironmentKind,
     ExecutionFuture, ExecutionMode, ExecutionRequest, MAX_PTY_CAPTURE_BYTES, MIN_PTY_CAPTURE_BYTES,
@@ -27,7 +28,7 @@ impl NativeExecutionEnvironment {
                 "program 不能为空".to_owned(),
             ));
         }
-        if request.timeout_ms == 0 {
+        if matches!(request.timeout_ms, Some(0)) {
             return Err(ExecutionEnvironmentError::InvalidRequest(
                 "timeout_ms 必须大于 0".to_owned(),
             ));
@@ -106,6 +107,35 @@ impl ExecutionEnvironment for NativeExecutionEnvironment {
                     Ok(handle)
                 }
             }
+        })
+    }
+
+    fn spawn_streaming(
+        &self,
+        prepared: PreparedExecution,
+    ) -> ExecutionFuture<'_, Result<StreamingProcess, ExecutionEnvironmentError>> {
+        Box::pin(async move {
+            let request = prepared.request;
+            if matches!(request.mode, ExecutionMode::Pty(_)) {
+                return Err(ExecutionEnvironmentError::UnsupportedOperation(
+                    "流式进程仅支持 pipe 模式",
+                ));
+            }
+            let mut command = Command::new(&request.program);
+            command
+                .args(&request.args)
+                .current_dir(&request.cwd)
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .kill_on_drop(true);
+            // 独立进程组便于终止整棵进程树（Unix）；Windows 由 StreamingProcess 用 taskkill /T 处理。
+            #[cfg(unix)]
+            command.process_group(0);
+            let child = command
+                .spawn()
+                .map_err(|error| ExecutionEnvironmentError::Io(error.to_string()))?;
+            Ok(StreamingProcess::new(child))
         })
     }
 }

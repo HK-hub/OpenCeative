@@ -81,6 +81,9 @@ pub enum ToolError {
     /// 长期记忆读写失败。
     #[error("记忆工具错误：{0}")]
     Memory(String),
+    /// 后台任务管理失败。
+    #[error("后台任务错误：{0}")]
+    Background(String),
 }
 
 /// 工具执行上下文。

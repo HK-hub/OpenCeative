@@ -15,7 +15,7 @@ use oc_core::harness::{
     CancelToken, ExecutionCapabilities, ExecutionEnvironment, ExecutionEnvironmentError,
     ExecutionEnvironmentKind, ExecutionEnvironmentRegistry, ExecutionEnvironmentResolver,
     ExecutionFuture, ExecutionHandle, ExecutionMode, ExecutionRequest, NativeExecutionEnvironment,
-    PreparedExecution, SandboxRegistry,
+    PreparedExecution, SandboxRegistry, StreamingProcess,
 };
 use serde_json::json;
 use tokio::sync::watch;
@@ -135,6 +135,13 @@ impl ExecutionEnvironment for AvailableSandbox {
     ) -> ExecutionFuture<'_, Result<ExecutionHandle, ExecutionEnvironmentError>> {
         Box::pin(async { Err(ExecutionEnvironmentError::Unavailable("test".to_owned())) })
     }
+
+    fn spawn_streaming(
+        &self,
+        _prepared: PreparedExecution,
+    ) -> ExecutionFuture<'_, Result<StreamingProcess, ExecutionEnvironmentError>> {
+        Box::pin(async { Err(ExecutionEnvironmentError::Unavailable("test".to_owned())) })
+    }
 }
 
 fn native_request() -> ExecutionRequest {
@@ -142,7 +149,7 @@ fn native_request() -> ExecutionRequest {
         program: "rustc".to_owned(),
         args: vec!["--version".to_owned()],
         cwd: std::env::current_dir().expect("当前目录"),
-        timeout_ms: 5_000,
+        timeout_ms: Some(5_000),
         mode: ExecutionMode::Pipe,
         max_output_bytes: oc_core::harness::DEFAULT_PTY_CAPTURE_BYTES,
     }
@@ -212,7 +219,7 @@ async fn binary_missing_is_reported_as_io_error() {
         program: "definitely-not-a-real-program".to_owned(),
         args: vec![],
         cwd: PathBuf::from("."),
-        timeout_ms: 1_000,
+        timeout_ms: Some(1_000),
         mode: ExecutionMode::Pipe,
         max_output_bytes: oc_core::harness::DEFAULT_PTY_CAPTURE_BYTES,
     });

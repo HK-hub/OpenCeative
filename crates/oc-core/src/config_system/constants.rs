@@ -76,6 +76,12 @@ pub const KEY_TOOLS_MAX_FILE_READ_BYTES: &str = "tools.max_file_read_bytes";
 pub const KEY_TOOLS_MAX_LIST_ENTRIES: &str = "tools.max_list_entries";
 /// 配置键：工具输出最大字符数。
 pub const KEY_TOOLS_MAX_TOOL_OUTPUT_CHARS: &str = "tools.max_tool_output_chars";
+/// 配置键：后台任务单任务输出环上限（字节）。
+pub const KEY_TOOLS_BACKGROUND_MAX_OUTPUT_BYTES: &str = "tools.background_max_output_bytes";
+/// 配置键：后台任务并发上限。
+pub const KEY_TOOLS_BACKGROUND_MAX_CONCURRENT: &str = "tools.background_max_concurrent";
+/// 配置键：后台任务单次等待输出上限（毫秒）。
+pub const KEY_TOOLS_BACKGROUND_MAX_WAIT_MS: &str = "tools.background_max_wait_ms";
 /// 配置键：网页抓取总超时毫秒数。
 pub const KEY_TOOLS_WEB_FETCH_TIMEOUT_MS: &str = "tools.web_fetch.timeout_ms";
 /// 配置键：网页抓取响应体最大字节数。

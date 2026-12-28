@@ -7,6 +7,7 @@
 pub mod agent;
 pub mod approval;
 mod assembly;
+pub mod background;
 pub mod budget;
 pub mod clock;
 pub mod compaction;
@@ -41,6 +42,11 @@ pub use approval::{
     DEFAULT_APPROVAL_TTL_MS,
 };
 pub use assembly::Harness;
+pub use background::{
+    BackgroundError, BackgroundFuture, BackgroundOutput, BackgroundSettings,
+    BackgroundStartRequest, BackgroundStatus, BackgroundTaskManager, BackgroundTaskSnapshot,
+    InMemoryBackgroundTaskManager,
+};
 pub use budget::{
     BudgetExceeded, BudgetKind, BudgetLimits, BudgetManager, BudgetSnapshot, BudgetUsage,
     BudgetUsageUpdate, InMemoryBudgetManager,
@@ -82,7 +88,8 @@ pub use execution::{
     ExecutionEnvironmentKind, ExecutionEnvironmentRegistry, ExecutionEnvironmentResolver,
     ExecutionFuture, ExecutionHandle, ExecutionMode, ExecutionOutput, ExecutionRequest,
     MAX_PTY_CAPTURE_BYTES, MAX_TERMINAL_DIMENSION, MIN_PTY_CAPTURE_BYTES,
-    NativeExecutionEnvironment, PreparedExecution, SandboxedExecutionEnvironment, TerminalSize,
+    NativeExecutionEnvironment, PreparedExecution, SandboxedExecutionEnvironment, StreamingProcess,
+    TerminalSize,
 };
 pub use hooks::{
     AuditHook, Hook, HookContext, HookDecision, HookEvent, HookRegistry, RecordingHook,

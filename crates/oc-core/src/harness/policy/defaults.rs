@@ -31,6 +31,12 @@ const TASK_TOOLS: [&str; 4] = [
     tools::TASK_UPDATE,
     tools::TASK_LIST,
 ];
+/// 后台任务管理工具：只读/终止操作默认放行；启动仍按风险等级进入审批。
+const BACKGROUND_MANAGEMENT_TOOLS: [&str; 3] = [
+    tools::BACKGROUND_LIST,
+    tools::BACKGROUND_OUTPUT,
+    tools::BACKGROUND_KILL,
+];
 
 /// 构造 code 模式默认声明式规则集合。
 pub fn default_code_rules() -> Vec<PolicyRule> {
@@ -49,6 +55,11 @@ pub fn default_code_rules() -> Vec<PolicyRule> {
         &TASK_TOOLS,
         PolicyAction::Allow,
         "本地任务板工具",
+    ));
+    rules.extend(default_rules(
+        &BACKGROUND_MANAGEMENT_TOOLS,
+        PolicyAction::Allow,
+        "后台任务管理工具",
     ));
     rules
 }
