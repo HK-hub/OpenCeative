@@ -10,18 +10,24 @@ fn parses_landlock_request_with_multiple_write_paths() {
     let workspace = workspace.to_string_lossy().into_owned();
     let cache = cache.to_string_lossy().into_owned();
     let request = parse([
-        "landlock".to_owned(),
+        "linux".to_owned(),
         "--write".to_owned(),
         workspace.clone(),
         "--write".to_owned(),
         cache.clone(),
+        "--network".to_owned(),
+        "deny".to_owned(),
         "--".to_owned(),
         "cargo".to_owned(),
         "test".to_owned(),
         "--release".to_owned(),
     ])
     .expect("应解析成功");
-    assert_eq!(request.mode, HelperMode::Landlock);
+    assert_eq!(request.mode, HelperMode::Linux);
+    assert_eq!(
+        request.network,
+        oc_sandbox_native::args::HelperNetwork::Deny
+    );
     assert_eq!(request.write_paths, vec![workspace, cache]);
     assert_eq!(request.program, "cargo");
     assert_eq!(request.program_args, vec!["test", "--release"]);
@@ -46,7 +52,7 @@ fn rejects_unknown_mode() {
 #[test]
 fn rejects_relative_write_path() {
     assert!(matches!(
-        parse(["landlock", "--write", "relative/dir", "--", "ls"]).unwrap_err(),
+        parse(["linux", "--write", "relative/dir", "--", "ls"]).unwrap_err(),
         HelperArgsError::RelativeWritePath(_)
     ));
 }
@@ -54,15 +60,27 @@ fn rejects_relative_write_path() {
 #[test]
 fn rejects_missing_write_value_and_missing_program() {
     assert_eq!(
-        parse(["landlock", "--write"]).unwrap_err(),
+        parse(["linux", "--write"]).unwrap_err(),
         HelperArgsError::MissingWritePath
     );
     assert_eq!(
-        parse(["landlock", "--"]).unwrap_err(),
+        parse(["linux", "--"]).unwrap_err(),
         HelperArgsError::MissingProgram
     );
     assert_eq!(
-        parse(["landlock"]).unwrap_err(),
+        parse(["linux"]).unwrap_err(),
         HelperArgsError::MissingSeparator
+    );
+}
+
+#[test]
+fn rejects_invalid_network_value() {
+    assert_eq!(
+        parse(["linux", "--network", "maybe", "--", "ls"]).unwrap_err(),
+        HelperArgsError::InvalidNetwork
+    );
+    assert_eq!(
+        parse(["linux", "--network"]).unwrap_err(),
+        HelperArgsError::InvalidNetwork
     );
 }

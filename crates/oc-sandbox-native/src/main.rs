@@ -1,10 +1,10 @@
 //! `oc-sandbox-helper`：应用平台沙箱原语后 exec 目标命令。
 //!
-//! 用法：`oc-sandbox-helper landlock --write <PATH>... -- <PROGRAM> [ARGS...]`
+//! 用法：`oc-sandbox-helper linux [--write <PATH>]... [--network deny|allow] -- <PROGRAM> [ARGS...]`
 
 use std::process::Command;
 
-use oc_sandbox_native::args::{HelperArgsError, HelperMode, parse};
+use oc_sandbox_native::args::{HelperArgsError, HelperMode, HelperNetwork, parse};
 
 const EXIT_ARGS_ERROR: i32 = 2;
 const EXIT_SANDBOX_ERROR: i32 = 3;
@@ -15,22 +15,26 @@ fn main() {
         Err(error) => exit_with_args_error(error),
     };
     match request.mode {
-        HelperMode::Landlock => apply_landlock(&request.write_paths),
+        HelperMode::Linux => apply_linux(&request.write_paths, request.network),
     }
     exec(request.program, request.program_args);
 }
 
 #[cfg(target_os = "linux")]
-fn apply_landlock(write_paths: &[String]) {
+fn apply_linux(write_paths: &[String], network: HelperNetwork) {
     if let Err(error) = oc_sandbox_native::landlock_apply::apply(write_paths) {
+        eprintln!("oc-sandbox-helper: {error}");
+        std::process::exit(EXIT_SANDBOX_ERROR);
+    }
+    if let Err(error) = oc_sandbox_native::seccomp_apply::apply(network == HelperNetwork::Deny) {
         eprintln!("oc-sandbox-helper: {error}");
         std::process::exit(EXIT_SANDBOX_ERROR);
     }
 }
 
 #[cfg(not(target_os = "linux"))]
-fn apply_landlock(_write_paths: &[String]) {
-    eprintln!("oc-sandbox-helper: 当前平台不支持 Landlock");
+fn apply_linux(_write_paths: &[String], _network: HelperNetwork) {
+    eprintln!("oc-sandbox-helper: 当前平台不支持 Linux 内核沙箱");
     std::process::exit(EXIT_SANDBOX_ERROR);
 }
 

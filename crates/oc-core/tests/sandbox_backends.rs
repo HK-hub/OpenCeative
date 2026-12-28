@@ -205,9 +205,11 @@ fn landlock_wraps_helper_and_grants_workspace_write() {
     assert_eq!(
         wrapped.args,
         vec![
-            "landlock".to_owned(),
+            "linux".to_owned(),
             "--write".to_owned(),
             "/workspace/demo".to_owned(),
+            "--network".to_owned(),
+            "deny".to_owned(),
             "--".to_owned(),
             "cargo".to_owned(),
             "test".to_owned(),
@@ -226,6 +228,11 @@ fn landlock_read_only_grants_no_workspace_write() {
     assert!(
         !wrapped.args.iter().any(|arg| arg == "--write"),
         "只读模式不应授予写权限：{:?}",
+        wrapped.args
+    );
+    assert!(
+        wrapped.args.join(" ").contains("--network deny"),
+        "只读仍需阻断网络：{:?}",
         wrapped.args
     );
 }

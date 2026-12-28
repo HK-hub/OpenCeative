@@ -104,7 +104,7 @@
 
 | 后端 | 机制 | 实现方式 | 能力声明 | 结论 |
 |---|---|---|---|---|
-| `landlock` | Linux Landlock LSM | 新增 `oc-sandbox-native` crate 提供 `oc-sandbox-helper` 助手：进程内 `restrict_self` 后 `exec` 目标命令（`Command::exec`，零 `unsafe`、零 `pre_exec`） | 文件系统隔离=是；网络隔离=否（Landlock ABI v1 不覆盖 TCP） | **已实现** |
+| `landlock` | Linux Landlock + seccomp | `oc-sandbox-helper linux` 助手：先 Landlock `restrict_self`（`/` 只读+执行、工作区/附加根可写），再安装 seccomp 过滤器（高危 syscall 恒拒绝；`--network deny` 时拒绝 socket/connect/bind 等网络 syscall，命中返回 `EPERM`），最后 `exec` 目标命令（零 `unsafe`、零 `pre_exec`） | 文件系统隔离=是；网络隔离=是（seccomp 阻断网络 syscall） | **已实现** |
 | `gvisor` | gVisor 用户态内核 | `docker run --runtime=runsc`，复用容器后端参数构造 | 进程/文件/网络=是 | **已实现**（依赖宿主安装并注册 runsc） |
 | microVM（Firecracker/Cloud Hypervisor） | 硬件虚拟化 | 需要客户机 agent + vsock + 镜像构建 | — | **不注册后端**：ADR-0004 规定四项前置条件齐备前不得合并，避免半成品 |
 
@@ -116,4 +116,6 @@
 | `seccompiler` | 0.5.0 | 44,002,299 | `rust-vmm/seccompiler` | 后续 seccomp 后端候选 |
 | `rustix` | 1.1.7 | 1,673,551,672 | `bytecodealliance/rustix` | 后续 syscall 封装候选 |
 
-Landlock 的取舍：只授予「全盘可读 + 工作区/附加根可写」，不尝试模拟网络隔离；需要网络限制时必须叠加 seccomp 或出口代理（下一批）。助手缺失时错误信息必须同时给出期望路径与 `execution.sandbox.helper_path` 配置项。
+Landlock 的取舍：只授予「全盘可读 + 工作区/附加根可写」；网络限制由 seccomp 承担，因此 `network_isolation` 声明为真。seccomp 只阻断明确的网络与高危 syscall（`ptrace`/`mount`/`bpf`/`kexec`/模块加载等），未命中一律放行，避免正常构建因未知 syscall 崩溃。助手缺失时错误信息必须同时给出期望路径与 `execution.sandbox.helper_path` 配置项。
+
+seccomp 的边界（诚实声明）：这是 syscall 黑名单，不是完整的 gVisor 级系统调用面隔离；`allow` 档位只保留高危 syscall 拦截，不做网络限制。

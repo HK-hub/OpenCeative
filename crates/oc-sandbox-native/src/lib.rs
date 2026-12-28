@@ -14,3 +14,6 @@ pub mod args;
 
 #[cfg(target_os = "linux")]
 pub mod landlock_apply;
+
+#[cfg(target_os = "linux")]
+pub mod seccomp_apply;

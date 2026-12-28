@@ -1,4 +1,4 @@
-//! Linux Landlock 后端：调用原生助手应用内核规则后 exec。
+//! Linux 内核沙箱后端：助手应用 Landlock（文件系统）+ seccomp（网络/高危 syscall）后 exec。
 
 use std::path::PathBuf;
 
@@ -6,12 +6,15 @@ use crate::harness::execution::types::{ExecutionEnvironmentError, ExecutionReque
 
 use super::super::ports::SandboxBackend;
 use super::super::types::{
-    SandboxBackendId, SandboxCapabilities, SandboxFilesystem, SandboxPolicy,
+    SandboxBackendId, SandboxCapabilities, SandboxFilesystem, SandboxNetwork, SandboxPolicy,
 };
 
 const HELPER_BINARY: &str = "oc-sandbox-helper";
-const HELPER_SUBCOMMAND: &str = "landlock";
+const HELPER_SUBCOMMAND: &str = "linux";
 const FLAG_WRITE: &str = "--write";
+const FLAG_NETWORK: &str = "--network";
+const NETWORK_DENY: &str = "deny";
+const NETWORK_ALLOW: &str = "allow";
 const SEPARATOR: &str = "--";
 const MISSING_HELPER: &str = "未找到沙箱助手 oc-sandbox-helper；请将其放在可执行文件同目录，或配置 execution.sandbox.helper_path";
 
@@ -24,12 +27,12 @@ impl SandboxBackend for LandlockBackend {
         SandboxBackendId::Landlock
     }
 
-    /// Landlock 只限制文件系统；网络隔离需要 seccomp/代理，故此处声明为否。
+    /// 文件系统由 Landlock 限制；网络由 seccomp 阻断网络 syscall（`deny` 档位）。
     fn capabilities(&self) -> SandboxCapabilities {
         SandboxCapabilities {
             process_isolation: false,
             filesystem_isolation: true,
-            network_isolation: false,
+            network_isolation: true,
         }
     }
 
@@ -51,6 +54,14 @@ impl SandboxBackend for LandlockBackend {
                 args.push(path.to_string_lossy().into_owned());
             }
         }
+        args.push(FLAG_NETWORK.to_owned());
+        args.push(
+            match policy.network {
+                SandboxNetwork::Deny => NETWORK_DENY,
+                SandboxNetwork::Allow => NETWORK_ALLOW,
+            }
+            .to_owned(),
+        );
         args.push(SEPARATOR.to_owned());
         args.push(request.program);
         args.extend(request.args);
