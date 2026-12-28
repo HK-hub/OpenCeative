@@ -7,8 +7,10 @@ use oc_protocol::tools as tool_names;
 
 use crate::domain::repositories::TaskRepository;
 use crate::harness::provider::ToolDefinition;
+use crate::harness::tasks::TaskOwner;
 use crate::harness::tools::{
-    TaskCreateTool, TaskGetTool, TaskListTool, TaskUpdateTool, Tool, ToolRegistry, ToolSpec,
+    TaskClaimTool, TaskCreateTool, TaskGetTool, TaskListTool, TaskUpdateTool, Tool, ToolRegistry,
+    ToolSpec,
 };
 
 use super::task_scope::BoardScopedTaskRepository;
@@ -26,10 +28,14 @@ impl TeamToolRegistry {
         inner: Arc<dyn ToolRegistry>,
         tasks: Arc<dyn TaskRepository>,
         board_session_id: String,
+        actor: TaskOwner,
         allowed: Vec<String>,
     ) -> Self {
-        let scoped: Arc<dyn TaskRepository> =
-            Arc::new(BoardScopedTaskRepository::new(tasks, board_session_id));
+        let scoped: Arc<dyn TaskRepository> = Arc::new(BoardScopedTaskRepository::new(
+            tasks,
+            board_session_id,
+            actor,
+        ));
         let mut task_tools: BTreeMap<String, Arc<dyn Tool>> = BTreeMap::new();
         task_tools.insert(
             tool_names::TASK_CREATE.to_owned(),
@@ -45,7 +51,11 @@ impl TeamToolRegistry {
         );
         task_tools.insert(
             tool_names::TASK_LIST.to_owned(),
-            Arc::new(TaskListTool::new(scoped)),
+            Arc::new(TaskListTool::new(Arc::clone(&scoped))),
+        );
+        task_tools.insert(
+            tool_names::TASK_CLAIM.to_owned(),
+            Arc::new(TaskClaimTool::new(scoped)),
         );
         Self {
             inner,

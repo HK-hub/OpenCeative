@@ -16,10 +16,11 @@ use oc_core::config_system::{
     KEY_PROVIDER_PROTOCOL, KEY_PROVIDER_RATE_LIMIT_BURST_SIZE, KEY_PROVIDER_RATE_LIMIT_DIMENSIONS,
     KEY_PROVIDER_RATE_LIMIT_ENABLED, KEY_PROVIDER_RATE_LIMIT_MAX_REQUESTS_PER_SECOND,
     KEY_PROVIDER_RATE_LIMIT_MAX_WAIT_MS, KEY_PROVIDER_RETRY_BASE_DELAY_MS,
-    KEY_PROVIDER_RETRY_MAX_ATTEMPTS, KEY_PROVIDER_RETRY_MAX_DELAY_MS, KEY_TEAM_ENABLED,
-    KEY_TEAM_MAX_MEMBERS, KEY_TEAM_MAX_MESSAGE_CHARS, KEY_TEAM_MAX_MODEL_CALLS,
-    KEY_TEAM_PERMISSION_BUBBLING, KEY_TEAM_PLAN_APPROVAL_TIMEOUT_MS, KEY_TEAM_SHUTDOWN_GRACE_MS,
-    KEY_TOOLS_COMMAND_SHELL, KEY_TOOLS_COMMAND_SHELL_PATH, ResolvedConfig,
+    KEY_PROVIDER_RETRY_MAX_ATTEMPTS, KEY_PROVIDER_RETRY_MAX_DELAY_MS, KEY_TEAM_AUTO_CLAIM_TASKS,
+    KEY_TEAM_ENABLED, KEY_TEAM_IDLE_POLL_MS, KEY_TEAM_MAX_MEMBERS, KEY_TEAM_MAX_MESSAGE_CHARS,
+    KEY_TEAM_MAX_MODEL_CALLS, KEY_TEAM_PERMISSION_BUBBLING, KEY_TEAM_PLAN_APPROVAL_TIMEOUT_MS,
+    KEY_TEAM_SHUTDOWN_GRACE_MS, KEY_TOOLS_COMMAND_SHELL, KEY_TOOLS_COMMAND_SHELL_PATH,
+    ResolvedConfig,
 };
 use oc_core::harness::provider::{
     ProviderProtocol, ProviderResilienceSettings, RateLimitDimension,
@@ -192,6 +193,8 @@ async fn runtime_config_resolves_team_settings_and_overrides() {
         KEY_TEAM_PERMISSION_BUBBLING,
         KEY_TEAM_SHUTDOWN_GRACE_MS,
         KEY_TEAM_PLAN_APPROVAL_TIMEOUT_MS,
+        KEY_TEAM_AUTO_CLAIM_TASKS,
+        KEY_TEAM_IDLE_POLL_MS,
     ] {
         assert!(
             definitions
@@ -208,6 +211,8 @@ async fn runtime_config_resolves_team_settings_and_overrides() {
         (KEY_TEAM_PERMISSION_BUBBLING, json!(false)),
         (KEY_TEAM_SHUTDOWN_GRACE_MS, json!(5_000)),
         (KEY_TEAM_PLAN_APPROVAL_TIMEOUT_MS, json!(20_000)),
+        (KEY_TEAM_AUTO_CLAIM_TASKS, json!(false)),
+        (KEY_TEAM_IDLE_POLL_MS, json!(1_000)),
     ] {
         config
             .set(ConfigWrite {
@@ -232,6 +237,8 @@ async fn runtime_config_resolves_team_settings_and_overrides() {
     assert!(!runtime.settings.team.permission_bubbling);
     assert_eq!(runtime.settings.team.shutdown_grace_ms, 5_000);
     assert_eq!(runtime.settings.team.plan_approval_timeout_ms, 20_000);
+    assert!(!runtime.settings.team.auto_claim_tasks);
+    assert_eq!(runtime.settings.team.idle_poll_ms, 1_000);
 }
 
 #[tokio::test]

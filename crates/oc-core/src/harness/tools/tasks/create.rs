@@ -97,8 +97,8 @@ impl Tool for TaskCreateTool {
                 .await
                 .map_err(|error| ToolError::Io(error.to_string()))?;
             Ok(ToolOutput::success(format!(
-                "{CREATED_PREFIX}{} subject={}",
-                task.id, task.subject
+                "{CREATED_PREFIX}{} revision={} subject={}",
+                task.id, task.revision, task.subject
             )))
         })
     }

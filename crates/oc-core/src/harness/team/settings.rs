@@ -30,6 +30,14 @@ pub const DEFAULT_TEAM_PLAN_APPROVAL_TIMEOUT_MS: u64 = 600_000;
 pub const MIN_TEAM_PLAN_APPROVAL_TIMEOUT_MS: u64 = 100;
 /// 计划审批超时硬上限（1 小时）。
 pub const MAX_TEAM_PLAN_APPROVAL_TIMEOUT_MS: u64 = 3_600_000;
+/// 默认 teammate 空闲时自动认领可执行任务。
+pub const DEFAULT_TEAM_AUTO_CLAIM_TASKS: bool = true;
+/// 默认 teammate 空闲轮询间隔毫秒数（5 秒）。
+pub const DEFAULT_TEAM_IDLE_POLL_MS: u64 = 5_000;
+/// 空闲轮询最小间隔毫秒数。
+pub const MIN_TEAM_IDLE_POLL_MS: u64 = 100;
+/// 空闲轮询最大间隔毫秒数。
+pub const MAX_TEAM_IDLE_POLL_MS: u64 = 60_000;
 
 /// Agent Teams 运行设置。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,6 +56,10 @@ pub struct TeamSettings {
     pub shutdown_grace_ms: u64,
     /// 计划审批请求有效期毫秒数。
     pub plan_approval_timeout_ms: u64,
+    /// 空闲时是否自动认领任务板上的可执行任务。
+    pub auto_claim_tasks: bool,
+    /// 空闲时轮询任务板与邮箱的间隔毫秒数。
+    pub idle_poll_ms: u64,
 }
 
 impl Default for TeamSettings {
@@ -60,6 +72,8 @@ impl Default for TeamSettings {
             permission_bubbling: DEFAULT_TEAM_PERMISSION_BUBBLING,
             shutdown_grace_ms: DEFAULT_TEAM_SHUTDOWN_GRACE_MS,
             plan_approval_timeout_ms: DEFAULT_TEAM_PLAN_APPROVAL_TIMEOUT_MS,
+            auto_claim_tasks: DEFAULT_TEAM_AUTO_CLAIM_TASKS,
+            idle_poll_ms: DEFAULT_TEAM_IDLE_POLL_MS,
         }
     }
 }
@@ -96,6 +110,11 @@ impl TeamSettings {
         {
             return Err(format!(
                 "team.plan_approval_timeout_ms 必须在 {MIN_TEAM_PLAN_APPROVAL_TIMEOUT_MS}..={MAX_TEAM_PLAN_APPROVAL_TIMEOUT_MS} 之间"
+            ));
+        }
+        if self.idle_poll_ms < MIN_TEAM_IDLE_POLL_MS || self.idle_poll_ms > MAX_TEAM_IDLE_POLL_MS {
+            return Err(format!(
+                "team.idle_poll_ms 必须在 {MIN_TEAM_IDLE_POLL_MS}..={MAX_TEAM_IDLE_POLL_MS} 之间"
             ));
         }
         Ok(())

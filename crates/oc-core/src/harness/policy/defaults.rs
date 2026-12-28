@@ -25,11 +25,12 @@ const MUTATING_TOOLS: [&str; 5] = [
     tools::RUN_COMMAND,
 ];
 const MEMORY_TOOLS: [&str; 2] = [tools::REMEMBER, tools::FORGET];
-const TASK_TOOLS: [&str; 4] = [
+const TASK_TOOLS: [&str; 5] = [
     tools::TASK_CREATE,
     tools::TASK_GET,
     tools::TASK_UPDATE,
     tools::TASK_LIST,
+    tools::TASK_CLAIM,
 ];
 /// 后台任务管理工具：只读/终止操作默认放行；启动仍按风险等级进入审批。
 const BACKGROUND_MANAGEMENT_TOOLS: [&str; 3] = [

@@ -27,7 +27,7 @@ use super::load_skill::LoadSkillTool;
 use super::memory::{ForgetTool, RememberTool};
 use super::move_file::MoveFileTool;
 use super::read::ReadFileTool;
-use super::tasks::{TaskCreateTool, TaskGetTool, TaskListTool, TaskUpdateTool};
+use super::tasks::{TaskClaimTool, TaskCreateTool, TaskGetTool, TaskListTool, TaskUpdateTool};
 use super::todo::TodoWriteTool;
 use super::web::{WebFetchTool, WebSearchTool};
 use super::write::WriteFileTool;
@@ -131,6 +131,7 @@ impl InMemoryToolRegistry {
             tools.push(Arc::new(TaskCreateTool::new(Arc::clone(&repository))));
             tools.push(Arc::new(TaskGetTool::new(Arc::clone(&repository))));
             tools.push(Arc::new(TaskUpdateTool::new(Arc::clone(&repository))));
+            tools.push(Arc::new(TaskClaimTool::new(Arc::clone(&repository))));
             tools.push(Arc::new(TaskListTool::new(repository)));
         }
         if let Some(manager) = background {

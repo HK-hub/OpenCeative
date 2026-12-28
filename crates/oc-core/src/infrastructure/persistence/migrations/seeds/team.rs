@@ -2,15 +2,16 @@
 
 use super::config::SeedConfig;
 use crate::config_system::{
-    KEY_TEAM_ENABLED, KEY_TEAM_MAX_MEMBERS, KEY_TEAM_MAX_MESSAGE_CHARS, KEY_TEAM_MAX_MODEL_CALLS,
-    KEY_TEAM_PERMISSION_BUBBLING, KEY_TEAM_PLAN_APPROVAL_TIMEOUT_MS, KEY_TEAM_SHUTDOWN_GRACE_MS,
+    KEY_TEAM_AUTO_CLAIM_TASKS, KEY_TEAM_ENABLED, KEY_TEAM_IDLE_POLL_MS, KEY_TEAM_MAX_MEMBERS,
+    KEY_TEAM_MAX_MESSAGE_CHARS, KEY_TEAM_MAX_MODEL_CALLS, KEY_TEAM_PERMISSION_BUBBLING,
+    KEY_TEAM_PLAN_APPROVAL_TIMEOUT_MS, KEY_TEAM_SHUTDOWN_GRACE_MS,
 };
 
 pub(super) fn seeds() -> Vec<SeedConfig> {
     SEEDS.to_vec()
 }
 
-const SEEDS: [SeedConfig; 7] = [
+const SEEDS: [SeedConfig; 9] = [
     SeedConfig {
         key: KEY_TEAM_ENABLED,
         category: "team",
@@ -79,6 +80,26 @@ const SEEDS: [SeedConfig; 7] = [
         default_value_json: "600000",
         description: "计划审批请求的有效期毫秒数（100..=3600000）",
         constraints_json: r#"{"min":100,"max":3600000}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_TEAM_AUTO_CLAIM_TASKS,
+        category: "team",
+        tags_json: r#"["team","task","autonomous"]"#,
+        value_type: "boolean",
+        default_value_json: "true",
+        description: "teammate 空闲时是否自动扫描并认领任务板上可执行的任务",
+        constraints_json: "{}",
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_TEAM_IDLE_POLL_MS,
+        category: "team",
+        tags_json: r#"["team","task","interval"]"#,
+        value_type: "duration_ms",
+        default_value_json: "5000",
+        description: "teammate 空闲时轮询邮箱与任务板的间隔毫秒数（100..=60000）",
+        constraints_json: r#"{"min":100,"max":60000}"#,
         is_secret_ref: false,
     },
 ];

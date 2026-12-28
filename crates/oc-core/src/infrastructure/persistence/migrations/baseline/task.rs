@@ -6,7 +6,8 @@ use sea_orm::sea_query::{ForeignKey, ForeignKeyAction, Index, Table};
 use crate::domain::error::StoreError;
 use crate::infrastructure::persistence::entities;
 use crate::infrastructure::persistence::migrations::common::{
-    create_index, execute_ddl, i64_required, string_pk, string_required, text_required,
+    create_index, execute_ddl, i64_required, string_pk, string_required, text_optional,
+    text_required,
 };
 
 pub(super) async fn create(tx: &DatabaseTransaction) -> Result<(), StoreError> {
@@ -18,7 +19,10 @@ pub(super) async fn create(tx: &DatabaseTransaction) -> Result<(), StoreError> {
         string_required(entities::task::Column::Subject),
         text_required(entities::task::Column::Description),
         string_required(entities::task::Column::Status),
+        text_optional(entities::task::Column::OwnerSessionId),
+        text_optional(entities::task::Column::OwnerName),
         text_required(entities::task::Column::BlockedByJson),
+        i64_required(entities::task::Column::Revision),
         i64_required(entities::task::Column::CreatedAtMs),
         i64_required(entities::task::Column::UpdatedAtMs),
     ] {
@@ -38,6 +42,18 @@ pub(super) async fn create(tx: &DatabaseTransaction) -> Result<(), StoreError> {
             .name("idx_tasks_session_created")
             .table(entities::task::Entity)
             .col(entities::task::Column::SessionId)
+            .col(entities::task::Column::CreatedAtMs)
+            .to_owned(),
+    )
+    .await?;
+    create_index(
+        tx,
+        Index::create()
+            .if_not_exists()
+            .name("idx_tasks_session_status_created")
+            .table(entities::task::Entity)
+            .col(entities::task::Column::SessionId)
+            .col(entities::task::Column::Status)
             .col(entities::task::Column::CreatedAtMs)
             .to_owned(),
     )

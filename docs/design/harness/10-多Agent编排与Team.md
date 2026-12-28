@@ -1,6 +1,6 @@
 # 10 多 Agent 编排与 Team
 
-> 状态：已审核（2026-12-25，后续阶段）；s15 Agent Teams 已验收、s16 结构化团队协议已实施待验收（2026-12-28），s17/s18 待推进
+> 状态：已审核（2026-12-25，后续阶段）；s15 Agent Teams 已验收、s16 结构化团队协议已验收、s17 自治任务认领已实施待验收（2026-12-28），s18 待推进
 
 ## 1. 目标与非目标
 
@@ -98,4 +98,6 @@ pub trait BudgetManager: Send + Sync {
 
 2026-12-28 已完成 **s16 结构化团队协议（方案 A，待用户验收）**：`team_messages.priority` 分层（`Control > Lead > Peer`，最高层优先且层内 FIFO）与 `shutdown_request`/`plan_approval_request` 控制消息、信封标签转义；新增 `team_requests` 表与 `TeamRequestRepository`（唯一 pending、原子 `pending→approved/rejected/expired/cancelled`、过期 fail closed、团队关闭取消 pending）；`TeamManager` 新增阻塞式 `request_shutdown`/`respond_shutdown`/`submit_plan`/`resolve_plan`，批准关闭后 teammate 进入 `Stopped` 终态、拒绝必须带原因继续工作、超时强制取消，计划审批批准/拒绝带 feedback、超时/取消 fail closed；新增 4 个工具 `shutdown_teammate`/`shutdown_response`/`submit_plan`/`plan_approval_response`（内置工具 34 → 38）；`ApprovalGateway::approval_scope` + `TeamApprovalGateway` 将 teammate 审批冒泡到 lead 的人类审批通道，记录 `origin_session_id`/`origin_label` 并继续校验 lead controller epoch；新增 3 条 `team.*` 配置（配置总数 104）；不改变对外协议 DTO/schema；研究记录见 `docs/research/20261228-team-protocol.md`、ADR-0008。
 
-仍待后续阶段：s17 任务 owner/claim/revision/CAS 自动认领、s18 Git worktree 隔离、跨 Agent 预算聚合与 ReviewGate、跨进程/多实例消息总线与租约、跨重启 worker 恢复、fork 上下文/续聊/审批镜像与 RPC/UI 管理端点。
+2026-12-28 已完成 **s17 自治任务认领（方案 A，待用户验收）**：`tasks` 增加 `owner_session_id`/`owner_name`/`revision`（CAS 版本，初始 1、每次变更 +1）与状态索引；纯规则 `harness/tasks/rules.rs`（依赖阻塞、单 owner 单活跃任务、owner/lead 权限、状态机）；`TaskRepository` 提供 `claim`（指定任务或 `claim_next` 自动扫描 pending+无 owner+依赖全部完成的最早任务）、强制 `expected_revision` 的 `update_status` 与 `release_owned_by`，全部在 SQLite 事务内用条件更新完成；新增 `task_claim` 工具（内置工具 39 个），`task_update` 必填 `expected_revision`，`task_list/task_get` 展示 owner/revision；`BoardScopedTaskRepository` 将 teammate 的任务操作绑定到 lead 任务板并注入 actor 名称；teammate worker 空闲时按“inbox/协议消息优先 → 自动认领任务板 → `team.idle_poll_ms` 轮询”运行，认领后以任务提示进入 `StateMachineAgentLoop`，完成后可继续认领下一个，退出时释放名下 in_progress 任务；新增 `team.auto_claim_tasks`（true）与 `team.idle_poll_ms`（5000）2 条配置（配置总数 106）；研究记录见 `docs/research/20261228-autonomous-task-claim.md`、ADR-0009。
+
+仍待后续阶段：s18 Git worktree 隔离、跨 Agent 预算聚合与 ReviewGate、跨进程/多实例消息总线与租约、跨重启 worker 恢复、fork 上下文/续聊/审批镜像与 RPC/UI 管理端点。

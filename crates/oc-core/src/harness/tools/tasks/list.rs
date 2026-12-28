@@ -1,4 +1,4 @@
-//! `task_list` 工具：列出会话任务板。
+//! `task_list` 工具：列出会话任务板（含状态、revision、owner 与依赖）。
 
 use std::sync::Arc;
 
@@ -12,6 +12,7 @@ use crate::domain::repositories::TaskRepository;
 const NO_SESSION: &str = "任务工具需要会话上下文";
 const EMPTY_LIST: &str = "当前会话没有任务";
 const LIST_HEADER: &str = "会话任务：\n";
+const UNASSIGNED: &str = "(未认领)";
 
 /// 任务列表工具。
 pub struct TaskListTool {
@@ -31,7 +32,7 @@ impl Tool for TaskListTool {
     }
 
     fn description(&self) -> &str {
-        "列出当前会话的任务及其状态与依赖关系。"
+        "列出当前会话/团队任务板的任务，包含状态、revision、owner 与依赖关系；用于查找可认领任务并获取 expected_revision。"
     }
 
     fn parameters_schema(&self) -> Value {
@@ -63,15 +64,21 @@ impl Tool for TaskListTool {
             }
             let mut rendered = String::from(LIST_HEADER);
             for task in tasks {
+                let owner = task
+                    .owner
+                    .as_ref()
+                    .map_or(UNASSIGNED, |owner| owner.label());
                 let suffix = if task.blocked_by.is_empty() {
                     String::new()
                 } else {
                     format!(" [blocked_by: {}]", task.blocked_by.join(", "))
                 };
                 rendered.push_str(&format!(
-                    "- {} | {} | {}{}\n",
+                    "- {} | {} | rev={} | owner={} | {}{}\n",
                     task.id,
                     task.status.as_str(),
+                    task.revision,
+                    owner,
                     task.subject,
                     suffix
                 ));

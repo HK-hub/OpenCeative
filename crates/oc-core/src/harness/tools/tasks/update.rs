@@ -1,4 +1,4 @@
-//! `task_update` 工具：推进任务状态（受依赖阻塞约束）。
+//! `task_update` 工具：按 expected_revision 做 CAS 状态流转（owner/lead 权限）。
 
 use std::sync::Arc;
 
@@ -9,15 +9,17 @@ use serde_json::{Value, json};
 use super::super::contract::{Tool, ToolContext, ToolError, ToolFuture, ToolOutput};
 use super::super::support::{check_cancelled, parse_arguments};
 use crate::domain::repositories::TaskRepository;
-use crate::harness::tasks::{TaskStatus, ensure_transition};
+use crate::harness::tasks::{TaskOwner, TaskStatus, TaskStatusOutcome, TaskUpdateRequest};
 
 const NO_SESSION: &str = "任务工具需要会话上下文";
 const UPDATED_PREFIX: &str = "已更新任务：";
+const EMPTY_ID: &str = "任务 id 不能为空";
 
 #[derive(Debug, Clone, Deserialize)]
 struct TaskUpdateArgs {
     id: String,
     status: String,
+    expected_revision: u64,
 }
 
 /// 任务状态更新工具。
@@ -38,7 +40,7 @@ impl Tool for TaskUpdateTool {
     }
 
     fn description(&self) -> &str {
-        "更新任务状态（pending/in_progress/completed）；依赖未完成时不能进入 in_progress 或 completed。"
+        "更新任务状态（pending/in_progress/completed），必须携带 task_get/task_list 中的 expected_revision 做 CAS 校验；认领任务优先使用 task_claim；只有任务 owner 或团队 lead 可以完成/释放/重开任务；依赖未完成时不能开始或完成。"
     }
 
     fn parameters_schema(&self) -> Value {
@@ -46,9 +48,10 @@ impl Tool for TaskUpdateTool {
             "type": "object",
             "properties": {
                 "id": {"type": "string", "description": "任务 id"},
-                "status": {"type": "string", "enum": ["pending", "in_progress", "completed"]}
+                "status": {"type": "string", "enum": ["pending", "in_progress", "completed"]},
+                "expected_revision": {"type": "integer", "minimum": 1, "description": "读取任务时看到的 revision"}
             },
-            "required": ["id", "status"],
+            "required": ["id", "status", "expected_revision"],
             "additionalProperties": false
         })
     }
@@ -69,31 +72,59 @@ impl Tool for TaskUpdateTool {
                 .clone()
                 .ok_or_else(|| ToolError::InvalidArguments(NO_SESSION.to_owned()))?;
             let args: TaskUpdateArgs = parse_arguments(arguments)?;
+            let task_id = args.id.trim().to_owned();
+            if task_id.is_empty() {
+                return Err(ToolError::InvalidArguments(EMPTY_ID.to_owned()));
+            }
             let status = TaskStatus::parse(&args.status).ok_or_else(|| {
                 ToolError::InvalidArguments(format!("未知任务状态：{}", args.status))
             })?;
-            let tasks = self
+            let outcome = self
                 .tasks
-                .list(&session_id)
+                .update_status(TaskUpdateRequest {
+                    board_session_id: session_id.clone(),
+                    task_id: task_id.clone(),
+                    status,
+                    actor: TaskOwner::new(session_id, None),
+                    expected_revision: args.expected_revision,
+                })
                 .await
                 .map_err(|error| ToolError::Io(error.to_string()))?;
-            let current = tasks
-                .iter()
-                .find(|task| task.id == args.id)
-                .ok_or_else(|| ToolError::InvalidArguments(format!("任务不存在：{}", args.id)))?;
-            ensure_transition(current, &tasks, status)
-                .map_err(|error| ToolError::InvalidArguments(error.to_string()))?;
-            let updated = self
-                .tasks
-                .update_status(&session_id, &args.id, status)
-                .await
-                .map_err(|error| ToolError::Io(error.to_string()))?
-                .ok_or_else(|| ToolError::InvalidArguments(format!("任务不存在：{}", args.id)))?;
-            Ok(ToolOutput::success(format!(
-                "{UPDATED_PREFIX}id={} status={}",
-                updated.id,
-                updated.status.as_str()
-            )))
+            render_outcome(outcome, &task_id)
         })
+    }
+}
+
+fn render_outcome(outcome: TaskStatusOutcome, task_id: &str) -> Result<ToolOutput, ToolError> {
+    match outcome {
+        TaskStatusOutcome::Updated(task) => Ok(ToolOutput::success(format!(
+            "{UPDATED_PREFIX}id={} status={} revision={}",
+            task.id,
+            task.status.as_str(),
+            task.revision
+        ))),
+        TaskStatusOutcome::NotFound => Err(ToolError::InvalidArguments(format!(
+            "任务不存在：{task_id}"
+        ))),
+        TaskStatusOutcome::RevisionConflict { current } => {
+            Err(ToolError::InvalidArguments(format!(
+                "任务版本冲突：id={} 当前 revision 为 {}，请先 task_get 后重试",
+                current.id, current.revision
+            )))
+        }
+        TaskStatusOutcome::InvalidTransition { from, to } => Err(ToolError::InvalidArguments(
+            format!("不能从 {} 流转到 {}", from.as_str(), to.as_str()),
+        )),
+        TaskStatusOutcome::NotOwner { .. } => Err(ToolError::InvalidArguments(
+            "只有任务负责人或团队 lead 可以更新任务状态".to_owned(),
+        )),
+        TaskStatusOutcome::Blocked { task, missing } => Err(ToolError::InvalidArguments(format!(
+            "任务 {} 仍被阻塞，未完成依赖：{missing:?}",
+            task.id
+        ))),
+        TaskStatusOutcome::OwnerBusy { task } => Err(ToolError::InvalidArguments(format!(
+            "当前已有未完成任务，不能同时开始另一个任务：id={}",
+            task.id
+        ))),
     }
 }

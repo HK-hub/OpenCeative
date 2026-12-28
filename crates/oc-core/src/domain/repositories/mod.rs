@@ -27,7 +27,9 @@ use crate::harness::cron::{
 };
 use crate::harness::memory::{MemoryRetriever, MemoryStore};
 use crate::harness::provider::CostSummary;
-use crate::harness::tasks::{TaskDraft, TaskItem, TaskStatus};
+use crate::harness::tasks::{
+    TaskClaimOutcome, TaskClaimRequest, TaskDraft, TaskItem, TaskStatusOutcome, TaskUpdateRequest,
+};
 
 mod team;
 
@@ -273,13 +275,22 @@ pub trait TaskRepository: Send + Sync {
     ) -> RepoFuture<'_, Result<Option<TaskItem>, StoreError>>;
     /// 列出会话全部任务（按创建顺序）。
     fn list(&self, session_id: &str) -> RepoFuture<'_, Result<Vec<TaskItem>, StoreError>>;
-    /// 更新任务状态；任务不存在返回 `None`。
+    /// 原子认领指定任务或扫描下一个可认领任务（事务内校验 owner/依赖/单活跃任务）。
+    fn claim(
+        &self,
+        request: TaskClaimRequest,
+    ) -> RepoFuture<'_, Result<TaskClaimOutcome, StoreError>>;
+    /// 按 `expected_revision` 做 CAS 状态流转（owner/lead 权限、依赖与状态机校验）。
     fn update_status(
         &self,
-        session_id: &str,
-        id: &str,
-        status: TaskStatus,
-    ) -> RepoFuture<'_, Result<Option<TaskItem>, StoreError>>;
+        request: TaskUpdateRequest,
+    ) -> RepoFuture<'_, Result<TaskStatusOutcome, StoreError>>;
+    /// 释放某 owner 名下未完成任务，返回释放数量（worker 退出清理）。
+    fn release_owned_by(
+        &self,
+        board_session_id: &str,
+        owner_session_id: &str,
+    ) -> RepoFuture<'_, Result<u64, StoreError>>;
 }
 
 /// 定时任务仓储接口（s14 Cron Scheduler）。

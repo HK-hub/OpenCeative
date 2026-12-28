@@ -1,4 +1,4 @@
-//! `task_get` 工具：读取单条任务的完整详情（状态、依赖与描述）。
+//! `task_get` 工具：读取单条任务的完整详情（状态、revision、owner、依赖与描述）。
 
 use std::sync::Arc;
 
@@ -14,6 +14,7 @@ const NO_SESSION: &str = "任务工具需要会话上下文";
 const DETAIL_HEADER: &str = "任务详情：\n";
 const EMPTY_DESCRIPTION: &str = "(无描述)";
 const NO_DEPENDENCIES: &str = "(无依赖)";
+const UNASSIGNED: &str = "(未认领)";
 
 #[derive(Debug, Clone, Deserialize)]
 struct TaskGetArgs {
@@ -38,7 +39,7 @@ impl Tool for TaskGetTool {
     }
 
     fn description(&self) -> &str {
-        "按 id 读取单条任务的完整信息（状态、依赖、描述），用于在推进前确认细节。"
+        "按 id 读取单条任务的完整信息（状态、revision、owner、依赖、描述），用于认领或推进前确认细节。"
     }
 
     fn parameters_schema(&self) -> Value {
@@ -84,11 +85,16 @@ impl Tool for TaskGetTool {
             } else {
                 task.blocked_by.join(", ")
             };
+            let owner = task
+                .owner
+                .as_ref()
+                .map_or(UNASSIGNED, |owner| owner.label());
             Ok(ToolOutput::success(format!(
-                "{DETAIL_HEADER}- id: {}\n- subject: {}\n- status: {}\n- blocked_by: {}\n- description: {}",
+                "{DETAIL_HEADER}- id: {}\n- subject: {}\n- status: {}\n- revision: {}\n- owner: {owner}\n- blocked_by: {}\n- description: {}",
                 task.id,
                 task.subject,
                 task.status.as_str(),
+                task.revision,
                 dependencies,
                 description
             )))

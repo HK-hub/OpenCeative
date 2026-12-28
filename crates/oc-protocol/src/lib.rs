@@ -100,6 +100,8 @@ pub mod tools {
     pub const TASK_UPDATE: &str = "task_update";
     /// 列出会话任务。
     pub const TASK_LIST: &str = "task_list";
+    /// 认领任务（指定任务或自动领取下一个可认领任务）。
+    pub const TASK_CLAIM: &str = "task_claim";
     /// 读取单条任务详情。
     pub const TASK_GET: &str = "task_get";
     /// 启动一个后台任务（长耗时命令）。

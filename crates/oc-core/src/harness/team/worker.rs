@@ -1,6 +1,7 @@
 //! 持久 teammate worker：执行初始任务、空闲等待邮箱、消费消息并回传结果。
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use oc_agent::LoopStrategy;
 use oc_protocol::{TurnResultStatus, TurnStartResult};
@@ -10,6 +11,7 @@ use crate::harness::agent::{Agent, AgentBuildContext, AgentDefinition, AgentKind
 use crate::harness::approval::ApprovalGateway;
 use crate::harness::driver::{AgentLoop, LoopRequest, TurnGuard};
 use crate::harness::error::HarnessError;
+use crate::harness::tasks::{TaskClaimOutcome, TaskClaimRequest, TaskOwner};
 
 use super::approval::TeamApprovalGateway;
 use super::delivery;
@@ -145,31 +147,82 @@ async fn next_turn_input(
         let Some((cancel, guard)) = acquire_turn_guard(ctx).await? else {
             return Ok(None);
         };
-        let messages = ctx
-            .runtime
-            .repositories
-            .team
-            .claim_pending_messages(
-                &ctx.session_id,
-                MAX_TEAM_INBOX_BATCH,
-                ctx.runtime.clock.now_ms(),
-            )
-            .await?;
-        if !messages.is_empty() {
+        if let Some(prompt) = next_work_prompt(ctx).await? {
             return Ok(Some(TurnInput {
-                prompt: message::format_inbox_prompt(&messages),
+                prompt,
                 cancel,
                 guard,
             }));
         }
         drop(guard);
         set_status(ctx, TeamMemberStatus::Idle).await;
-        let shutdown = tokio::select! {
+        if wait_for_work(ctx).await {
+            return Ok(None);
+        }
+    }
+}
+
+/// 取下一轮 prompt：邮箱/协议消息优先，其次自动认领任务板上的可执行任务。
+async fn next_work_prompt(ctx: &TeammateWorkerContext) -> Result<Option<String>, TeamError> {
+    let messages = ctx
+        .runtime
+        .repositories
+        .team
+        .claim_pending_messages(
+            &ctx.session_id,
+            MAX_TEAM_INBOX_BATCH,
+            ctx.runtime.clock.now_ms(),
+        )
+        .await?;
+    if !messages.is_empty() {
+        return Ok(Some(message::format_inbox_prompt(&messages)));
+    }
+    claim_next_task_prompt(ctx).await
+}
+
+/// 空闲时尝试从共享任务板原子认领下一个可执行任务。
+async fn claim_next_task_prompt(ctx: &TeammateWorkerContext) -> Result<Option<String>, TeamError> {
+    if !ctx.runtime.settings.team.auto_claim_tasks {
+        return Ok(None);
+    }
+    let outcome = ctx
+        .runtime
+        .repositories
+        .tasks
+        .claim(TaskClaimRequest {
+            board_session_id: ctx.team_id.clone(),
+            task_id: None,
+            owner: TaskOwner::new(ctx.session_id.clone(), Some(ctx.name.clone())),
+            expected_revision: None,
+        })
+        .await?;
+    match outcome {
+        TaskClaimOutcome::Claimed(task) => Ok(Some(message::claimed_task_prompt(&task))),
+        TaskClaimOutcome::NoAvailableTask | TaskClaimOutcome::OwnerBusy { .. } => Ok(None),
+        other => {
+            tracing::warn!(
+                session_id = %ctx.session_id,
+                outcome = ?other,
+                "teammate 自动认领任务出现意外结果"
+            );
+            Ok(None)
+        }
+    }
+}
+
+/// 等待唤醒或关闭；开启自动认领时按 `team.idle_poll_ms` 定时唤醒以重新扫描任务板。
+async fn wait_for_work(ctx: &mut TeammateWorkerContext) -> bool {
+    if ctx.runtime.settings.team.auto_claim_tasks {
+        let poll_ms = ctx.runtime.settings.team.idle_poll_ms;
+        tokio::select! {
             _ = ctx.wake.notified() => false,
             changed = ctx.shutdown_rx.changed() => changed.is_err() || *ctx.shutdown_rx.borrow(),
-        };
-        if shutdown {
-            return Ok(None);
+            _ = tokio::time::sleep(Duration::from_millis(poll_ms)) => false,
+        }
+    } else {
+        tokio::select! {
+            _ = ctx.wake.notified() => false,
+            changed = ctx.shutdown_rx.changed() => changed.is_err() || *ctx.shutdown_rx.borrow(),
         }
     }
 }
@@ -198,6 +251,7 @@ async fn build_teammate_loop(ctx: &TeammateWorkerContext) -> Result<Arc<dyn Agen
             Arc::clone(&ctx.runtime.tools),
             Arc::clone(&ctx.runtime.repositories.tasks),
             ctx.team_id.clone(),
+            TaskOwner::new(ctx.session_id.clone(), Some(ctx.name.clone())),
             allowed.clone(),
         ));
     let definition = AgentDefinition {
@@ -309,6 +363,15 @@ async fn set_status(ctx: &TeammateWorkerContext, status: TeamMemberStatus) {
 }
 
 async fn finish_worker(ctx: &TeammateWorkerContext, status: TeamMemberStatus) {
+    if let Err(error) = ctx
+        .runtime
+        .repositories
+        .tasks
+        .release_owned_by(&ctx.team_id, &ctx.session_id)
+        .await
+    {
+        tracing::warn!(error = %error, session_id = %ctx.session_id, "释放 teammate 名下任务失败");
+    }
     set_status(ctx, status).await;
     remove_worker(&ctx.workers, &ctx.session_id);
 }

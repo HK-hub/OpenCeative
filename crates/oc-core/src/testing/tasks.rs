@@ -1,9 +1,14 @@
-//! 任务系统白盒测试：草稿校验、依赖存在性与状态流转。
+//! 任务系统白盒测试：草稿校验、依赖判定与认领/流转纯规则。
 
 use crate::harness::tasks::{
-    TaskDraft, TaskError, TaskItem, TaskStatus, ensure_dependencies_exist, ensure_transition,
+    ClaimRejection, TaskDraft, TaskError, TaskItem, TaskOwner, TaskStatus, TransitionRejection,
+    check_claim, ensure_dependencies_exist, is_claimable, missing_dependencies, plan_transition,
     validate_draft,
 };
+
+fn owner(id: &str) -> TaskOwner {
+    TaskOwner::new(id, Some(id.to_owned()))
+}
 
 fn task(id: &str, status: TaskStatus, blocked_by: &[&str]) -> TaskItem {
     TaskItem {
@@ -12,7 +17,9 @@ fn task(id: &str, status: TaskStatus, blocked_by: &[&str]) -> TaskItem {
         subject: format!("任务 {id}"),
         description: String::new(),
         status,
+        owner: None,
         blocked_by: blocked_by.iter().map(|value| (*value).to_owned()).collect(),
+        revision: 1,
         created_at_ms: 0,
         updated_at_ms: 0,
     }
@@ -50,31 +57,148 @@ fn dependencies_must_exist_in_session_task_board() {
 }
 
 #[test]
-fn blocked_task_cannot_start_until_dependencies_complete() {
+fn claimability_requires_pending_unowned_and_unblocked() {
     let tasks = vec![
         task("a", TaskStatus::InProgress, &[]),
         task("b", TaskStatus::Pending, &["a"]),
+        task("c", TaskStatus::Pending, &[]),
     ];
-    let blocked = ensure_transition(&tasks[1], &tasks, TaskStatus::InProgress).unwrap_err();
-    assert!(matches!(blocked, TaskError::Blocked { .. }));
+    assert_eq!(
+        missing_dependencies(&tasks[1], &tasks),
+        vec!["a".to_owned()]
+    );
+    assert!(!is_claimable(&tasks[1], &tasks), "依赖未完成不可认领");
+    assert!(is_claimable(&tasks[2], &tasks), "无依赖 pending 任务可认领");
 
     let mut done = tasks.clone();
     done[0].status = TaskStatus::Completed;
-    assert!(ensure_transition(&done[1], &done, TaskStatus::InProgress).is_ok());
-    assert!(ensure_transition(&done[1], &done, TaskStatus::Completed).is_ok());
+    assert!(is_claimable(&done[1], &done), "依赖完成后任务可认领");
+
+    let mut owned = tasks.clone();
+    owned[2].owner = Some(owner("alice"));
+    assert!(!is_claimable(&owned[2], &owned), "已有 owner 不可自动认领");
 }
 
 #[test]
-fn same_status_is_idempotent_and_pending_is_terminal() {
-    let tasks = vec![task("a", TaskStatus::Pending, &[])];
-    assert!(ensure_transition(&tasks[0], &tasks, TaskStatus::Pending).is_err());
-    let running = task("a", TaskStatus::InProgress, &[]);
-    assert!(
-        ensure_transition(
-            &running,
-            std::slice::from_ref(&running),
-            TaskStatus::InProgress
-        )
-        .is_ok()
+fn check_claim_rejects_revision_owner_dependency_and_busy() {
+    let alice = owner("alice");
+    let mut tasks = vec![task("a", TaskStatus::Pending, &[])];
+    assert!(matches!(
+        check_claim(&tasks[0], &tasks, &alice, Some(2)),
+        Err(ClaimRejection::RevisionConflict {
+            expected: 2,
+            actual: 1
+        })
+    ));
+    assert!(check_claim(&tasks[0], &tasks, &alice, Some(1)).is_ok());
+
+    tasks.push(task("blocked", TaskStatus::Pending, &["missing"]));
+    assert!(matches!(
+        check_claim(&tasks[1], &tasks, &alice, None),
+        Err(ClaimRejection::Blocked { .. })
+    ));
+
+    tasks[0].owner = Some(owner("bob"));
+    assert!(matches!(
+        check_claim(&tasks[0], &tasks, &alice, None),
+        Err(ClaimRejection::AlreadyOwned { .. })
+    ));
+
+    let mut busy = vec![
+        task("running", TaskStatus::InProgress, &[]),
+        task("next", TaskStatus::Pending, &[]),
+    ];
+    busy[0].owner = Some(alice.clone());
+    assert!(matches!(
+        check_claim(&busy[1], &busy, &alice, None),
+        Err(ClaimRejection::OwnerBusy)
+    ));
+}
+
+#[test]
+fn transition_plan_enforces_authority_dependencies_and_revision() {
+    let mut running = task("a", TaskStatus::InProgress, &[]);
+    running.owner = Some(owner("alice"));
+    let tasks = vec![running];
+
+    assert!(matches!(
+        plan_transition(
+            &tasks[0],
+            &tasks,
+            TaskStatus::Completed,
+            &owner("bob"),
+            false,
+            1
+        ),
+        Err(TransitionRejection::NotOwner)
+    ));
+    let completed = plan_transition(
+        &tasks[0],
+        &tasks,
+        TaskStatus::Completed,
+        &owner("alice"),
+        false,
+        1,
+    )
+    .expect("owner 可完成任务");
+    assert_eq!(completed.status, TaskStatus::Completed);
+    assert_eq!(
+        completed
+            .owner
+            .as_ref()
+            .map(|owner| owner.session_id.as_str()),
+        Some("alice")
     );
+
+    let released = plan_transition(
+        &tasks[0],
+        &tasks,
+        TaskStatus::Pending,
+        &owner("lead"),
+        true,
+        1,
+    )
+    .expect("lead 可释放任务");
+    assert_eq!(released.status, TaskStatus::Pending);
+    assert!(released.owner.is_none());
+
+    let pending = vec![task("b", TaskStatus::Pending, &[])];
+    assert!(matches!(
+        plan_transition(
+            &pending[0],
+            &pending,
+            TaskStatus::Completed,
+            &owner("lead"),
+            true,
+            1
+        ),
+        Err(TransitionRejection::InvalidTransition { .. })
+    ));
+    assert!(matches!(
+        plan_transition(
+            &pending[0],
+            &pending,
+            TaskStatus::InProgress,
+            &owner("lead"),
+            true,
+            2
+        ),
+        Err(TransitionRejection::RevisionConflict { .. })
+    ));
+
+    let blocked = vec![
+        task("dep", TaskStatus::Pending, &[]),
+        task("child", TaskStatus::Pending, &["dep"]),
+    ];
+    assert!(matches!(
+        plan_transition(
+            &blocked[1],
+            &blocked,
+            TaskStatus::InProgress,
+            &owner("alice"),
+            false,
+            1
+        ),
+        Err(TransitionRejection::Blocked { .. })
+    ));
 }
