@@ -86,6 +86,22 @@ impl TurnRegistry {
         }
     }
 
+    /// 等待指定会话当前活动 turn 结束；会话空闲时立即返回。
+    ///
+    /// 通过订阅活动登记项的取消通道实现：守卫析构移除条目并释放发送端时
+    /// `changed()` 返回错误，从而唤醒等待者。若等待期间有新 turn 开始，
+    /// 调用方需重新尝试取得守卫。
+    pub async fn wait_idle(&self, session_id: &str) {
+        let mut receiver = {
+            let active = self.lock_active();
+            match active.get(session_id) {
+                Some(sender) => sender.subscribe(),
+                None => return,
+            }
+        };
+        let _ = receiver.changed().await;
+    }
+
     fn lock_active(&self) -> std::sync::MutexGuard<'_, HashMap<String, watch::Sender<bool>>> {
         self.active
             .lock()

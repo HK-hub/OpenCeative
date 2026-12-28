@@ -102,6 +102,14 @@ pub const KEY_CRON_MAX_AGE_DAYS: &str = "cron.max_age_days";
 pub const KEY_CRON_POLL_INTERVAL_MS: &str = "cron.poll_interval_ms";
 /// 配置键：停机恢复后是否补跑一次过期槽位。
 pub const KEY_CRON_CATCH_UP: &str = "cron.catch_up";
+/// 配置键：是否启用 Agent Teams 工具与队友 worker。
+pub const KEY_TEAM_ENABLED: &str = "team.enabled";
+/// 配置键：一个团队允许的最大队友数量。
+pub const KEY_TEAM_MAX_MEMBERS: &str = "team.max_members";
+/// 配置键：单个队友每轮 turn 的模型调用上限。
+pub const KEY_TEAM_MAX_MODEL_CALLS: &str = "team.max_model_calls";
+/// 配置键：团队邮箱单条消息的最大字符数。
+pub const KEY_TEAM_MAX_MESSAGE_CHARS: &str = "team.max_message_chars";
 /// 配置键：单次等待后台子代理的上限（毫秒）。
 pub const KEY_SUBAGENT_MAX_WAIT_MS: &str = "subagent.max_wait_ms";
 /// 配置键：网页抓取总超时毫秒数。

@@ -16,8 +16,9 @@ use oc_core::config_system::{
     KEY_PROVIDER_PROTOCOL, KEY_PROVIDER_RATE_LIMIT_BURST_SIZE, KEY_PROVIDER_RATE_LIMIT_DIMENSIONS,
     KEY_PROVIDER_RATE_LIMIT_ENABLED, KEY_PROVIDER_RATE_LIMIT_MAX_REQUESTS_PER_SECOND,
     KEY_PROVIDER_RATE_LIMIT_MAX_WAIT_MS, KEY_PROVIDER_RETRY_BASE_DELAY_MS,
-    KEY_PROVIDER_RETRY_MAX_ATTEMPTS, KEY_PROVIDER_RETRY_MAX_DELAY_MS, KEY_TOOLS_COMMAND_SHELL,
-    KEY_TOOLS_COMMAND_SHELL_PATH, ResolvedConfig,
+    KEY_PROVIDER_RETRY_MAX_ATTEMPTS, KEY_PROVIDER_RETRY_MAX_DELAY_MS, KEY_TEAM_ENABLED,
+    KEY_TEAM_MAX_MEMBERS, KEY_TEAM_MAX_MESSAGE_CHARS, KEY_TEAM_MAX_MODEL_CALLS,
+    KEY_TOOLS_COMMAND_SHELL, KEY_TOOLS_COMMAND_SHELL_PATH, ResolvedConfig,
 };
 use oc_core::harness::provider::{
     ProviderProtocol, ProviderResilienceSettings, RateLimitDimension,
@@ -169,6 +170,58 @@ async fn runtime_config_resolves_cron_settings_and_overrides() {
     assert_eq!(runtime.settings.cron.poll_interval_ms, 5_000);
     assert_eq!(runtime.settings.cron.max_schedules, 10);
     assert_eq!(runtime.settings.cron.max_concurrent, 4);
+}
+
+#[tokio::test]
+async fn runtime_config_resolves_team_settings_and_overrides() {
+    let repositories = SqliteDatabase::open_in_memory()
+        .await
+        .expect("内存库")
+        .repositories();
+    let config = service(&repositories);
+    let definitions = config
+        .list_definitions(ConfigFilter::default())
+        .await
+        .expect("列出定义");
+    for key in [
+        KEY_TEAM_ENABLED,
+        KEY_TEAM_MAX_MEMBERS,
+        KEY_TEAM_MAX_MODEL_CALLS,
+        KEY_TEAM_MAX_MESSAGE_CHARS,
+    ] {
+        assert!(
+            definitions
+                .iter()
+                .any(|definition| definition.config_key == key),
+            "缺少团队配置定义 {key}"
+        );
+    }
+    for (key, value) in [
+        (KEY_TEAM_ENABLED, json!(false)),
+        (KEY_TEAM_MAX_MEMBERS, json!(4)),
+        (KEY_TEAM_MAX_MODEL_CALLS, json!(8)),
+        (KEY_TEAM_MAX_MESSAGE_CHARS, json!(4_000)),
+    ] {
+        config
+            .set(ConfigWrite {
+                config_key: key.to_owned(),
+                scope_type: ConfigScopeType::User,
+                scope_id: String::new(),
+                value,
+                expected_version: None,
+                actor: "test".to_owned(),
+                reason: None,
+            })
+            .await
+            .unwrap_or_else(|error| panic!("写入 {key} 失败：{error}"));
+    }
+    let runtime = RuntimeConfig::resolve(&config, &EffectiveScope::default())
+        .await
+        .expect("解析团队覆盖");
+    assert!(!runtime.settings.team.enabled);
+    assert_eq!(runtime.settings.team.max_members, 4);
+    assert_eq!(runtime.settings.team.max_model_calls, 8);
+    assert_eq!(runtime.settings.team.max_message_chars, 4_000);
 }
 
 #[tokio::test]

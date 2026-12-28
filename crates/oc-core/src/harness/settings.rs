@@ -18,6 +18,7 @@ use crate::harness::prompts::{
 };
 use crate::harness::skills::SkillSettings;
 use crate::harness::subagent::SubagentSettings;
+use crate::harness::team::TeamSettings;
 use crate::harness::terminal::{MAX_TERMINAL_SHELL_PATH_CHARS, TerminalShell};
 use crate::harness::web::{WebSearchSettings, WebSearchSettingsError};
 
@@ -118,6 +119,8 @@ pub struct HarnessSettings {
     pub subagent: SubagentSettings,
     /// Cron 定时任务开关、上限、并发、TTL、轮询与补跑策略。
     pub cron: CronSettings,
+    /// Agent Teams 开关、成员上限、单轮模型预算与消息长度上限。
+    pub team: TeamSettings,
     /// Skill 技能开关与注入预算。
     pub skills: SkillSettings,
     /// 长期记忆开关、召回预算与写入约束。
@@ -165,6 +168,7 @@ impl Default for HarnessSettings {
             background: BackgroundSettings::default(),
             subagent: SubagentSettings::default(),
             cron: CronSettings::default(),
+            team: TeamSettings::default(),
             skills: SkillSettings::default(),
             memory: MemorySettings::default(),
             web_fetch_timeout_ms: DEFAULT_WEB_FETCH_TIMEOUT_MS,
@@ -242,6 +246,7 @@ impl HarnessSettings {
             .validate()
             .map_err(HarnessSettingsError::Subagent)?;
         self.cron.validate().map_err(HarnessSettingsError::Cron)?;
+        self.team.validate().map_err(HarnessSettingsError::Team)?;
         Ok(())
     }
 
@@ -379,4 +384,7 @@ pub enum HarnessSettingsError {
     /// Cron 定时任务配置无效。
     #[error("Cron 配置无效：{0}")]
     Cron(String),
+    /// Agent Teams 配置无效。
+    #[error("Agent Teams 配置无效：{0}")]
+    Team(String),
 }

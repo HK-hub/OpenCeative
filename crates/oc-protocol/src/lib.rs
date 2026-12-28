@@ -124,6 +124,14 @@ pub mod tools {
     pub const CRON_LIST: &str = "cron_list";
     /// 删除当前会话的一条定时任务。
     pub const CRON_DELETE: &str = "cron_delete";
+    /// 在当前 lead 会话下创建一个持久队友。
+    pub const SPAWN_TEAMMATE: &str = "spawn_teammate";
+    /// 向团队成员发送一条邮箱消息。
+    pub const SEND_MESSAGE: &str = "send_message";
+    /// 读取并消费当前会话的待处理邮箱消息。
+    pub const CHECK_INBOX: &str = "check_inbox";
+    /// 列出当前团队的 lead 与成员。
+    pub const TEAM_LIST: &str = "team_list";
 }
 
 /// 协议暴露的稳定 JSON-RPC 方法名。

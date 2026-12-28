@@ -17,3 +17,4 @@
 | 0004 | 沙箱内核原语与 microVM 的 unsafe/FFI 边界 | 已接受 |
 | 0005 | 子代理子会话模型与后台完成通知投递 | 已接受 |
 | 0006 | 持久化 Cron 定时任务调度、注入 turn 与 worker 生命周期 | 已接受 |
+| 0007 | SQLite 持久 Agent Teams、邮箱投递与多轮 teammate worker | 已接受 |

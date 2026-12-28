@@ -17,7 +17,8 @@ use crate::config_system::{
     KEY_PROVIDER_ANTHROPIC_BASE_URL, KEY_PROVIDER_OPENAI_API_KEY, KEY_PROVIDER_OPENAI_BASE_URL,
     KEY_PROVIDER_PROTOCOL, KEY_SKILLS_ENABLED, KEY_SKILLS_MAX_TOKENS, KEY_SUBAGENT_ENABLED,
     KEY_SUBAGENT_MAX_CONCURRENT, KEY_SUBAGENT_MAX_DEPTH, KEY_SUBAGENT_MAX_MODEL_CALLS,
-    KEY_SUBAGENT_MAX_WAIT_MS, KEY_TOOLS_BACKGROUND_MAX_CONCURRENT,
+    KEY_SUBAGENT_MAX_WAIT_MS, KEY_TEAM_ENABLED, KEY_TEAM_MAX_MEMBERS, KEY_TEAM_MAX_MESSAGE_CHARS,
+    KEY_TEAM_MAX_MODEL_CALLS, KEY_TOOLS_BACKGROUND_MAX_CONCURRENT,
     KEY_TOOLS_BACKGROUND_MAX_OUTPUT_BYTES, KEY_TOOLS_BACKGROUND_MAX_WAIT_MS,
     KEY_TOOLS_COMMAND_PTY_COLS, KEY_TOOLS_COMMAND_PTY_MAX_CAPTURE_BYTES,
     KEY_TOOLS_COMMAND_PTY_ROWS, KEY_TOOLS_COMMAND_SHELL, KEY_TOOLS_COMMAND_SHELL_PATH,
@@ -42,6 +43,7 @@ use crate::harness::provider::ProviderProtocol;
 use crate::harness::settings::HarnessSettings;
 use crate::harness::skills::SkillSettings;
 use crate::harness::subagent::SubagentSettings;
+use crate::harness::team::TeamSettings;
 use crate::harness::terminal::TerminalShell;
 use crate::harness::web::{
     WebSearchAutoSettings, WebSearchAutoStrategy, WebSearchProviderId, WebSearchProviderSettings,
@@ -196,6 +198,15 @@ async fn resolve_base_settings(
             })?,
             poll_interval_ms: u64_value(resolver, KEY_CRON_POLL_INTERVAL_MS, scope).await?,
             catch_up: bool_value(resolver, KEY_CRON_CATCH_UP, scope).await?,
+        },
+        team: TeamSettings {
+            enabled: bool_value(resolver, KEY_TEAM_ENABLED, scope).await?,
+            max_members: usize_value(resolver, KEY_TEAM_MAX_MEMBERS, scope).await?,
+            max_model_calls: u32::try_from(
+                u64_value(resolver, KEY_TEAM_MAX_MODEL_CALLS, scope).await?,
+            )
+            .map_err(|_| invalid_value(KEY_TEAM_MAX_MODEL_CALLS, "超出 u32 可表示范围"))?,
+            max_message_chars: usize_value(resolver, KEY_TEAM_MAX_MESSAGE_CHARS, scope).await?,
         },
         skills: SkillSettings {
             enabled: bool_value(resolver, KEY_SKILLS_ENABLED, scope).await?,

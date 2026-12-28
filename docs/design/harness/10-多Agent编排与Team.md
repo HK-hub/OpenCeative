@@ -1,6 +1,6 @@
 # 10 多 Agent 编排与 Team
 
-> 状态：已审核（2026-12-25，后续阶段，不阻塞 v1 code 切片）
+> 状态：已审核（2026-12-25，后续阶段）；s15 Agent Teams 已完成实施并验收（2026-12-28），s16/s17/s18 待推进
 
 ## 1. 目标与非目标
 
@@ -92,4 +92,8 @@ pub trait BudgetManager: Send + Sync {
 
 ## 8. 当前差距与实施时机
 
-2026-12-28 已完成 **s06 子代理切片（方案 A+）**：`SubagentManager` 端口 + `DefaultSubagentManager`、子会话模型（`parent_session_id`/`delegation_depth` + controller 继承）、3 个内置类型（general-purpose/explore/plan）、`subagent`（同步/后台）+ `subagent_list`/`subagent_wait`/`subagent_kill` 工具、后台完成通知注入与空闲父会话自动唤醒、父子事件（`SubagentStarted`/`SubagentCompleted`）、5 条子代理配置与 ADR-0005；详情见 `docs/research/20261228-subagent.md`。团队/编排器、TaskBoard 租约、TeamMessageBus、跨 Agent 预算聚合与 ReviewGate 仍待后续阶段实现（fork 上下文、续聊、worktree 隔离、审批镜像同样延后）。
+2026-12-28 已完成 **s06 子代理切片（方案 A+）**：`SubagentManager` 端口 + `DefaultSubagentManager`、子会话模型（`parent_session_id`/`delegation_depth` + controller 继承）、3 个内置类型（general-purpose/explore/plan）、`subagent`（同步/后台）+ `subagent_list`/`subagent_wait`/`subagent_kill` 工具、后台完成通知注入与空闲父会话自动唤醒、父子事件（`SubagentStarted`/`SubagentCompleted`）、5 条子代理配置与 ADR-0005；详情见 `docs/research/20261228-subagent.md`。
+
+2026-12-28 已完成 **s15 Agent Teams（方案 A）**：`harness/team/` 提供 `TeamManager` 端口 + `DefaultTeamManager` + `TeamRuntime` + `TeamSettings`；SQLite baseline 新增 `teams`/`team_members`/`team_messages`（SeaORM 实体、Mapper、`TeamRepository`/`SqliteTeamRepository`），以 lead 会话为团队根、teammate 为独立子会话（复用 `create_subagent_session`）；消息先写 SQLite 邮箱再唤醒，`claim_pending_messages` 事务内写入 `delivered_at_ms` 保证只消费一次；teammate worker 首轮执行初始任务，完成后进入 idle，收到 `send_message` 后继续多轮，每轮结果以 `kind=result` 自动回传 lead；lead 空闲时后台投递任务注入 `<teammate-message>` 并运行 `run_injected_turn`，忙碌时通过 `TurnRegistry::wait_idle` 等待当前 turn 结束，不打断进行中的 turn；`check_inbox` 支持显式消费 pending 消息；teammate 的 `task_*` 工具经 `BoardScopedTaskRepository` 共享 lead 任务板；新增 `spawn_teammate`（Medium→Ask）/`send_message`/`check_inbox`/`team_list`（Low→Allow）工具，teammate 白名单移除 `spawn_teammate`、`subagent*`、`cron_*`；4 条 `team.*` 配置进入 baseline（配置总数 101）；研究记录见 `docs/research/20261228-agent-teams.md`、ADR-0007。
+
+仍待后续阶段：s16 结构化团队协议（shutdown/plan approval/permission 冒泡/消息优先级）、s17 任务 owner/claim/revision/CAS 自动认领、s18 Git worktree 隔离、跨 Agent 预算聚合与 ReviewGate、跨进程/多实例消息总线与租约、跨重启 worker 恢复、fork 上下文/续聊/审批镜像与 RPC/UI 管理端点。

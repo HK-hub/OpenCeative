@@ -20,5 +20,8 @@ pub mod schema_migration;
 pub mod session;
 pub mod spill;
 pub mod task;
+pub mod team;
+pub mod team_member;
+pub mod team_message;
 pub mod tool_call;
 pub mod worktree;

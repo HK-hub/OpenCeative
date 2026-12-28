@@ -90,6 +90,9 @@ pub enum ToolError {
     /// 定时任务创建、查询或删除失败。
     #[error("定时任务错误：{0}")]
     Cron(String),
+    /// 团队创建、消息投递或 inbox 读取失败。
+    #[error("团队工具错误：{0}")]
+    Team(String),
 }
 
 /// 工具执行上下文。

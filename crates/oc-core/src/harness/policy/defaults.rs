@@ -49,6 +49,11 @@ const SUBAGENT_MANAGEMENT_TOOLS: [&str; 3] = [
 const CRON_CREATE_TOOLS: [&str; 1] = [tools::CRON_CREATE];
 /// 定时任务查询/删除工具：仅操作当前会话的调度，默认放行。
 const CRON_MANAGEMENT_TOOLS: [&str; 2] = [tools::CRON_LIST, tools::CRON_DELETE];
+/// 团队创建工具：启动持久队友并消耗模型预算，默认进入审批。
+const TEAM_CREATE_TOOLS: [&str; 1] = [tools::SPAWN_TEAMMATE];
+/// 团队协作工具：当前团队内消息、收件箱与成员列表，默认放行。
+const TEAM_MANAGEMENT_TOOLS: [&str; 3] =
+    [tools::SEND_MESSAGE, tools::CHECK_INBOX, tools::TEAM_LIST];
 
 /// 构造 code 模式默认声明式规则集合。
 pub fn default_code_rules() -> Vec<PolicyRule> {
@@ -92,6 +97,16 @@ pub fn default_code_rules() -> Vec<PolicyRule> {
         &CRON_MANAGEMENT_TOOLS,
         PolicyAction::Allow,
         "定时任务管理工具",
+    ));
+    rules.extend(default_rules(
+        &TEAM_CREATE_TOOLS,
+        PolicyAction::Ask,
+        "团队创建工具",
+    ));
+    rules.extend(default_rules(
+        &TEAM_MANAGEMENT_TOOLS,
+        PolicyAction::Allow,
+        "团队协作工具",
     ));
     rules
 }

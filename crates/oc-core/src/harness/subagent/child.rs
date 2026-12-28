@@ -63,6 +63,10 @@ fn is_delegation_tool(name: &str) -> bool {
             | tool_names::SUBAGENT_LIST
             | tool_names::SUBAGENT_WAIT
             | tool_names::SUBAGENT_KILL
+            | tool_names::SPAWN_TEAMMATE
+            | tool_names::SEND_MESSAGE
+            | tool_names::CHECK_INBOX
+            | tool_names::TEAM_LIST
     )
 }
 

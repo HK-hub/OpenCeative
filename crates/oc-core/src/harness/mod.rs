@@ -28,6 +28,7 @@ pub mod settings;
 pub mod skills;
 pub mod subagent;
 pub mod tasks;
+pub mod team;
 pub mod telemetry;
 pub mod terminal;
 pub mod tool_executor;
@@ -167,6 +168,16 @@ pub use subagent::{
 pub use tasks::{
     TaskDraft, TaskError, TaskItem, TaskStatus, ensure_dependencies_exist, ensure_transition,
     validate_draft,
+};
+pub use team::{
+    DEFAULT_TEAM_MAX_MEMBERS, DEFAULT_TEAM_MAX_MESSAGE_CHARS, DEFAULT_TEAM_MAX_MODEL_CALLS,
+    DefaultTeamManager, MAX_TEAM_INBOX_BATCH, MAX_TEAM_MAX_MEMBERS, MAX_TEAM_MAX_MESSAGE_CHARS,
+    MAX_TEAM_MAX_MODEL_CALLS, MAX_TEAM_MEMBER_NAME_CHARS, MAX_TEAM_PROMPT_CHARS,
+    MAX_TEAM_ROLE_CHARS, MIN_TEAM_MAX_MESSAGE_CHARS, TEAM_BROADCAST_TARGET, TEAM_LEAD_ALIAS,
+    TEAM_LEAD_NAME, Team, TeamDraft, TeamError, TeamFuture, TeamManager, TeamMember,
+    TeamMemberDraft, TeamMemberInsert, TeamMemberStatus, TeamMembership, TeamMessage,
+    TeamMessageDraft, TeamMessageKind, TeamRoster, TeamRuntime, TeamSendReceipt, TeamSendRequest,
+    TeamSettings, TeamSpawnRequest, is_lead_target,
 };
 pub use telemetry::{
     FinishedSpan, HistogramSample, InMemoryTelemetry, NoopTelemetry, SpanAttributes, SpanHandle,

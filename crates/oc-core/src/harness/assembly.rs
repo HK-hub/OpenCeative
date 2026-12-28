@@ -30,14 +30,16 @@ use crate::harness::skills::{FileSkillCatalog, SkillCatalog};
 use crate::harness::subagent::{
     DefaultSubagentManager, SubagentManager, SubagentRegistry, SubagentRuntime,
 };
+use crate::harness::team::{DefaultTeamManager, TeamManager, TeamRuntime};
 use crate::harness::telemetry::{InMemoryTelemetry, TelemetrySink};
 use crate::harness::tool_executor::{
     DefaultToolExecutor, DefaultToolResultPolicy, ToolExecutor, ToolExecutorDeps,
 };
 use crate::harness::tool_schema::JsonSchemaValidator;
 use crate::harness::tools::{
-    BuiltinToolDeps, CronCreateTool, CronDeleteTool, CronListTool, InMemoryToolRegistry,
-    SubagentKillTool, SubagentListTool, SubagentTool, SubagentWaitTool, ToolRegistry,
+    BuiltinToolDeps, CheckInboxTool, CronCreateTool, CronDeleteTool, CronListTool,
+    InMemoryToolRegistry, SendMessageTool, SpawnTeammateTool, SubagentKillTool, SubagentListTool,
+    SubagentTool, SubagentWaitTool, TeamListTool, ToolRegistry,
 };
 
 /// Core 持有的 Harness 运行时依赖集合。
@@ -49,6 +51,8 @@ pub struct Harness {
     pub tools: Arc<dyn ToolRegistry>,
     /// 定时任务调度端口。
     pub cron: Arc<dyn CronScheduler>,
+    /// Agent Teams 管理端口。
+    pub team: Arc<dyn TeamManager>,
     /// 策略评估器端口。
     pub policy: Arc<dyn PolicyEvaluator>,
     /// 工具执行器端口。
@@ -183,7 +187,7 @@ impl Harness {
             repositories.events.clone(),
             Arc::clone(&runtime.clock),
         ));
-        let (tools, cron) = assemble_tools(ToolAssembly {
+        let (tools, cron, team) = assemble_tools(ToolAssembly {
             repositories: &repositories,
             provider: &provider,
             settings: &settings,
@@ -207,6 +211,7 @@ impl Harness {
             provider,
             tools,
             cron,
+            team,
             policy,
             executor,
             context: runtime.context,
@@ -229,7 +234,13 @@ impl Harness {
     }
 }
 
-fn assemble_tools(parts: ToolAssembly<'_>) -> (Arc<dyn ToolRegistry>, Arc<dyn CronScheduler>) {
+fn assemble_tools(
+    parts: ToolAssembly<'_>,
+) -> (
+    Arc<dyn ToolRegistry>,
+    Arc<dyn CronScheduler>,
+    Arc<dyn TeamManager>,
+) {
     // 技能开关关闭时不注册 load_skill，模型也就无法按需加载正文。
     let skills: Option<Arc<dyn SkillCatalog>> = if parts.settings.skills.enabled {
         Some(Arc::new(FileSkillCatalog::user_default()))
@@ -253,7 +264,7 @@ fn assemble_tools(parts: ToolAssembly<'_>) -> (Arc<dyn ToolRegistry>, Arc<dyn Cr
         CronRuntime {
             repositories: parts.repositories.clone(),
             provider: Arc::clone(parts.provider),
-            tools: base_tools,
+            tools: Arc::clone(&base_tools),
             policy: Arc::clone(parts.policy),
             approvals: Arc::clone(parts.approvals),
             turns: Arc::clone(parts.turns),
@@ -261,16 +272,36 @@ fn assemble_tools(parts: ToolAssembly<'_>) -> (Arc<dyn ToolRegistry>, Arc<dyn Cr
         Arc::clone(parts.settings),
         Arc::clone(parts.clock),
     ));
+    let team: Arc<dyn TeamManager> = Arc::new(DefaultTeamManager::new(TeamRuntime {
+        repositories: parts.repositories.clone(),
+        provider: Arc::clone(parts.provider),
+        tools: base_tools,
+        policy: Arc::clone(parts.policy),
+        approvals: Arc::clone(parts.approvals),
+        turns: Arc::clone(parts.turns),
+        settings: Arc::clone(parts.settings),
+        clock: Arc::clone(parts.clock),
+    }));
     if parts.settings.cron.enabled {
         register_cron_tools(&registry, &cron);
     }
-    (Arc::new(registry), cron)
+    if parts.settings.team.enabled {
+        register_team_tools(&registry, &team);
+    }
+    (Arc::new(registry), cron, team)
 }
 
 fn register_cron_tools(registry: &InMemoryToolRegistry, scheduler: &Arc<dyn CronScheduler>) {
     registry.register(Arc::new(CronCreateTool::new(scheduler)));
     registry.register(Arc::new(CronListTool::new(scheduler)));
     registry.register(Arc::new(CronDeleteTool::new(scheduler)));
+}
+
+fn register_team_tools(registry: &InMemoryToolRegistry, manager: &Arc<dyn TeamManager>) {
+    registry.register(Arc::new(SpawnTeammateTool::new(manager)));
+    registry.register(Arc::new(SendMessageTool::new(manager)));
+    registry.register(Arc::new(CheckInboxTool::new(manager)));
+    registry.register(Arc::new(TeamListTool::new(manager)));
 }
 
 fn register_subagent_tools(registry: &InMemoryToolRegistry, parts: &ToolAssembly<'_>) {
