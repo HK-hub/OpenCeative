@@ -4,6 +4,7 @@
 //! 切点与摘要由 `CompactionEngine` 完成；压缩产生的摘要调用必须计入
 //! 持久化账单与当前 run 预算，并受剩余墙钟时间约束。
 
+use std::sync::Arc;
 use std::time::Instant;
 
 use oc_protocol::{Compaction, MessageNode};
@@ -20,6 +21,7 @@ use crate::harness::memory::{
     MemoryQuery, MemorySnippet, query_terms, recall_scopes, to_snippets, within_token_budget,
 };
 use crate::harness::provider::{ProviderError, ToolDefinition};
+use crate::harness::skills::{SkillMetadata, within_token_budget as skills_budget};
 
 use super::loop_runner::LoopState;
 use super::state_machine::StateMachineAgentLoop;
@@ -32,12 +34,14 @@ const TOKEN_COUNT_EXACT_METRIC: &str = "token.count.exact";
 const TOKEN_COUNT_FALLBACK_METRIC: &str = "token.count.fallback";
 const MEMORY_RECALL_METRIC: &str = "memory.recall.hits";
 const MEMORY_RECALL_FAILED_METRIC: &str = "memory.recall.failed";
+const SKILLS_ACTIVE_METRIC: &str = "skills.active";
 
 struct ModelContext {
     messages: Vec<MessageNode>,
     compaction: Option<Compaction>,
     tools: Vec<ToolDefinition>,
     memory: Vec<MemorySnippet>,
+    skills: Vec<SkillMetadata>,
 }
 
 impl StateMachineAgentLoop {
@@ -54,6 +58,7 @@ impl StateMachineAgentLoop {
             compaction: context.compaction.as_ref(),
             tools: &context.tools,
             memory: &context.memory,
+            skills: &context.skills,
         });
         let fallback_tokens = self.estimate_model_context(&context);
         let estimated_tokens = self
@@ -161,11 +166,13 @@ impl StateMachineAgentLoop {
             .await?;
         let tools = self.tools.definitions();
         let memory = self.recall_memory(state, &messages).await;
+        let skills = self.recall_skills(state, &messages).await;
         Ok(ModelContext {
             messages,
             compaction,
             tools,
             memory,
+            skills,
         })
     }
 
@@ -176,6 +183,7 @@ impl StateMachineAgentLoop {
             compaction: context.compaction.as_ref(),
             tools: &context.tools,
             memory: &context.memory,
+            skills: &context.skills,
         })
     }
 
@@ -189,6 +197,7 @@ impl StateMachineAgentLoop {
             compaction: context.compaction.as_ref(),
             tools: &context.tools,
             memory: &context.memory,
+            skills: &context.skills,
         });
         (projection, context.tools.clone())
     }
@@ -244,6 +253,41 @@ impl StateMachineAgentLoop {
         self.telemetry
             .counter(MEMORY_RECALL_METRIC, ids.len() as u64, &[]);
         snippets
+    }
+
+    /// 列出用户级 + 项目级技能索引；正文留给模型按需 `load_skill`（渐进式披露）。
+    async fn recall_skills(
+        &self,
+        state: &LoopState<'_>,
+        _messages: &[MessageNode],
+    ) -> Vec<SkillMetadata> {
+        let settings = self.settings.skills;
+        if !settings.enabled {
+            return Vec::new();
+        }
+        let catalog = Arc::clone(&self.skills);
+        let project_dir = std::path::PathBuf::from(&state.session.cwd);
+        // 目录扫描是阻塞 IO，放到阻塞线程池执行，避免占用 Tokio 工作线程。
+        let listed = tokio::task::spawn_blocking(move || catalog.list(&project_dir)).await;
+        let skills = match listed {
+            Ok(Ok(skills)) => skills,
+            Ok(Err(error)) => {
+                tracing::warn!(error = %error, "技能目录扫描失败，本轮跳过技能索引");
+                return Vec::new();
+            }
+            Err(error) => {
+                tracing::warn!(error = %error, "技能目录扫描任务失败");
+                return Vec::new();
+            }
+        };
+        let bounded = skills_budget(skills, settings.max_tokens, |text| {
+            self.estimator.estimate_text(text)
+        });
+        if !bounded.is_empty() {
+            self.telemetry
+                .counter(SKILLS_ACTIVE_METRIC, bounded.len() as u64, &[]);
+        }
+        bounded
     }
 
     async fn compact_context(

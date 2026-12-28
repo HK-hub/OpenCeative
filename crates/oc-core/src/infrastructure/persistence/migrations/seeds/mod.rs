@@ -4,6 +4,7 @@ mod config;
 mod harness;
 mod memory;
 mod provider;
+mod skills;
 mod tools;
 mod web_search;
 
@@ -15,6 +16,7 @@ pub(crate) fn baseline_seeds() -> Vec<SeedConfig> {
     let mut seeds = harness::seeds();
     seeds.extend(memory::seeds());
     seeds.extend(provider::seeds());
+    seeds.extend(skills::seeds());
     seeds.extend(tools::seeds());
     seeds.extend(web_search::seeds());
     seeds

@@ -6,6 +6,7 @@ use std::sync::{Arc, RwLock};
 use crate::harness::memory::MemoryStore;
 use crate::harness::provider::ToolDefinition;
 use crate::harness::search::{RipgrepSearch, SearchBackend};
+use crate::harness::skills::SkillCatalog;
 use crate::harness::web::{
     CompositeWebSearchBackend, ReqwestWebFetcher, WebFetcher, WebSearchBackend,
 };
@@ -19,6 +20,7 @@ use super::fs::{StdWorkspaceFs, WorkspaceFs};
 use super::glob::GlobTool;
 use super::grep::GrepTool;
 use super::list::ListDirTool;
+use super::load_skill::LoadSkillTool;
 use super::move_file::MoveFileTool;
 use super::read::ReadFileTool;
 use super::remember::RememberTool;
@@ -40,6 +42,8 @@ pub struct BuiltinToolDeps {
     pub web_search: Arc<dyn WebSearchBackend>,
     /// 长期记忆写入端口；为空时不注册 remember/forget 工具。
     pub memory: Option<Arc<dyn MemoryStore>>,
+    /// 技能目录端口；为空时不注册 load_skill 工具。
+    pub skills: Option<Arc<dyn SkillCatalog>>,
 }
 
 impl Default for BuiltinToolDeps {
@@ -50,6 +54,7 @@ impl Default for BuiltinToolDeps {
             web_fetcher: Arc::new(ReqwestWebFetcher::new()),
             web_search: Arc::new(CompositeWebSearchBackend::builtin()),
             memory: None,
+            skills: None,
         }
     }
 }
@@ -88,6 +93,7 @@ impl InMemoryToolRegistry {
             web_fetcher,
             web_search,
             memory,
+            skills,
         } = deps;
         let mut tools: Vec<Arc<dyn Tool>> = vec![
             Arc::new(ReadFileTool::new(Arc::clone(&fs))),
@@ -106,6 +112,9 @@ impl InMemoryToolRegistry {
         if let Some(store) = memory {
             tools.push(Arc::new(RememberTool::new(Arc::clone(&store))));
             tools.push(Arc::new(ForgetTool::new(store)));
+        }
+        if let Some(catalog) = skills {
+            tools.push(Arc::new(LoadSkillTool::new(catalog)));
         }
         for tool in tools {
             ToolRegistry::register(&registry, tool);

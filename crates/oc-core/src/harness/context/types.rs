@@ -4,6 +4,7 @@ use oc_protocol::{Compaction, MessageNode};
 
 use crate::harness::memory::MemorySnippet;
 use crate::harness::provider::{ChatMessage, ToolDefinition};
+use crate::harness::skills::SkillMetadata;
 
 /// 一次上下文组装请求。
 pub struct ContextRequest<'a> {
@@ -17,6 +18,8 @@ pub struct ContextRequest<'a> {
     pub tools: &'a [ToolDefinition],
     /// 已召回的长期记忆片段（由 Driver 在组装前检索）。
     pub memory: &'a [MemorySnippet],
+    /// 可用技能索引（渐进式披露第一层；正文需模型调用 `load_skill` 获取）。
+    pub skills: &'a [SkillMetadata],
 }
 
 /// 组装后的模型上下文投影。

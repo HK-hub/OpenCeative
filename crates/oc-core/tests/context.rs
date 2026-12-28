@@ -57,6 +57,7 @@ fn assembler_orders_fragments_and_projects_compaction() {
         compaction: Some(&compaction),
         tools: &tools,
         memory: &[],
+        skills: &[],
     };
     let estimator: Arc<dyn oc_core::harness::context::TokenEstimator> =
         Arc::new(TiktokenTokenEstimator::new());

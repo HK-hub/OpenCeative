@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use crate::config_system::{ConfigResolver, ConfigService, DefaultConfigValidator};
 use crate::domain::repositories::Repositories;
+use crate::harness::agent::AgentRegistry;
 use crate::harness::approval::ApprovalGateway;
 use crate::harness::budget::{BudgetManager, InMemoryBudgetManager};
 use crate::harness::clock::{Clock, IdGenerator, SystemClock, UuidIdGenerator};
@@ -70,6 +71,8 @@ pub struct Harness {
     pub cost_recorder: Arc<CostRecorder>,
     /// Agent run 预算管理器。
     pub budget: Arc<dyn BudgetManager>,
+    /// Agent 定义注册表（ReAct 等）。
+    pub agents: Arc<AgentRegistry>,
 }
 
 struct RuntimeDefaults {
@@ -150,9 +153,19 @@ impl Harness {
         let repositories = repositories.clone();
         let runtime = RuntimeDefaults::build(&provider, &repositories, settings.as_ref());
         let environment_resolver = build_environment_resolver(&repositories);
+        // 技能开关关闭时不注册 load_skill，模型也就无法按需加载正文。
+        let skills: Option<Arc<dyn crate::harness::skills::SkillCatalog>> =
+            if settings.skills.enabled {
+                Some(Arc::new(
+                    crate::harness::skills::FileSkillCatalog::user_default(),
+                ))
+            } else {
+                None
+            };
         let tools: Arc<dyn ToolRegistry> = Arc::new(InMemoryToolRegistry::builtin_code_with_deps(
             BuiltinToolDeps {
                 memory: Some(Arc::clone(&repositories.memories)),
+                skills,
                 ..BuiltinToolDeps::default()
             },
         ));
@@ -174,6 +187,7 @@ impl Harness {
             Arc::clone(&runtime.clock),
         ));
         let budget: Arc<dyn BudgetManager> = Arc::new(InMemoryBudgetManager::default());
+        let agents = Arc::new(AgentRegistry::builtin());
         Ok(Self {
             provider,
             tools,
@@ -194,6 +208,7 @@ impl Harness {
             environment_resolver,
             cost_recorder: Arc::clone(&runtime.cost_recorder),
             budget,
+            agents,
         })
     }
 }

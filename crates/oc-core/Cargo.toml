@@ -43,6 +43,7 @@ httpdate.workspace = true
 tiktoken-rs.workspace = true
 lru.workspace = true
 regex.workspace = true
+agent-skills.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 nix = { workspace = true, features = ["signal", "process"] }

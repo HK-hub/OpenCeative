@@ -9,6 +9,7 @@
 mod error;
 mod settings;
 mod state_machine;
+mod strategy;
 mod types;
 
 pub use error::AgentRunError;
@@ -18,4 +19,5 @@ pub use settings::{
     DEFAULT_MAX_TOTAL_TOKENS, DEFAULT_MAX_WALL_TIME_MS,
 };
 pub use state_machine::AgentRun;
+pub use strategy::LoopStrategy;
 pub use types::{RunPhase, ToolResult};

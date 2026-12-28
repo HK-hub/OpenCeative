@@ -11,6 +11,7 @@ use crate::harness::execution::{
     MAX_TERMINAL_DIMENSION, MIN_PTY_CAPTURE_BYTES,
 };
 use crate::harness::memory::MemorySettings;
+use crate::harness::skills::SkillSettings;
 use crate::harness::terminal::{MAX_TERMINAL_SHELL_PATH_CHARS, TerminalShell};
 use crate::harness::web::{WebSearchSettings, WebSearchSettingsError};
 
@@ -103,6 +104,8 @@ pub struct HarnessSettings {
     pub parallel_tool_calls: bool,
     /// 单批工具调用并发上限（1..=16）。
     pub max_parallel_tool_calls: usize,
+    /// Skill 技能开关与注入预算。
+    pub skills: SkillSettings,
     /// 长期记忆开关、召回预算与写入约束。
     pub memory: MemorySettings,
     /// 网页抓取总超时时间（毫秒）。
@@ -143,6 +146,7 @@ impl Default for HarnessSettings {
             exact_token_counting: false,
             parallel_tool_calls: true,
             max_parallel_tool_calls: DEFAULT_MAX_PARALLEL_TOOL_CALLS,
+            skills: SkillSettings::default(),
             memory: MemorySettings::default(),
             web_fetch_timeout_ms: DEFAULT_WEB_FETCH_TIMEOUT_MS,
             web_fetch_max_bytes: DEFAULT_WEB_FETCH_MAX_BYTES,
@@ -209,6 +213,9 @@ impl HarnessSettings {
         {
             return Err(HarnessSettingsError::InvalidParallelToolCalls);
         }
+        self.skills
+            .validate()
+            .map_err(HarnessSettingsError::Skills)?;
         Ok(())
     }
 
@@ -313,4 +320,7 @@ pub enum HarnessSettingsError {
     /// 工具并发上限无效。
     #[error("max_parallel_tool_calls 必须在 1..={MAX_PARALLEL_TOOL_CALLS} 范围内")]
     InvalidParallelToolCalls,
+    /// 技能配置无效。
+    #[error("技能配置无效：{0}")]
+    Skills(String),
 }

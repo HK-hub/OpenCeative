@@ -1,0 +1,61 @@
+//! Skill 元数据与文档：目录约定 `~/.opencreative/skills/<name>/SKILL.md`
+//! 与 `<project>/.opencreative/skills/<name>/SKILL.md`。
+
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+
+const SCOPE_USER: &str = "user";
+const SCOPE_PROJECT: &str = "project";
+const SKILL_ENTRY_FILE: &str = "SKILL.md";
+
+/// Skill 作用域；项目级同名技能覆盖用户级。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SkillScope {
+    /// `~/.opencreative/skills`。
+    User,
+    /// `<project>/.opencreative/skills`。
+    Project,
+}
+
+impl SkillScope {
+    /// 稳定配置值。
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::User => SCOPE_USER,
+            Self::Project => SCOPE_PROJECT,
+        }
+    }
+}
+
+/// Skill 的轻量元数据（渐进式披露第一层：只含名称与描述）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkillMetadata {
+    /// 技能名（frontmatter `name`，缺省取目录名）。
+    pub name: String,
+    /// 一句话描述（frontmatter `description`，必需）。
+    pub description: String,
+    /// 来源作用域。
+    pub scope: SkillScope,
+    /// 技能根目录（含 SKILL.md 与可能的脚本/参考资料）。
+    pub dir: PathBuf,
+    /// `SKILL.md` 绝对路径。
+    pub entry_file: PathBuf,
+}
+
+impl SkillMetadata {
+    /// 入口文件名常量。
+    pub fn entry_file_name() -> &'static str {
+        SKILL_ENTRY_FILE
+    }
+}
+
+/// 完整技能文档（渐进式披露第二层：按需加载正文）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkillDocument {
+    /// 元数据。
+    pub metadata: SkillMetadata,
+    /// frontmatter 之后的正文。
+    pub body: String,
+}

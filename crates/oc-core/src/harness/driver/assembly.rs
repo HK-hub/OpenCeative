@@ -145,6 +145,7 @@ impl StateMachineAgentLoop {
             memory_store: repositories.memories.clone(),
             memory_retriever: repositories.memory_retriever.clone(),
             memory_ranker: runtime.memory_ranker,
+            skills: Arc::new(crate::harness::skills::FileSkillCatalog::user_default()),
             budget_planner: runtime.budget_planner,
             prompt_cache: runtime.prompt_cache,
             compaction: runtime.compaction,
@@ -177,6 +178,7 @@ impl StateMachineAgentLoop {
             memory_ranker: Arc::new(DefaultMemoryRanker::new(ExponentialMemoryDecay::new(
                 harness.settings.memory.decay_half_life_days,
             ))),
+            skills: Arc::new(crate::harness::skills::FileSkillCatalog::user_default()),
             budget_planner: Arc::clone(&harness.budget_planner),
             prompt_cache: Arc::clone(&harness.prompt_cache),
             compaction: Arc::clone(&harness.compaction),

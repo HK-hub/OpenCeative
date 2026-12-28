@@ -103,4 +103,5 @@ pub trait ExtensionRegistry: Send + Sync {
   - `mcp.servers` 配置已接入 `RuntimeConfig` 与 CLI 启动（`CoreService::attach_configured_mcp_tools`），失败显式输出诊断；
   - 集成测试（`crates/oc-core/tests/mcp_client.rs` + `tests/common/mcp.rs`）覆盖 Legacy/Stateless 双代协议、Auto 回退、stdio 双工与 Streamable HTTP、MRTR、分页与缓存、错误映射、凭据注入/失败、会话清理，以及 MCP 工具在 turn 内走审批管线的端到端流程。
 - 选型与兼容性研究记录见 `docs/research/20261225-mcp-dual-era.md`。
-- 待补：工具变化监听（Legacy `tools/list_changed` / 2026-07-28 `subscriptions/listen`）与自动刷新、资源/提示词适配、OAuth/企业认证、Tasks 扩展轮询、恶意输出/超大结果专项测试、stdio 退避重启与进程组清理；ACP、Skills 与 Sidecar 尚未实现。
+- 2026-12-28 完成 Skill 技能体系（声明式、无宿主代码执行）：复用 Agent Skills 开放标准的 Rust 实现 `agent-skills 0.4.0` 解析/校验 `SKILL.md`；目录与业界一致（`~/.opencreative/skills/<name>/SKILL.md` 用户级、`<project>/.opencreative/skills/<name>/SKILL.md` 项目级覆盖）；渐进式披露三层——`SkillIndexFragment`（priority 15）只注入名称与描述、`load_skill` 工具按需加载正文并回传技能目录、模型再用 `read_file`/`grep` 读取 `scripts/`、`references/` 等附属资料；配置 `skills.enabled`、`skills.max_tokens`（共 82 条定义）；研究记录见 `docs/research/20261228-agent-abstraction-and-skills.md`；
+- 待补：工具变化监听（Legacy `tools/list_changed` / 2026-07-28 `subscriptions/listen`）与自动刷新、资源/提示词适配、OAuth/企业认证、Tasks 扩展轮询、恶意输出/超大结果专项测试、stdio 退避重启与进程组清理；ACP 与 Sidecar 尚未实现。

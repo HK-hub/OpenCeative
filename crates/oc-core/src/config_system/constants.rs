@@ -39,6 +39,10 @@ pub const KEY_HARNESS_EXACT_TOKEN_COUNTING: &str = "harness.exact_token_counting
 pub const KEY_HARNESS_PARALLEL_TOOL_CALLS: &str = "harness.parallel_tool_calls";
 /// 配置键：单批工具调用并发上限。
 pub const KEY_HARNESS_MAX_PARALLEL_TOOL_CALLS: &str = "harness.max_parallel_tool_calls";
+/// 配置键：是否启用 Skill 技能注入。
+pub const KEY_SKILLS_ENABLED: &str = "skills.enabled";
+/// 配置键：单次注入技能片段的 token 预算。
+pub const KEY_SKILLS_MAX_TOKENS: &str = "skills.max_tokens";
 /// 配置键：单次 Agent run 最大模型调用次数。
 pub const KEY_AGENT_MAX_MODEL_CALLS: &str = "agent.max_model_calls";
 /// 配置键：单次 Agent run 最大工具调用次数。

@@ -4,6 +4,7 @@
 //! 模块边界遵循 Ports & Adapters：应用层只依赖 trait，具体 Provider、
 //! 存储与执行环境实现在组合根（[`Harness::new`]）装配。
 
+pub mod agent;
 pub mod approval;
 mod assembly;
 pub mod budget;
@@ -20,6 +21,7 @@ pub mod policy;
 pub mod provider;
 pub mod search;
 pub mod settings;
+pub mod skills;
 pub mod telemetry;
 pub mod terminal;
 pub mod tool_executor;
@@ -27,6 +29,10 @@ pub mod tool_schema;
 pub mod tools;
 pub mod web;
 
+pub use agent::{
+    Agent, AgentBuildContext, AgentDefinition, AgentKind, AgentRegistry, ReActAgent,
+    ReActAgentBuilder, ReActCore, ScopedToolRegistry, validate_definition,
+};
 pub use approval::{
     ApprovalBroker, ApprovalError, ApprovalGateway, ApprovalPrompt, AutoApprovalGateway,
     DEFAULT_APPROVAL_TTL_MS,
@@ -113,6 +119,10 @@ pub use search::{
     SearchError, SearchFuture,
 };
 pub use settings::{HarnessSettings, HarnessSettingsError};
+pub use skills::{
+    FileSkillCatalog, SKILL_INDEX_HEADER, SkillCatalog, SkillDocument, SkillError,
+    SkillIndexFragment, SkillMetadata, SkillRoot, SkillScope, SkillSettings, render_skill_index,
+};
 pub use telemetry::{
     FinishedSpan, HistogramSample, InMemoryTelemetry, NoopTelemetry, SpanAttributes, SpanHandle,
     SpanSpec, SpanStatus, TelemetrySink, TelemetrySnapshot,

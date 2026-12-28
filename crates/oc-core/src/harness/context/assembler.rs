@@ -9,6 +9,7 @@ use crate::harness::context::fragments::{
     CompactionSummaryFragment, ConversationFragment, SystemPromptFragment,
 };
 use crate::harness::memory::{MemoryFragment, render_memory};
+use crate::harness::skills::{SkillIndexFragment, render_skill_index};
 
 const SUMMARY_OVERHEAD_TOKENS: u64 = 8;
 
@@ -24,6 +25,7 @@ impl DefaultContextAssembler {
         Self {
             providers: vec![
                 Arc::new(SystemPromptFragment),
+                Arc::new(SkillIndexFragment),
                 Arc::new(CompactionSummaryFragment),
                 Arc::new(MemoryFragment),
                 Arc::new(ConversationFragment),
@@ -81,6 +83,12 @@ impl ContextAssembler for DefaultContextAssembler {
         if !request.memory.is_empty() {
             tokens =
                 tokens.saturating_add(self.estimator.estimate_text(&render_memory(request.memory)));
+        }
+        if !request.skills.is_empty() {
+            tokens = tokens.saturating_add(
+                self.estimator
+                    .estimate_text(&render_skill_index(request.skills)),
+            );
         }
         let start = compaction_start_index(request.messages, request.compaction);
         for message in &request.messages[start..] {

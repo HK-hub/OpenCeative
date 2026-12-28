@@ -9,12 +9,13 @@ use super::rules::PolicyRule;
 use super::types::PolicyAction;
 
 const DEFAULT_PRIORITY: i32 = 0;
-const READ_ONLY_TOOLS: [&str; 5] = [
+const READ_ONLY_TOOLS: [&str; 6] = [
     tools::READ_FILE,
     tools::LIST_DIR,
     tools::GLOB,
     tools::GREP,
     tools::TODO_WRITE,
+    tools::LOAD_SKILL,
 ];
 const MUTATING_TOOLS: [&str; 5] = [
     tools::WRITE_FILE,

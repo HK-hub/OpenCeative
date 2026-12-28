@@ -92,6 +92,8 @@ pub mod tools {
     pub const REMEMBER: &str = "remember";
     /// 按标识删除一条记忆。
     pub const FORGET: &str = "forget";
+    /// 按名称加载 Skill 完整指令（渐进式披露第二层）。
+    pub const LOAD_SKILL: &str = "load_skill";
 }
 
 /// 协议暴露的稳定 JSON-RPC 方法名。

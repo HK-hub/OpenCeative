@@ -38,6 +38,7 @@ pub struct StateMachineAgentLoop {
     pub(super) memory_store: Arc<dyn MemoryStore>,
     pub(super) memory_retriever: Arc<dyn MemoryRetriever>,
     pub(super) memory_ranker: Arc<dyn MemoryRanker>,
+    pub(super) skills: Arc<dyn crate::harness::skills::SkillCatalog>,
     pub(super) budget_planner: Arc<dyn ContextBudgetPlanner>,
     pub(super) prompt_cache: Arc<dyn PromptCacheStrategy>,
     pub(super) compaction: Arc<dyn CompactionEngine>,
