@@ -17,6 +17,7 @@ use crate::harness::context::{
     PromptCacheStrategy, TiktokenTokenEstimator, TokenEstimator, build_prompt_cache_strategy,
 };
 use crate::harness::execution::{ExecutionEnvironmentRegistry, ExecutionEnvironmentResolver};
+use crate::harness::hooks::HookRegistry;
 use crate::harness::memory::{DefaultMemoryRanker, ExponentialMemoryDecay, MemoryRanker};
 use crate::harness::policy::{PolicyEvaluator, PolicyPipeline};
 use crate::harness::provider::{ChatProvider, CostRecorder, build_persistent_cost_recorder};
@@ -224,8 +225,9 @@ fn assemble_executor(parts: ExecutorParts<'_>) -> Arc<dyn ToolExecutor> {
         settings: parts.settings,
         clock: parts.clock,
         ids: parts.ids,
-        telemetry: parts.telemetry,
+        telemetry: Arc::clone(&parts.telemetry),
         shell_resolver: Arc::new(crate::harness::terminal::SystemShellResolver::default()),
+        hooks: Arc::new(HookRegistry::builtin(Arc::clone(&parts.telemetry))),
     }));
     executor
 }

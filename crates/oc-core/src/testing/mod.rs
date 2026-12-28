@@ -3,6 +3,7 @@
 mod agent;
 mod compaction_trigger;
 mod context_budget;
+mod hooks;
 mod memory;
 mod prompt_cache;
 mod provider_resilience;

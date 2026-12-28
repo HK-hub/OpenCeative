@@ -6,6 +6,7 @@ use crate::domain::repositories::{ApprovalRepository, EventRepository};
 use crate::harness::approval::ApprovalGateway;
 use crate::harness::clock::{Clock, IdGenerator};
 use crate::harness::execution::ExecutionEnvironmentResolver;
+use crate::harness::hooks::HookRegistry;
 use crate::harness::policy::PolicyEvaluator;
 use crate::harness::settings::HarnessSettings;
 use crate::harness::telemetry::TelemetrySink;
@@ -43,4 +44,6 @@ pub struct ToolExecutorDeps {
     pub telemetry: Arc<dyn TelemetrySink>,
     /// 终端 shell 解析器。
     pub shell_resolver: Arc<dyn ShellResolver>,
+    /// 工具钩子注册表（pre/post 事件）。
+    pub hooks: Arc<HookRegistry>,
 }

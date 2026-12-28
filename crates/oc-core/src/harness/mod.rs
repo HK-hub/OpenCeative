@@ -15,6 +15,7 @@ pub mod credentials;
 pub mod driver;
 pub mod error;
 pub mod execution;
+pub mod hooks;
 pub mod mcp;
 pub mod memory;
 pub mod policy;
@@ -80,6 +81,9 @@ pub use execution::{
     ExecutionFuture, ExecutionHandle, ExecutionMode, ExecutionOutput, ExecutionRequest,
     MAX_PTY_CAPTURE_BYTES, MAX_TERMINAL_DIMENSION, MIN_PTY_CAPTURE_BYTES,
     NativeExecutionEnvironment, PreparedExecution, SandboxedExecutionEnvironment, TerminalSize,
+};
+pub use hooks::{
+    AuditHook, Hook, HookContext, HookDecision, HookEvent, HookRegistry, RecordingHook,
 };
 pub use mcp::{
     DefaultMcpClientManager, McpClientManager, McpConnectionInfo, McpError, McpFuture,

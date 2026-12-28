@@ -18,6 +18,7 @@ use crate::harness::context::{
 };
 use crate::harness::driver::TurnRegistry;
 use crate::harness::execution::{ExecutionEnvironmentRegistry, ExecutionEnvironmentResolver};
+use crate::harness::hooks::HookRegistry;
 use crate::harness::policy::{
     PolicyEvaluator, PolicyPipeline, RulePolicyEvaluator, default_code_rules,
 };
@@ -243,5 +244,6 @@ fn build_executor(parts: ExecutorAssembly<'_>) -> Arc<dyn ToolExecutor> {
         ids: Arc::clone(&parts.runtime.ids),
         telemetry: Arc::clone(&parts.runtime.telemetry),
         shell_resolver: Arc::new(crate::harness::terminal::SystemShellResolver::default()),
+        hooks: Arc::new(HookRegistry::builtin(Arc::clone(&parts.runtime.telemetry))),
     }))
 }
