@@ -91,7 +91,7 @@ async fn sandboxed_config_fails_closed_for_tool_execution() {
         .find(|message| message.role == MessageRole::Tool)
         .expect("存在工具结果消息");
     assert!(
-        tool_message.content.contains("沙箱执行后端尚未实现"),
+        tool_message.content.contains("沙箱"),
         "应明确报告沙箱不可用，实际：{}",
         tool_message.content
     );

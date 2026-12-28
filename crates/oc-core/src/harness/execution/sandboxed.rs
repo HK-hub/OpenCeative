@@ -1,17 +1,63 @@
-//! 沙箱执行环境占位：后端未实现时明确不可用（fail closed）。
+//! 沙箱执行环境：策略 + 后端决定实际隔离，启动复用真实环境。
+
+use std::sync::Arc;
 
 use super::environment::ExecutionEnvironment;
 use super::handle::ExecutionHandle;
+use super::native::NativeExecutionEnvironment;
+use super::sandbox::{SandboxBackend, SandboxBackendId, SandboxCapabilities, SandboxPolicy};
 use super::types::{
     CancelToken, ExecutionCapabilities, ExecutionEnvironmentError, ExecutionEnvironmentKind,
     ExecutionFuture, ExecutionRequest, PreparedExecution,
 };
 
-const SANDBOX_UNAVAILABLE_REASON: &str = "沙箱执行后端尚未实现";
+const SANDBOX_UNAVAILABLE_REASON: &str = "沙箱执行后端尚未配置";
 
-/// 沙箱执行环境：当前平台后端未实现时明确不可用（fail closed）。
-#[derive(Debug, Default)]
-pub struct SandboxedExecutionEnvironment;
+/// 沙箱执行环境。
+pub struct SandboxedExecutionEnvironment {
+    backend: Option<Arc<dyn SandboxBackend>>,
+    policy: SandboxPolicy,
+    native: NativeExecutionEnvironment,
+}
+
+impl Default for SandboxedExecutionEnvironment {
+    fn default() -> Self {
+        Self {
+            backend: None,
+            policy: SandboxPolicy::default(),
+            native: NativeExecutionEnvironment,
+        }
+    }
+}
+
+impl SandboxedExecutionEnvironment {
+    /// 使用后端与策略创建沙箱环境。
+    pub fn new(
+        backend: Arc<dyn SandboxBackend>,
+        policy: SandboxPolicy,
+    ) -> Result<Self, ExecutionEnvironmentError> {
+        policy.validate()?;
+        Ok(Self {
+            backend: Some(backend),
+            policy,
+            native: NativeExecutionEnvironment,
+        })
+    }
+
+    /// 后端标识；未配置时为 `None`。
+    pub fn backend_id(&self) -> Option<SandboxBackendId> {
+        self.backend.as_ref().map(|backend| backend.id())
+    }
+
+    /// 当前策略。
+    pub fn policy(&self) -> &SandboxPolicy {
+        &self.policy
+    }
+
+    fn backend_capabilities(&self) -> Option<SandboxCapabilities> {
+        self.backend.as_ref().map(|backend| backend.capabilities())
+    }
+}
 
 impl ExecutionEnvironment for SandboxedExecutionEnvironment {
     fn kind(&self) -> ExecutionEnvironmentKind {
@@ -19,41 +65,44 @@ impl ExecutionEnvironment for SandboxedExecutionEnvironment {
     }
 
     fn capabilities(&self) -> ExecutionCapabilities {
+        let isolation = self.backend_capabilities();
         ExecutionCapabilities {
             kind: ExecutionEnvironmentKind::Sandboxed,
-            available: false,
-            process_isolation: false,
-            filesystem_isolation: false,
-            network_isolation: false,
-            pty_supported: false,
+            available: isolation.is_some(),
+            process_isolation: isolation.is_some_and(|caps| caps.process_isolation),
+            filesystem_isolation: isolation.is_some_and(|caps| caps.filesystem_isolation),
+            network_isolation: isolation.is_some_and(|caps| caps.network_isolation),
+            pty_supported: isolation.is_some() && super::pty::is_supported(),
         }
     }
 
     fn check_available(&self) -> Result<(), ExecutionEnvironmentError> {
-        Err(ExecutionEnvironmentError::Unavailable(
-            SANDBOX_UNAVAILABLE_REASON.to_owned(),
-        ))
+        match self.backend {
+            Some(_) => self.policy.validate(),
+            None => Err(ExecutionEnvironmentError::Unavailable(
+                SANDBOX_UNAVAILABLE_REASON.to_owned(),
+            )),
+        }
     }
 
     fn prepare(
         &self,
-        _request: ExecutionRequest,
+        request: ExecutionRequest,
     ) -> Result<PreparedExecution, ExecutionEnvironmentError> {
         self.check_available()?;
-        Err(ExecutionEnvironmentError::Unavailable(
-            SANDBOX_UNAVAILABLE_REASON.to_owned(),
-        ))
+        let backend = self.backend.as_ref().ok_or_else(|| {
+            ExecutionEnvironmentError::Unavailable(SANDBOX_UNAVAILABLE_REASON.to_owned())
+        })?;
+        let prepared = self.native.prepare(request)?;
+        let wrapped = backend.wrap(prepared.request, &self.policy)?;
+        self.native.prepare(wrapped)
     }
 
     fn spawn(
         &self,
-        _prepared: PreparedExecution,
-        _cancel: CancelToken,
+        prepared: PreparedExecution,
+        cancel: CancelToken,
     ) -> ExecutionFuture<'_, Result<ExecutionHandle, ExecutionEnvironmentError>> {
-        Box::pin(async {
-            Err(ExecutionEnvironmentError::Unavailable(
-                SANDBOX_UNAVAILABLE_REASON.to_owned(),
-            ))
-        })
+        self.native.spawn(prepared, cancel)
     }
 }

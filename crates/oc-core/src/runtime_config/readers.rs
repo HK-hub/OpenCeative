@@ -6,7 +6,7 @@ use crate::config_system::{ConfigResolver, EffectiveScope};
 
 use super::types::RuntimeConfigError;
 
-pub(super) async fn string_value(
+pub(crate) async fn string_value(
     resolver: &dyn ConfigResolver,
     key: &str,
     scope: &EffectiveScope,
@@ -18,7 +18,7 @@ pub(super) async fn string_value(
         .ok_or_else(|| invalid_value(key, "期望字符串"))
 }
 
-pub(super) async fn string_list_value(
+pub(crate) async fn string_list_value(
     resolver: &dyn ConfigResolver,
     key: &str,
     scope: &EffectiveScope,
@@ -35,7 +35,7 @@ pub(super) async fn string_list_value(
         .ok_or_else(|| invalid_value(key, "期望字符串数组"))
 }
 
-pub(super) async fn optional_string(
+pub(crate) async fn optional_string(
     resolver: &dyn ConfigResolver,
     key: &str,
     scope: &EffectiveScope,
@@ -99,7 +99,7 @@ async fn resolve_value(
     Ok(resolved.value)
 }
 
-pub(super) fn invalid_value(key: &str, reason: impl Into<String>) -> RuntimeConfigError {
+pub(crate) fn invalid_value(key: &str, reason: impl Into<String>) -> RuntimeConfigError {
     RuntimeConfigError::InvalidValue {
         key: key.to_owned(),
         reason: reason.into(),

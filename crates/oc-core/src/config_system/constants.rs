@@ -4,6 +4,15 @@
 pub const KEY_EXECUTION_ENVIRONMENT: &str = "execution.environment";
 /// 配置键：沙箱环境文件系统档位。
 pub const KEY_EXECUTION_SANDBOX_FILESYSTEM: &str = "execution.sandbox.filesystem";
+/// 配置键：沙箱后端（auto 或具体后端）。
+pub const KEY_EXECUTION_SANDBOX_BACKEND: &str = "execution.sandbox.backend";
+/// 配置键：沙箱网络档位。
+pub const KEY_EXECUTION_SANDBOX_NETWORK: &str = "execution.sandbox.network";
+/// 配置键：容器沙箱镜像。
+pub const KEY_EXECUTION_SANDBOX_CONTAINER_IMAGE: &str = "execution.sandbox.container_image";
+/// 配置键：沙箱额外可写根（绝对路径列表）。
+pub const KEY_EXECUTION_SANDBOX_EXTRA_WRITABLE_PATHS: &str =
+    "execution.sandbox.extra_writable_paths";
 /// 配置键：是否自动压缩上下文。
 pub const KEY_HARNESS_AUTO_COMPACT: &str = "harness.auto_compact";
 /// 配置键：模型默认模型标识。

@@ -1,34 +1,84 @@
 //! 验证执行环境注册表、配置解析、fail-closed 沙箱与真实命令执行。
 
+mod common;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use common::config_support::service_for;
 use oc_core::config_system::{
-    ConfigDefinition, ConfigFuture, ConfigResolver, ConfigValueType, EffectiveScope,
-    KEY_EXECUTION_ENVIRONMENT, ResolvedConfig,
+    ConfigDefinition, ConfigFilter, ConfigFuture, ConfigResolver, ConfigValueType, EffectiveScope,
+    KEY_EXECUTION_ENVIRONMENT, KEY_EXECUTION_SANDBOX_BACKEND, KEY_EXECUTION_SANDBOX_NETWORK,
+    ResolvedConfig,
 };
 use oc_core::harness::{
     CancelToken, ExecutionCapabilities, ExecutionEnvironment, ExecutionEnvironmentError,
     ExecutionEnvironmentKind, ExecutionEnvironmentRegistry, ExecutionEnvironmentResolver,
     ExecutionFuture, ExecutionHandle, ExecutionMode, ExecutionRequest, NativeExecutionEnvironment,
-    PreparedExecution,
+    PreparedExecution, SandboxRegistry,
 };
 use serde_json::json;
 use tokio::sync::watch;
 
-struct StaticResolver(String);
+#[tokio::test]
+async fn sandbox_config_seeds_cover_backend_policy_and_grants() {
+    let repositories = oc_core::SqliteDatabase::open_in_memory()
+        .await
+        .expect("打开内存库")
+        .repositories();
+    let definitions = service_for(&repositories)
+        .list_definitions(ConfigFilter {
+            category: Some("execution".to_owned()),
+            tag: None,
+        })
+        .await
+        .expect("查询执行环境配置");
+    assert_eq!(definitions.len(), 6, "执行环境应有 6 条配置种子");
+    let backend = definitions
+        .iter()
+        .find(|definition| definition.config_key == KEY_EXECUTION_SANDBOX_BACKEND)
+        .expect("存在沙箱后端配置");
+    assert_eq!(backend.default_value, json!("auto"));
+    let network = definitions
+        .iter()
+        .find(|definition| definition.config_key == KEY_EXECUTION_SANDBOX_NETWORK)
+        .expect("存在沙箱网络配置");
+    assert_eq!(network.default_value, json!("deny"));
+}
+
+struct StaticResolver {
+    environment: String,
+}
+
+const SANDBOX_DEFAULTS: [(&str, &str); 3] = [
+    ("execution.sandbox.backend", "\"auto\""),
+    ("execution.sandbox.filesystem", "\"workspace_write\""),
+    ("execution.sandbox.network", "\"deny\""),
+];
 
 impl ConfigResolver for StaticResolver {
     fn resolve(
         &self,
-        _config_key: &str,
+        config_key: &str,
         _scope: &EffectiveScope,
     ) -> ConfigFuture<'_, Result<ResolvedConfig, oc_core::config_system::ConfigError>> {
-        let value = self.0.clone();
+        let key = config_key.to_owned();
+        let value = if config_key == KEY_EXECUTION_ENVIRONMENT {
+            json!(self.environment.clone())
+        } else if let Some((_, literal)) = SANDBOX_DEFAULTS
+            .iter()
+            .find(|(name, _)| *name == config_key)
+        {
+            serde_json::from_str(literal).expect("测试字面量合法")
+        } else if config_key == "execution.sandbox.extra_writable_paths" {
+            json!([])
+        } else {
+            json!("")
+        };
         Box::pin(async move {
             Ok(ResolvedConfig {
                 definition: ConfigDefinition {
-                    config_key: KEY_EXECUTION_ENVIRONMENT.to_owned(),
+                    config_key: key,
                     category: "execution".to_owned(),
                     tags: vec![],
                     value_type: ConfigValueType::Enum,
@@ -103,7 +153,9 @@ async fn resolver_defaults_native_and_fails_closed_for_unavailable_sandbox() {
     let registry = Arc::new(ExecutionEnvironmentRegistry::builtin());
     let native_resolver = ExecutionEnvironmentResolver::new(
         Arc::clone(&registry),
-        Arc::new(StaticResolver("native".to_owned())),
+        Arc::new(StaticResolver {
+            environment: "native".to_owned(),
+        }),
     );
     let native = native_resolver
         .resolve(&EffectiveScope::default())
@@ -113,8 +165,11 @@ async fn resolver_defaults_native_and_fails_closed_for_unavailable_sandbox() {
 
     let sandbox_resolver = ExecutionEnvironmentResolver::new(
         Arc::clone(&registry),
-        Arc::new(StaticResolver("sandboxed".to_owned())),
-    );
+        Arc::new(StaticResolver {
+            environment: "sandboxed".to_owned(),
+        }),
+    )
+    .with_sandbox_registry(Arc::new(SandboxRegistry::empty()));
     match sandbox_resolver.resolve(&EffectiveScope::default()).await {
         Ok(_) => panic!("未实现的 sandboxed 必须 fail closed"),
         Err(error) => assert!(matches!(error, ExecutionEnvironmentError::Unavailable(_))),
@@ -124,7 +179,9 @@ async fn resolver_defaults_native_and_fails_closed_for_unavailable_sandbox() {
     registry_with_sandbox.insert(Arc::new(AvailableSandbox));
     let resolver = ExecutionEnvironmentResolver::new(
         Arc::new(registry_with_sandbox),
-        Arc::new(StaticResolver("sandboxed".to_owned())),
+        Arc::new(StaticResolver {
+            environment: "sandboxed".to_owned(),
+        }),
     );
     let sandboxed = resolver
         .resolve(&EffectiveScope::default())

@@ -4,7 +4,7 @@
 //! 报错，不静默回退到代码硬编码默认（默认值来自 `config_definitions`）。
 
 mod provider_resilience;
-mod readers;
+pub(crate) mod readers;
 mod resolver;
 mod types;
 

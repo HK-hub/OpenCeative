@@ -7,4 +7,5 @@ mod prompt_cache;
 mod provider_resilience;
 mod provider_transport;
 mod pty_queries;
+mod sandbox;
 mod terminal_shell;

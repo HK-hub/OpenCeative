@@ -10,6 +10,7 @@ mod native;
 mod pipe;
 mod pty;
 mod resolver;
+pub mod sandbox;
 mod sandboxed;
 mod types;
 

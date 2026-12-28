@@ -4,7 +4,9 @@ use super::config::SeedConfig;
 use crate::config_system::{
     KEY_AGENT_MAX_COST_MICROS, KEY_AGENT_MAX_MODEL_CALLS, KEY_AGENT_MAX_OUTPUT_TOKENS,
     KEY_AGENT_MAX_TOOL_CALLS, KEY_AGENT_MAX_TOTAL_TOKENS, KEY_AGENT_MAX_WALL_TIME_MS,
-    KEY_EXECUTION_ENVIRONMENT, KEY_EXECUTION_SANDBOX_FILESYSTEM, KEY_HARNESS_AUTO_COMPACT,
+    KEY_EXECUTION_ENVIRONMENT, KEY_EXECUTION_SANDBOX_BACKEND,
+    KEY_EXECUTION_SANDBOX_CONTAINER_IMAGE, KEY_EXECUTION_SANDBOX_EXTRA_WRITABLE_PATHS,
+    KEY_EXECUTION_SANDBOX_FILESYSTEM, KEY_EXECUTION_SANDBOX_NETWORK, KEY_HARNESS_AUTO_COMPACT,
     KEY_HARNESS_CONTEXT_WINDOW_TOKENS, KEY_HARNESS_DEFAULT_MODEL, KEY_HARNESS_EXACT_TOKEN_COUNTING,
     KEY_HARNESS_KEEP_RECENT_TOKENS, KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS,
     KEY_HARNESS_PROMPT_CACHE_ENABLED, KEY_HARNESS_RESERVE_TOKENS, KEY_HARNESS_SYSTEM_PROMPT,
@@ -14,7 +16,7 @@ pub(super) fn seeds() -> Vec<SeedConfig> {
     SEEDS.to_vec()
 }
 
-const SEEDS: [SeedConfig; 17] = [
+const SEEDS: [SeedConfig; 21] = [
     SeedConfig {
         key: KEY_EXECUTION_ENVIRONMENT,
         category: "execution",
@@ -33,6 +35,46 @@ const SEEDS: [SeedConfig; 17] = [
         default_value_json: r#""workspace_write""#,
         description: "沙箱环境文件系统档位（仅 sandboxed 生效）",
         constraints_json: r#"{"allowed_values":["read_only","workspace_write","full_access"]}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_EXECUTION_SANDBOX_BACKEND,
+        category: "execution",
+        tags_json: r#"["sandbox","backend"]"#,
+        value_type: "enum",
+        default_value_json: r#""auto""#,
+        description: "沙箱后端：auto 按平台优先级探测，或显式指定 bubblewrap/firejail/sandbox_exec/docker/podman",
+        constraints_json: r#"{"allowed_values":["auto","bubblewrap","firejail","sandbox_exec","docker","podman"]}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_EXECUTION_SANDBOX_NETWORK,
+        category: "execution",
+        tags_json: r#"["sandbox","network"]"#,
+        value_type: "enum",
+        default_value_json: r#""deny""#,
+        description: "沙箱网络档位：deny 禁止沙箱内进程访问网络，allow 放行（仅 sandboxed 生效）",
+        constraints_json: r#"{"allowed_values":["deny","allow"]}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_EXECUTION_SANDBOX_CONTAINER_IMAGE,
+        category: "execution",
+        tags_json: r#"["sandbox","container","docker","podman"]"#,
+        value_type: "string",
+        default_value_json: r#""""#,
+        description: "docker/podman 后端使用的镜像；为空时容器后端不可用",
+        constraints_json: "{}",
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_EXECUTION_SANDBOX_EXTRA_WRITABLE_PATHS,
+        category: "execution",
+        tags_json: r#"["sandbox","filesystem","grant"]"#,
+        value_type: "string_list",
+        default_value_json: "[]",
+        description: "沙箱内额外允许写入的绝对路径列表（在工作区之外时使用）",
+        constraints_json: "{}",
         is_secret_ref: false,
     },
     SeedConfig {
