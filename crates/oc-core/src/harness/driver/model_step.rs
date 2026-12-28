@@ -61,7 +61,7 @@ impl StateMachineAgentLoop {
         }
     }
 
-    fn chat_request(
+    pub(super) fn chat_request(
         &self,
         projection: ContextProjection,
         tools: Vec<ToolDefinition>,

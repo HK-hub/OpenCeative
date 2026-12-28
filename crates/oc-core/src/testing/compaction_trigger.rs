@@ -8,16 +8,18 @@ use crate::harness::settings::HarnessSettings;
 
 #[test]
 fn threshold_trigger_switches_between_auto_and_overflow_reasons() {
-    let trigger = ThresholdCompactionTrigger::new(100);
+    let trigger = ThresholdCompactionTrigger;
     assert_eq!(
         trigger.evaluate(CompactionSignal::BeforeModelRequest {
-            estimated_tokens: 99
+            estimated_tokens: 99,
+            input_limit_tokens: 100,
         }),
         None
     );
     assert_eq!(
         trigger.evaluate(CompactionSignal::BeforeModelRequest {
-            estimated_tokens: 100
+            estimated_tokens: 100,
+            input_limit_tokens: 100,
         }),
         Some(CompactionReason::AutoThreshold)
     );
@@ -32,7 +34,8 @@ fn disabled_trigger_never_compacts() {
     let trigger = DisabledCompactionTrigger;
     assert_eq!(
         trigger.evaluate(CompactionSignal::BeforeModelRequest {
-            estimated_tokens: u64::MAX
+            estimated_tokens: u64::MAX,
+            input_limit_tokens: 1,
         }),
         None
     );
@@ -49,13 +52,15 @@ fn builder_applies_auto_compact_switch_and_effective_limit() {
     });
     assert_eq!(
         enabled.evaluate(CompactionSignal::BeforeModelRequest {
-            estimated_tokens: 799
+            estimated_tokens: 799,
+            input_limit_tokens: 800,
         }),
         None
     );
     assert_eq!(
         enabled.evaluate(CompactionSignal::BeforeModelRequest {
-            estimated_tokens: 800
+            estimated_tokens: 800,
+            input_limit_tokens: 800,
         }),
         Some(CompactionReason::AutoThreshold)
     );

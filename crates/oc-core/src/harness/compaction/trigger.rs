@@ -40,6 +40,8 @@ pub enum CompactionSignal {
     BeforeModelRequest {
         /// 当前上下文估算 token 数。
         estimated_tokens: u64,
+        /// 由 ContextBudgetPlanner 计算出的输入上限。
+        input_limit_tokens: u64,
     },
     /// Provider 已拒绝请求并分类为上下文超限。
     ProviderOverflow,
@@ -52,28 +54,16 @@ pub trait CompactionTrigger: Send + Sync {
 }
 
 /// 默认触发器：请求前按有效上限触发，Provider 溢出时触发一次恢复。
-#[derive(Debug, Clone, Copy)]
-pub struct ThresholdCompactionTrigger {
-    effective_context_limit_tokens: u64,
-}
-
-impl ThresholdCompactionTrigger {
-    /// 使用扣除输出预留后的有效上下文上限创建触发器。
-    pub fn new(effective_context_limit_tokens: u64) -> Self {
-        Self {
-            effective_context_limit_tokens,
-        }
-    }
-}
+#[derive(Debug, Default, Clone, Copy)]
+pub struct ThresholdCompactionTrigger;
 
 impl CompactionTrigger for ThresholdCompactionTrigger {
     fn evaluate(&self, signal: CompactionSignal) -> Option<CompactionReason> {
         match signal {
-            CompactionSignal::BeforeModelRequest { estimated_tokens }
-                if estimated_tokens >= self.effective_context_limit_tokens =>
-            {
-                Some(CompactionReason::AutoThreshold)
-            }
+            CompactionSignal::BeforeModelRequest {
+                estimated_tokens,
+                input_limit_tokens,
+            } if estimated_tokens >= input_limit_tokens => Some(CompactionReason::AutoThreshold),
             CompactionSignal::ProviderOverflow => Some(CompactionReason::OverflowRecovery),
             CompactionSignal::BeforeModelRequest { .. } => None,
         }
@@ -96,9 +86,7 @@ impl CompactionTrigger for DisabledCompactionTrigger {
 /// 返回禁用策略，手动 `session.compact` 仍由 RPC 独立执行。
 pub fn build_compaction_trigger(settings: &HarnessSettings) -> Arc<dyn CompactionTrigger> {
     if settings.auto_compact {
-        Arc::new(ThresholdCompactionTrigger::new(
-            settings.effective_context_limit(),
-        ))
+        Arc::new(ThresholdCompactionTrigger)
     } else {
         Arc::new(DisabledCompactionTrigger)
     }

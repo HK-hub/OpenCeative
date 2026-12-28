@@ -12,12 +12,13 @@ use std::sync::Arc;
 use crate::harness::credentials::ExposeSecret;
 use crate::harness::execution::CancelToken;
 use crate::harness::provider::sse::sse_provider_stream;
+use crate::harness::provider::token_count::TiktokenInputCounter;
 use crate::harness::provider::transport::{
     HttpTransport, ReqwestTransport, join_url, request_body, send_json,
 };
 use crate::harness::provider::{
     ChatProvider, ChatRequest, ProviderConfig, ProviderError, ProviderEvent, ProviderFactory,
-    ProviderFuture, ProviderProtocol, ProviderStream,
+    ProviderFuture, ProviderProtocol, ProviderStream, TokenCount,
 };
 
 use request::ResponsesRequest;
@@ -87,6 +88,7 @@ impl OpenAiResponsesConfig {
 pub struct OpenAiResponsesProvider {
     transport: Arc<dyn HttpTransport>,
     config: OpenAiResponsesConfig,
+    token_counter: TiktokenInputCounter,
 }
 
 impl OpenAiResponsesProvider {
@@ -105,11 +107,28 @@ impl OpenAiResponsesProvider {
         transport: Arc<dyn HttpTransport>,
     ) -> Result<Self, ProviderError> {
         config.validate()?;
-        Ok(Self { transport, config })
+        Ok(Self {
+            transport,
+            config,
+            token_counter: TiktokenInputCounter::default(),
+        })
     }
 }
 
 impl ChatProvider for OpenAiResponsesProvider {
+    fn count_tokens(
+        &self,
+        request: ChatRequest,
+        cancel: CancelToken,
+    ) -> ProviderFuture<'_, Result<TokenCount, ProviderError>> {
+        Box::pin(async move {
+            if *cancel.borrow() {
+                return Err(ProviderError::Cancelled);
+            }
+            Ok(self.token_counter.count(&request))
+        })
+    }
+
     fn stream(
         &self,
         request: ChatRequest,

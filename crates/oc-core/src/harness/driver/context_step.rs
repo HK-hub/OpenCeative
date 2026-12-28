@@ -14,9 +14,9 @@ use crate::harness::budget::{BudgetExceeded, BudgetKind};
 use crate::harness::compaction::{
     CompactionError, CompactionReason, CompactionRequest, CompactionSignal,
 };
-use crate::harness::context::{ContextProjection, ContextRequest};
+use crate::harness::context::{ContextBudgetInput, ContextProjection, ContextRequest};
 use crate::harness::error::HarnessError;
-use crate::harness::provider::ToolDefinition;
+use crate::harness::provider::{ProviderError, ToolDefinition};
 
 use super::loop_runner::LoopState;
 use super::state_machine::StateMachineAgentLoop;
@@ -25,6 +25,8 @@ use super::support::{elapsed_ms, usage_update};
 const AUTO_COMPACTION_METRIC: &str = "compaction.auto";
 const OVERFLOW_COMPACTION_METRIC: &str = "compaction.overflow";
 const COMPACTION_TRIGGER_ATTR: &str = "trigger";
+const TOKEN_COUNT_EXACT_METRIC: &str = "token.count.exact";
+const TOKEN_COUNT_FALLBACK_METRIC: &str = "token.count.fallback";
 
 struct ModelContext {
     messages: Vec<MessageNode>,
@@ -40,13 +42,74 @@ impl StateMachineAgentLoop {
         cancel: watch::Receiver<bool>,
     ) -> Result<(ContextProjection, Vec<ToolDefinition>), HarnessError> {
         let mut context = self.load_model_context(state).await?;
-        let estimated_tokens = self.estimate_model_context(&context);
-        let signal = CompactionSignal::BeforeModelRequest { estimated_tokens };
+        let projection = self.context.assemble(&ContextRequest {
+            system_prompt: &self.settings.system_prompt,
+            messages: &context.messages,
+            compaction: context.compaction.as_ref(),
+            tools: &context.tools,
+        });
+        let fallback_tokens = self.estimate_model_context(&context);
+        let estimated_tokens = self
+            .exact_or_estimated_tokens(
+                state,
+                &projection,
+                &context.tools,
+                fallback_tokens,
+                cancel.clone(),
+            )
+            .await?;
+        let model = self.settings.default_model.clone();
+        let budget = self.budget_planner.plan(ContextBudgetInput {
+            capabilities: &self.provider.capabilities(&model),
+            configured_context_window_tokens: self.settings.context_window_tokens,
+            configured_reserve_tokens: self.settings.reserve_tokens,
+            estimated_tokens,
+        });
+        let signal = CompactionSignal::BeforeModelRequest {
+            estimated_tokens,
+            input_limit_tokens: budget.input_limit_tokens,
+        };
         if let Some(reason) = self.compaction_trigger.evaluate(signal) {
             self.compact_context(state, &mut context, reason, cancel, AUTO_COMPACTION_METRIC)
                 .await?;
         }
         Ok(self.project_model_context(&context))
+    }
+
+    async fn exact_or_estimated_tokens(
+        &self,
+        state: &LoopState<'_>,
+        projection: &ContextProjection,
+        tools: &[ToolDefinition],
+        fallback_tokens: u64,
+        cancel: watch::Receiver<bool>,
+    ) -> Result<u64, HarnessError> {
+        if !self.settings.exact_token_counting {
+            return Ok(fallback_tokens);
+        }
+        let request = self.chat_request(projection.clone(), tools.to_vec());
+        let remaining = self.remaining_wall_time(state.meta.run_id)?;
+        match tokio::time::timeout(remaining, self.provider.count_tokens(request, cancel)).await {
+            Ok(Ok(count)) => {
+                self.telemetry.counter(TOKEN_COUNT_EXACT_METRIC, 1, &[]);
+                Ok(count.input_tokens)
+            }
+            Ok(Err(ProviderError::Cancelled)) => Err(HarnessError::Cancelled),
+            Ok(Err(error)) => {
+                tracing::warn!(error = %error, "精确 token 计数失败，回退估算");
+                self.telemetry.counter(TOKEN_COUNT_FALLBACK_METRIC, 1, &[]);
+                Ok(fallback_tokens)
+            }
+            Err(_) => {
+                let budget = self.budget.snapshot(state.meta.run_id, self.clock.now_ms());
+                Err(BudgetExceeded::new(
+                    BudgetKind::WallTimeMs,
+                    budget.usage.elapsed_ms,
+                    budget.limits.max_wall_time_ms,
+                )
+                .into())
+            }
+        }
     }
 
     /// Provider 返回上下文超限后，执行一次压缩并重新投影上下文。

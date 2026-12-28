@@ -8,8 +8,8 @@ use oc_core::harness::{
     AnthropicConfig, AnthropicMessagesProvider, ByteStream, CancelToken, ChatMessage, ChatProvider,
     ChatRequest, HttpTransport, OpenAiChatConfig, OpenAiChatProvider, OpenAiResponsesConfig,
     OpenAiResponsesProvider, PromptCachePlan, ProviderError, ProviderEvent, ProviderFuture,
-    ProviderToolCall, TokenUsage, ToolDefinition, TransportError, TransportRequest,
-    TransportResponse,
+    ProviderToolCall, TokenCountSource, TokenUsage, ToolDefinition, TransportError,
+    TransportRequest, TransportResponse,
 };
 use serde_json::{Value, json};
 
@@ -94,6 +94,14 @@ fn recorded_body(recorded: &RecordedRequest) -> Value {
         .expect("应记录请求体")
 }
 
+fn recorded_request(recorded: &RecordedRequest) -> TransportRequest {
+    recorded
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone()
+        .expect("应记录请求")
+}
+
 fn sse_body(frames: &[Value]) -> String {
     let mut body = String::new();
     for frame in frames {
@@ -130,6 +138,18 @@ async fn openai_chat_request_maps_messages_tools_and_tool_calls() {
     assert_eq!(value["tools"][0]["function"]["name"], "read_file");
     assert_eq!(value["prompt_cache_key"], "opencreative:test-cache-key");
     assert_eq!(value["stream_options"]["include_usage"], true);
+}
+
+#[tokio::test]
+async fn openai_chat_count_tokens_uses_local_tokenizer() {
+    let provider = OpenAiChatProvider::new(OpenAiChatConfig::new("test-key")).expect("创建适配器");
+    let (_cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
+    let count = provider
+        .count_tokens(sample_request("gpt-4o-mini"), cancel_rx)
+        .await
+        .expect("本地 token 计数");
+    assert!(count.input_tokens > 0);
+    assert_eq!(count.source, TokenCountSource::LocalTokenizer);
 }
 
 #[tokio::test]
@@ -303,6 +323,34 @@ async fn anthropic_request_maps_system_messages_tools_and_tool_results() {
     assert_eq!(value["messages"][2]["content"][0]["type"], "tool_result");
     assert_eq!(value["tools"][0]["input_schema"]["type"], "object");
     assert_eq!(value["tools"][0]["cache_control"]["type"], "ephemeral");
+}
+
+#[tokio::test]
+async fn anthropic_count_tokens_uses_official_minimal_endpoint() {
+    let recorded: RecordedRequest = Arc::new(Mutex::new(None));
+    let provider = AnthropicMessagesProvider::with_transport(
+        AnthropicConfig::new("test-key").with_base_url("http://localhost:1"),
+        Arc::new(MockTransport {
+            body: r#"{"input_tokens":123}"#.to_owned(),
+            status: 200,
+            recorded: Some(Arc::clone(&recorded)),
+        }),
+    )
+    .expect("创建适配器");
+    let (_cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
+    let count = provider
+        .count_tokens(sample_request("claude-sonnet-4-5"), cancel_rx)
+        .await
+        .expect("官方 token count");
+    assert_eq!(count.input_tokens, 123);
+    assert_eq!(count.source, TokenCountSource::ProviderApi);
+
+    let request = recorded_request(&recorded);
+    assert!(request.url.ends_with("/v1/messages/count_tokens"));
+    let body = request.body.expect("请求体");
+    assert!(body.get("stream").is_none());
+    assert!(body.get("max_tokens").is_none());
+    assert!(body.get("output_config").is_none());
 }
 
 #[tokio::test]

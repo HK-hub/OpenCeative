@@ -5,8 +5,9 @@ use std::sync::Arc;
 use oc_core::config_system::{
     ConfigDefinition, ConfigError, ConfigFuture, ConfigResolver, ConfigScopeType, ConfigService,
     ConfigValueType, ConfigWrite, DefaultConfigValidator, EffectiveScope, KEY_HARNESS_AUTO_COMPACT,
-    KEY_HARNESS_DEFAULT_MODEL, KEY_HARNESS_PROMPT_CACHE_ENABLED, KEY_PROVIDER_ANTHROPIC_API_KEY,
-    KEY_PROVIDER_CIRCUIT_BREAKER_ENABLED, KEY_PROVIDER_CIRCUIT_BREAKER_FAILURE_THRESHOLD,
+    KEY_HARNESS_DEFAULT_MODEL, KEY_HARNESS_EXACT_TOKEN_COUNTING, KEY_HARNESS_PROMPT_CACHE_ENABLED,
+    KEY_PROVIDER_ANTHROPIC_API_KEY, KEY_PROVIDER_CIRCUIT_BREAKER_ENABLED,
+    KEY_PROVIDER_CIRCUIT_BREAKER_FAILURE_THRESHOLD,
     KEY_PROVIDER_CIRCUIT_BREAKER_HALF_OPEN_MAX_CALLS,
     KEY_PROVIDER_CIRCUIT_BREAKER_HALF_OPEN_SUCCESS_THRESHOLD,
     KEY_PROVIDER_CIRCUIT_BREAKER_OPEN_DURATION_MS, KEY_PROVIDER_OPENAI_API_KEY,
@@ -162,6 +163,9 @@ impl ConfigResolver for TypedResolver {
                 KEY_HARNESS_AUTO_COMPACT => (ConfigValueType::Boolean, json!(true), json!(true)),
                 KEY_HARNESS_PROMPT_CACHE_ENABLED => {
                     (ConfigValueType::Boolean, json!(true), json!(true))
+                }
+                KEY_HARNESS_EXACT_TOKEN_COUNTING => {
+                    (ConfigValueType::Boolean, json!(false), json!(false))
                 }
                 KEY_PROVIDER_PROTOCOL => (
                     ConfigValueType::Enum,

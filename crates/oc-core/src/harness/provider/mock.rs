@@ -4,6 +4,8 @@ use std::collections::VecDeque;
 use std::sync::Mutex;
 
 use super::error::ProviderError;
+use super::metering::TokenCount;
+use super::token_count::TiktokenInputCounter;
 use super::trait_def::ChatProvider;
 use super::types::{
     ChatRequest, ChatResponse, ProviderEvent, ProviderFuture, ProviderStream, ReasoningKind,
@@ -15,6 +17,7 @@ use crate::harness::execution::CancelToken;
 pub struct MockProvider {
     responses: Mutex<VecDeque<Result<ChatResponse, ProviderError>>>,
     requests: Mutex<Vec<ChatRequest>>,
+    token_counter: TiktokenInputCounter,
 }
 
 impl MockProvider {
@@ -23,6 +26,7 @@ impl MockProvider {
         Self {
             responses: Mutex::new(responses.into_iter().map(Ok).collect()),
             requests: Mutex::new(Vec::new()),
+            token_counter: TiktokenInputCounter::default(),
         }
     }
 
@@ -57,6 +61,19 @@ impl MockProvider {
 }
 
 impl ChatProvider for MockProvider {
+    fn count_tokens(
+        &self,
+        request: ChatRequest,
+        cancel: CancelToken,
+    ) -> ProviderFuture<'_, Result<TokenCount, ProviderError>> {
+        Box::pin(async move {
+            if *cancel.borrow() {
+                return Err(ProviderError::Cancelled);
+            }
+            Ok(self.token_counter.count(&request))
+        })
+    }
+
     fn stream(
         &self,
         request: ChatRequest,

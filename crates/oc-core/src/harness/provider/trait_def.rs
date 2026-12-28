@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 
 use super::catalog::{ModelCapabilities, default_capabilities};
 use super::error::ProviderError;
+use super::metering::TokenCount;
 use super::types::{ChatRequest, ChatResponse, ProviderEvent, ProviderFuture, ProviderStream};
 use crate::harness::execution::CancelToken;
 
@@ -49,6 +50,19 @@ pub trait ChatProvider: Send + Sync {
                 response.structured_output = Some(value);
             }
             Ok(response)
+        })
+    }
+
+    /// 统计请求输入 token；未实现精确计数的适配器返回显式不支持。
+    fn count_tokens(
+        &self,
+        _request: ChatRequest,
+        _cancel: CancelToken,
+    ) -> ProviderFuture<'_, Result<TokenCount, ProviderError>> {
+        Box::pin(async {
+            Err(ProviderError::UnsupportedProtocol(
+                "当前 Provider 未实现输入 token 精确计数".to_owned(),
+            ))
         })
     }
 

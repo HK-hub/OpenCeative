@@ -16,7 +16,7 @@
 | Codex | `codex-api`（endpoint/sse）+ `codex-client` + provider settings/capabilities | SSE eventsource、Responses/WebSocket 路径 | 能力表显式；按协议/端点分模块 |
 | OpenCode | `AI.Service` + `protocols/*` + catalog/classify | 协议文件化，事件归一化 | 一个 wire protocol 一个 adapter，厂商只是目录配置 |
 | Pi | `pi-ai`：provider（auth/catalog）与 API implementation（anthropic-messages/openai-completions/openai-responses）分离 | 统一 stream 事件 | 采用 provider vs API implementation 分离；支持 handoff |
-| Goose | `oi-kit-providers` 多厂商 + `oi-kit-provider-types` | 流式消息/Usage | 能力类型独立于厂商实现 |
+| Grok Build | `xai-grok-sampler` + `xai-grok-models` + `xai-grok-sampling-types` | 流式采样事件 + usage | 采样类型、模型目录与 HTTP client 分 crate，能力类型不混入 agent 循环 |
 | DeepSeek Harness | `llm` 能力族：Service Definition + provider adapters | capability seam | LLM 能力独立成族，可按需订阅 |
 
 ## 3. 理论/规范依据
@@ -106,3 +106,4 @@ pub trait HttpTransport: Send + Sync {
 - **真实厂商契约测试（2026-12-25）**：`tests/provider_vendor_contract.rs` 为三协议提供 `#[ignore]` opt-in 测试，覆盖文本、usage、结构化输出、工具调用、reasoning 历史回传、非法模型错误与预取消；普通 `cargo test` 不访问网络，运行方式：`OPENAI_API_KEY=... OPENAI_MODEL=... cargo test --test provider_vendor_contract -- --ignored`（Anthropic 同理设置 `ANTHROPIC_API_KEY`/`ANTHROPIC_MODEL`）；
 - **持久化账单与预算（2026-12-25）**：新增 SQLite `model_calls` 表与完整 DDD（entity/mapper/`ModelCallRepository`），`CostLedger` 改为异步端口并由 `RepositoryCostLedger` 适配持久化仓储；`CoreService::cost_summary(query)` 与 `runtime.cost` RPC 支持按项目/会话/模型/时间汇总；Driver 模型步与压缩摘要逐笔落账；`BudgetManager` 强制执行工具/token/输出 token/成本/墙钟硬限制，超限返回 `tool_budget_exhausted`/`token_budget_exhausted`/`output_budget_exhausted`/`cost_budget_exhausted`/`wall_time_budget_exhausted`，异常中止不再继续工具或下一轮模型；研究记录见 `docs/research/20261225-persistent-billing-budget.md`。
 - **Prompt Cache（2026-12-28）**：`PromptCacheStrategy` 以模型、系统提示与工具声明的 SHA-256 指纹生成稳定 `prompt_cache_key`（`opencreative:` + 16 字节，45 字符），并由 `harness.prompt_cache_enabled` 与 `ModelCapabilities.supports_prompt_cache` 双重门控；OpenAI Chat/Responses 注入 `prompt_cache_key`，Anthropic 在最后 tool 与 system block 写入 `cache_control: ephemeral`；三协议 usage 统一 `cache_read_tokens`/`cache_write_tokens`，`model_calls` 持久化、`CostCalculator` 分三档计价、Driver 上报 `tokens.cache_read`/`tokens.cache_write`、`runtime.cost` 暴露汇总；`PROTOCOL_VERSION` 提升至 `2026-12-28`，Cassette 版本提升至 2；研究记录见 `docs/research/20261228-prompt-cache.md`。
+- **精确 Token Count（2026-12-28）**：`ChatProvider::count_tokens` 作为可选 Provider 端口；OpenAI Chat/Responses 复用已有 `tiktoken-rs`，Anthropic 使用官方 `/v1/messages/count_tokens` 端点；`ContextBudgetPlanner` 将精确/估算输入、模型上下文窗口、输出预留统一为预算计划；失败回退 estimator，开关 `harness.exact_token_counting` 默认关闭；研究记录见 `docs/research/20261228-token-counting-budget.md`。

@@ -13,7 +13,7 @@ use super::store::CassetteStore;
 use super::types::{Cassette, CassetteId, CassetteInteraction, CassetteOutcome};
 use crate::harness::provider::{
     ChatProvider, ChatRequest, ModelCapabilities, ProviderError, ProviderFuture, ProviderStream,
-    default_capabilities,
+    TokenCount, default_capabilities,
 };
 
 /// 录制或回放模型调用的 Provider 装饰器。
@@ -104,6 +104,21 @@ impl CassetteProvider {
 }
 
 impl ChatProvider for CassetteProvider {
+    fn count_tokens(
+        &self,
+        request: ChatRequest,
+        cancel: CancelToken,
+    ) -> ProviderFuture<'_, Result<TokenCount, ProviderError>> {
+        match &self.state {
+            CassetteState::Record(state) => state.inner.count_tokens(request, cancel),
+            CassetteState::Replay { .. } => Box::pin(async {
+                Err(ProviderError::UnsupportedProtocol(
+                    "回放模式未保存 token 计数".to_owned(),
+                ))
+            }),
+        }
+    }
+
     fn capabilities(&self, model: &str) -> ModelCapabilities {
         match &self.state {
             CassetteState::Replay { .. } => default_capabilities(model),

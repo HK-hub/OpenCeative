@@ -147,6 +147,19 @@ impl AnthropicRequest {
             stream: true,
         })
     }
+
+    /// 生成官方 count_tokens 端点的最小请求体。
+    pub(super) fn count_tokens_body(&self) -> Result<Value, ProviderError> {
+        let mut value = serde_json::to_value(self).map_err(|error| {
+            ProviderError::Protocol(format!("Anthropic 请求序列化失败：{error}"))
+        })?;
+        if let Some(object) = value.as_object_mut() {
+            object.remove("max_tokens");
+            object.remove("stream");
+            object.remove("output_config");
+        }
+        Ok(value)
+    }
 }
 
 impl AnthropicOutputConfig {

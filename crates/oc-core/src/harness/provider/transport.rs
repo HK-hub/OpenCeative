@@ -227,7 +227,7 @@ pub(crate) fn join_url(base: &str, path: &str) -> String {
     }
 }
 
-async fn collect_limited_text(mut body: ByteStream, limit: usize) -> String {
+pub(crate) async fn collect_limited_text(mut body: ByteStream, limit: usize) -> String {
     let mut bytes = Vec::new();
     while let Some(chunk) = body.next().await {
         let Ok(chunk) = chunk else {

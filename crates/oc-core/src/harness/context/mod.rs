@@ -5,6 +5,7 @@
 //! [`TokenEstimator`] 注入，便于替换精确 tokenizer。
 
 mod assembler;
+mod budget;
 mod fragments;
 mod index;
 mod ports;
@@ -13,6 +14,9 @@ mod tiktoken;
 mod types;
 
 pub use assembler::DefaultContextAssembler;
+pub use budget::{
+    ContextBudgetInput, ContextBudgetPlan, ContextBudgetPlanner, DefaultContextBudgetPlanner,
+};
 pub use fragments::{CompactionSummaryFragment, ConversationFragment, SystemPromptFragment};
 pub(crate) use index::compaction_start_index;
 pub use ports::{ContextAssembler, ContextFragmentProvider, TokenEstimator};

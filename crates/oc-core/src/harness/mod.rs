@@ -44,10 +44,12 @@ pub use compaction::{
     ThresholdCompactionTrigger, build_compaction_trigger,
 };
 pub use context::{
-    CompactionSummaryFragment, ContextAssembler, ContextFragmentProvider, ContextProjection,
-    ContextRequest, ConversationFragment, DefaultContextAssembler, DefaultPromptCacheStrategy,
-    DisabledPromptCacheStrategy, PromptCacheRequest, PromptCacheStrategy, SystemPromptFragment,
-    TiktokenTokenEstimator, TokenEstimator, build_prompt_cache_strategy,
+    CompactionSummaryFragment, ContextAssembler, ContextBudgetInput, ContextBudgetPlan,
+    ContextBudgetPlanner, ContextFragmentProvider, ContextProjection, ContextRequest,
+    ConversationFragment, DefaultContextAssembler, DefaultContextBudgetPlanner,
+    DefaultPromptCacheStrategy, DisabledPromptCacheStrategy, PromptCacheRequest,
+    PromptCacheStrategy, SystemPromptFragment, TiktokenTokenEstimator, TokenEstimator,
+    build_prompt_cache_strategy,
 };
 pub use credentials::{
     CompositeCredentialProvider, CredentialError, CredentialProvider, EnvCredentialProvider,
@@ -94,10 +96,10 @@ pub use provider::{
     ProviderResilienceSettingsError, ProviderStream, ProviderToolCall, RateLimitDimension,
     RateLimitKey, RateLimitSettings, RateLimitedProvider, RateLimiter, ReasoningBlock,
     ReasoningKind, RepositoryCostLedger, ReqwestTransport, RetryPolicy, RetrySettings,
-    RetryingProvider, StaticModelCatalog, StructuredOutputSpec, TokenUsage, ToolDefinition,
-    TransportError, TransportRequest, TransportResponse, UnconfiguredProvider, aggregate_records,
-    build_persistent_cost_recorder, build_rate_limiter, build_resilient_provider, collect_response,
-    default_capabilities, rate_limit_keys,
+    RetryingProvider, StaticModelCatalog, StructuredOutputSpec, TokenCount, TokenCountSource,
+    TokenUsage, ToolDefinition, TransportError, TransportRequest, TransportResponse,
+    UnconfiguredProvider, aggregate_records, build_persistent_cost_recorder, build_rate_limiter,
+    build_resilient_provider, collect_response, default_capabilities, rate_limit_keys,
 };
 pub use search::{
     GlobRequest, GlobResult, GrepLine, GrepRequest, GrepResult, RipgrepSearch, SearchBackend,

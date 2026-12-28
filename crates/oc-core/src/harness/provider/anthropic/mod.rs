@@ -14,11 +14,12 @@ use crate::harness::credentials::ExposeSecret;
 use crate::harness::execution::CancelToken;
 use crate::harness::provider::sse::sse_provider_stream;
 use crate::harness::provider::transport::{
-    HttpTransport, ReqwestTransport, join_url, request_body, send_json,
+    HttpTransport, ReqwestTransport, collect_limited_text, join_url, request_body, send_json,
 };
 use crate::harness::provider::{
     ChatProvider, ChatRequest, DEFAULT_PROVIDER_MAX_TOKENS, ProviderConfig, ProviderError,
-    ProviderEvent, ProviderFactory, ProviderFuture, ProviderProtocol, ProviderStream,
+    ProviderEvent, ProviderFactory, ProviderFuture, ProviderProtocol, ProviderStream, TokenCount,
+    TokenCountSource,
 };
 
 use request::AnthropicRequest;
@@ -26,6 +27,8 @@ use stream::AnthropicParser;
 
 const DEFAULT_ANTHROPIC_BASE_URL: &str = "https://api.anthropic.com";
 const MESSAGES_PATH: &str = "/v1/messages";
+const COUNT_TOKENS_PATH: &str = "/v1/messages/count_tokens";
+const TOKEN_COUNT_BODY_LIMIT: usize = 64 * 1024;
 const DEFAULT_ANTHROPIC_VERSION: &str = "2023-06-01";
 const API_KEY_HEADER: &str = "x-api-key";
 const ANTHROPIC_VERSION_HEADER: &str = "anthropic-version";
@@ -100,6 +103,10 @@ impl AnthropicConfig {
     fn endpoint(&self) -> String {
         join_url(&self.base_url, MESSAGES_PATH)
     }
+
+    fn count_tokens_endpoint(&self) -> String {
+        join_url(&self.base_url, COUNT_TOKENS_PATH)
+    }
 }
 
 /// Anthropic Messages Provider 适配器。
@@ -129,6 +136,46 @@ impl AnthropicMessagesProvider {
 }
 
 impl ChatProvider for AnthropicMessagesProvider {
+    fn count_tokens(
+        &self,
+        request: ChatRequest,
+        cancel: CancelToken,
+    ) -> ProviderFuture<'_, Result<TokenCount, ProviderError>> {
+        Box::pin(async move {
+            if *cancel.borrow() {
+                return Err(ProviderError::Cancelled);
+            }
+            let wire_request =
+                AnthropicRequest::from_chat_request(&request, self.config.max_tokens)?;
+            let body = wire_request.count_tokens_body()?;
+            let headers = vec![
+                (API_KEY_HEADER.to_owned(), self.config.api_key.clone()),
+                (
+                    ANTHROPIC_VERSION_HEADER.to_owned(),
+                    self.config.anthropic_version.clone(),
+                ),
+                (ACCEPT_HEADER.to_owned(), JSON_CONTENT_TYPE.to_owned()),
+                (CONTENT_TYPE_HEADER.to_owned(), JSON_CONTENT_TYPE.to_owned()),
+            ];
+            let response = send_json(
+                self.transport.as_ref(),
+                &self.config.count_tokens_endpoint(),
+                headers,
+                &body,
+                cancel,
+            )
+            .await?;
+            let text = collect_limited_text(response.body, TOKEN_COUNT_BODY_LIMIT).await;
+            let parsed: AnthropicTokenCount = serde_json::from_str(&text).map_err(|error| {
+                ProviderError::Protocol(format!("Anthropic token count 响应解析失败：{error}"))
+            })?;
+            Ok(TokenCount {
+                input_tokens: parsed.input_tokens,
+                source: TokenCountSource::ProviderApi,
+            })
+        })
+    }
+
     fn stream(
         &self,
         request: ChatRequest,
@@ -172,6 +219,11 @@ impl ChatProvider for AnthropicMessagesProvider {
             ))
         })
     }
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct AnthropicTokenCount {
+    input_tokens: u64,
 }
 
 /// Provider 工厂：按 [`ProviderConfig`] 创建 Anthropic Messages 适配器。

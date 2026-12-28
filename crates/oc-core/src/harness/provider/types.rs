@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::error::ProviderError;
+use super::metering::PromptCachePlan;
 
 /// Provider 异步调用返回的 boxed future。
 pub type ProviderFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -267,15 +268,6 @@ pub struct ToolDefinition {
     pub description: String,
     /// JSON Schema 参数定义。
     pub parameters: Value,
-}
-
-/// 协议无关的 Prompt Cache 计划。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PromptCachePlan {
-    /// OpenAI Chat/Responses 使用的稳定路由键。
-    pub key: Option<String>,
-    /// 是否在 Anthropic 系统提示与最后一个工具上写入缓存断点。
-    pub stable_prefix: bool,
 }
 
 /// 一次模型请求。

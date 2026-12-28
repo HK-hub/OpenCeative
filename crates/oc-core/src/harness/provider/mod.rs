@@ -9,6 +9,7 @@ mod cassette;
 mod catalog;
 mod config;
 mod error;
+mod metering;
 mod mock;
 mod openai_chat;
 mod openai_responses;
@@ -16,6 +17,7 @@ mod registry;
 mod resilience;
 mod retry;
 pub(crate) mod sse;
+mod token_count;
 mod trait_def;
 pub(crate) mod transport;
 mod types;
@@ -31,6 +33,7 @@ pub use catalog::{
 };
 pub use config::{DEFAULT_PROVIDER_MAX_TOKENS, ProviderConfig, ProviderProtocol};
 pub use error::{ProviderError, ProviderErrorKind};
+pub use metering::{PromptCachePlan, TokenCount, TokenCountSource};
 pub use mock::MockProvider;
 pub use openai_chat::{OpenAiChatConfig, OpenAiChatProvider};
 pub use openai_responses::{OpenAiResponsesConfig, OpenAiResponsesProvider};
@@ -53,7 +56,7 @@ pub use transport::{
     TransportResponse,
 };
 pub use types::{
-    ChatMessage, ChatRequest, ChatResponse, ChatRole, PromptCachePlan, ProviderEvent,
-    ProviderFuture, ProviderStream, ProviderToolCall, ReasoningBlock, ReasoningKind,
-    StructuredOutputSpec, TokenUsage, ToolDefinition,
+    ChatMessage, ChatRequest, ChatResponse, ChatRole, ProviderEvent, ProviderFuture,
+    ProviderStream, ProviderToolCall, ReasoningBlock, ReasoningKind, StructuredOutputSpec,
+    TokenUsage, ToolDefinition,
 };

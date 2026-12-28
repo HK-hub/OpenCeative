@@ -13,8 +13,8 @@ use crate::harness::compaction::{
     RecentTokenCutPointSelector, build_compaction_trigger,
 };
 use crate::harness::context::{
-    ContextAssembler, DefaultContextAssembler, PromptCacheStrategy, TiktokenTokenEstimator,
-    TokenEstimator, build_prompt_cache_strategy,
+    ContextAssembler, ContextBudgetPlanner, DefaultContextAssembler, DefaultContextBudgetPlanner,
+    PromptCacheStrategy, TiktokenTokenEstimator, TokenEstimator, build_prompt_cache_strategy,
 };
 use crate::harness::execution::{ExecutionEnvironmentRegistry, ExecutionEnvironmentResolver};
 use crate::harness::policy::{PolicyEvaluator, PolicyPipeline};
@@ -45,6 +45,7 @@ struct DriverRuntime {
     ids: Arc<dyn IdGenerator>,
     telemetry: Arc<dyn TelemetrySink>,
     context: Arc<dyn ContextAssembler>,
+    budget_planner: Arc<dyn ContextBudgetPlanner>,
     prompt_cache: Arc<dyn PromptCacheStrategy>,
     compaction: Arc<dyn CompactionEngine>,
     compaction_trigger: Arc<dyn CompactionTrigger>,
@@ -64,6 +65,7 @@ impl DriverRuntime {
         let estimator: Arc<dyn TokenEstimator> = Arc::new(TiktokenTokenEstimator::new());
         let context: Arc<dyn ContextAssembler> =
             Arc::new(DefaultContextAssembler::builtin(Arc::clone(&estimator)));
+        let budget_planner: Arc<dyn ContextBudgetPlanner> = Arc::new(DefaultContextBudgetPlanner);
         let prompt_cache = build_prompt_cache_strategy(settings);
         let compaction: Arc<dyn CompactionEngine> = Arc::new(DefaultCompactionEngine::new(
             repositories.messages.clone(),
@@ -84,6 +86,7 @@ impl DriverRuntime {
             ids,
             telemetry,
             context,
+            budget_planner,
             prompt_cache,
             compaction,
             compaction_trigger,
@@ -123,6 +126,7 @@ impl StateMachineAgentLoop {
             run_snapshots: repositories.run_snapshots.clone(),
             provider,
             context: runtime.context,
+            budget_planner: runtime.budget_planner,
             prompt_cache: runtime.prompt_cache,
             compaction: runtime.compaction,
             compaction_trigger: runtime.compaction_trigger,
@@ -147,6 +151,7 @@ impl StateMachineAgentLoop {
             run_snapshots: harness.repositories.run_snapshots.clone(),
             provider: Arc::clone(&harness.provider),
             context: Arc::clone(&harness.context),
+            budget_planner: Arc::clone(&harness.budget_planner),
             prompt_cache: Arc::clone(&harness.prompt_cache),
             compaction: Arc::clone(&harness.compaction),
             compaction_trigger: Arc::clone(&harness.compaction_trigger),
