@@ -34,6 +34,8 @@ pub const MIN_RECOVERY_RETRY_BASE_DELAY_MS: u64 = 50;
 pub const MAX_RECOVERY_RETRY_DELAY_MS: u64 = 600_000;
 /// fallback 模型标识最大字符数。
 pub const MAX_FALLBACK_MODEL_CHARS: usize = 256;
+/// fallback 模型链允许的最大条目数。
+pub const MAX_FALLBACK_MODELS: usize = 8;
 
 /// Harness 错误恢复设置。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,8 +48,8 @@ pub struct RecoverySettings {
     pub max_output_continuations: u32,
     /// 529 过载触发 fallback 的阈值。
     pub overload_fallback_threshold: u32,
-    /// 可选的 fallback 模型标识；空表示未配置。
-    pub fallback_model: Option<String>,
+    /// 过载 fallback 模型链（按顺序尝试，不重复）。
+    pub fallback_models: Vec<String>,
     /// 同一工具参数连续失败阈值。
     pub tool_failure_threshold: u32,
     /// 流中断恢复次数。
@@ -65,7 +67,7 @@ impl Default for RecoverySettings {
             escalated_max_output_tokens: DEFAULT_ESCALATED_MAX_OUTPUT_TOKENS,
             max_output_continuations: DEFAULT_MAX_OUTPUT_CONTINUATIONS,
             overload_fallback_threshold: DEFAULT_OVERLOAD_FALLBACK_THRESHOLD,
-            fallback_model: None,
+            fallback_models: Vec::new(),
             tool_failure_threshold: DEFAULT_TOOL_FAILURE_THRESHOLD,
             max_stream_retries: DEFAULT_MAX_STREAM_RETRIES,
             retry_base_delay_ms: DEFAULT_RECOVERY_RETRY_BASE_DELAY_MS,
@@ -100,13 +102,17 @@ impl RecoverySettings {
         {
             return Err(RecoverySettingsError::InvalidRetryDelays);
         }
-        if let Some(model) = &self.fallback_model
-            && (model.trim().is_empty()
+        if self.fallback_models.len() > MAX_FALLBACK_MODELS {
+            return Err(RecoverySettingsError::TooManyFallbackModels);
+        }
+        for model in &self.fallback_models {
+            if model.trim().is_empty()
                 || model.trim() != model
                 || model.chars().count() > MAX_FALLBACK_MODEL_CHARS
-                || model.chars().any(char::is_control))
-        {
-            return Err(RecoverySettingsError::InvalidFallbackModel);
+                || model.chars().any(char::is_control)
+            {
+                return Err(RecoverySettingsError::InvalidFallbackModel);
+            }
         }
         Ok(())
     }
@@ -138,6 +144,11 @@ pub enum RecoverySettingsError {
     )]
     InvalidRetryDelays,
     /// fallback 模型标识无效。
-    #[error("recovery.fallback_model 必须非空、无控制字符且不超过 {MAX_FALLBACK_MODEL_CHARS} 字符")]
+    #[error(
+        "recovery.fallback_models 条目必须非空、无控制字符且不超过 {MAX_FALLBACK_MODEL_CHARS} 字符"
+    )]
     InvalidFallbackModel,
+    /// fallback 链过长。
+    #[error("recovery.fallback_models 不能超过 {MAX_FALLBACK_MODELS} 项")]
+    TooManyFallbackModels,
 }

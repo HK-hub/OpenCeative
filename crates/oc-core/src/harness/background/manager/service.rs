@@ -251,6 +251,41 @@ impl BackgroundTaskManager for DefaultBackgroundTaskManager {
         })
     }
 
+    fn wait_terminal(
+        &self,
+        id: &str,
+        wait_ms: u64,
+    ) -> BackgroundFuture<'_, Result<Option<BackgroundTaskSnapshot>, BackgroundError>> {
+        let id = id.to_owned();
+        Box::pin(async move {
+            let Some(mut change_rx) = self.live_change_receiver(&id) else {
+                let Some(record) = self.repository.get(&id).await.map_err(map_store_error)? else {
+                    return Ok(None);
+                };
+                return Ok(Some(record.snapshot));
+            };
+            let deadline = Instant::now() + Duration::from_millis(wait_ms);
+            loop {
+                let Some(snapshot) = self.output_live(&id, 0).map(|output| output.snapshot) else {
+                    return Ok(None);
+                };
+                if wait_ms == 0 || snapshot.status.is_terminal() {
+                    return Ok(Some(snapshot));
+                }
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    return Ok(Some(snapshot));
+                }
+                if tokio::time::timeout(remaining, change_rx.changed())
+                    .await
+                    .is_err()
+                {
+                    return Ok(self.output_live(&id, 0).map(|output| output.snapshot));
+                }
+            }
+        })
+    }
+
     fn kill(&self, id: &str) -> bool {
         let mut tasks = self.lock_tasks();
         let Some(entry) = tasks.get_mut(id) else {

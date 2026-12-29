@@ -33,6 +33,7 @@ mod write;
 
 pub use background::{
     BackgroundKillTool, BackgroundListTool, BackgroundOutputTool, BackgroundStartTool,
+    BackgroundWaitTool,
 };
 pub use command::RunCommandTool;
 pub use contract::{
@@ -55,7 +56,9 @@ pub use move_file::MoveFileTool;
 pub use read::ReadFileTool;
 pub use registry::{BuiltinToolDeps, InMemoryToolRegistry};
 pub use subagent::{SubagentKillTool, SubagentListTool, SubagentTool, SubagentWaitTool};
-pub use tasks::{TaskClaimTool, TaskCreateTool, TaskGetTool, TaskListTool, TaskUpdateTool};
+pub use tasks::{
+    TaskClaimTool, TaskCreateTool, TaskDeleteTool, TaskGetTool, TaskListTool, TaskUpdateTool,
+};
 pub use team::{
     CheckInboxTool, PlanApprovalResponseTool, SendMessageTool, ShutdownResponseTool,
     ShutdownTeammateTool, SpawnTeammateTool, SubmitPlanTool, TeamListTool,

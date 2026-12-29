@@ -26,6 +26,8 @@ pub const MAX_PARALLEL_TOOL_CALLS: usize = 16;
 pub const DEFAULT_STOP_HOOK_BLOCK_CAP: usize = 8;
 /// Stop Hook 连续阻断续跑最大上限（对齐 Qwen Code `MAX_STOP_HOOK_BLOCK_CAP`）。
 pub const MAX_STOP_HOOK_BLOCK_CAP: usize = 100;
+/// 压缩专用模型标识最大字符数。
+pub const MAX_COMPACTION_MODEL_CHARS: usize = 256;
 /// 网页抓取默认总超时（毫秒）。
 pub const DEFAULT_WEB_FETCH_TIMEOUT_MS: u64 = 30_000;
 /// 网页抓取响应体默认最大字节数。

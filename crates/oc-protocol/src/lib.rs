@@ -23,9 +23,11 @@ pub use types::{
     ControllerClaimResult, ControllerMutationResult, ControllerReleaseParams,
     ControllerTransferParams, CreateSessionParams, DEFAULT_CONFIG_ACTOR, Event, EventDesyncNotice,
     EventKind, EventNotification, EventSubscribeParams, EventSubscribeResult, HealthResult,
-    InitializeParams, InitializeResult, ListEventsParams, ListEventsResult, MessageNode,
+    InitializeParams, InitializeResult, ListEventsParams, ListEventsResult, MemoryDeleteParams,
+    MemoryDeleteResult, MemoryEntryDto, MemoryListParams, MemoryListResult, MessageNode,
     MessageReasoningBlock, MessageReasoningKind, MessageRole, ModeCapabilityPack, ModeListResult,
     ModelCostSummaryDto, PluginDescriptor, Project, ProjectAddParams, ProjectListResult,
+    PromptListResult, PromptPreviewParams, PromptPreviewResult, PromptTemplateDescriptor,
     RuntimeCostParams, RuntimeCostResult, RuntimeStatus, Session, SessionCompactParams,
     SessionCompactResult, SessionController, SessionCreateResult, SessionIdParams,
     SessionListResult, SessionSummary, SessionSummaryResult, TodoItem, TodoListResult, TodoStatus,
@@ -129,6 +131,8 @@ pub mod tools {
     pub const TASK_LIST: &str = "task_list";
     /// 认领任务（指定任务或自动领取下一个可认领任务）。
     pub const TASK_CLAIM: &str = "task_claim";
+    /// 删除一条任务（仍被其他任务依赖时拒绝）。
+    pub const TASK_DELETE: &str = "task_delete";
     /// 创建任务级 Git worktree（可绑定 pending 任务）。
     pub const CREATE_WORKTREE: &str = "create_worktree";
     /// 移除任务级 Git worktree（默认拒绝脏工作区）。
@@ -155,6 +159,8 @@ pub mod tools {
     pub const BACKGROUND_OUTPUT: &str = "background_output";
     /// 终止一个后台任务。
     pub const BACKGROUND_KILL: &str = "background_kill";
+    /// 批量等待后台任务进入终态。
+    pub const BACKGROUND_WAIT: &str = "background_wait";
     /// 委派一个独立上下文的子代理执行任务（可同步或后台）。
     pub const SUBAGENT: &str = "subagent";
     /// 列出当前会话创建的后台子代理及其状态。
@@ -247,4 +253,12 @@ pub mod methods {
     pub const AGENT_LIST: &str = "agent.list";
     /// 读取会话当前待办清单。
     pub const TODO_LIST: &str = "todo.list";
+    /// 列出内置与自定义系统提示词模板。
+    pub const PROMPT_LIST: &str = "prompt.list";
+    /// 按模板与变量预览渲染后的系统提示词。
+    pub const PROMPT_PREVIEW: &str = "prompt.preview";
+    /// 列出长期记忆条目。
+    pub const MEMORY_LIST: &str = "memory.list";
+    /// 按标识删除长期记忆。
+    pub const MEMORY_DELETE: &str = "memory.delete";
 }

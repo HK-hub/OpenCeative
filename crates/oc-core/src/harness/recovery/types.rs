@@ -201,22 +201,23 @@ pub struct RecoveryState {
     reactive_compactions: u32,
     stream_retries: u32,
     empty_retries: u32,
-    switched_model: bool,
+    tried_models: Vec<String>,
     tool_failures: BTreeMap<String, u32>,
 }
 
 impl RecoveryState {
     /// 以当前生效模型创建状态。
     pub fn new(model: impl Into<String>) -> Self {
+        let model = model.into();
         Self {
-            model: model.into(),
+            tried_models: vec![model.clone()],
+            model,
             max_output_tokens_override: None,
             output_escalated: false,
             continuations: 0,
             reactive_compactions: 0,
             stream_retries: 0,
             empty_retries: 0,
-            switched_model: false,
             tool_failures: BTreeMap::new(),
         }
     }
@@ -258,7 +259,12 @@ impl RecoveryState {
 
     /// 是否已切换过 fallback 模型。
     pub fn switched_model(&self) -> bool {
-        self.switched_model
+        self.tried_models.len() > 1
+    }
+
+    /// 返回模型是否已在本 turn 尝试过（含初始模型）。
+    pub fn has_tried(&self, model: &str) -> bool {
+        self.tried_models.iter().any(|tried| tried == model)
     }
 
     /// 记录输出 token 升级。
@@ -289,8 +295,11 @@ impl RecoveryState {
 
     /// 切换到 fallback 模型。
     pub fn switch_model(&mut self, model: impl Into<String>) {
-        self.model = model.into();
-        self.switched_model = true;
+        let model = model.into();
+        if !self.tried_models.contains(&model) {
+            self.tried_models.push(model.clone());
+        }
+        self.model = model;
     }
 
     /// 记录一次工具失败并返回连续失败次数。

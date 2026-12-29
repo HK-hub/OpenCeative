@@ -22,6 +22,10 @@ pub struct SubagentProfile {
     pub prompt_template: String,
     /// 允许使用的工具名白名单；`None` 表示继承全部工具（仍受委派深度约束）。
     pub allowed_tools: Option<Vec<String>>,
+    /// 可选模型覆盖；`None` 表示继承父会话模型。
+    pub model: Option<String>,
+    /// 可选单子代理模型调用上限；`None` 表示使用全局子代理上限。
+    pub max_model_calls: Option<u32>,
 }
 
 /// 面向上层与工具描述的 profile 摘要（不暴露提示词正文）。
@@ -31,6 +35,8 @@ pub struct SubagentProfileInfo {
     pub name: String,
     /// 用途说明。
     pub description: String,
+    /// 可选模型覆盖。
+    pub model: Option<String>,
 }
 
 /// 一次子代理委派请求。
@@ -46,6 +52,8 @@ pub struct SubagentRequest {
     pub subagent_type: String,
     /// 是否后台运行；`true` 立即返回，`false` 同步等待最终结论。
     pub run_in_background: bool,
+    /// 是否将父会话已有消息复制到子会话作为 fork 上下文。
+    pub fork_context: bool,
 }
 
 /// 子代理运行状态。

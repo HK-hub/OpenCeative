@@ -34,6 +34,7 @@ pub(super) fn overlay_explicit(base: &mut HarnessSettings, resolved: &HarnessSet
         reserve_tokens,
         keep_recent_tokens,
         max_compaction_input_chars,
+        compaction_model,
         prompt_cache_enabled,
         exact_token_counting,
         parallel_tool_calls,

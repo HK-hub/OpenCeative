@@ -18,6 +18,9 @@ pub enum SearchError {
     /// glob 模式非法。
     #[error("非法的 glob 模式：{0}")]
     InvalidGlob(String),
+    /// 未知文件类型。
+    #[error("未知的搜索文件类型：{0}")]
+    InvalidFileType(String),
     /// 搜索路径不存在。
     #[error("搜索路径不存在：{0}")]
     NotFound(String),
@@ -41,6 +44,10 @@ pub struct GrepRequest {
     pub pattern: String,
     /// 是否按字面字符串匹配。
     pub literal: bool,
+    /// 是否启用跨行正则匹配。
+    pub multiline: bool,
+    /// 可选 ripgrep 文件类型（如 `rust`、`py`）。
+    pub file_type: Option<String>,
     /// 是否区分大小写。
     pub case_sensitive: bool,
     /// 可选 include/exclude glob 过滤（ripgrep `--glob` 语义）。

@@ -8,7 +8,7 @@ use common::harness_support::tool_response;
 use common::{setup_session, temp_root};
 use oc_core::config_system::{
     ConfigScopeType, ConfigService, ConfigWrite, DefaultConfigValidator, EffectiveScope,
-    KEY_RECOVERY_ESCALATED_MAX_OUTPUT_TOKENS, KEY_RECOVERY_FALLBACK_MODEL,
+    KEY_RECOVERY_ESCALATED_MAX_OUTPUT_TOKENS, KEY_RECOVERY_FALLBACK_MODELS,
     KEY_RECOVERY_MAX_OUTPUT_CONTINUATIONS, KEY_RECOVERY_MAX_STREAM_RETRIES,
 };
 use oc_core::harness::{
@@ -148,7 +148,7 @@ async fn overloaded_provider_switches_to_fallback_model() {
     provider.push_response(completed("fallback done"));
     let settings = HarnessSettings {
         recovery: oc_core::harness::RecoverySettings {
-            fallback_model: Some("fallback-model".to_owned()),
+            fallback_models: vec!["fallback-model".to_owned()],
             ..Default::default()
         },
         ..HarnessSettings::default()
@@ -243,7 +243,7 @@ async fn recovery_settings_resolve_from_config_center() {
         64_000
     );
     assert_eq!(defaults.settings.recovery.max_output_continuations, 3);
-    assert_eq!(defaults.settings.recovery.fallback_model, None);
+    assert!(defaults.settings.recovery.fallback_models.is_empty());
 
     for (key, value) in [
         (
@@ -251,7 +251,10 @@ async fn recovery_settings_resolve_from_config_center() {
             serde_json::json!(32000),
         ),
         (KEY_RECOVERY_MAX_OUTPUT_CONTINUATIONS, serde_json::json!(1)),
-        (KEY_RECOVERY_FALLBACK_MODEL, serde_json::json!("fallback")),
+        (
+            KEY_RECOVERY_FALLBACK_MODELS,
+            serde_json::json!(["fallback", "fallback-2"]),
+        ),
         (KEY_RECOVERY_MAX_STREAM_RETRIES, serde_json::json!(4)),
     ] {
         configs
@@ -276,8 +279,8 @@ async fn recovery_settings_resolve_from_config_center() {
     );
     assert_eq!(overridden.settings.recovery.max_output_continuations, 1);
     assert_eq!(
-        overridden.settings.recovery.fallback_model.as_deref(),
-        Some("fallback")
+        overridden.settings.recovery.fallback_models,
+        vec!["fallback".to_owned(), "fallback-2".to_owned()]
     );
     assert_eq!(overridden.settings.recovery.max_stream_retries, 4);
 }

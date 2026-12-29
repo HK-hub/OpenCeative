@@ -113,6 +113,12 @@ impl Hook for AuditHook {
                         .counter("hook.stop", 1, &[("outcome", outcome.as_str())]);
                 }
             }
+            HookEvent::PreCompact => {
+                self.telemetry.counter("hook.compact.pre", 1, &[]);
+            }
+            HookEvent::PostCompact => {
+                self.telemetry.counter("hook.compact.post", 1, &[]);
+            }
         }
         HookDecision::Continue
     }

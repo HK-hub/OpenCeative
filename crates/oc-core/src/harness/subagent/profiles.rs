@@ -30,6 +30,8 @@ pub fn builtin_profiles() -> Vec<SubagentProfile> {
                     .to_owned(),
             prompt_template: include_str!("templates/general_purpose.md").to_owned(),
             allowed_tools: None,
+            model: None,
+            max_model_calls: None,
         },
         SubagentProfile {
             name: PROFILE_EXPLORE.to_owned(),
@@ -37,6 +39,8 @@ pub fn builtin_profiles() -> Vec<SubagentProfile> {
                 .to_owned(),
             prompt_template: include_str!("templates/explore.md").to_owned(),
             allowed_tools: Some(read_only_tool_names()),
+            model: None,
+            max_model_calls: None,
         },
         SubagentProfile {
             name: PROFILE_PLAN.to_owned(),
@@ -44,6 +48,8 @@ pub fn builtin_profiles() -> Vec<SubagentProfile> {
                 .to_owned(),
             prompt_template: include_str!("templates/plan.md").to_owned(),
             allowed_tools: Some(read_only_tool_names()),
+            model: None,
+            max_model_calls: None,
         },
     ]
 }

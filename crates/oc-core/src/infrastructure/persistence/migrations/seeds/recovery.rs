@@ -2,7 +2,7 @@
 
 use super::config::SeedConfig;
 use crate::config_system::{
-    KEY_RECOVERY_ENABLED, KEY_RECOVERY_ESCALATED_MAX_OUTPUT_TOKENS, KEY_RECOVERY_FALLBACK_MODEL,
+    KEY_RECOVERY_ENABLED, KEY_RECOVERY_ESCALATED_MAX_OUTPUT_TOKENS, KEY_RECOVERY_FALLBACK_MODELS,
     KEY_RECOVERY_MAX_OUTPUT_CONTINUATIONS, KEY_RECOVERY_MAX_STREAM_RETRIES,
     KEY_RECOVERY_OVERLOAD_FALLBACK_THRESHOLD, KEY_RECOVERY_RETRY_BASE_DELAY_MS,
     KEY_RECOVERY_RETRY_MAX_DELAY_MS, KEY_RECOVERY_TOOL_FAILURE_THRESHOLD,
@@ -54,12 +54,12 @@ const SEEDS: [SeedConfig; 9] = [
         is_secret_ref: false,
     },
     SeedConfig {
-        key: KEY_RECOVERY_FALLBACK_MODEL,
+        key: KEY_RECOVERY_FALLBACK_MODELS,
         category: "recovery",
         tags_json: r#"["recovery","provider","model"]"#,
-        value_type: "string",
-        default_value_json: "\"\"",
-        description: "过载 fallback 模型标识；空字符串表示不切换模型",
+        value_type: "string_list",
+        default_value_json: "[]",
+        description: "过载 fallback 模型列表；按顺序尝试，空数组表示不切换模型",
         constraints_json: "{}",
         is_secret_ref: false,
     },

@@ -52,6 +52,10 @@ impl TaskRepository for BoardScopedTaskRepository {
         self.inner.list(&self.board_session_id)
     }
 
+    fn delete(&self, _session_id: &str, id: &str) -> RepoFuture<'_, Result<bool, StoreError>> {
+        self.inner.delete(&self.board_session_id, id)
+    }
+
     fn claim(
         &self,
         mut request: TaskClaimRequest,

@@ -18,6 +18,7 @@ use crate::harness::context::{
     ContextBudgetInput, ContextProjection, ContextRequest, EnvironmentContext, ProjectInstructions,
 };
 use crate::harness::error::HarnessError;
+use crate::harness::hooks::{HookContext, HookDecision, HookScope};
 use crate::harness::memory::MemorySnippet;
 use crate::harness::provider::{ProviderError, ToolDefinition};
 use crate::harness::skills::SkillMetadata;
@@ -230,17 +231,38 @@ impl StateMachineAgentLoop {
             .check_wall_time(state.meta.run_id, self.clock.now_ms())?;
         self.check_model_usage_budgets(state.meta.run_id)?;
         let remaining = self.remaining_wall_time(state.meta.run_id)?;
-        let model = state.recovery.model().to_owned();
+        let model = state
+            .settings
+            .compaction_model
+            .clone()
+            .unwrap_or_else(|| state.recovery.model().to_owned());
         let policy = self.compaction_policy(
             &state.settings,
             &model,
             context.tools.clone(),
             system_prompt,
         );
+        let hook_scope = HookScope::with_cwd(
+            &state.session.id,
+            state.meta.run_id,
+            state.meta.turn_id,
+            &state.cwd,
+        );
+        let instructions = match self.hooks.evaluate(&HookContext::compact_pre(
+            hook_scope.clone(),
+            reason.as_str(),
+        )) {
+            HookDecision::Block { reason } => {
+                tracing::warn!(reason = %reason, "PreCompact Hook 阻断压缩");
+                return Ok(false);
+            }
+            HookDecision::Inject { context } => Some(context),
+            HookDecision::Continue => None,
+        };
         let request = CompactionRequest {
             session_id: state.session.id.clone(),
             reason,
-            instructions: None,
+            instructions,
             policy,
         };
         let started = Instant::now();
@@ -273,6 +295,11 @@ impl StateMachineAgentLoop {
             1,
             &[(COMPACTION_TRIGGER_ATTR, reason.as_str())],
         );
+        let _ = self.hooks.evaluate(&HookContext::compact_post(
+            hook_scope,
+            reason.as_str(),
+            outcome.compaction.summary.clone(),
+        ));
         Ok(true)
     }
 

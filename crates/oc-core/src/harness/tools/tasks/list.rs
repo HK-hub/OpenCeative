@@ -3,17 +3,26 @@
 use std::sync::Arc;
 
 use oc_protocol::{ApprovalRisk, tools as tool_names};
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::super::contract::{Tool, ToolContext, ToolError, ToolFuture, ToolOutput};
-use super::super::support::check_cancelled;
+use super::super::support::{check_cancelled, parse_arguments};
 use crate::domain::repositories::TaskRepository;
+use crate::harness::tasks::TaskStatus;
 
 const NO_SESSION: &str = "任务工具需要会话上下文";
 const EMPTY_LIST: &str = "当前会话没有任务";
 const LIST_HEADER: &str = "会话任务：\n";
 const UNASSIGNED: &str = "(未认领)";
 const MAIN_WORKSPACE: &str = "-";
+const INVALID_STATUS: &str = "status 只能是 pending/in_progress/completed";
+
+#[derive(Debug, Default, Deserialize)]
+struct TaskListArgs {
+    #[serde(default)]
+    status: Option<String>,
+}
 
 /// 任务列表工具。
 pub struct TaskListTool {
@@ -37,7 +46,13 @@ impl Tool for TaskListTool {
     }
 
     fn parameters_schema(&self) -> Value {
-        json!({"type": "object", "properties": {}, "additionalProperties": false})
+        json!({
+            "type": "object",
+            "properties": {
+                "status": {"type": "string", "enum": ["pending", "in_progress", "completed"], "description": "可选状态过滤"}
+            },
+            "additionalProperties": false
+        })
     }
 
     fn risk(&self) -> ApprovalRisk {
@@ -47,19 +62,30 @@ impl Tool for TaskListTool {
     fn execute<'a>(
         &'a self,
         context: &'a ToolContext,
-        _arguments: Value,
+        arguments: Value,
     ) -> ToolFuture<'a, Result<ToolOutput, ToolError>> {
         Box::pin(async move {
             check_cancelled(&context.cancel)?;
+            let args: TaskListArgs = parse_arguments(arguments)?;
+            let status_filter = match args.status {
+                Some(status) => Some(
+                    TaskStatus::parse(&status)
+                        .ok_or_else(|| ToolError::InvalidArguments(INVALID_STATUS.to_owned()))?,
+                ),
+                None => None,
+            };
             let session_id = context
                 .session_id
                 .clone()
                 .ok_or_else(|| ToolError::InvalidArguments(NO_SESSION.to_owned()))?;
-            let tasks = self
+            let mut tasks = self
                 .tasks
                 .list(&session_id)
                 .await
                 .map_err(|error| ToolError::Io(error.to_string()))?;
+            if let Some(status) = status_filter {
+                tasks.retain(|task| task.status == status);
+            }
             if tasks.is_empty() {
                 return Ok(ToolOutput::success(EMPTY_LIST));
             }

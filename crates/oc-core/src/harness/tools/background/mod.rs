@@ -7,8 +7,10 @@ mod kill;
 mod list;
 mod output;
 mod start;
+mod wait;
 
 pub use kill::BackgroundKillTool;
 pub use list::BackgroundListTool;
 pub use output::BackgroundOutputTool;
 pub use start::BackgroundStartTool;
+pub use wait::BackgroundWaitTool;

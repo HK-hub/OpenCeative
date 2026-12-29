@@ -7,17 +7,18 @@ use crate::config_system::{
     KEY_AGENT_MAX_OUTPUT_TOKENS, KEY_AGENT_MAX_TOOL_CALLS, KEY_AGENT_MAX_TOTAL_TOKENS,
     KEY_AGENT_MAX_WALL_TIME_MS, KEY_CRON_CATCH_UP, KEY_CRON_ENABLED, KEY_CRON_MAX_AGE_DAYS,
     KEY_CRON_MAX_CONCURRENT, KEY_CRON_MAX_SCHEDULES, KEY_CRON_POLL_INTERVAL_MS,
-    KEY_HARNESS_AUTO_COMPACT, KEY_HARNESS_CONTEXT_WINDOW_TOKENS, KEY_HARNESS_DEFAULT_MODEL,
-    KEY_HARNESS_EXACT_TOKEN_COUNTING, KEY_HARNESS_IDENTITY_PROMPT, KEY_HARNESS_KEEP_RECENT_TOKENS,
-    KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS, KEY_HARNESS_MAX_PARALLEL_TOOL_CALLS,
-    KEY_HARNESS_PARALLEL_TOOL_CALLS, KEY_HARNESS_PROMPT_CACHE_ENABLED, KEY_HARNESS_PROMPT_TEMPLATE,
-    KEY_HARNESS_RESERVE_TOKENS, KEY_HARNESS_STOP_HOOK_BLOCK_CAP, KEY_MCP_AUTO_REFRESH,
-    KEY_MCP_MAX_LIST_PAGES, KEY_MCP_RESOURCE_MAX_BYTES, KEY_MEMORY_DECAY_HALF_LIFE_DAYS,
-    KEY_MEMORY_ENABLED, KEY_MEMORY_MAX_CONTENT_CHARS, KEY_MEMORY_RECALL_MAX_TOKENS,
-    KEY_MEMORY_RECALL_TOP_K, KEY_MEMORY_WRITE_ENABLED, KEY_OUTBOX_BATCH_SIZE, KEY_OUTBOX_ENABLED,
-    KEY_OUTBOX_MAX_ATTEMPTS, KEY_OUTBOX_POLL_INTERVAL_MS, KEY_OUTBOX_RETRY_BASE_DELAY_MS,
-    KEY_OUTBOX_RETRY_MAX_DELAY_MS, KEY_PERMISSION_MODE, KEY_PERMISSION_RULES, KEY_RECOVERY_ENABLED,
-    KEY_RECOVERY_ESCALATED_MAX_OUTPUT_TOKENS, KEY_RECOVERY_FALLBACK_MODEL,
+    KEY_HARNESS_AUTO_COMPACT, KEY_HARNESS_COMPACTION_MODEL, KEY_HARNESS_CONTEXT_WINDOW_TOKENS,
+    KEY_HARNESS_DEFAULT_MODEL, KEY_HARNESS_EXACT_TOKEN_COUNTING, KEY_HARNESS_IDENTITY_PROMPT,
+    KEY_HARNESS_KEEP_RECENT_TOKENS, KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS,
+    KEY_HARNESS_MAX_PARALLEL_TOOL_CALLS, KEY_HARNESS_PARALLEL_TOOL_CALLS,
+    KEY_HARNESS_PROMPT_CACHE_ENABLED, KEY_HARNESS_PROMPT_TEMPLATE, KEY_HARNESS_RESERVE_TOKENS,
+    KEY_HARNESS_STOP_HOOK_BLOCK_CAP, KEY_MCP_AUTO_REFRESH, KEY_MCP_MAX_LIST_PAGES,
+    KEY_MCP_RESOURCE_MAX_BYTES, KEY_MEMORY_DECAY_HALF_LIFE_DAYS, KEY_MEMORY_ENABLED,
+    KEY_MEMORY_MAX_CONTENT_CHARS, KEY_MEMORY_RECALL_MAX_TOKENS, KEY_MEMORY_RECALL_TOP_K,
+    KEY_MEMORY_WRITE_ENABLED, KEY_OUTBOX_BATCH_SIZE, KEY_OUTBOX_ENABLED, KEY_OUTBOX_MAX_ATTEMPTS,
+    KEY_OUTBOX_POLL_INTERVAL_MS, KEY_OUTBOX_RETRY_BASE_DELAY_MS, KEY_OUTBOX_RETRY_MAX_DELAY_MS,
+    KEY_PERMISSION_MODE, KEY_PERMISSION_RULES, KEY_RECOVERY_ENABLED,
+    KEY_RECOVERY_ESCALATED_MAX_OUTPUT_TOKENS, KEY_RECOVERY_FALLBACK_MODELS,
     KEY_RECOVERY_MAX_OUTPUT_CONTINUATIONS, KEY_RECOVERY_MAX_STREAM_RETRIES,
     KEY_RECOVERY_OVERLOAD_FALLBACK_THRESHOLD, KEY_RECOVERY_RETRY_BASE_DELAY_MS,
     KEY_RECOVERY_RETRY_MAX_DELAY_MS, KEY_RECOVERY_TOOL_FAILURE_THRESHOLD, KEY_SKILLS_ENABLED,
@@ -51,7 +52,8 @@ use crate::harness::telemetry::OtelSettings;
 use crate::harness::terminal::TerminalShell;
 use crate::harness::worktree::WorktreeSettings;
 use crate::runtime_config::readers::{
-    bool_value, invalid_value, optional_string, string_value, u16_value, u64_value, usize_value,
+    bool_value, invalid_value, optional_string, string_list_value, string_value, u16_value,
+    u64_value, usize_value,
 };
 use crate::runtime_config::types::RuntimeConfigError;
 
@@ -95,6 +97,7 @@ pub(super) async fn resolve_base_settings(
             scope,
         )
         .await?,
+        compaction_model: optional_string(resolver, KEY_HARNESS_COMPACTION_MODEL, scope).await?,
         prompt_cache_enabled: bool_value(resolver, KEY_HARNESS_PROMPT_CACHE_ENABLED, scope).await?,
         exact_token_counting: bool_value(resolver, KEY_HARNESS_EXACT_TOKEN_COUNTING, scope).await?,
         parallel_tool_calls: bool_value(resolver, KEY_HARNESS_PARALLEL_TOOL_CALLS, scope).await?,
@@ -158,9 +161,12 @@ async fn resolve_recovery_settings(
     resolver: &dyn ConfigResolver,
     scope: &EffectiveScope,
 ) -> Result<RecoverySettings, RuntimeConfigError> {
-    let fallback_model = optional_string(resolver, KEY_RECOVERY_FALLBACK_MODEL, scope)
+    let fallback_models = string_list_value(resolver, KEY_RECOVERY_FALLBACK_MODELS, scope)
         .await?
-        .filter(|value| !value.trim().is_empty());
+        .into_iter()
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty())
+        .collect();
     Ok(RecoverySettings {
         enabled: bool_value(resolver, KEY_RECOVERY_ENABLED, scope).await?,
         escalated_max_output_tokens: u64_value(
@@ -182,7 +188,7 @@ async fn resolve_recovery_settings(
                 "超出 u32 可表示范围",
             )
         })?,
-        fallback_model,
+        fallback_models,
         tool_failure_threshold: u32::try_from(
             u64_value(resolver, KEY_RECOVERY_TOOL_FAILURE_THRESHOLD, scope).await?,
         )

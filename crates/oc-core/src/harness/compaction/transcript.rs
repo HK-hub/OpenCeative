@@ -13,6 +13,8 @@ const ROLE_TOOL: &str = "工具";
 const TOOL_CALL_LINE_PREFIX: &str = "  [工具调用] ";
 const TOOL_RESULT_PREFIX: &str = "  [工具结果 ";
 const TRUNCATE_SUFFIX: &str = "...";
+const MAX_TOOL_RESULT_TRANSCRIPT_CHARS: usize = 2_000;
+const TOOL_RESULT_PRUNED_SUFFIX: &str = "\n...[工具结果已清理]";
 
 pub(super) fn render_transcript(
     messages: &[MessageNode],
@@ -47,7 +49,11 @@ fn push_message(transcript: &mut String, message: &MessageNode) {
         transcript.push(']');
     }
     transcript.push('：');
-    transcript.push_str(&message.content);
+    if message.role == MessageRole::Tool {
+        transcript.push_str(&truncate_tool_result(&message.content));
+    } else {
+        transcript.push_str(&message.content);
+    }
     for call in &message.tool_calls {
         transcript.push('\n');
         transcript.push_str(TOOL_CALL_LINE_PREFIX);
@@ -58,6 +64,18 @@ fn push_message(transcript: &mut String, message: &MessageNode) {
         transcript.push_str(&call.arguments);
     }
     transcript.push('\n');
+}
+
+fn truncate_tool_result(content: &str) -> String {
+    if content.chars().count() <= MAX_TOOL_RESULT_TRANSCRIPT_CHARS {
+        return content.to_owned();
+    }
+    let mut truncated: String = content
+        .chars()
+        .take(MAX_TOOL_RESULT_TRANSCRIPT_CHARS)
+        .collect();
+    truncated.push_str(TOOL_RESULT_PRUNED_SUFFIX);
+    truncated
 }
 
 fn truncate_chars(value: &str, limit: usize) -> String {

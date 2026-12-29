@@ -15,6 +15,7 @@ use crate::harness::web::{
 
 use super::background::{
     BackgroundKillTool, BackgroundListTool, BackgroundOutputTool, BackgroundStartTool,
+    BackgroundWaitTool,
 };
 use super::command::RunCommandTool;
 use super::contract::{Tool, ToolRegistry, ToolSpec};
@@ -28,7 +29,9 @@ use super::load_skill::LoadSkillTool;
 use super::memory::{ForgetTool, RememberTool};
 use super::move_file::MoveFileTool;
 use super::read::ReadFileTool;
-use super::tasks::{TaskClaimTool, TaskCreateTool, TaskGetTool, TaskListTool, TaskUpdateTool};
+use super::tasks::{
+    TaskClaimTool, TaskCreateTool, TaskDeleteTool, TaskGetTool, TaskListTool, TaskUpdateTool,
+};
 use super::todo::TodoWriteTool;
 use super::web::{WebFetchTool, WebSearchTool};
 use super::write::WriteFileTool;
@@ -181,13 +184,15 @@ fn feature_tools(deps: FeatureToolDeps) -> Vec<Arc<dyn Tool>> {
         tools.push(Arc::new(TaskGetTool::new(Arc::clone(&repository))));
         tools.push(Arc::new(TaskUpdateTool::new(Arc::clone(&repository))));
         tools.push(Arc::new(TaskClaimTool::new(Arc::clone(&repository))));
-        tools.push(Arc::new(TaskListTool::new(repository)));
+        tools.push(Arc::new(TaskListTool::new(Arc::clone(&repository))));
+        tools.push(Arc::new(TaskDeleteTool::new(repository)));
     }
     if let Some(manager) = deps.background {
         tools.push(Arc::new(BackgroundStartTool::new(Arc::clone(&manager))));
         tools.push(Arc::new(BackgroundListTool::new(Arc::clone(&manager))));
         tools.push(Arc::new(BackgroundOutputTool::new(Arc::clone(&manager))));
-        tools.push(Arc::new(BackgroundKillTool::new(manager)));
+        tools.push(Arc::new(BackgroundKillTool::new(Arc::clone(&manager))));
+        tools.push(Arc::new(BackgroundWaitTool::new(manager)));
     }
     tools
 }

@@ -110,13 +110,16 @@ pub(crate) fn render_prompt(
 /// 构造子代理实时设置视图：预算收敛与提示词清理在每次读取时重算。
 pub(crate) fn child_settings_provider(
     base: Arc<dyn SettingsProvider>,
+    profile: &SubagentProfile,
 ) -> Arc<dyn SettingsProvider> {
-    Arc::new(TransformedSettings::new(base, |settings| {
-        settings.agent.max_model_calls = settings
-            .agent
-            .max_model_calls
-            .min(settings.subagent.max_model_calls)
-            .max(1);
+    let model = profile.model.clone();
+    let max_model_calls = profile.max_model_calls;
+    Arc::new(TransformedSettings::new(base, move |settings| {
+        if let Some(model) = &model {
+            settings.default_model = model.clone();
+        }
+        let cap = max_model_calls.unwrap_or(settings.subagent.max_model_calls);
+        settings.agent.max_model_calls = settings.agent.max_model_calls.min(cap).max(1);
         settings.prompt_override = None;
     }))
 }

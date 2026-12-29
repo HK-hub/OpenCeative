@@ -91,6 +91,35 @@ impl TaskRepository for SqliteTaskRepository {
         })
     }
 
+    fn delete(&self, session_id: &str, id: &str) -> RepoFuture<'_, Result<bool, StoreError>> {
+        let db = self.db.clone();
+        let session_id = session_id.to_owned();
+        let id = id.to_owned();
+        Box::pin(async move {
+            let tx = db.begin().await?;
+            let tasks = load_board(&tx, &session_id).await?;
+            if !tasks.iter().any(|task| task.id == id) {
+                tx.commit().await?;
+                return Ok(false);
+            }
+            if tasks
+                .iter()
+                .any(|task| task.id != id && task.blocked_by.contains(&id))
+            {
+                return Err(StoreError::InvalidData(
+                    "任务仍被其他任务依赖，不能删除".to_owned(),
+                ));
+            }
+            entities::task::Entity::delete_many()
+                .filter(entities::task::Column::Id.eq(&id))
+                .filter(entities::task::Column::SessionId.eq(&session_id))
+                .exec(&tx)
+                .await?;
+            tx.commit().await?;
+            Ok(true)
+        })
+    }
+
     fn claim(
         &self,
         request: TaskClaimRequest,

@@ -59,6 +59,9 @@ pub enum HarnessSettingsError {
     /// 压缩输入上限无效。
     #[error("max_compaction_input_chars 必须大于 0")]
     ZeroCompactionInputLimit,
+    /// 压缩模型标识无效。
+    #[error("compaction_model 必须非空、无控制字符且长度不超过 256")]
+    InvalidCompactionModel,
     /// Web 抓取配置无效。
     #[error("Web 抓取配置无效：{0}")]
     InvalidWebFetch(&'static str),

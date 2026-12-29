@@ -5,12 +5,14 @@
 
 mod claim;
 mod create;
+mod delete;
 mod get;
 mod list;
 mod update;
 
 pub use claim::TaskClaimTool;
 pub use create::TaskCreateTool;
+pub use delete::TaskDeleteTool;
 pub use get::TaskGetTool;
 pub use list::TaskListTool;
 pub use update::TaskUpdateTool;

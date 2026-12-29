@@ -13,6 +13,10 @@ pub enum HookEvent {
     PostToolUse,
     /// 本轮即将结束：可观察；完成态可阻断并要求带反馈续跑。
     Stop,
+    /// 压缩前：可阻断或注入额外压缩指引。
+    PreCompact,
+    /// 压缩后：仅观察摘要结果。
+    PostCompact,
 }
 
 impl HookEvent {
@@ -23,6 +27,8 @@ impl HookEvent {
             Self::PreToolUse => "PreToolUse",
             Self::PostToolUse => "PostToolUse",
             Self::Stop => "Stop",
+            Self::PreCompact => "PreCompact",
+            Self::PostCompact => "PostCompact",
         }
     }
 }
@@ -136,6 +142,13 @@ pub enum HookPayload {
         /// 是否已经处于 Stop Hook 触发的反馈续跑中。
         stop_hook_active: bool,
     },
+    /// 上下文压缩。
+    Compact {
+        /// 压缩触发原因。
+        reason: String,
+        /// 压缩后摘要（仅 `PostCompact` 有值）。
+        summary: Option<String>,
+    },
 }
 
 impl HookPayload {
@@ -143,7 +156,7 @@ impl HookPayload {
     pub fn tool_name(&self) -> Option<&str> {
         match self {
             Self::Tool { tool_name, .. } => Some(tool_name),
-            Self::UserPrompt { .. } | Self::Stop { .. } => None,
+            Self::UserPrompt { .. } | Self::Stop { .. } | Self::Compact { .. } => None,
         }
     }
 }
@@ -213,6 +226,34 @@ impl HookContext {
                 outcome,
                 last_assistant_message,
                 stop_hook_active,
+            },
+        }
+    }
+
+    /// 压缩前上下文。
+    pub fn compact_pre(scope: HookScope, reason: impl Into<String>) -> Self {
+        Self {
+            event: HookEvent::PreCompact,
+            scope,
+            payload: HookPayload::Compact {
+                reason: reason.into(),
+                summary: None,
+            },
+        }
+    }
+
+    /// 压缩后上下文。
+    pub fn compact_post(
+        scope: HookScope,
+        reason: impl Into<String>,
+        summary: impl Into<String>,
+    ) -> Self {
+        Self {
+            event: HookEvent::PostCompact,
+            scope,
+            payload: HookPayload::Compact {
+                reason: reason.into(),
+                summary: Some(summary.into()),
             },
         }
     }

@@ -118,6 +118,8 @@ fn custom_profile_can_override_builtin_definition() {
         description: "自定义探索类型".to_owned(),
         prompt_template: "自定义提示词".to_owned(),
         allowed_tools: Some(vec![tool_names::READ_FILE.to_owned()]),
+        model: None,
+        max_model_calls: None,
     });
     let profile = registry.get(PROFILE_EXPLORE).expect("存在");
     assert_eq!(profile.description, "自定义探索类型");
@@ -170,6 +172,8 @@ fn effective_tools_remove_delegation_tools_at_depth_limit() {
             tool_names::SUBAGENT.to_owned(),
             tool_names::READ_FILE.to_owned(),
         ]),
+        model: None,
+        max_model_calls: Some(2),
     };
     assert_eq!(
         effective_allowed_tools(&custom, false, &all_tools),

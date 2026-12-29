@@ -4,6 +4,7 @@
 //! 时间戳统一表示 UTC Unix 毫秒。
 
 mod agent;
+mod catalog;
 mod config;
 mod cost;
 mod event;
@@ -18,6 +19,10 @@ pub use agent::{
     AgentListResult, AgentProfileDescriptor, AgentRunStep, MessageNode, MessageReasoningBlock,
     MessageReasoningKind, MessageRole, ModeCapabilityPack, ModeListResult, PluginDescriptor,
     ToolCallSpec,
+};
+pub use catalog::{
+    MemoryDeleteParams, MemoryDeleteResult, MemoryEntryDto, MemoryListParams, MemoryListResult,
+    PromptListResult, PromptPreviewParams, PromptPreviewResult, PromptTemplateDescriptor,
 };
 pub use config::{
     ConfigDefinitionDto, ConfigGetParams, ConfigHistoryEntryDto, ConfigHistoryParams,

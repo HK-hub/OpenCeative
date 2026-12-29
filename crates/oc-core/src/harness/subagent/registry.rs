@@ -43,6 +43,7 @@ impl SubagentRegistry {
             .map(|profile| SubagentProfileInfo {
                 name: profile.name.clone(),
                 description: profile.description.clone(),
+                model: profile.model.clone(),
             })
             .collect()
     }

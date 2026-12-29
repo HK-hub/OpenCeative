@@ -85,7 +85,7 @@ fn max_output_policy_escalates_then_continues_then_fails() {
 fn overload_policy_switches_model_only_after_threshold() {
     let policy = DefaultRecoveryPolicy;
     let settings = RecoverySettings {
-        fallback_model: Some("fallback".to_owned()),
+        fallback_models: vec!["fallback".to_owned()],
         overload_fallback_threshold: 3,
         ..RecoverySettings::default()
     };
@@ -111,6 +111,57 @@ fn overload_policy_switches_model_only_after_threshold() {
             model: "fallback".to_owned()
         }
     );
+}
+
+#[test]
+fn fallback_chain_advances_without_repeating_models() {
+    let policy = DefaultRecoveryPolicy;
+    let settings = RecoverySettings {
+        fallback_models: vec![
+            "primary".to_owned(),
+            "fallback-1".to_owned(),
+            "fallback-2".to_owned(),
+        ],
+        overload_fallback_threshold: 1,
+        ..RecoverySettings::default()
+    };
+    let mut state = RecoveryState::new("primary");
+    let first = policy.decide(RecoveryInput {
+        failure: FailureKind::Overloaded,
+        state: &state,
+        settings: &settings,
+        provider_attempts: 1,
+        finish_reason: None,
+    });
+    assert_eq!(
+        first.action,
+        RecoveryAction::SwitchModel {
+            model: "fallback-1".to_owned()
+        }
+    );
+    state.switch_model("fallback-1");
+    let second = policy.decide(RecoveryInput {
+        failure: FailureKind::Overloaded,
+        state: &state,
+        settings: &settings,
+        provider_attempts: 1,
+        finish_reason: None,
+    });
+    assert_eq!(
+        second.action,
+        RecoveryAction::SwitchModel {
+            model: "fallback-2".to_owned()
+        }
+    );
+    state.switch_model("fallback-2");
+    let exhausted = policy.decide(RecoveryInput {
+        failure: FailureKind::Overloaded,
+        state: &state,
+        settings: &settings,
+        provider_attempts: 1,
+        finish_reason: None,
+    });
+    assert_eq!(exhausted.action, RecoveryAction::Fail);
 }
 
 #[test]
@@ -164,7 +215,7 @@ fn disabled_recovery_fails_without_action() {
     let policy = DefaultRecoveryPolicy;
     let settings = RecoverySettings {
         enabled: false,
-        fallback_model: Some("fallback".to_owned()),
+        fallback_models: vec!["fallback".to_owned()],
         ..RecoverySettings::default()
     };
     let state = RecoveryState::new("primary");

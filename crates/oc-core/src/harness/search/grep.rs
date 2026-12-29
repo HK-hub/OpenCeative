@@ -12,7 +12,7 @@ use crate::harness::execution::CancelToken;
 
 use super::types::{GrepLine, GrepRequest, GrepResult, SearchError};
 use super::walker::{
-    build_overrides, metadata_error, searcher_builder, truncate_line, walk_builder,
+    build_overrides, build_types, metadata_error, searcher_builder, truncate_line, walk_builder,
 };
 
 #[derive(Default)]
@@ -97,6 +97,7 @@ pub(super) fn grep_sync(
     let metadata =
         std::fs::metadata(&request.root).map_err(|error| metadata_error(error, &request.root))?;
     let matcher = build_matcher(&request)?;
+    let types = build_types(request.file_type.as_deref())?;
     let overrides = resolve_overrides(&request, metadata.is_file())?;
     let limit = request.limit.max(1);
     let state = Arc::new(Mutex::new(GrepState::default()));
@@ -110,7 +111,7 @@ pub(super) fn grep_sync(
             &cancel,
         )?;
     } else if metadata.is_dir() {
-        search_directory(&request, &matcher, overrides, limit, &state, &cancel);
+        search_directory(&request, &matcher, overrides, types, limit, &state, &cancel);
     } else {
         return Err(SearchError::NotFileOrDir(
             request.root.to_string_lossy().into_owned(),
@@ -156,7 +157,8 @@ fn build_matcher(request: &GrepRequest) -> Result<RegexMatcher, SearchError> {
     let mut builder = RegexMatcherBuilder::new();
     builder
         .fixed_strings(request.literal)
-        .case_insensitive(!request.case_sensitive);
+        .case_insensitive(!request.case_sensitive)
+        .multi_line(request.multiline);
     builder
         .build(&request.pattern)
         .map_err(|error| SearchError::InvalidPattern(error.to_string()))
@@ -181,7 +183,7 @@ fn search_single_file(
     if overrides.is_some_and(|overrides| overrides.matched(&request.root, false).is_ignore()) {
         return Ok(());
     }
-    let mut searcher = searcher_builder(request.context).build();
+    let mut searcher = searcher_builder(request.context, request.multiline).build();
     let mut sink = GrepSink {
         path: display_path,
         state: Arc::clone(state),
@@ -196,6 +198,7 @@ fn search_directory(
     request: &GrepRequest,
     matcher: &RegexMatcher,
     overrides: Option<ignore::overrides::Override>,
+    types: Option<ignore::types::Types>,
     limit: usize,
     state: &Arc<Mutex<GrepState>>,
     cancel: &CancelToken,
@@ -204,12 +207,16 @@ fn search_directory(
     if let Some(overrides) = overrides {
         builder.overrides(overrides);
     }
+    if let Some(types) = types {
+        builder.types(types);
+    }
     let root = request.root.clone();
     let context = request.context;
+    let multiline = request.multiline;
     let walker_state = Arc::clone(state);
     let walker_cancel = cancel.clone();
     builder.build_parallel().run(|| {
-        let mut searcher = searcher_builder(context).build();
+        let mut searcher = searcher_builder(context, multiline).build();
         let matcher = matcher.clone();
         let root = root.clone();
         let state = Arc::clone(&walker_state);

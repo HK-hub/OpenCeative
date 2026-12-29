@@ -7,6 +7,7 @@ use std::path::Path;
 use grep_searcher::{BinaryDetection, SearcherBuilder};
 use ignore::WalkBuilder;
 use ignore::overrides::{Override, OverrideBuilder};
+use ignore::types::{Types, TypesBuilder};
 
 use super::types::SearchError;
 
@@ -28,12 +29,13 @@ pub(super) fn metadata_error(error: io::Error, root: &Path) -> SearchError {
     }
 }
 
-pub(super) fn searcher_builder(context: usize) -> SearcherBuilder {
+pub(super) fn searcher_builder(context: usize, multiline: bool) -> SearcherBuilder {
     let mut builder = SearcherBuilder::new();
     builder
         .line_number(true)
         .before_context(context)
         .after_context(context)
+        .multi_line(multiline)
         .binary_detection(BinaryDetection::quit(BINARY_SENTINEL));
     builder
 }
@@ -68,6 +70,19 @@ pub(super) fn build_overrides(root: &Path, pattern: &str) -> Result<Override, Se
     builder
         .build()
         .map_err(|error| SearchError::InvalidGlob(error.to_string()))
+}
+
+pub(super) fn build_types(file_type: Option<&str>) -> Result<Option<Types>, SearchError> {
+    let Some(name) = file_type.map(str::trim).filter(|name| !name.is_empty()) else {
+        return Ok(None);
+    };
+    let mut builder = TypesBuilder::new();
+    builder.add_defaults();
+    builder.select(name);
+    builder
+        .build()
+        .map(Some)
+        .map_err(|error| SearchError::InvalidFileType(format!("{name}：{error}")))
 }
 
 pub(super) fn truncate_line(line: &str) -> String {

@@ -31,8 +31,8 @@ use super::constants::{
     DEFAULT_MAX_PARALLEL_TOOL_CALLS, DEFAULT_MAX_TOOL_OUTPUT_CHARS, DEFAULT_MODEL_ID,
     DEFAULT_RESERVE_TOKENS, DEFAULT_STOP_HOOK_BLOCK_CAP, DEFAULT_WEB_FETCH_MAX_BYTES,
     DEFAULT_WEB_FETCH_MAX_CHARS, DEFAULT_WEB_FETCH_MAX_REDIRECTS, DEFAULT_WEB_FETCH_TIMEOUT_MS,
-    DEFAULT_WEB_FETCH_USER_AGENT, MAX_PARALLEL_TOOL_CALLS, MAX_STOP_HOOK_BLOCK_CAP,
-    MAX_WEB_FETCH_REDIRECTS, MAX_WEB_FETCH_USER_AGENT_LENGTH,
+    DEFAULT_WEB_FETCH_USER_AGENT, MAX_COMPACTION_MODEL_CHARS, MAX_PARALLEL_TOOL_CALLS,
+    MAX_STOP_HOOK_BLOCK_CAP, MAX_WEB_FETCH_REDIRECTS, MAX_WEB_FETCH_USER_AGENT_LENGTH,
 };
 use super::error::HarnessSettingsError;
 
@@ -77,6 +77,8 @@ pub struct HarnessSettings {
     pub keep_recent_tokens: u64,
     /// 生成压缩摘要时传给模型的最大字符数。
     pub max_compaction_input_chars: usize,
+    /// 压缩摘要专用模型；`None` 表示复用当前 turn 模型。
+    pub compaction_model: Option<String>,
     /// 是否启用 Prompt Cache 前缀策略与缓存 usage 统计。
     pub prompt_cache_enabled: bool,
     /// 是否在模型请求前调用 Provider 精确 token 计数。
@@ -147,6 +149,7 @@ impl Default for HarnessSettings {
             reserve_tokens: DEFAULT_RESERVE_TOKENS,
             keep_recent_tokens: DEFAULT_KEEP_RECENT_TOKENS,
             max_compaction_input_chars: DEFAULT_MAX_COMPACTION_INPUT_CHARS,
+            compaction_model: None,
             prompt_cache_enabled: true,
             exact_token_counting: false,
             parallel_tool_calls: true,
@@ -263,6 +266,14 @@ impl HarnessSettings {
         }
         if self.max_compaction_input_chars == 0 {
             return Err(HarnessSettingsError::ZeroCompactionInputLimit);
+        }
+        if let Some(model) = &self.compaction_model
+            && (model.trim().is_empty()
+                || model.trim() != model
+                || model.chars().count() > MAX_COMPACTION_MODEL_CHARS
+                || model.chars().any(char::is_control))
+        {
+            return Err(HarnessSettingsError::InvalidCompactionModel);
         }
         Ok(())
     }

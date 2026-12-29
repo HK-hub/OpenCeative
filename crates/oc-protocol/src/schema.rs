@@ -11,9 +11,11 @@ use crate::{
     ControllerClaimParams, ControllerClaimResult, ControllerMutationResult,
     ControllerReleaseParams, ControllerTransferParams, CreateSessionParams, Event,
     EventDesyncNotice, EventNotification, EventSubscribeParams, EventSubscribeResult, HealthResult,
-    InitializeParams, InitializeResult, ListEventsParams, ListEventsResult, MessageNode,
+    InitializeParams, InitializeResult, ListEventsParams, ListEventsResult, MemoryDeleteParams,
+    MemoryDeleteResult, MemoryEntryDto, MemoryListParams, MemoryListResult, MessageNode,
     ModeCapabilityPack, ModeListResult, ModelCostSummaryDto, PluginDescriptor, Project,
-    ProjectAddParams, ProjectListResult, RpcNotification, RpcRequest, RpcResponse,
+    ProjectAddParams, ProjectListResult, PromptListResult, PromptPreviewParams,
+    PromptPreviewResult, PromptTemplateDescriptor, RpcNotification, RpcRequest, RpcResponse,
     RuntimeCostParams, RuntimeCostResult, Session, SessionCompactParams, SessionCompactResult,
     SessionCreateResult, SessionIdParams, SessionListResult, SessionSummary, SessionSummaryResult,
     TodoItem, TodoListResult, TodoStatus, ToolCall, ToolTicket, TurnCancelParams, TurnCancelResult,
@@ -128,6 +130,24 @@ pub struct ProtocolSchema {
     pub todo_item: TodoItem,
     /// `todo.list` 返回结果。
     pub todo_list_result: TodoListResult,
+    /// 系统提示词模板描述。
+    pub prompt_template_descriptor: PromptTemplateDescriptor,
+    /// `prompt.list` 返回结果。
+    pub prompt_list_result: PromptListResult,
+    /// `prompt.preview` 请求参数。
+    pub prompt_preview_params: PromptPreviewParams,
+    /// `prompt.preview` 返回结果。
+    pub prompt_preview_result: PromptPreviewResult,
+    /// 记忆条目 DTO。
+    pub memory_entry: MemoryEntryDto,
+    /// `memory.list` 请求参数。
+    pub memory_list_params: MemoryListParams,
+    /// `memory.list` 返回结果。
+    pub memory_list_result: MemoryListResult,
+    /// `memory.delete` 请求参数。
+    pub memory_delete_params: MemoryDeleteParams,
+    /// `memory.delete` 返回结果。
+    pub memory_delete_result: MemoryDeleteResult,
     /// `config.list` 请求参数。
     pub config_list_params: ConfigListParams,
     /// 配置定义 DTO。

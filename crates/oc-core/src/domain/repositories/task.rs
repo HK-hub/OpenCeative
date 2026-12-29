@@ -22,6 +22,8 @@ pub trait TaskRepository: Send + Sync {
     ) -> RepoFuture<'_, Result<Option<TaskItem>, StoreError>>;
     /// 列出会话全部任务（按创建顺序）。
     fn list(&self, session_id: &str) -> RepoFuture<'_, Result<Vec<TaskItem>, StoreError>>;
+    /// 删除会话内的一条任务；不存在返回 `false`，仍被依赖时拒绝。
+    fn delete(&self, session_id: &str, id: &str) -> RepoFuture<'_, Result<bool, StoreError>>;
     /// 原子认领指定任务或扫描下一个可认领任务（事务内校验 owner/依赖/单活跃任务）。
     fn claim(
         &self,

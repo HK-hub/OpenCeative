@@ -50,6 +50,12 @@ pub trait BackgroundTaskManager: Send + Sync {
         offset: u64,
         wait_ms: u64,
     ) -> BackgroundFuture<'_, Result<Option<BackgroundOutput>, BackgroundError>>;
+    /// 等待任务进入终态或超时；任务不存在返回 `None`。
+    fn wait_terminal(
+        &self,
+        id: &str,
+        wait_ms: u64,
+    ) -> BackgroundFuture<'_, Result<Option<BackgroundTaskSnapshot>, BackgroundError>>;
     /// 终止任务；返回是否找到并发出终止信号（已终态或已请求终止返回 false）。
     fn kill(&self, id: &str) -> bool;
     /// 将上次进程遗留的 `running` 任务标记为 `interrupted`，返回受影响数量。

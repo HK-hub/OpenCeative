@@ -256,9 +256,9 @@ pub use tool_executor::{
 };
 pub use tool_schema::{JsonSchemaValidator, ToolSchemaValidator};
 pub use tools::{
-    BuiltinToolDeps, DirEntryInfo, InMemoryToolRegistry, PathKind, StdWorkspaceFs, Tool,
-    ToolCapabilities, ToolContext, ToolError, ToolFuture, ToolOutput, ToolRegistry, ToolSpec,
-    WorkspaceFs, register_mcp_resource_tools,
+    BackgroundWaitTool, BuiltinToolDeps, DirEntryInfo, InMemoryToolRegistry, PathKind,
+    StdWorkspaceFs, TaskDeleteTool, Tool, ToolCapabilities, ToolContext, ToolError, ToolFuture,
+    ToolOutput, ToolRegistry, ToolSpec, WorkspaceFs, register_mcp_resource_tools,
 };
 pub use web::{
     BraveSearchProvider, CompositeWebSearchBackend, DuckDuckGoSearchProvider, ExaSearchProvider,

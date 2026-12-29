@@ -13,6 +13,18 @@ use super::support::{check_cancelled, parse_arguments, resolve_workspace_path};
 #[derive(Debug, Deserialize)]
 struct EditFileArgs {
     path: String,
+    #[serde(default)]
+    old_string: Option<String>,
+    #[serde(default)]
+    new_string: Option<String>,
+    #[serde(default)]
+    replace_all: bool,
+    #[serde(default)]
+    edits: Option<Vec<EditOperation>>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct EditOperation {
     old_string: String,
     new_string: String,
     #[serde(default)]
@@ -47,9 +59,23 @@ impl Tool for EditFileTool {
                 "path": {"type": "string", "description": "目标文件路径"},
                 "old_string": {"type": "string", "description": "要替换的精确文本"},
                 "new_string": {"type": "string", "description": "替换后的文本"},
-                "replace_all": {"type": "boolean", "description": "是否替换全部匹配，默认 false"}
+                "replace_all": {"type": "boolean", "description": "是否替换全部匹配，默认 false"},
+                "edits": {
+                    "type": "array",
+                    "description": "可选多编辑列表；与 old_string/new_string 互斥，全部成功才原子写入",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "old_string": {"type": "string"},
+                            "new_string": {"type": "string"},
+                            "replace_all": {"type": "boolean"}
+                        },
+                        "required": ["old_string", "new_string"],
+                        "additionalProperties": false
+                    }
+                }
             },
-            "required": ["path", "old_string", "new_string"],
+            "required": ["path"],
             "additionalProperties": false
         })
     }
@@ -66,11 +92,7 @@ impl Tool for EditFileTool {
         Box::pin(async move {
             check_cancelled(&context.cancel)?;
             let args: EditFileArgs = parse_arguments(arguments)?;
-            if args.old_string.is_empty() {
-                return Err(ToolError::InvalidArguments(
-                    "old_string 不能为空".to_owned(),
-                ));
-            }
+            let operations = normalize_operations(&args)?;
             let path = resolve_workspace_path(&context.cwd, &args.path)?;
             if self.fs.kind(&path)? == PathKind::Directory {
                 return Err(ToolError::IsDirectory(args.path));
@@ -78,30 +100,69 @@ impl Tool for EditFileTool {
             let bytes = self.fs.read_all(&path)?;
             let content = String::from_utf8(bytes)
                 .map_err(|error| ToolError::Io(format!("文件不是合法 UTF-8：{error}")))?;
-            let matches = content.matches(&args.old_string).count();
-            if matches == 0 {
-                return Err(ToolError::InvalidArguments(format!(
-                    "文件中未找到待替换文本：{}",
-                    args.path
-                )));
-            }
-            if matches > 1 && !args.replace_all {
-                return Err(ToolError::InvalidArguments(format!(
-                    "待替换文本在文件中出现 {matches} 次，请提供更多上下文或设置 replace_all=true：{}",
-                    args.path
-                )));
-            }
-            let updated = if args.replace_all {
-                content.replace(&args.old_string, &args.new_string)
-            } else {
-                content.replacen(&args.old_string, &args.new_string, 1)
-            };
-            self.fs.write(&path, updated.as_bytes())?;
-            let replaced = if args.replace_all { matches } else { 1 };
+            let (updated, replaced) = apply_operations(content, &args.path, &operations)?;
+            self.fs.write_atomic(&path, updated.as_bytes())?;
             Ok(ToolOutput {
                 content: format!("已替换 {replaced} 处文本：{}", args.path),
                 is_error: false,
             })
         })
     }
+}
+
+fn normalize_operations(args: &EditFileArgs) -> Result<Vec<EditOperation>, ToolError> {
+    let has_single = args.old_string.is_some() || args.new_string.is_some();
+    let has_batch = args.edits.is_some();
+    if has_single == has_batch {
+        return Err(ToolError::InvalidArguments(
+            "必须且只能提供 edits 数组或 old_string/new_string 之一".to_owned(),
+        ));
+    }
+    if let Some(edits) = &args.edits {
+        if edits.is_empty() {
+            return Err(ToolError::InvalidArguments("edits 不能为空".to_owned()));
+        }
+        return Ok(edits.clone());
+    }
+    Ok(vec![EditOperation {
+        old_string: args.old_string.clone().unwrap_or_default(),
+        new_string: args.new_string.clone().unwrap_or_default(),
+        replace_all: args.replace_all,
+    }])
+}
+
+fn apply_operations(
+    mut content: String,
+    path: &str,
+    operations: &[EditOperation],
+) -> Result<(String, usize), ToolError> {
+    let mut total = 0usize;
+    for (index, operation) in operations.iter().enumerate() {
+        if operation.old_string.is_empty() {
+            return Err(ToolError::InvalidArguments(format!(
+                "第 {} 个编辑的 old_string 不能为空",
+                index + 1
+            )));
+        }
+        let matches = content.matches(&operation.old_string).count();
+        if matches == 0 {
+            return Err(ToolError::InvalidArguments(format!(
+                "第 {} 个编辑未找到待替换文本：{path}",
+                index + 1
+            )));
+        }
+        if matches > 1 && !operation.replace_all {
+            return Err(ToolError::InvalidArguments(format!(
+                "第 {} 个编辑待替换文本出现 {matches} 次，请提供更多上下文或设置 replace_all=true：{path}",
+                index + 1
+            )));
+        }
+        content = if operation.replace_all {
+            content.replace(&operation.old_string, &operation.new_string)
+        } else {
+            content.replacen(&operation.old_string, &operation.new_string, 1)
+        };
+        total = total.saturating_add(if operation.replace_all { matches } else { 1 });
+    }
+    Ok((content, total))
 }

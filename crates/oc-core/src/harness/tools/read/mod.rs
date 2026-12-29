@@ -10,9 +10,19 @@ use super::contract::{Tool, ToolContext, ToolError, ToolFuture, ToolOutput};
 use super::fs::{PathKind, WorkspaceFs};
 use super::support::{TRUNCATED_SUFFIX, check_cancelled, parse_arguments, resolve_workspace_path};
 
+const DEFAULT_START_LINE: u64 = 1;
+const MAX_READ_LINE_SPAN: u64 = 2_000;
+const LINE_NUMBER_SEPARATOR: &str = "\t";
+
 #[derive(Debug, Deserialize)]
 struct ReadFileArgs {
     path: String,
+    #[serde(default)]
+    start_line: Option<u64>,
+    #[serde(default)]
+    end_line: Option<u64>,
+    #[serde(default)]
+    line_numbers: Option<bool>,
 }
 
 /// 读取工作区文件工具。
@@ -40,7 +50,10 @@ impl Tool for ReadFileTool {
         json!({
             "type": "object",
             "properties": {
-                "path": {"type": "string", "description": "相对或工作区内绝对路径"}
+                "path": {"type": "string", "description": "相对或工作区内绝对路径"},
+                "start_line": {"type": "integer", "minimum": 1, "description": "可选起始行号（从 1 开始）"},
+                "end_line": {"type": "integer", "minimum": 1, "description": "可选结束行号（包含）"},
+                "line_numbers": {"type": "boolean", "description": "是否输出行号，默认 false"}
             },
             "required": ["path"],
             "additionalProperties": false
@@ -70,10 +83,67 @@ impl Tool for ReadFileTool {
             if truncated {
                 content.push_str(TRUNCATED_SUFFIX);
             }
+            if args.start_line.is_some()
+                || args.end_line.is_some()
+                || args.line_numbers.unwrap_or(false)
+            {
+                let numbered = args
+                    .line_numbers
+                    .unwrap_or(args.start_line.is_some() || args.end_line.is_some());
+                content = format_lines(&content, args.start_line, args.end_line, numbered)?;
+            }
             Ok(ToolOutput {
                 content,
                 is_error: false,
             })
         })
     }
+}
+
+fn format_lines(
+    content: &str,
+    start_line: Option<u64>,
+    end_line: Option<u64>,
+    numbered: bool,
+) -> Result<String, ToolError> {
+    let lines: Vec<&str> = content.lines().collect();
+    let total = u64::try_from(lines.len()).unwrap_or(u64::MAX);
+    let start = start_line.unwrap_or(DEFAULT_START_LINE);
+    if start == 0 {
+        return Err(ToolError::InvalidArguments(
+            "start_line 必须大于等于 1".to_owned(),
+        ));
+    }
+    let end = match end_line {
+        Some(end) if end < start => {
+            return Err(ToolError::InvalidArguments(
+                "end_line 必须大于等于 start_line".to_owned(),
+            ));
+        }
+        Some(end) => end.min(total),
+        None => total,
+    };
+    if end.saturating_sub(start).saturating_add(1) > MAX_READ_LINE_SPAN {
+        return Err(ToolError::InvalidArguments(format!(
+            "单次读取行数不能超过 {MAX_READ_LINE_SPAN}"
+        )));
+    }
+    if start > total || total == 0 {
+        return Ok(String::new());
+    }
+    let start_index = usize::try_from(start - 1).unwrap_or(usize::MAX);
+    let end_index = usize::try_from(end).unwrap_or(lines.len()).min(lines.len());
+    let selected = &lines[start_index..end_index];
+    if !numbered {
+        return Ok(selected.join("\n"));
+    }
+    let mut output = String::new();
+    for (offset, line) in selected.iter().enumerate() {
+        let line_number = start.saturating_add(u64::try_from(offset).unwrap_or(0));
+        output.push_str(&format!("{line_number:>6}{LINE_NUMBER_SEPARATOR}{line}"));
+        if offset + 1 < selected.len() {
+            output.push('\n');
+        }
+    }
+    Ok(output)
 }

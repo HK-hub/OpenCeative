@@ -6,9 +6,9 @@ use super::super::contract::ToolError;
 
 pub(crate) fn map_search_error(error: SearchError, raw_path: &str) -> ToolError {
     match error {
-        SearchError::InvalidPattern(message) | SearchError::InvalidGlob(message) => {
-            ToolError::InvalidArguments(message)
-        }
+        SearchError::InvalidPattern(message)
+        | SearchError::InvalidGlob(message)
+        | SearchError::InvalidFileType(message) => ToolError::InvalidArguments(message),
         SearchError::NotFound(_) | SearchError::NotFileOrDir(_) => {
             ToolError::NotAFile(raw_path.to_owned())
         }

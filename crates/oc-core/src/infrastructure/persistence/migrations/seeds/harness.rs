@@ -8,8 +8,8 @@ use crate::config_system::{
     KEY_EXECUTION_SANDBOX_CONTAINER_IMAGE, KEY_EXECUTION_SANDBOX_CONTAINER_RUNTIME,
     KEY_EXECUTION_SANDBOX_EXTRA_WRITABLE_PATHS, KEY_EXECUTION_SANDBOX_FILESYSTEM,
     KEY_EXECUTION_SANDBOX_HELPER_PATH, KEY_EXECUTION_SANDBOX_NETWORK, KEY_HARNESS_AUTO_COMPACT,
-    KEY_HARNESS_CONTEXT_WINDOW_TOKENS, KEY_HARNESS_DEFAULT_MODEL, KEY_HARNESS_EXACT_TOKEN_COUNTING,
-    KEY_HARNESS_IDENTITY_PROMPT, KEY_HARNESS_KEEP_RECENT_TOKENS,
+    KEY_HARNESS_COMPACTION_MODEL, KEY_HARNESS_CONTEXT_WINDOW_TOKENS, KEY_HARNESS_DEFAULT_MODEL,
+    KEY_HARNESS_EXACT_TOKEN_COUNTING, KEY_HARNESS_IDENTITY_PROMPT, KEY_HARNESS_KEEP_RECENT_TOKENS,
     KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS, KEY_HARNESS_MAX_PARALLEL_TOOL_CALLS,
     KEY_HARNESS_PARALLEL_TOOL_CALLS, KEY_HARNESS_PROMPT_CACHE_ENABLED, KEY_HARNESS_PROMPT_TEMPLATE,
     KEY_HARNESS_RESERVE_TOKENS, KEY_HARNESS_STOP_HOOK_BLOCK_CAP,
@@ -19,7 +19,7 @@ pub(super) fn seeds() -> Vec<SeedConfig> {
     SEEDS.to_vec()
 }
 
-const SEEDS: [SeedConfig; 27] = [
+const SEEDS: [SeedConfig; 28] = [
     SeedConfig {
         key: KEY_EXECUTION_ENVIRONMENT,
         category: "execution",
@@ -238,6 +238,16 @@ const SEEDS: [SeedConfig; 27] = [
         default_value_json: "65536",
         description: "生成压缩摘要时传给模型的最大字符数",
         constraints_json: r#"{"min":1}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_HARNESS_COMPACTION_MODEL,
+        category: "harness",
+        tags_json: r#"["context","compaction","model"]"#,
+        value_type: "string",
+        default_value_json: r#""""#,
+        description: "压缩摘要专用模型标识；为空时复用当前 turn 模型",
+        constraints_json: "{}",
         is_secret_ref: false,
     },
     SeedConfig {

@@ -33,6 +33,8 @@ struct SubagentArgs {
     subagent_type: Option<String>,
     #[serde(default)]
     run_in_background: bool,
+    #[serde(default)]
+    fork_context: bool,
 }
 
 /// 子代理委派工具。
@@ -79,6 +81,10 @@ impl SubagentTool {
                 "run_in_background": {
                     "type": "boolean",
                     "description": "true 立即返回 session_id 并在后台运行，完成后自动通知父会话；默认 false 同步等待最终结论"
+                },
+                "fork_context": {
+                    "type": "boolean",
+                    "description": "true 时复制父会话已有消息到子会话作为上下文；默认 false（自包含 prompt）"
                 }
             },
             "required": ["description", "prompt"],
@@ -135,6 +141,7 @@ impl Tool for SubagentTool {
                     .subagent_type
                     .unwrap_or_else(|| DEFAULT_SUBAGENT_TYPE.to_owned()),
                 run_in_background: args.run_in_background,
+                fork_context: args.fork_context,
             };
             let launch = self
                 .manager

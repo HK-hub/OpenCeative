@@ -91,6 +91,9 @@ impl DefaultSubagentManager {
             .sessions
             .create_subagent_session(&parent.id, title)
             .await?;
+        if request.fork_context {
+            fork_parent_messages(&self.runtime, &parent.id, &child.id).await?;
+        }
         let can_delegate = depth < max_depth;
         Ok(PreparedSpawn {
             parent,
@@ -112,7 +115,7 @@ impl DefaultSubagentManager {
 
     fn build_loop_for(&self, prepared: &PreparedSpawn) -> Arc<dyn AgentLoop> {
         let current = self.settings.snapshot();
-        let settings = child_settings_provider(Arc::clone(&self.settings));
+        let settings = child_settings_provider(Arc::clone(&self.settings), &prepared.profile);
         let prompt = render_prompt(
             &prepared.profile,
             &prepared.child.cwd,
@@ -251,6 +254,38 @@ impl DefaultSubagentManager {
             model_calls: outcome.model_calls,
         })
     }
+}
+
+const MAX_FORK_CONTEXT_MESSAGES: usize = 200;
+
+async fn fork_parent_messages(
+    runtime: &SubagentRuntime,
+    parent_session_id: &str,
+    child_session_id: &str,
+) -> Result<(), SubagentError> {
+    let mut messages = runtime
+        .repositories
+        .messages
+        .list_messages(parent_session_id)
+        .await?;
+    if messages.len() > MAX_FORK_CONTEXT_MESSAGES {
+        messages = messages.split_off(messages.len() - MAX_FORK_CONTEXT_MESSAGES);
+    }
+    for message in messages {
+        runtime
+            .repositories
+            .messages
+            .append_message(crate::domain::models::MessageDraft {
+                session_id: child_session_id.to_owned(),
+                role: message.role,
+                content: message.content,
+                reasoning: message.reasoning,
+                tool_calls: message.tool_calls,
+                tool_call_id: message.tool_call_id,
+            })
+            .await?;
+    }
+    Ok(())
 }
 
 impl SubagentManager for DefaultSubagentManager {

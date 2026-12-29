@@ -1246,6 +1246,153 @@
       ],
       "type": "object"
     },
+    "MemoryDeleteParams": {
+      "description": "`memory.delete` 请求参数。",
+      "properties": {
+        "id": {
+          "description": "记忆标识。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "MemoryDeleteResult": {
+      "description": "`memory.delete` 返回结果。",
+      "properties": {
+        "deleted": {
+          "description": "是否实际删除。",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "deleted"
+      ],
+      "type": "object"
+    },
+    "MemoryEntryDto": {
+      "description": "记忆条目 DTO。",
+      "properties": {
+        "content": {
+          "description": "记忆正文。",
+          "type": "string"
+        },
+        "id": {
+          "description": "记忆标识。",
+          "type": "string"
+        },
+        "importance": {
+          "description": "重要性（1..=5）。",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "description": "记忆类型。",
+          "type": "string"
+        },
+        "pinned": {
+          "description": "是否固定召回。",
+          "type": "boolean"
+        },
+        "scope": {
+          "description": "作用域（user/project/session）。",
+          "type": "string"
+        },
+        "scope_id": {
+          "description": "作用域标识。",
+          "type": "string"
+        },
+        "trust": {
+          "description": "可信度。",
+          "type": "string"
+        },
+        "updated_at_ms": {
+          "description": "最近更新时间，UTC Unix 毫秒。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "use_count": {
+          "description": "召回次数。",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "scope",
+        "scope_id",
+        "kind",
+        "content",
+        "importance",
+        "pinned",
+        "trust",
+        "use_count",
+        "updated_at_ms"
+      ],
+      "type": "object"
+    },
+    "MemoryListParams": {
+      "description": "`memory.list` 请求参数。",
+      "properties": {
+        "kind": {
+          "default": null,
+          "description": "可选类型过滤。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "limit": {
+          "default": null,
+          "description": "可选返回条数上限。",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "scope": {
+          "default": null,
+          "description": "可选作用域过滤。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scope_id": {
+          "default": null,
+          "description": "可选作用域标识过滤。",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "MemoryListResult": {
+      "description": "`memory.list` 返回结果。",
+      "properties": {
+        "entries": {
+          "description": "记忆条目列表。",
+          "items": {
+            "$ref": "#/$defs/MemoryEntryDto"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "entries"
+      ],
+      "type": "object"
+    },
     "MessageNode": {
       "description": "持久化的会话消息节点。",
       "properties": {
@@ -1583,6 +1730,89 @@
       },
       "required": [
         "projects"
+      ],
+      "type": "object"
+    },
+    "PromptListResult": {
+      "description": "`prompt.list` 返回结果。",
+      "properties": {
+        "templates": {
+          "description": "按标识排序的模板列表。",
+          "items": {
+            "$ref": "#/$defs/PromptTemplateDescriptor"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "templates"
+      ],
+      "type": "object"
+    },
+    "PromptPreviewParams": {
+      "description": "`prompt.preview` 请求参数。",
+      "properties": {
+        "identity": {
+          "default": null,
+          "description": "用户身份/偏好提示词。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "template_id": {
+          "description": "模板标识。",
+          "type": "string"
+        },
+        "workspace": {
+          "description": "渲染用工作区路径。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "template_id",
+        "workspace"
+      ],
+      "type": "object"
+    },
+    "PromptPreviewResult": {
+      "description": "`prompt.preview` 返回结果。",
+      "properties": {
+        "rendered": {
+          "description": "渲染后的完整系统提示词。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "rendered"
+      ],
+      "type": "object"
+    },
+    "PromptTemplateDescriptor": {
+      "description": "Prompt 模板目录条目。",
+      "properties": {
+        "category": {
+          "description": "分类（code/design/work/general）。",
+          "type": "string"
+        },
+        "description": {
+          "description": "用途说明。",
+          "type": "string"
+        },
+        "id": {
+          "description": "模板稳定标识。",
+          "type": "string"
+        },
+        "name": {
+          "description": "展示名称。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "description",
+        "category"
       ],
       "type": "object"
     },
@@ -2715,6 +2945,26 @@
       "$ref": "#/$defs/ListEventsResult",
       "description": "`event.list` 返回结果。"
     },
+    "memory_delete_params": {
+      "$ref": "#/$defs/MemoryDeleteParams",
+      "description": "`memory.delete` 请求参数。"
+    },
+    "memory_delete_result": {
+      "$ref": "#/$defs/MemoryDeleteResult",
+      "description": "`memory.delete` 返回结果。"
+    },
+    "memory_entry": {
+      "$ref": "#/$defs/MemoryEntryDto",
+      "description": "记忆条目 DTO。"
+    },
+    "memory_list_params": {
+      "$ref": "#/$defs/MemoryListParams",
+      "description": "`memory.list` 请求参数。"
+    },
+    "memory_list_result": {
+      "$ref": "#/$defs/MemoryListResult",
+      "description": "`memory.list` 返回结果。"
+    },
     "message_node": {
       "$ref": "#/$defs/MessageNode",
       "description": "会话消息节点。"
@@ -2746,6 +2996,22 @@
     "project_list_result": {
       "$ref": "#/$defs/ProjectListResult",
       "description": "`project.list` 返回结果。"
+    },
+    "prompt_list_result": {
+      "$ref": "#/$defs/PromptListResult",
+      "description": "`prompt.list` 返回结果。"
+    },
+    "prompt_preview_params": {
+      "$ref": "#/$defs/PromptPreviewParams",
+      "description": "`prompt.preview` 请求参数。"
+    },
+    "prompt_preview_result": {
+      "$ref": "#/$defs/PromptPreviewResult",
+      "description": "`prompt.preview` 返回结果。"
+    },
+    "prompt_template_descriptor": {
+      "$ref": "#/$defs/PromptTemplateDescriptor",
+      "description": "系统提示词模板描述。"
     },
     "rpc_notification": {
       "$ref": "#/$defs/RpcNotification",
@@ -2892,6 +3158,15 @@
     "todo_status",
     "todo_item",
     "todo_list_result",
+    "prompt_template_descriptor",
+    "prompt_list_result",
+    "prompt_preview_params",
+    "prompt_preview_result",
+    "memory_entry",
+    "memory_list_params",
+    "memory_list_result",
+    "memory_delete_params",
+    "memory_delete_result",
     "config_list_params",
     "config_definition",
     "config_list_result",

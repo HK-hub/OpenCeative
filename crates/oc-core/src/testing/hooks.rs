@@ -27,6 +27,8 @@ fn context(event: HookEvent) -> HookContext {
         HookEvent::Stop => {
             HookContext::stop(scope(), StopOutcome::Completed, Some("完成".into()), false)
         }
+        HookEvent::PreCompact => HookContext::compact_pre(scope(), "manual"),
+        HookEvent::PostCompact => HookContext::compact_post(scope(), "manual", "摘要"),
     }
 }
 
@@ -68,6 +70,8 @@ fn hooks_observe_every_event_without_blocking() {
         HookEvent::PreToolUse,
         HookEvent::PostToolUse,
         HookEvent::Stop,
+        HookEvent::PreCompact,
+        HookEvent::PostCompact,
     ] {
         assert!(registry.evaluate(&context(event)).is_continue());
     }
@@ -78,6 +82,8 @@ fn hooks_observe_every_event_without_blocking() {
             HookEvent::PreToolUse,
             HookEvent::PostToolUse,
             HookEvent::Stop,
+            HookEvent::PreCompact,
+            HookEvent::PostCompact,
         ]
     );
 }
@@ -132,6 +138,8 @@ fn audit_hook_counts_all_hook_events() {
         HookEvent::PreToolUse,
         HookEvent::PostToolUse,
         HookEvent::Stop,
+        HookEvent::PreCompact,
+        HookEvent::PostCompact,
     ] {
         assert!(registry.evaluate(&context(event)).is_continue());
     }
@@ -140,6 +148,8 @@ fn audit_hook_counts_all_hook_events() {
     assert_eq!(snapshot.counter_total("hook.tool.pre"), 1);
     assert_eq!(snapshot.counter_total("hook.tool.post"), 1);
     assert_eq!(snapshot.counter_total("hook.stop"), 1);
+    assert_eq!(snapshot.counter_total("hook.compact.pre"), 1);
+    assert_eq!(snapshot.counter_total("hook.compact.post"), 1);
 }
 
 #[test]

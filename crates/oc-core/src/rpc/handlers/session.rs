@@ -1,5 +1,6 @@
 //! 会话管理、列表与上下文压缩 RPC 处理器。
 
+use std::path::Path;
 use std::time::Instant;
 
 use oc_protocol::{
@@ -13,6 +14,7 @@ use crate::harness::HarnessError;
 use crate::harness::compaction::{
     CompactionOutcome, CompactionPolicy, CompactionReason, CompactionRequest,
 };
+use crate::harness::hooks::{HookContext, HookDecision, HookEvent, HookScope};
 use crate::harness::provider::CostRecordRequest;
 use crate::harness::settings::HarnessSettings;
 
@@ -167,15 +169,35 @@ impl CoreService {
         if let Some(allowed) = &resolved.allowed_tools {
             tools.retain(|definition| allowed.contains(&definition.name));
         }
-        let request = self.compaction_request(
-            params.session_id,
-            params.instructions,
-            &resolved.settings,
-            tools,
-        );
+        let hook_scope = HookScope::with_cwd(&session.id, "", "", Path::new(&session.cwd));
+        let instructions = match self.harness.hooks.evaluate(&HookContext::compact_pre(
+            hook_scope.clone(),
+            CompactionReason::Manual.as_str(),
+        )) {
+            HookDecision::Block { reason } => {
+                return harness_error_response(
+                    id,
+                    HarnessError::HookBlocked {
+                        event: HookEvent::PreCompact.as_str(),
+                        reason,
+                    },
+                );
+            }
+            HookDecision::Inject { context } => {
+                merge_instructions(params.instructions, Some(context))
+            }
+            HookDecision::Continue => params.instructions,
+        };
+        let request =
+            self.compaction_request(params.session_id, instructions, &resolved.settings, tools);
         let started = Instant::now();
         match self.harness.compaction.compact(request, cancel_rx).await {
             Ok(Some(outcome)) => {
+                let _ = self.harness.hooks.evaluate(&HookContext::compact_post(
+                    hook_scope,
+                    CompactionReason::Manual.as_str(),
+                    outcome.compaction.summary.clone(),
+                ));
                 let latency_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
                 if let Err(error) = self
                     .harness
@@ -216,12 +238,25 @@ impl CoreService {
             instructions,
             policy: CompactionPolicy {
                 system_prompt: settings.render_system_prompt(""),
-                model: settings.default_model.clone(),
+                model: settings
+                    .compaction_model
+                    .clone()
+                    .unwrap_or_else(|| settings.default_model.clone()),
                 keep_recent_tokens: settings.keep_recent_tokens,
                 max_input_chars: settings.max_compaction_input_chars,
                 tools,
             },
         }
+    }
+}
+
+fn merge_instructions(original: Option<String>, injected: Option<String>) -> Option<String> {
+    match (original, injected) {
+        (Some(original), Some(injected)) => {
+            Some(format!("{original}\n\nHook 压缩指引：\n{injected}"))
+        }
+        (None, Some(injected)) => Some(injected),
+        (original, None) => original,
     }
 }
 

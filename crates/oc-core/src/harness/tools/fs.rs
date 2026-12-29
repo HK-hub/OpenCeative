@@ -36,6 +36,10 @@ pub trait WorkspaceFs: Send + Sync {
     fn read_all(&self, path: &Path) -> Result<Vec<u8>, ToolError>;
     /// 递归创建父目录并写入完整内容。
     fn write(&self, path: &Path, content: &[u8]) -> Result<(), ToolError>;
+    /// 原子写入完整内容；默认退化为 [`Self::write`]，标准实现使用临时文件替换。
+    fn write_atomic(&self, path: &Path, content: &[u8]) -> Result<(), ToolError> {
+        self.write(path, content)
+    }
     /// 删除单个文件。
     fn remove_file(&self, path: &Path) -> Result<(), ToolError>;
     /// 移动或重命名文件。
@@ -83,6 +87,23 @@ impl WorkspaceFs for StdWorkspaceFs {
             fs::create_dir_all(parent).map_err(io_error)?;
         }
         fs::write(path, content).map_err(io_error)
+    }
+
+    fn write_atomic(&self, path: &Path, content: &[u8]) -> Result<(), ToolError> {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(io_error)?;
+        }
+        let file_name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let temporary = path.with_file_name(format!(".{file_name}.tmp-{}", uuid::Uuid::new_v4()));
+        fs::write(&temporary, content).map_err(io_error)?;
+        if let Err(error) = fs::rename(&temporary, path) {
+            let _ = fs::remove_file(&temporary);
+            return Err(io_error(error));
+        }
+        Ok(())
     }
 
     fn remove_file(&self, path: &Path) -> Result<(), ToolError> {

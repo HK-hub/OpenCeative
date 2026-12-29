@@ -75,16 +75,19 @@ fn decide_max_output_tokens(
 
 fn decide_overloaded(input: RecoveryInput<'_>, settings: &RecoverySettings) -> RecoveryDecision {
     let attempts = input.provider_attempts.max(1);
-    let fallback = settings.fallback_model.as_deref();
-    if attempts >= settings.overload_fallback_threshold
-        && !input.state.switched_model()
-        && fallback.is_some_and(|model| model != input.state.model())
-    {
+    if attempts < settings.overload_fallback_threshold {
+        return fail(input.failure);
+    }
+    let fallback = settings
+        .fallback_models
+        .iter()
+        .find(|model| model.as_str() != input.state.model() && !input.state.has_tried(model));
+    if let Some(model) = fallback {
         return decide(
             input.failure,
             RecoveryReason::OverloadFallback,
             RecoveryAction::SwitchModel {
-                model: fallback.unwrap_or_default().to_owned(),
+                model: model.clone(),
             },
         );
     }

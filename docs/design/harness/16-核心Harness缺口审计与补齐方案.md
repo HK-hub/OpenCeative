@@ -102,3 +102,8 @@
 - **WP-3 已完成**：`ProjectInstructionsLoader`（override 优先级、预算截断、路径标注、元数据缓存失效）、`EnvironmentContextProvider`（平台/shell/日期/Git 分支与限时脏状态）、`TodoFragment`、上下文预算、Compaction 提示词 v2 与 cassette 重录；每模型步重建保证压缩后恢复。
 - **WP-4 部分完成**：新增 `turn.submit`、`event.subscribe`、`event.desync`、IPC 读写分离与有界 outbound 队列、`LocalClient` 多路复用与通知广播；单连接 submit→event→approval→completed 与 submit→cancel 测试通过。`turn.start` 保留同步便捷路径；模型/工具 token 级 delta 事件列入 P1。
 - **WP-5 部分完成**：`session_todos` 表 + `SessionTodoRepository` + `todo.updated` 事件 + `todo.list` RPC + `todo_write` 状态化与上下文注入；Skill frontmatter 扩展字段映射与披露；`permission.mode`/`permission.rules`（配置总数 136）与动态 `PermissionPolicyEvaluator`；子代理审批通过 `SessionApprovalProxy` 冒泡父会话。命令 Hook 配置、审批记忆/规则写入、Skill 工具强制约束列入 P1。
+
+## 8. P1 实施记录（2026-12-29）
+
+- **已落地**：`read_file` 行范围/行号；`grep` output_mode/multiline/type/head_limit；`edit_file` 多编辑 + 原子写；压缩结构化摘要、工具结果清理、`harness.compaction_model`、Pre/PostCompact Hook；`prompt.list`/`prompt.preview` 与 `memory.list`/`memory.delete` RPC；子代理 `fork_context` 与 Profile `model`/`max_model_calls`；错误恢复多模型 fallback 链；`task_delete` 与 `task_list.status`；后台 `wait_terminal` + `background_wait`（配置 137、工具 49）。
+- **仍未落地**：Provider 多模态/动态模型目录/provider-native search；Memory 语义/向量检索与自动提炼；Team worker 重启恢复/ReviewGate；Worktree merge/PR 与子代理 worktree 隔离；MCP OAuth/sampling/elicitation/Tasks/ACP；命令 Hook 配置化与审批永久规则。详见 `docs/research/20261229-harness-p1-upgrade.md`。

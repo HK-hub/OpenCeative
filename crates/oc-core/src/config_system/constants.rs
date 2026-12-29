@@ -34,6 +34,8 @@ pub const KEY_HARNESS_RESERVE_TOKENS: &str = "harness.reserve_tokens";
 pub const KEY_HARNESS_KEEP_RECENT_TOKENS: &str = "harness.keep_recent_tokens";
 /// 配置键：压缩摘要输入最大字符数。
 pub const KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS: &str = "harness.max_compaction_input_chars";
+/// 配置键：压缩摘要专用模型；为空时使用当前 turn 模型。
+pub const KEY_HARNESS_COMPACTION_MODEL: &str = "harness.compaction_model";
 /// 配置键：是否启用 Prompt Cache 前缀策略。
 pub const KEY_HARNESS_PROMPT_CACHE_ENABLED: &str = "harness.prompt_cache_enabled";
 /// 配置键：是否在请求前调用 Provider 精确 token 计数。
@@ -261,7 +263,8 @@ pub const KEY_RECOVERY_MAX_OUTPUT_CONTINUATIONS: &str = "recovery.max_output_con
 /// 配置键：529 过载触发 fallback 的尝试阈值。
 pub const KEY_RECOVERY_OVERLOAD_FALLBACK_THRESHOLD: &str = "recovery.overload_fallback_threshold";
 /// 配置键：fallback 模型标识（空表示未配置）。
-pub const KEY_RECOVERY_FALLBACK_MODEL: &str = "recovery.fallback_model";
+/// 配置键：过载 fallback 模型列表（按顺序尝试）。
+pub const KEY_RECOVERY_FALLBACK_MODELS: &str = "recovery.fallback_models";
 /// 配置键：同一工具参数连续失败阈值。
 pub const KEY_RECOVERY_TOOL_FAILURE_THRESHOLD: &str = "recovery.tool_failure_threshold";
 /// 配置键：流中断恢复次数。
