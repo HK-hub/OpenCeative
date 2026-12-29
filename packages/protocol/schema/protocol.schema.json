@@ -918,6 +918,11 @@
           "type": "string"
         },
         {
+          "const": "recovery_attempted",
+          "description": "Harness 已执行一次错误恢复动作。",
+          "type": "string"
+        },
+        {
           "const": "subagent_started",
           "description": "已创建并启动一个子代理会话。",
           "type": "string"

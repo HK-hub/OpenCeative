@@ -248,5 +248,24 @@ pub const KEY_OUTBOX_RETRY_BASE_DELAY_MS: &str = "outbox.retry_base_delay_ms";
 /// 配置键：Outbox 重试最大退避（毫秒）。
 pub const KEY_OUTBOX_RETRY_MAX_DELAY_MS: &str = "outbox.retry_max_delay_ms";
 
+/// 配置键：是否启用 Harness 级错误恢复。
+pub const KEY_RECOVERY_ENABLED: &str = "recovery.enabled";
+/// 配置键：输出截断首次升级的 token 上限。
+pub const KEY_RECOVERY_ESCALATED_MAX_OUTPUT_TOKENS: &str = "recovery.escalated_max_output_tokens";
+/// 配置键：输出截断续写次数。
+pub const KEY_RECOVERY_MAX_OUTPUT_CONTINUATIONS: &str = "recovery.max_output_continuations";
+/// 配置键：529 过载触发 fallback 的尝试阈值。
+pub const KEY_RECOVERY_OVERLOAD_FALLBACK_THRESHOLD: &str = "recovery.overload_fallback_threshold";
+/// 配置键：fallback 模型标识（空表示未配置）。
+pub const KEY_RECOVERY_FALLBACK_MODEL: &str = "recovery.fallback_model";
+/// 配置键：同一工具参数连续失败阈值。
+pub const KEY_RECOVERY_TOOL_FAILURE_THRESHOLD: &str = "recovery.tool_failure_threshold";
+/// 配置键：流中断恢复次数。
+pub const KEY_RECOVERY_MAX_STREAM_RETRIES: &str = "recovery.max_stream_retries";
+/// 配置键：恢复重试基础延迟（毫秒）。
+pub const KEY_RECOVERY_RETRY_BASE_DELAY_MS: &str = "recovery.retry_base_delay_ms";
+/// 配置键：恢复重试最大延迟（毫秒）。
+pub const KEY_RECOVERY_RETRY_MAX_DELAY_MS: &str = "recovery.retry_max_delay_ms";
+
 pub(super) const MAX_CONFIG_HISTORY_LIMIT: u32 = 1_000;
 pub(super) const CREDENTIAL_REF_PREFIX: &str = "credential:";

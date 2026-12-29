@@ -78,7 +78,7 @@ impl StateMachineAgentLoop {
                 cancel.clone(),
             )
             .await?;
-        let model = state.settings.default_model.clone();
+        let model = state.recovery.model().to_owned();
         let budget = self.budget_planner.plan(ContextBudgetInput {
             capabilities: &self.provider.capabilities(&model),
             configured_context_window_tokens: state.settings.context_window_tokens,
@@ -112,12 +112,7 @@ impl StateMachineAgentLoop {
         if !state.settings.exact_token_counting {
             return Ok(projection.estimated_tokens);
         }
-        let request = self.chat_request(
-            &state.settings,
-            projection.clone(),
-            tools.to_vec(),
-            system_prompt,
-        );
+        let request = self.chat_request(state, projection.clone(), tools.to_vec(), system_prompt);
         let remaining = self.remaining_wall_time(state.meta.run_id)?;
         match tokio::time::timeout(remaining, self.provider.count_tokens(request, cancel)).await {
             Ok(Ok(count)) => {
@@ -313,8 +308,13 @@ impl StateMachineAgentLoop {
             .check_wall_time(state.meta.run_id, self.clock.now_ms())?;
         self.check_model_usage_budgets(state.meta.run_id)?;
         let remaining = self.remaining_wall_time(state.meta.run_id)?;
-        let model = state.settings.default_model.clone();
-        let policy = self.compaction_policy(&state.settings, context.tools.clone(), system_prompt);
+        let model = state.recovery.model().to_owned();
+        let policy = self.compaction_policy(
+            &state.settings,
+            &model,
+            context.tools.clone(),
+            system_prompt,
+        );
         let request = CompactionRequest {
             session_id: state.session.id.clone(),
             reason,

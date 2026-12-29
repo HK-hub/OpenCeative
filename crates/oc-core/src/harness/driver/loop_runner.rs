@@ -11,6 +11,7 @@ use tokio::sync::watch;
 use crate::constants::event_payload;
 use crate::harness::error::HarnessError;
 use crate::harness::provider::ProviderToolCall;
+use crate::harness::recovery::RecoveryState;
 use crate::harness::settings::HarnessSettings;
 
 use super::state_machine::StateMachineAgentLoop;
@@ -36,6 +37,8 @@ pub(super) struct LoopState<'a> {
     pub(super) cwd: PathBuf,
     /// 本 turn 开始时捕获的设置快照；整个 turn 内保持不变。
     pub(super) settings: Arc<HarnessSettings>,
+    /// 本 turn 的错误恢复状态。
+    pub(super) recovery: RecoveryState,
 }
 
 impl LoopState<'_> {

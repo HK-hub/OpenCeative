@@ -14,9 +14,10 @@ use crate::domain::models::MessageDraft;
 use crate::harness::error::HarnessError;
 use crate::harness::policy::PolicyScope;
 use crate::harness::provider::ProviderToolCall;
+use crate::harness::recovery::{FailureKind, RecoveryAction, RecoveryDecision, RecoveryReason};
 use crate::harness::tool_executor::{
     DefaultToolSchedulingPolicy, ToolExecutionRecord, ToolExecutionRequest, ToolSchedulingPolicy,
-    plan_batches,
+    arguments_digest, plan_batches,
 };
 
 use super::loop_runner::LoopState;
@@ -153,11 +154,31 @@ impl StateMachineAgentLoop {
                 call.id.clone(),
             ))
             .await?;
+        let is_error = record.output.is_error;
+        let fingerprint = format!("{}:{}", call.name, arguments_digest(&call.arguments));
         run.record_tool_result(ToolResult {
             ticket_id: ticket.id,
             output: record.output.content,
             is_error: record.output.is_error,
         })?;
+        if is_error {
+            let attempts = state.recovery.record_tool_failure(fingerprint);
+            let threshold = state.settings.recovery.tool_failure_threshold;
+            if attempts >= threshold {
+                let decision = RecoveryDecision {
+                    failure: FailureKind::ToolFailureLoop,
+                    reason: RecoveryReason::ToolFailureLoop,
+                    action: RecoveryAction::Fail,
+                };
+                self.emit_recovery(state, &decision).await;
+                return Err(HarnessError::ToolFailureLoop {
+                    tool: call.name,
+                    attempts,
+                });
+            }
+        } else {
+            state.recovery.clear_tool_failure(&fingerprint);
+        }
         state.completed_tool_calls.push(call.id);
         let pending: Vec<ProviderToolCall> = state
             .pending_tool_calls

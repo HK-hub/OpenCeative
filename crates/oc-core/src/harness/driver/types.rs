@@ -19,7 +19,7 @@ pub struct LoopRequest {
 
 /// 崩溃恢复动作。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RecoveryAction {
+pub enum CrashRecoveryAction {
     /// 将未完成 run 标记为终止，避免自动重放非幂等工具。
     MarkedTerminated,
 }
@@ -34,7 +34,7 @@ pub struct RecoveredRun {
     /// 所属 turn。
     pub turn_id: String,
     /// 执行的恢复动作。
-    pub action: RecoveryAction,
+    pub action: CrashRecoveryAction,
 }
 
 /// 恢复报告。

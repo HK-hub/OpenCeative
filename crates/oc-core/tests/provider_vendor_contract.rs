@@ -84,6 +84,7 @@ fn text_request(model: &str, prompt: &str) -> ChatRequest {
         tools: Vec::new(),
         structured_output: None,
         prompt_cache: None,
+        max_output_tokens: None,
     }
 }
 
@@ -96,6 +97,7 @@ fn tool_request(model: &str) -> ChatRequest {
         tools: vec![weather_tool()],
         structured_output: None,
         prompt_cache: None,
+        max_output_tokens: None,
     }
 }
 
@@ -108,6 +110,7 @@ fn reasoning_request(model: &str) -> ChatRequest {
         tools: Vec::new(),
         structured_output: None,
         prompt_cache: None,
+        max_output_tokens: None,
     }
 }
 
@@ -120,6 +123,7 @@ fn structured_request(model: &str) -> ChatRequest {
         tools: Vec::new(),
         structured_output: Some(structured_spec()),
         prompt_cache: None,
+        max_output_tokens: None,
     }
 }
 
@@ -207,6 +211,7 @@ async fn assert_reasoning_history(
         tools: Vec::new(),
         structured_output: None,
         prompt_cache: None,
+        max_output_tokens: None,
     };
     provider
         .complete(request, active())

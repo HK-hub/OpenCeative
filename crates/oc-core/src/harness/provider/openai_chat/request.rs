@@ -21,6 +21,8 @@ pub(super) struct OpenAiChatRequest {
     response_format: Option<OpenAiResponseFormat>,
     #[serde(skip_serializing_if = "Option::is_none")]
     prompt_cache_key: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max_completion_tokens: Option<u64>,
     stream_options: OpenAiStreamOptions,
     stream: bool,
 }
@@ -51,6 +53,7 @@ impl OpenAiChatRequest {
                 .prompt_cache
                 .as_ref()
                 .and_then(|plan| plan.key.clone()),
+            max_completion_tokens: request.max_output_tokens,
             stream_options: OpenAiStreamOptions {
                 include_usage: INCLUDE_USAGE,
             },

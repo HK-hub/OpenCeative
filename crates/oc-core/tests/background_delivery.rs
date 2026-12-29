@@ -24,6 +24,7 @@ fn text_response(content: &str) -> ChatResponse {
         tool_calls: Vec::new(),
         usage: Default::default(),
         structured_output: None,
+        finish_reason: None,
     }
 }
 

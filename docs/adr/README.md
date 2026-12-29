@@ -27,3 +27,4 @@
 | 0014 | Outbox Dispatcher 与配置变更通知 | 已接受 |
 | 0015 | OS 系统凭据库适配（Keyring Credential Provider） | 已接受 |
 | 0016 | 配置热加载到运行中 Harness | 已接受 |
+| 0017 | Harness 错误恢复子系统（s11） | 已接受 |

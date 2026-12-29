@@ -379,6 +379,7 @@ async fn provider_sse_bridge_handles_crlf_comments_multiline_and_split_chunks() 
                 tools: Vec::new(),
                 structured_output: None,
                 prompt_cache: None,
+                max_output_tokens: None,
             },
             cancel_rx,
         )

@@ -25,6 +25,7 @@ fn response_with_usage(content: &str, input_tokens: u64, output_tokens: u64) -> 
             cache_write_tokens: 0,
         },
         structured_output: None,
+        finish_reason: None,
     }
 }
 

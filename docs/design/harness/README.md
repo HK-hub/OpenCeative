@@ -37,6 +37,7 @@
 - **Outbox Dispatcher（2026-12-29，H5，已验收）**：`outbox_events` 扩展 `attempts`/`available_at_ms`/`last_error`/`dead_at_ms` 与复合 pending 索引；`OutboxRepository` 提供 `list_due`/`get`/`mark_dispatched`/`mark_retry`/`mark_dead`；新增 `harness/outbox/`（`OutboxHandler`/`OutboxDispatcher` 端口、`DefaultOutboxDispatcher` 路由/指数退避/死信/未知 topic 告警、`ConfigChangeNotifier` 进程内 broadcast、`run_outbox_worker`）；`CoreService` 提供 `subscribe_config_changes`/`dispatch_outbox_once`/`outbox_dispatcher`/`register_outbox_handler`，CLI `serve` 启停 worker；新增 6 条 `outbox.*` 配置（配置总数 118），内置工具保持 47，无协议变更；研究记录见 `docs/research/20261229-outbox-dispatcher.md`、ADR-0014。
 - **OS 凭据库适配（2026-12-29，H5，已验收）**：`harness/credentials/` 拆为 reference/ports/env/file/keyring/composite/redaction；复用稳定版 `keyring 4.2.0`（默认 v1 封装 Windows Credential Manager/macOS Keychain/Linux Secret Service）新增 `KeyringCredentialProvider`/`KeyringStore`/`OsKeyringStore`；支持 `credential:keyring/<service>/<account>`；`CredentialError::Unavailable` 显式失败不静默回退 env/file；`CompositeCredentialProvider::builtin()` 注册 `[Keyring, File, Env]` 按 scheme 路由；fake store 测试与真实 Windows 凭据库 `#[ignore]` 往返测试通过；无新增配置键/协议变更，内置工具保持 47；研究记录见 `docs/research/20261229-os-keyring-credentials.md`、ADR-0015。
 - **配置热加载（2026-12-29，H5，已验收）**：`SettingsProvider`/`LiveSettings`（`arc-swap 1.9.5`）/`TransformedSettings`/`SettingsOverrides`；`runtime_config/reload/` 实现 Outbox `config.changed` 驱动的 `RuntimeSettingsReloader` 与 `ConfigReloadHandler`（先重载后广播、失败保留上一代、记录状态/指标、相对启动基线报告 `provider/mcp/outbox/tool_registration/subagent_concurrency` 需重启项）；`Harness.settings: Arc<LiveSettings>`，AgentLoop 每 turn 快照隔离运行中 turn，工具执行/结果治理/后台/子代理/Cron/团队注入 turn/手动压缩读取当前代际；CLI `--model` 覆盖跨重载保留；无新增配置键/协议变更，内置工具保持 47；研究记录见 `docs/research/20261229-config-hot-reload.md`、ADR-0016。
+- **错误处理与恢复（2026-12-29，s11，已验收）**：新增 `harness/recovery/`（`FailureClassifier`/`RecoveryPolicy`/`RecoveryState`/`RecoverySettings`）；Provider 事实层补 `ChatResponse.finish_reason`、`ChatRequest.max_output_tokens`、`ProviderError::{Overloaded,Timeout,StreamAborted}`；AgentLoop 支持输出截断升级（64K）与有界续写、context overflow reactive compact、529 过载 fallback、流中断可取消重试、空响应纠正与相同工具参数失败环终止；新增 `RecoveryAttempted` 事件/指标和 9 条 `recovery.*` 配置（配置总数 127）；研究记录见 `docs/research/20261229-error-recovery.md`、ADR-0017，设计见 15 号方案。
 - **尚待后续阶段**：跨进程消息总线/租约/跨重启 worker 恢复、子代理 fork/续聊/worktree/审批镜像、后台任务跨重启通知补投/子进程重附着/后台 PTY、Cron pause/resume/runNow/update/RPC/UI/事件触发/多进程租约/无人值守审批、更多厂商精确 tokenizer、向量/语义记忆与压缩评测集、microVM 沙箱与出口代理白名单、持久多会话终端/TUI 终端流、ACP/Sidecar、MCP/provider-native 搜索、搜索 provider 同源重试与 cooldown、`UnitOfWork`/Projection、OTel/EvalRunner。
 
 ## 方案清单
@@ -58,6 +59,7 @@
 | 12 | [重构路线图与验收门槛](./12-重构路线图与验收门槛.md) | 分阶段重构、破坏性演进、退出标准 | 已审核（2026-12-25） |
 | 13 | [论文与行业依据](./13-论文与行业依据.md) | 论文、规范、工程实践与引用 | 参考资料 |
 | 14 | [配置中心与执行环境](./14-配置中心与执行环境.md) | ExecutionEnvironment 双实现、数据库配置模型与 CLI/GUI 契约 | 已审核（2026-12-25，H1 已落地） |
+| 15 | [错误处理与恢复](./15-错误处理与恢复.md) | s11 分类、恢复策略、截断/压缩/fallback/工具环、事件与配置 | 已审核（2026-12-29） |
 
 ## 统一方案模板
 

@@ -77,6 +77,7 @@ fn call_response(calls: &[(&str, &str, &str)]) -> ChatResponse {
             .collect(),
         usage: Default::default(),
         structured_output: None,
+        finish_reason: None,
     }
 }
 

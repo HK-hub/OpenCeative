@@ -12,6 +12,7 @@ mod loop_runner;
 mod model_step;
 mod ports;
 mod recovery;
+mod recovery_step;
 mod state_machine;
 mod stop_hooks;
 mod support;
@@ -26,5 +27,5 @@ pub use ports::{AgentLoop, TurnCoordinator};
 pub use state_machine::StateMachineAgentLoop;
 pub use turn_registry::{TurnGuard, TurnRegistry};
 pub use types::{
-    AgentLoopFuture, LoopRequest, RecoveredRun, RecoveryAction, RecoveryReport, TurnMeta,
+    AgentLoopFuture, CrashRecoveryAction, LoopRequest, RecoveredRun, RecoveryReport, TurnMeta,
 };

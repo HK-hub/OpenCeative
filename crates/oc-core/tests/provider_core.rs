@@ -21,6 +21,7 @@ async fn mock_provider_streams_normalized_events_and_records_requests() {
         }],
         usage: Default::default(),
         structured_output: None,
+        finish_reason: None,
     };
     let provider = Arc::new(MockProvider::new(vec![scripted.clone(), scripted]));
     let (_cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
@@ -30,6 +31,7 @@ async fn mock_provider_streams_normalized_events_and_records_requests() {
         tools: Vec::new(),
         structured_output: None,
         prompt_cache: None,
+        max_output_tokens: None,
     };
     let mut stream = provider
         .stream(request.clone(), cancel_rx.clone())
@@ -59,6 +61,7 @@ async fn unconfigured_provider_reports_not_configured() {
                 tools: Vec::new(),
                 structured_output: None,
                 prompt_cache: None,
+                max_output_tokens: None,
             },
             cancel_rx,
         )

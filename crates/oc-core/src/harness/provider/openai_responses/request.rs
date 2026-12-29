@@ -25,6 +25,8 @@ pub(super) struct ResponsesRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     prompt_cache_key: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    max_output_tokens: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     text: Option<ResponsesText>,
     include: Vec<&'static str>,
 }
@@ -72,6 +74,7 @@ impl ResponsesRequest {
                 .prompt_cache
                 .as_ref()
                 .and_then(|plan| plan.key.clone()),
+            max_output_tokens: request.max_output_tokens,
             text,
             include: vec![INCLUDE_REASONING_CIPHERTEXT],
         })

@@ -16,6 +16,7 @@ use crate::harness::error::HarnessError;
 use crate::harness::hooks::HookRegistry;
 use crate::harness::memory::{MemoryRetriever, MemoryStore};
 use crate::harness::provider::{ChatProvider, CostRecorder};
+use crate::harness::recovery::{FailureClassifier, RecoveryPolicy};
 use crate::harness::settings::SettingsProvider;
 use crate::harness::telemetry::TelemetrySink;
 use crate::harness::tool_executor::ToolExecutor;
@@ -51,6 +52,21 @@ pub struct StateMachineAgentLoop {
     pub(super) cost_recorder: Arc<CostRecorder>,
     pub(super) budget: Arc<dyn BudgetManager>,
     pub(super) hooks: Arc<HookRegistry>,
+    pub(super) failure_classifier: Arc<dyn FailureClassifier>,
+    pub(super) recovery_policy: Arc<dyn RecoveryPolicy>,
+}
+
+impl StateMachineAgentLoop {
+    /// 注入自定义失败分类器与恢复策略（测试或扩展运行时使用）。
+    pub fn with_recovery_ports(
+        mut self,
+        failure_classifier: Arc<dyn FailureClassifier>,
+        recovery_policy: Arc<dyn RecoveryPolicy>,
+    ) -> Self {
+        self.failure_classifier = failure_classifier;
+        self.recovery_policy = recovery_policy;
+        self
+    }
 }
 
 impl AgentLoop for StateMachineAgentLoop {

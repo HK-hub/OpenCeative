@@ -282,6 +282,11 @@ pub(crate) fn classify_http_status(
     match status {
         401 | 403 => ProviderError::Auth(message),
         429 => ProviderError::RateLimited { retry_after_ms },
+        529 => ProviderError::Overloaded {
+            retry_after_ms,
+            attempts: 0,
+        },
+        408 | 504 => ProviderError::Timeout(message),
         400 | 422 if is_context_overflow(&message) => ProviderError::ContextOverflow(message),
         400 | 422 => ProviderError::InvalidRequest(message),
         _ => ProviderError::HttpStatus { status, message },

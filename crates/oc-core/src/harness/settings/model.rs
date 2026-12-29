@@ -15,6 +15,7 @@ use crate::harness::outbox::OutboxSettings;
 use crate::harness::prompts::{
     DEFAULT_PROMPT_TEMPLATE, PromptVariables, builtin_registry, compose,
 };
+use crate::harness::recovery::RecoverySettings;
 use crate::harness::skills::SkillSettings;
 use crate::harness::subagent::SubagentSettings;
 use crate::harness::team::TeamSettings;
@@ -98,6 +99,8 @@ pub struct HarnessSettings {
     pub mcp: McpSettings,
     /// Outbox 投递 worker 设置。
     pub outbox: OutboxSettings,
+    /// 错误恢复策略设置。
+    pub recovery: RecoverySettings,
     /// Skill 技能开关与注入预算。
     pub skills: SkillSettings,
     /// 长期记忆开关、召回预算与写入约束。
@@ -150,6 +153,7 @@ impl Default for HarnessSettings {
             worktree: WorktreeSettings::default(),
             mcp: McpSettings::default(),
             outbox: OutboxSettings::default(),
+            recovery: RecoverySettings::default(),
             skills: SkillSettings::default(),
             memory: MemorySettings::default(),
             web_fetch_timeout_ms: DEFAULT_WEB_FETCH_TIMEOUT_MS,
@@ -201,6 +205,9 @@ impl HarnessSettings {
         self.outbox
             .validate()
             .map_err(HarnessSettingsError::Outbox)?;
+        self.recovery
+            .validate()
+            .map_err(HarnessSettingsError::Recovery)?;
         Ok(())
     }
 

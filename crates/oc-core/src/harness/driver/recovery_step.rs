@@ -1,0 +1,200 @@
+//! 模型步错误恢复：分类、决策、动作执行与事件/指标。
+
+use std::time::Duration;
+
+use oc_protocol::EventKind;
+use serde_json::json;
+use tokio::sync::watch;
+
+use crate::constants::event_payload;
+use crate::domain::models::MessageDraft;
+use crate::harness::error::HarnessError;
+use crate::harness::provider::{ChatResponse, ProviderError};
+use crate::harness::recovery::{FailureKind, RecoveryAction, RecoveryDecision, RecoveryInput};
+
+use super::loop_runner::LoopState;
+use super::model_step::to_message_reasoning;
+use super::state_machine::StateMachineAgentLoop;
+
+const RECOVERY_ATTEMPTED_METRIC: &str = "recovery.attempted";
+const RECOVERY_EXHAUSTED_METRIC: &str = "recovery.exhausted";
+const RECOVERY_REASON_ATTR: &str = "reason";
+const RECOVERY_ACTION_ATTR: &str = "action";
+
+/// 恢复动作执行结果。
+pub(super) enum RecoveryOutcome {
+    /// 已执行恢复，调用方应重试同一模型步。
+    Retried,
+    /// 输出截断恢复已耗尽，按截断内容正常收尾。
+    FinishTruncated,
+    /// 未能恢复，调用方应保留原始错误。
+    NotRecoverable,
+}
+
+impl StateMachineAgentLoop {
+    /// 计算恢复决策。
+    pub(super) fn decide_recovery(
+        &self,
+        state: &LoopState<'_>,
+        failure: FailureKind,
+        provider_attempts: u32,
+        finish_reason: Option<&str>,
+    ) -> RecoveryDecision {
+        self.recovery_policy.decide(RecoveryInput {
+            failure,
+            state: &state.recovery,
+            settings: &state.settings.recovery,
+            provider_attempts,
+            finish_reason,
+        })
+    }
+
+    /// 执行恢复动作；事件写入失败不阻断恢复，仅记录告警。
+    pub(super) async fn apply_model_recovery(
+        &self,
+        state: &mut LoopState<'_>,
+        decision: &RecoveryDecision,
+        response: Option<&ChatResponse>,
+        cancel: &watch::Receiver<bool>,
+    ) -> Result<RecoveryOutcome, HarnessError> {
+        match &decision.action {
+            RecoveryAction::EscalateMaxOutputTokens { max_output_tokens } => {
+                state.recovery.record_escalation(*max_output_tokens);
+            }
+            RecoveryAction::ContinueOutput { attempt, prompt } => {
+                if let Some(response) = response {
+                    self.persist_partial_response(state, response).await?;
+                }
+                self.messages
+                    .append_message(MessageDraft::text(
+                        state.session.id.clone(),
+                        oc_protocol::MessageRole::User,
+                        (*prompt).to_owned(),
+                    ))
+                    .await?;
+                if decision.failure == FailureKind::EmptyResponse {
+                    state.recovery.record_empty_retry();
+                } else {
+                    state.recovery.record_continuation();
+                }
+                let _ = attempt;
+            }
+            RecoveryAction::ReactiveCompact => {
+                if self
+                    .recover_context_overflow(state, cancel.clone())
+                    .await?
+                    .is_none()
+                {
+                    return Ok(RecoveryOutcome::NotRecoverable);
+                }
+                state.recovery.record_reactive_compaction();
+            }
+            RecoveryAction::SwitchModel { model } => {
+                state.recovery.switch_model(model.clone());
+            }
+            RecoveryAction::RetryStream { delay_ms, .. } => {
+                wait_with_cancel(*delay_ms, cancel).await?;
+                state.recovery.record_stream_retry();
+            }
+            RecoveryAction::Fail => {
+                return if decision.failure == FailureKind::MaxOutputTokens && response.is_some() {
+                    Ok(RecoveryOutcome::FinishTruncated)
+                } else {
+                    Ok(RecoveryOutcome::NotRecoverable)
+                };
+            }
+            RecoveryAction::Cancel => return Err(HarnessError::Cancelled),
+        }
+        self.emit_recovery(state, decision).await;
+        Ok(RecoveryOutcome::Retried)
+    }
+
+    async fn persist_partial_response(
+        &self,
+        state: &LoopState<'_>,
+        response: &ChatResponse,
+    ) -> Result<(), HarnessError> {
+        let content = response.content.clone().unwrap_or_default();
+        if content.trim().is_empty() && response.reasoning.is_empty() {
+            return Ok(());
+        }
+        self.messages
+            .append_message(MessageDraft::assistant(
+                state.session.id.clone(),
+                content.clone(),
+                to_message_reasoning(&response.reasoning),
+                Vec::new(),
+            ))
+            .await?;
+        self.append_event(
+            &state.session.id,
+            EventKind::AssistantMessage,
+            json!({
+                event_payload::RUN_ID: state.meta.run_id,
+                event_payload::TURN_ID: state.meta.turn_id,
+                event_payload::CONTENT: content,
+            }),
+        )
+        .await
+    }
+
+    pub(super) async fn emit_recovery(&self, state: &LoopState<'_>, decision: &RecoveryDecision) {
+        self.telemetry.counter(
+            RECOVERY_ATTEMPTED_METRIC,
+            1,
+            &[
+                (RECOVERY_REASON_ATTR, decision.reason.as_str()),
+                (RECOVERY_ACTION_ATTR, decision.action.as_str()),
+            ],
+        );
+        let mut payload = json!({
+            event_payload::RUN_ID: state.meta.run_id,
+            event_payload::TURN_ID: state.meta.turn_id,
+            event_payload::REASON: decision.reason.as_str(),
+            event_payload::RECOVERY_ACTION: decision.action.as_str(),
+            event_payload::RECOVERY_MODEL: state.recovery.model(),
+        });
+        if let Some(attempt) = decision.action.attempt() {
+            payload[event_payload::RECOVERY_ATTEMPT] = json!(attempt);
+        }
+        if let Err(error) = self
+            .append_event(&state.session.id, EventKind::RecoveryAttempted, payload)
+            .await
+        {
+            tracing::warn!(error = %error, "恢复事件写入失败");
+        }
+    }
+
+    /// 记录恢复耗尽指标（不影响 turn 的最终结果）。
+    pub(super) fn record_recovery_exhausted(&self, failure: FailureKind) {
+        self.telemetry.counter(
+            RECOVERY_EXHAUSTED_METRIC,
+            1,
+            &[(RECOVERY_REASON_ATTR, failure.as_str())],
+        );
+    }
+}
+
+pub(super) fn provider_attempts(error: &HarnessError) -> u32 {
+    match error {
+        HarnessError::Provider(ProviderError::Overloaded { attempts, .. }) => (*attempts).max(1),
+        _ => 1,
+    }
+}
+
+async fn wait_with_cancel(
+    delay_ms: u64,
+    cancel: &watch::Receiver<bool>,
+) -> Result<(), HarnessError> {
+    let mut cancel = cancel.clone();
+    if *cancel.borrow() {
+        return Err(HarnessError::Cancelled);
+    }
+    if delay_ms == 0 {
+        return Ok(());
+    }
+    tokio::select! {
+        _ = tokio::time::sleep(Duration::from_millis(delay_ms)) => Ok(()),
+        _ = cancel.changed() => Err(HarnessError::Cancelled),
+    }
+}

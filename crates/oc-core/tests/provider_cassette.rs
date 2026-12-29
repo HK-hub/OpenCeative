@@ -27,6 +27,7 @@ fn sample_response() -> ChatResponse {
             cache_write_tokens: 0,
         },
         structured_output: None,
+        finish_reason: None,
     }
 }
 
@@ -40,6 +41,7 @@ fn sample_request(model: &str) -> ChatRequest {
         tools: Vec::new(),
         structured_output: None,
         prompt_cache: None,
+        max_output_tokens: None,
     }
 }
 

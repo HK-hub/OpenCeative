@@ -16,23 +16,28 @@ use crate::config_system::{
     KEY_MEMORY_ENABLED, KEY_MEMORY_MAX_CONTENT_CHARS, KEY_MEMORY_RECALL_MAX_TOKENS,
     KEY_MEMORY_RECALL_TOP_K, KEY_MEMORY_WRITE_ENABLED, KEY_OUTBOX_BATCH_SIZE, KEY_OUTBOX_ENABLED,
     KEY_OUTBOX_MAX_ATTEMPTS, KEY_OUTBOX_POLL_INTERVAL_MS, KEY_OUTBOX_RETRY_BASE_DELAY_MS,
-    KEY_OUTBOX_RETRY_MAX_DELAY_MS, KEY_SKILLS_ENABLED, KEY_SKILLS_MAX_TOKENS, KEY_SUBAGENT_ENABLED,
-    KEY_SUBAGENT_MAX_CONCURRENT, KEY_SUBAGENT_MAX_DEPTH, KEY_SUBAGENT_MAX_MODEL_CALLS,
-    KEY_SUBAGENT_MAX_WAIT_MS, KEY_TEAM_AUTO_CLAIM_TASKS, KEY_TEAM_ENABLED, KEY_TEAM_IDLE_POLL_MS,
-    KEY_TEAM_MAX_MEMBERS, KEY_TEAM_MAX_MESSAGE_CHARS, KEY_TEAM_MAX_MODEL_CALLS,
-    KEY_TEAM_PERMISSION_BUBBLING, KEY_TEAM_PLAN_APPROVAL_TIMEOUT_MS, KEY_TEAM_SHUTDOWN_GRACE_MS,
-    KEY_TOOLS_BACKGROUND_AUTO_DELIVER, KEY_TOOLS_BACKGROUND_MAX_CONCURRENT,
-    KEY_TOOLS_BACKGROUND_MAX_OUTPUT_BYTES, KEY_TOOLS_BACKGROUND_MAX_WAIT_MS,
-    KEY_TOOLS_COMMAND_PTY_COLS, KEY_TOOLS_COMMAND_PTY_MAX_CAPTURE_BYTES,
-    KEY_TOOLS_COMMAND_PTY_ROWS, KEY_TOOLS_COMMAND_SHELL, KEY_TOOLS_COMMAND_SHELL_PATH,
-    KEY_TOOLS_COMMAND_TIMEOUT_MS, KEY_TOOLS_MAX_FILE_READ_BYTES, KEY_TOOLS_MAX_LIST_ENTRIES,
-    KEY_TOOLS_MAX_TOOL_OUTPUT_CHARS, KEY_WORKTREE_ENABLED,
+    KEY_OUTBOX_RETRY_MAX_DELAY_MS, KEY_RECOVERY_ENABLED, KEY_RECOVERY_ESCALATED_MAX_OUTPUT_TOKENS,
+    KEY_RECOVERY_FALLBACK_MODEL, KEY_RECOVERY_MAX_OUTPUT_CONTINUATIONS,
+    KEY_RECOVERY_MAX_STREAM_RETRIES, KEY_RECOVERY_OVERLOAD_FALLBACK_THRESHOLD,
+    KEY_RECOVERY_RETRY_BASE_DELAY_MS, KEY_RECOVERY_RETRY_MAX_DELAY_MS,
+    KEY_RECOVERY_TOOL_FAILURE_THRESHOLD, KEY_SKILLS_ENABLED, KEY_SKILLS_MAX_TOKENS,
+    KEY_SUBAGENT_ENABLED, KEY_SUBAGENT_MAX_CONCURRENT, KEY_SUBAGENT_MAX_DEPTH,
+    KEY_SUBAGENT_MAX_MODEL_CALLS, KEY_SUBAGENT_MAX_WAIT_MS, KEY_TEAM_AUTO_CLAIM_TASKS,
+    KEY_TEAM_ENABLED, KEY_TEAM_IDLE_POLL_MS, KEY_TEAM_MAX_MEMBERS, KEY_TEAM_MAX_MESSAGE_CHARS,
+    KEY_TEAM_MAX_MODEL_CALLS, KEY_TEAM_PERMISSION_BUBBLING, KEY_TEAM_PLAN_APPROVAL_TIMEOUT_MS,
+    KEY_TEAM_SHUTDOWN_GRACE_MS, KEY_TOOLS_BACKGROUND_AUTO_DELIVER,
+    KEY_TOOLS_BACKGROUND_MAX_CONCURRENT, KEY_TOOLS_BACKGROUND_MAX_OUTPUT_BYTES,
+    KEY_TOOLS_BACKGROUND_MAX_WAIT_MS, KEY_TOOLS_COMMAND_PTY_COLS,
+    KEY_TOOLS_COMMAND_PTY_MAX_CAPTURE_BYTES, KEY_TOOLS_COMMAND_PTY_ROWS, KEY_TOOLS_COMMAND_SHELL,
+    KEY_TOOLS_COMMAND_SHELL_PATH, KEY_TOOLS_COMMAND_TIMEOUT_MS, KEY_TOOLS_MAX_FILE_READ_BYTES,
+    KEY_TOOLS_MAX_LIST_ENTRIES, KEY_TOOLS_MAX_TOOL_OUTPUT_CHARS, KEY_WORKTREE_ENABLED,
 };
 use crate::harness::background::BackgroundSettings;
 use crate::harness::cron::CronSettings;
 use crate::harness::mcp::McpSettings;
 use crate::harness::memory::MemorySettings;
 use crate::harness::outbox::OutboxSettings;
+use crate::harness::recovery::RecoverySettings;
 use crate::harness::settings::HarnessSettings;
 use crate::harness::skills::SkillSettings;
 use crate::harness::subagent::SubagentSettings;
@@ -97,6 +102,7 @@ pub(super) async fn resolve_base_settings(
         worktree: resolve_worktree_settings(resolver, scope).await?,
         mcp: resolve_mcp_settings(resolver, scope).await?,
         outbox: resolve_outbox_settings(resolver, scope).await?,
+        recovery: resolve_recovery_settings(resolver, scope).await?,
         skills: resolve_skills_settings(resolver, scope).await?,
         memory: resolve_memory_settings(resolver, scope).await?,
         ..HarnessSettings::default()
@@ -114,6 +120,48 @@ async fn resolve_outbox_settings(
         max_attempts: usize_value(resolver, KEY_OUTBOX_MAX_ATTEMPTS, scope).await?,
         retry_base_delay_ms: u64_value(resolver, KEY_OUTBOX_RETRY_BASE_DELAY_MS, scope).await?,
         retry_max_delay_ms: u64_value(resolver, KEY_OUTBOX_RETRY_MAX_DELAY_MS, scope).await?,
+    })
+}
+
+async fn resolve_recovery_settings(
+    resolver: &dyn ConfigResolver,
+    scope: &EffectiveScope,
+) -> Result<RecoverySettings, RuntimeConfigError> {
+    let fallback_model = optional_string(resolver, KEY_RECOVERY_FALLBACK_MODEL, scope)
+        .await?
+        .filter(|value| !value.trim().is_empty());
+    Ok(RecoverySettings {
+        enabled: bool_value(resolver, KEY_RECOVERY_ENABLED, scope).await?,
+        escalated_max_output_tokens: u64_value(
+            resolver,
+            KEY_RECOVERY_ESCALATED_MAX_OUTPUT_TOKENS,
+            scope,
+        )
+        .await?,
+        max_output_continuations: u32::try_from(
+            u64_value(resolver, KEY_RECOVERY_MAX_OUTPUT_CONTINUATIONS, scope).await?,
+        )
+        .map_err(|_| invalid_value(KEY_RECOVERY_MAX_OUTPUT_CONTINUATIONS, "超出 u32 可表示范围"))?,
+        overload_fallback_threshold: u32::try_from(
+            u64_value(resolver, KEY_RECOVERY_OVERLOAD_FALLBACK_THRESHOLD, scope).await?,
+        )
+        .map_err(|_| {
+            invalid_value(
+                KEY_RECOVERY_OVERLOAD_FALLBACK_THRESHOLD,
+                "超出 u32 可表示范围",
+            )
+        })?,
+        fallback_model,
+        tool_failure_threshold: u32::try_from(
+            u64_value(resolver, KEY_RECOVERY_TOOL_FAILURE_THRESHOLD, scope).await?,
+        )
+        .map_err(|_| invalid_value(KEY_RECOVERY_TOOL_FAILURE_THRESHOLD, "超出 u32 可表示范围"))?,
+        max_stream_retries: u32::try_from(
+            u64_value(resolver, KEY_RECOVERY_MAX_STREAM_RETRIES, scope).await?,
+        )
+        .map_err(|_| invalid_value(KEY_RECOVERY_MAX_STREAM_RETRIES, "超出 u32 可表示范围"))?,
+        retry_base_delay_ms: u64_value(resolver, KEY_RECOVERY_RETRY_BASE_DELAY_MS, scope).await?,
+        retry_max_delay_ms: u64_value(resolver, KEY_RECOVERY_RETRY_MAX_DELAY_MS, scope).await?,
     })
 }
 

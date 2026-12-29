@@ -36,6 +36,8 @@ pub enum EventKind {
     TurnCancelled,
     /// 会话上下文被压缩为新的追加式摘要。
     ContextCompacted,
+    /// Harness 已执行一次错误恢复动作。
+    RecoveryAttempted,
     /// 已创建并启动一个子代理会话。
     SubagentStarted,
     /// 子代理会话已结束（成功、失败或取消）。

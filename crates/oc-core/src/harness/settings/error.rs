@@ -5,6 +5,7 @@ use oc_agent::AgentSettingsError;
 use crate::harness::execution::{
     MAX_PTY_CAPTURE_BYTES, MAX_TERMINAL_DIMENSION, MIN_PTY_CAPTURE_BYTES,
 };
+use crate::harness::recovery::RecoverySettingsError;
 use crate::harness::terminal::MAX_TERMINAL_SHELL_PATH_CHARS;
 use crate::harness::web::WebSearchSettingsError;
 
@@ -92,4 +93,7 @@ pub enum HarnessSettingsError {
     /// Outbox 配置无效。
     #[error("Outbox 配置无效：{0}")]
     Outbox(String),
+    /// 错误恢复配置无效。
+    #[error("错误恢复配置无效：{0}")]
+    Recovery(#[from] RecoverySettingsError),
 }

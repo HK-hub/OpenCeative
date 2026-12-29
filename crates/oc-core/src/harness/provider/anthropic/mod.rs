@@ -145,8 +145,10 @@ impl ChatProvider for AnthropicMessagesProvider {
             if *cancel.borrow() {
                 return Err(ProviderError::Cancelled);
             }
-            let wire_request =
-                AnthropicRequest::from_chat_request(&request, self.config.max_tokens)?;
+            let wire_request = AnthropicRequest::from_chat_request(
+                &request,
+                request.max_output_tokens.unwrap_or(self.config.max_tokens),
+            )?;
             let body = wire_request.count_tokens_body()?;
             let headers = vec![
                 (API_KEY_HEADER.to_owned(), self.config.api_key.clone()),
@@ -188,8 +190,10 @@ impl ChatProvider for AnthropicMessagesProvider {
             if request.model.trim().is_empty() {
                 return Err(ProviderError::Protocol("模型标识不能为空".to_owned()));
             }
-            let wire_request =
-                AnthropicRequest::from_chat_request(&request, self.config.max_tokens)?;
+            let wire_request = AnthropicRequest::from_chat_request(
+                &request,
+                request.max_output_tokens.unwrap_or(self.config.max_tokens),
+            )?;
             let body = request_body(&wire_request)?;
             let headers = vec![
                 (API_KEY_HEADER.to_owned(), self.config.api_key.clone()),

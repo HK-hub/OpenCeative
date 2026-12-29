@@ -27,12 +27,13 @@ impl StateMachineAgentLoop {
     pub(super) fn compaction_policy(
         &self,
         settings: &HarnessSettings,
+        model: &str,
         tools: Vec<ToolDefinition>,
         system_prompt: &str,
     ) -> CompactionPolicy {
         CompactionPolicy {
             system_prompt: system_prompt.to_owned(),
-            model: settings.default_model.clone(),
+            model: model.to_owned(),
             keep_recent_tokens: settings.keep_recent_tokens,
             max_input_chars: settings.max_compaction_input_chars,
             tools,

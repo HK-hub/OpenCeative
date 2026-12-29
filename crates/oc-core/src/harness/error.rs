@@ -57,6 +57,20 @@ pub enum HarnessError {
     /// 模型返回了空文本且没有工具调用。
     #[error("模型返回空响应")]
     EmptyModelResponse,
+    /// 同一工具参数在同一 turn 内重复失败，触发恢复环护栏。
+    #[error("工具 {tool} 使用相同参数连续失败 {attempts} 次")]
+    ToolFailureLoop {
+        /// 工具名称。
+        tool: String,
+        /// 连续失败次数。
+        attempts: u32,
+    },
+    /// 恢复策略无法继续，携带稳定失败分类。
+    #[error("错误恢复失败：{reason}")]
+    RecoveryExhausted {
+        /// 稳定失败分类名。
+        reason: &'static str,
+    },
     /// 会话已有运行中的 turn。
     #[error("会话已有运行中的 turn")]
     ActiveTurnExists,
@@ -93,6 +107,9 @@ impl HarnessError {
                 ProviderErrorKind::InvalidRequest => "provider_invalid_request",
                 ProviderErrorKind::RateLimited => "provider_rate_limited",
                 ProviderErrorKind::CircuitOpen => "provider_circuit_open",
+                ProviderErrorKind::Overloaded => "provider_overloaded",
+                ProviderErrorKind::Timeout => "provider_timeout",
+                ProviderErrorKind::StreamAborted => "provider_stream_aborted",
                 ProviderErrorKind::Transient => "provider_transient",
                 ProviderErrorKind::ContextOverflow => "provider_context_overflow",
                 ProviderErrorKind::Protocol => "provider_protocol_error",
@@ -115,6 +132,8 @@ impl HarnessError {
                 BudgetKind::WallTimeMs => "wall_time_budget_exhausted",
             },
             Self::EmptyModelResponse => "empty_model_response",
+            Self::ToolFailureLoop { .. } => "tool_failure_loop",
+            Self::RecoveryExhausted { .. } => "recovery_exhausted",
             Self::ActiveTurnExists => "active_turn_exists",
             Self::Cancelled => "cancelled",
             Self::HookBlocked { .. } => "hook_blocked",

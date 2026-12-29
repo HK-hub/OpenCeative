@@ -283,6 +283,8 @@ pub struct ChatRequest {
     pub structured_output: Option<StructuredOutputSpec>,
     /// 可选的 Prompt Cache 计划；`None` 表示不发送缓存字段。
     pub prompt_cache: Option<PromptCachePlan>,
+    /// 可选的单次请求输出 token 上限；`None` 表示使用 Provider 默认值。
+    pub max_output_tokens: Option<u64>,
 }
 
 /// 统一后的 token 用量；cache read/write 是输入 token 内的 breakdown。
@@ -311,6 +313,8 @@ pub struct ChatResponse {
     pub usage: TokenUsage,
     /// 按请求 schema 解析并校验后的结构化结果。
     pub structured_output: Option<Value>,
+    /// Provider 原始 finish/stop reason；恢复策略据此识别输出截断等语义。
+    pub finish_reason: Option<String>,
 }
 
 /// 统一 Provider 事件。

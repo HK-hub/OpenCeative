@@ -92,12 +92,14 @@ pub async fn collect_response(mut stream: ProviderStream) -> Result<ChatResponse
             }
             ProviderEvent::ToolCallCompleted { call, .. } => response.tool_calls.push(call),
             ProviderEvent::UsageReported { usage } => response.usage = usage,
+            ProviderEvent::ResponseCompleted { finish_reason } => {
+                response.finish_reason = finish_reason;
+            }
             ProviderEvent::ResponseStarted { .. }
             | ProviderEvent::ReasoningStarted { .. }
             | ProviderEvent::ReasoningDelta { .. }
             | ProviderEvent::ToolCallStarted { .. }
-            | ProviderEvent::ToolCallDelta { .. }
-            | ProviderEvent::ResponseCompleted { .. } => {}
+            | ProviderEvent::ToolCallDelta { .. } => {}
         }
     }
     response.reasoning = reasoning.into_values().collect();

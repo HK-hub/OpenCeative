@@ -20,6 +20,7 @@ use crate::harness::execution::{ExecutionEnvironmentRegistry, ExecutionEnvironme
 use crate::harness::hooks::HookRegistry;
 use crate::harness::policy::{PolicyEvaluator, PolicyPipeline};
 use crate::harness::provider::{ChatProvider, CostRecorder, build_persistent_cost_recorder};
+use crate::harness::recovery::{DefaultFailureClassifier, DefaultRecoveryPolicy};
 use crate::harness::settings::SettingsProvider;
 use crate::harness::telemetry::{InMemoryTelemetry, TelemetrySink};
 use crate::harness::tool_executor::{
@@ -167,6 +168,8 @@ impl StateMachineAgentLoop {
             cost_recorder: runtime.cost_recorder,
             budget: runtime.budget,
             hooks,
+            failure_classifier: Arc::new(DefaultFailureClassifier),
+            recovery_policy: Arc::new(DefaultRecoveryPolicy),
         }
     }
 
@@ -197,6 +200,8 @@ impl StateMachineAgentLoop {
             cost_recorder: Arc::clone(&harness.cost_recorder),
             budget: Arc::clone(&harness.budget),
             hooks: Arc::clone(&harness.hooks),
+            failure_classifier: Arc::new(DefaultFailureClassifier),
+            recovery_policy: Arc::new(DefaultRecoveryPolicy),
         }
     }
 }

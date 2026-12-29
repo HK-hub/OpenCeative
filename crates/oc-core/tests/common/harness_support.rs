@@ -18,6 +18,7 @@ pub fn tool_response(call_id: &str, tool_name: &str, arguments: &str) -> ChatRes
         }],
         usage: Default::default(),
         structured_output: None,
+        finish_reason: None,
     }
 }
 
@@ -29,6 +30,7 @@ pub fn final_response(content: &str) -> ChatResponse {
         tool_calls: Vec::new(),
         usage: Default::default(),
         structured_output: None,
+        finish_reason: None,
     }
 }
 

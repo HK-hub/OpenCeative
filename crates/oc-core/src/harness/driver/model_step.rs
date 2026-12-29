@@ -16,12 +16,12 @@ use crate::harness::provider::{
     ChatRequest, ChatResponse, ProviderError, ProviderToolCall, ReasoningBlock, ReasoningKind,
     ToolDefinition,
 };
-use crate::harness::settings::HarnessSettings;
 use crate::harness::telemetry::{SpanSpec, SpanStatus};
 use crate::harness::tool_executor::arguments_digest;
 
 use super::context_step::ModelTurnPacket;
 use super::loop_runner::LoopState;
+use super::recovery_step::{RecoveryOutcome, provider_attempts};
 use super::state_machine::StateMachineAgentLoop;
 use super::support::{elapsed_ms, usage_update};
 use super::types::TurnMeta;
@@ -40,46 +40,77 @@ impl StateMachineAgentLoop {
         run: &mut AgentRun,
         cancel: watch::Receiver<bool>,
     ) -> Result<(), HarnessError> {
-        let ModelTurnPacket {
-            projection,
-            tools,
-            system_prompt,
-        } = self.prepare_model_context(state, cancel.clone()).await?;
-        let request = self.chat_request(&state.settings, projection, tools, &system_prompt);
-        let response = match self.complete_model(state, request, cancel.clone()).await {
-            Ok(response) => response,
-            Err(HarnessError::Provider(ProviderError::ContextOverflow(message))) => {
-                let overflow = ProviderError::ContextOverflow(message);
-                match self.recover_context_overflow(state, cancel.clone()).await? {
-                    Some(packet) => {
-                        let retry = self.chat_request(
-                            &state.settings,
-                            packet.projection,
-                            packet.tools,
-                            &packet.system_prompt,
+        loop {
+            let ModelTurnPacket {
+                projection,
+                tools,
+                system_prompt,
+            } = self.prepare_model_context(state, cancel.clone()).await?;
+            let request = self.chat_request(state, projection, tools, &system_prompt);
+            match self.complete_model(state, request, cancel.clone()).await {
+                Ok(response) => {
+                    if response.tool_calls.is_empty()
+                        && let Some(failure) = self
+                            .failure_classifier
+                            .classify_finish_reason(response.finish_reason.as_deref())
+                    {
+                        let decision = self.decide_recovery(
+                            state,
+                            failure,
+                            1,
+                            response.finish_reason.as_deref(),
                         );
-                        self.complete_model(state, retry, cancel).await?
+                        match self
+                            .apply_model_recovery(state, &decision, Some(&response), &cancel)
+                            .await?
+                        {
+                            RecoveryOutcome::Retried => continue,
+                            RecoveryOutcome::FinishTruncated => {
+                                self.record_recovery_exhausted(failure);
+                                return self.finish_text_response(state, run, response).await;
+                            }
+                            RecoveryOutcome::NotRecoverable => {
+                                self.record_recovery_exhausted(failure);
+                                return Err(HarnessError::RecoveryExhausted {
+                                    reason: failure.as_str(),
+                                });
+                            }
+                        }
                     }
-                    None => return Err(HarnessError::Provider(overflow)),
+                    return if response.tool_calls.is_empty() {
+                        self.finish_text_response(state, run, response).await
+                    } else {
+                        self.finish_tool_response(state, run, response).await
+                    };
+                }
+                Err(error) => {
+                    let failure = self.failure_classifier.classify_error(&error);
+                    let decision =
+                        self.decide_recovery(state, failure, provider_attempts(&error), None);
+                    match self
+                        .apply_model_recovery(state, &decision, None, &cancel)
+                        .await?
+                    {
+                        RecoveryOutcome::Retried => continue,
+                        RecoveryOutcome::FinishTruncated | RecoveryOutcome::NotRecoverable => {
+                            self.record_recovery_exhausted(failure);
+                            return Err(error);
+                        }
+                    }
                 }
             }
-            Err(error) => return Err(error),
-        };
-        if response.tool_calls.is_empty() {
-            self.finish_text_response(state, run, response).await
-        } else {
-            self.finish_tool_response(state, run, response).await
         }
     }
 
     pub(super) fn chat_request(
         &self,
-        settings: &HarnessSettings,
+        state: &LoopState<'_>,
         projection: ContextProjection,
         tools: Vec<ToolDefinition>,
         system_prompt: &str,
     ) -> ChatRequest {
-        let model = settings.default_model.clone();
+        let settings = &state.settings;
+        let model = state.recovery.model().to_owned();
         let prompt_cache = settings.prompt_cache_enabled.then(|| {
             self.prompt_cache.plan(&PromptCacheRequest {
                 model: &model,
@@ -94,6 +125,7 @@ impl StateMachineAgentLoop {
             tools,
             structured_output: None,
             prompt_cache: prompt_cache.flatten(),
+            max_output_tokens: state.recovery.max_output_tokens_override(),
         }
     }
 
@@ -277,7 +309,9 @@ fn tool_call_spec(call: &ProviderToolCall) -> ToolCallSpec {
     }
 }
 
-fn to_message_reasoning(blocks: &[ReasoningBlock]) -> Vec<oc_protocol::MessageReasoningBlock> {
+pub(super) fn to_message_reasoning(
+    blocks: &[ReasoningBlock],
+) -> Vec<oc_protocol::MessageReasoningBlock> {
     blocks
         .iter()
         .map(|block| oc_protocol::MessageReasoningBlock {

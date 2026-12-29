@@ -140,7 +140,7 @@ impl ChatProvider for RetryingProvider {
                         let Some(delay_ms) =
                             self.policy.delay_ms(attempt, &error, self.clock.now_ms())
                         else {
-                            return Err(error);
+                            return Err(with_attempts(error, attempt.saturating_add(1)));
                         };
                         if delay_ms > 0 {
                             let mut wait_cancel = cancel.clone();
@@ -154,5 +154,15 @@ impl ChatProvider for RetryingProvider {
                 }
             }
         })
+    }
+}
+
+fn with_attempts(error: ProviderError, attempts: u32) -> ProviderError {
+    match error {
+        ProviderError::Overloaded { retry_after_ms, .. } => ProviderError::Overloaded {
+            retry_after_ms,
+            attempts,
+        },
+        other => other,
     }
 }

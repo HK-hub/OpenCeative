@@ -269,6 +269,7 @@ async fn provider_summary_generator_maps_empty_summary_to_error() {
         tool_calls: Vec::new(),
         usage: Default::default(),
         structured_output: None,
+        finish_reason: None,
     }]));
     let generator = ProviderSummaryGenerator::new(provider);
     let (_cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);

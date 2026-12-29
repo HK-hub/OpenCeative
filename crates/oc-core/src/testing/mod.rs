@@ -14,6 +14,7 @@ mod prompts;
 mod provider_resilience;
 mod provider_transport;
 mod pty_queries;
+mod recovery;
 mod sandbox;
 mod settings_live;
 mod subagent;

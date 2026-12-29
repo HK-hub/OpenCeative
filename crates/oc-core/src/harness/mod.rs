@@ -24,6 +24,7 @@ pub mod outbox;
 pub mod policy;
 pub mod prompts;
 pub mod provider;
+pub mod recovery;
 pub mod search;
 pub mod settings;
 pub mod skills;
@@ -92,7 +93,7 @@ pub use cron::{
     MIN_CRON_POLL_INTERVAL_MS, run_cron_worker,
 };
 pub use driver::{
-    AgentLoop, AgentLoopDeps, AgentLoopFuture, LoopRequest, RecoveredRun, RecoveryAction,
+    AgentLoop, AgentLoopDeps, AgentLoopFuture, CrashRecoveryAction, LoopRequest, RecoveredRun,
     RecoveryReport, StateMachineAgentLoop, TurnCoordinator, TurnError, TurnGuard, TurnRegistry,
 };
 pub use error::HarnessError;
@@ -165,6 +166,11 @@ pub use provider::{
     TokenUsage, ToolDefinition, TransportError, TransportRequest, TransportResponse,
     UnconfiguredProvider, aggregate_records, build_persistent_cost_recorder, build_rate_limiter,
     build_resilient_provider, collect_response, default_capabilities, rate_limit_keys,
+};
+pub use recovery::{
+    DEFAULT_ESCALATED_MAX_OUTPUT_TOKENS, DefaultFailureClassifier, DefaultRecoveryPolicy,
+    FailureClassifier, FailureKind, RecoveryAction, RecoveryDecision, RecoveryPolicy,
+    RecoveryReason, RecoverySettings, RecoverySettingsError, RecoveryState,
 };
 pub use search::{
     GlobRequest, GlobResult, GrepLine, GrepRequest, GrepResult, RipgrepSearch, SearchBackend,

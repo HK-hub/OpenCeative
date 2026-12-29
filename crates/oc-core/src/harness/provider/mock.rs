@@ -124,7 +124,7 @@ impl ChatProvider for MockProvider {
                 usage: response.usage,
             }));
             events.push(Ok(ProviderEvent::ResponseCompleted {
-                finish_reason: None,
+                finish_reason: response.finish_reason.clone(),
             }));
             let stream: ProviderStream = Box::pin(futures_util::stream::iter(events));
             Ok(stream)

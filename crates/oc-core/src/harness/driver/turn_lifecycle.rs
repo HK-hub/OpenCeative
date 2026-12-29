@@ -14,6 +14,7 @@ use crate::domain::models::MessageDraft;
 use crate::harness::budget::BudgetLimits;
 use crate::harness::error::HarnessError;
 use crate::harness::hooks::{HookContext, HookDecision, HookEvent, HookScope, StopOutcome};
+use crate::harness::recovery::RecoveryState;
 use crate::harness::telemetry::{SpanHandle, SpanSpec, SpanStatus};
 
 use super::loop_runner::LoopState;
@@ -98,6 +99,7 @@ impl StateMachineAgentLoop {
         self.budget.begin_run(&run_id, limits, self.clock.now_ms());
         let result = match self.start_turn(meta, prompt, &effective_cwd, &run).await {
             Ok(hook_context) => {
+                let recovery = RecoveryState::new(settings.default_model.clone());
                 let mut state = LoopState {
                     session: &session,
                     meta,
@@ -108,6 +110,7 @@ impl StateMachineAgentLoop {
                     hook_context,
                     cwd: effective_cwd.clone(),
                     settings,
+                    recovery,
                 };
                 self.run_loop(&mut state, &mut run, cancel).await
             }

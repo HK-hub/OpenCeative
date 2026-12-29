@@ -10,7 +10,7 @@ use crate::domain::repositories::{EventRepository, RunSnapshotRepository};
 use crate::harness::clock::Clock;
 
 use super::error::TurnError;
-use super::types::{RecoveredRun, RecoveryAction, RecoveryReport};
+use super::types::{CrashRecoveryAction, RecoveredRun, RecoveryReport};
 
 const RECOVERY_FAILURE_REASON: &str = "recovered_after_crash";
 
@@ -38,7 +38,7 @@ pub(super) async fn recover_incomplete(
             run_id: snapshot.run_id,
             session_id: snapshot.session_id,
             turn_id: snapshot.turn_id,
-            action: RecoveryAction::MarkedTerminated,
+            action: CrashRecoveryAction::MarkedTerminated,
         });
     }
     Ok(RecoveryReport { recovered })

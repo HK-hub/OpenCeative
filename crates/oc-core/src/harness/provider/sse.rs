@@ -270,7 +270,9 @@ fn map_sse_error(error: SseStreamError) -> ProviderError {
             Some(BoundedSseError::EventTooLarge(max_size)) => {
                 ProviderError::Protocol(format!("SSE 事件超过最大字节上限 {max_size} 字节"))
             }
-            Some(BoundedSseError::Transport(message)) => ProviderError::Http(message.clone()),
+            Some(BoundedSseError::Transport(message)) => {
+                ProviderError::StreamAborted(message.clone())
+            }
             None => ProviderError::Protocol(format!("SSE 解析失败：{error}")),
         },
         other => ProviderError::Protocol(format!("SSE 解析失败：{other}")),

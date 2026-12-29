@@ -18,6 +18,12 @@ pub enum ProviderErrorKind {
     RateLimited,
     /// 熔断器已打开，快速失败。
     CircuitOpen,
+    /// Provider 过载（HTTP 529）。
+    Overloaded,
+    /// 请求或响应超时。
+    Timeout,
+    /// 流在完成前中断。
+    StreamAborted,
     /// 可重试的瞬态错误（网络、5xx）。
     Transient,
     /// 上下文超限，应交给上层压缩或显式失败。
@@ -60,6 +66,20 @@ pub enum ProviderError {
         /// 距冷却结束的建议等待毫秒数；半开饱和时可能为 `Some(0)`。
         retry_after_ms: Option<u64>,
     },
+    /// Provider 过载；`attempts` 为同一次逻辑调用内已发生的尝试次数。
+    #[error("Provider 过载，已尝试 {attempts} 次，建议等待 {retry_after_ms:?}ms")]
+    Overloaded {
+        /// `Retry-After` 解析出的等待毫秒数。
+        retry_after_ms: Option<u64>,
+        /// 同一次逻辑调用内已发生的尝试次数（含首次请求）。
+        attempts: u32,
+    },
+    /// 请求或响应超时。
+    #[error("Provider 请求超时：{0}")]
+    Timeout(String),
+    /// 流在完成前中断。
+    #[error("Provider 流中断：{0}")]
+    StreamAborted(String),
     /// 认证失败。
     #[error("Provider 认证失败：{0}")]
     Auth(String),
@@ -96,6 +116,9 @@ impl ProviderError {
             Self::HttpStatus { .. } => ProviderErrorKind::InvalidRequest,
             Self::RateLimited { .. } => ProviderErrorKind::RateLimited,
             Self::CircuitOpen { .. } => ProviderErrorKind::CircuitOpen,
+            Self::Overloaded { .. } => ProviderErrorKind::Overloaded,
+            Self::Timeout(_) => ProviderErrorKind::Timeout,
+            Self::StreamAborted(_) => ProviderErrorKind::StreamAborted,
             Self::Auth(_) => ProviderErrorKind::Auth,
             Self::InvalidRequest(_) => ProviderErrorKind::InvalidRequest,
             Self::ContextOverflow(_) => ProviderErrorKind::ContextOverflow,
@@ -108,7 +131,11 @@ impl ProviderError {
     pub fn is_retryable(&self) -> bool {
         matches!(
             self.kind(),
-            ProviderErrorKind::RateLimited | ProviderErrorKind::Transient
+            ProviderErrorKind::RateLimited
+                | ProviderErrorKind::Transient
+                | ProviderErrorKind::Overloaded
+                | ProviderErrorKind::Timeout
+                | ProviderErrorKind::StreamAborted
         )
     }
 
@@ -116,6 +143,7 @@ impl ProviderError {
     pub fn retry_after_ms(&self) -> Option<u64> {
         match self {
             Self::RateLimited { retry_after_ms } => *retry_after_ms,
+            Self::Overloaded { retry_after_ms, .. } => *retry_after_ms,
             _ => None,
         }
     }
@@ -129,6 +157,9 @@ impl ProviderError {
             ProviderErrorKind::InvalidRequest => "invalid_request",
             ProviderErrorKind::RateLimited => "rate_limited",
             ProviderErrorKind::CircuitOpen => "circuit_open",
+            ProviderErrorKind::Overloaded => "overloaded",
+            ProviderErrorKind::Timeout => "timeout",
+            ProviderErrorKind::StreamAborted => "stream_aborted",
             ProviderErrorKind::Transient => "transient",
             ProviderErrorKind::ContextOverflow => "context_overflow",
             ProviderErrorKind::Protocol => "protocol",
@@ -152,6 +183,12 @@ impl ProviderError {
                 retry_after_ms: None,
             },
             ProviderErrorKind::Transient => Self::Http("回放记录的瞬态错误".to_owned()),
+            ProviderErrorKind::Overloaded => Self::Overloaded {
+                retry_after_ms: None,
+                attempts: 0,
+            },
+            ProviderErrorKind::Timeout => Self::Timeout("回放记录的超时".to_owned()),
+            ProviderErrorKind::StreamAborted => Self::StreamAborted("回放记录的流中断".to_owned()),
             ProviderErrorKind::ContextOverflow => {
                 Self::ContextOverflow("回放记录的上下文超限".to_owned())
             }

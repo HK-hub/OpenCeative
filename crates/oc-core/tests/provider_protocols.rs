@@ -73,6 +73,7 @@ fn sample_request(model: &str) -> ChatRequest {
         }],
         structured_output: None,
         prompt_cache: None,
+        max_output_tokens: None,
     }
 }
 
@@ -213,6 +214,7 @@ async fn openai_chat_maps_rate_limit_status() {
                 tools: Vec::new(),
                 structured_output: None,
                 prompt_cache: None,
+                max_output_tokens: None,
             },
             cancel_rx,
         )
