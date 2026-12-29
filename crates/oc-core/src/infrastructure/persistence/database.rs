@@ -12,7 +12,7 @@ use crate::domain::repositories::{
     ApprovalRepository, CompactionRepository, ConfigRepository, ControllerLeaseRepository,
     CronRepository, EventRepository, MessageRepository, ModelCallRepository, OutboxRepository,
     ProjectRepository, Repositories, RunSnapshotRepository, SessionRepository, SpillRepository,
-    TeamRepository, TeamRequestRepository,
+    TeamRepository, TeamRequestRepository, WorktreeRepository,
 };
 
 use super::repositories::{
@@ -21,7 +21,7 @@ use super::repositories::{
     SqliteMemoryRetriever, SqliteMemoryStore, SqliteMessageRepository, SqliteModelCallRepository,
     SqliteOutboxRepository, SqliteProjectRepository, SqliteRunSnapshotRepository,
     SqliteSessionRepository, SqliteSpillRepository, SqliteTaskRepository, SqliteTeamRepository,
-    SqliteTeamRequestRepository,
+    SqliteTeamRequestRepository, SqliteWorktreeRepository,
 };
 
 const SQLITE_MEMORY_URL: &str = "sqlite::memory:";
@@ -121,6 +121,8 @@ fn build_repositories(connection: DatabaseConnection) -> Repositories {
         team: Arc::new(SqliteTeamRepository::new(connection.clone())) as Arc<dyn TeamRepository>,
         team_requests: Arc::new(SqliteTeamRequestRepository::new(connection.clone()))
             as Arc<dyn TeamRequestRepository>,
+        worktrees: Arc::new(SqliteWorktreeRepository::new(connection.clone()))
+            as Arc<dyn WorktreeRepository>,
         approvals: Arc::new(SqliteApprovalRepository::new(connection))
             as Arc<dyn ApprovalRepository>,
         model_calls: Arc::new(SqliteModelCallRepository::new(model_call_connection))

@@ -71,6 +71,9 @@ fn is_delegation_tool(name: &str) -> bool {
             | tool_names::SHUTDOWN_RESPONSE
             | tool_names::SUBMIT_PLAN
             | tool_names::PLAN_APPROVAL_RESPONSE
+            | tool_names::CREATE_WORKTREE
+            | tool_names::REMOVE_WORKTREE
+            | tool_names::KEEP_WORKTREE
     )
 }
 
@@ -153,6 +156,7 @@ pub(crate) async fn run_child(
     let request = LoopRequest {
         session_id: session_id.to_owned(),
         prompt,
+        cwd_override: None,
     };
     match loop_impl.run(request, cancel).await {
         Ok(result) => {

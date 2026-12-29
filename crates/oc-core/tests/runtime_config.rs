@@ -20,7 +20,7 @@ use oc_core::config_system::{
     KEY_TEAM_ENABLED, KEY_TEAM_IDLE_POLL_MS, KEY_TEAM_MAX_MEMBERS, KEY_TEAM_MAX_MESSAGE_CHARS,
     KEY_TEAM_MAX_MODEL_CALLS, KEY_TEAM_PERMISSION_BUBBLING, KEY_TEAM_PLAN_APPROVAL_TIMEOUT_MS,
     KEY_TEAM_SHUTDOWN_GRACE_MS, KEY_TOOLS_COMMAND_SHELL, KEY_TOOLS_COMMAND_SHELL_PATH,
-    ResolvedConfig,
+    KEY_WORKTREE_ENABLED, ResolvedConfig,
 };
 use oc_core::harness::provider::{
     ProviderProtocol, ProviderResilienceSettings, RateLimitDimension,
@@ -239,6 +239,45 @@ async fn runtime_config_resolves_team_settings_and_overrides() {
     assert_eq!(runtime.settings.team.plan_approval_timeout_ms, 20_000);
     assert!(!runtime.settings.team.auto_claim_tasks);
     assert_eq!(runtime.settings.team.idle_poll_ms, 1_000);
+}
+
+#[tokio::test]
+async fn runtime_config_resolves_worktree_enabled() {
+    let repositories = SqliteDatabase::open_in_memory()
+        .await
+        .expect("内存库")
+        .repositories();
+    let config = service(&repositories);
+    let definitions = config
+        .list_definitions(ConfigFilter::default())
+        .await
+        .expect("列出定义");
+    assert!(
+        definitions
+            .iter()
+            .any(|definition| definition.config_key == KEY_WORKTREE_ENABLED),
+        "缺少 worktree 配置定义"
+    );
+    let defaults = RuntimeConfig::resolve(&config, &EffectiveScope::default())
+        .await
+        .expect("默认配置");
+    assert!(defaults.settings.worktree.enabled);
+    config
+        .set(ConfigWrite {
+            config_key: KEY_WORKTREE_ENABLED.to_owned(),
+            scope_type: ConfigScopeType::User,
+            scope_id: String::new(),
+            value: json!(false),
+            expected_version: None,
+            actor: "test".to_owned(),
+            reason: None,
+        })
+        .await
+        .expect("写入 worktree 覆盖");
+    let overridden = RuntimeConfig::resolve(&config, &EffectiveScope::default())
+        .await
+        .expect("覆盖后配置");
+    assert!(!overridden.settings.worktree.enabled);
 }
 
 #[tokio::test]

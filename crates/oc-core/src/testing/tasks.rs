@@ -18,6 +18,7 @@ fn task(id: &str, status: TaskStatus, blocked_by: &[&str]) -> TaskItem {
         description: String::new(),
         status,
         owner: None,
+        worktree: None,
         blocked_by: blocked_by.iter().map(|value| (*value).to_owned()).collect(),
         revision: 1,
         created_at_ms: 0,

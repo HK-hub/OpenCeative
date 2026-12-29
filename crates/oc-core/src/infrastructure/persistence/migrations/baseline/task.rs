@@ -21,6 +21,7 @@ pub(super) async fn create(tx: &DatabaseTransaction) -> Result<(), StoreError> {
         string_required(entities::task::Column::Status),
         text_optional(entities::task::Column::OwnerSessionId),
         text_optional(entities::task::Column::OwnerName),
+        text_optional(entities::task::Column::Worktree),
         text_required(entities::task::Column::BlockedByJson),
         i64_required(entities::task::Column::Revision),
         i64_required(entities::task::Column::CreatedAtMs),

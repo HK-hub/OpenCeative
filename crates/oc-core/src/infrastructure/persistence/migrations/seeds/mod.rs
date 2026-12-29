@@ -10,6 +10,7 @@ mod subagent;
 mod team;
 mod tools;
 mod web_search;
+mod worktree;
 
 pub(crate) use config::seed_configs;
 
@@ -25,5 +26,6 @@ pub(crate) fn baseline_seeds() -> Vec<SeedConfig> {
     seeds.extend(team::seeds());
     seeds.extend(tools::seeds());
     seeds.extend(web_search::seeds());
+    seeds.extend(worktree::seeds());
     seeds
 }

@@ -120,6 +120,8 @@ pub const KEY_TEAM_PLAN_APPROVAL_TIMEOUT_MS: &str = "team.plan_approval_timeout_
 pub const KEY_TEAM_AUTO_CLAIM_TASKS: &str = "team.auto_claim_tasks";
 /// 配置键：teammate 空闲轮询任务板与邮箱的间隔毫秒数。
 pub const KEY_TEAM_IDLE_POLL_MS: &str = "team.idle_poll_ms";
+/// 配置键：是否启用任务级 Git worktree 管理工具。
+pub const KEY_WORKTREE_ENABLED: &str = "worktree.enabled";
 /// 配置键：单次等待后台子代理的上限（毫秒）。
 pub const KEY_SUBAGENT_MAX_WAIT_MS: &str = "subagent.max_wait_ms";
 /// 配置键：网页抓取总超时毫秒数。

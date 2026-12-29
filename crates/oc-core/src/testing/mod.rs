@@ -18,3 +18,4 @@ mod tasks;
 mod team;
 mod terminal_shell;
 mod tool_scheduling;
+mod worktree;

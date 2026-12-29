@@ -1,6 +1,6 @@
 # 10 多 Agent 编排与 Team
 
-> 状态：已审核（2026-12-25，后续阶段）；s15 Agent Teams 已验收、s16 结构化团队协议已验收、s17 自治任务认领已实施待验收（2026-12-28），s18 待推进
+> 状态：已审核（2026-12-25，后续阶段）；s15 Agent Teams 已验收、s16 结构化团队协议已验收、s17 自治任务认领已实施待验收（2026-12-28）、s18 Worktree 隔离已验收（2026-12-29）
 
 ## 1. 目标与非目标
 
@@ -77,7 +77,7 @@ pub trait BudgetManager: Send + Sync {
 
 ## 6. 工作区与隔离
 
-- 并行写代码成员应绑定独立 Git worktree（后续实现“基于分支创建 worktree”自动化）；否则写操作按工作区锁串行；
+- 并行写代码成员绑定独立 Git worktree（s18 已实现：lead 通过 `create_worktree` 创建 `<repo_root>/.opencreative/worktrees/<name>` 与 `oc-wt/<name>` 分支并绑定 pending 任务，队友认领后通过 `LoopRequest.cwd_override` 在该 worktree 目录执行工具，删除默认保护 in-progress 任务与脏树/领先提交，`keep_worktree` 标记保留）；未绑定 worktree 的成员仍共享主工作区，写操作按工作区锁串行（锁留后续）；
 - 共享任务板/消息在 SQLite 事务内；日志与 token 级事件不进入用户聊天流，仅投影为结构化卡片；
 - 角色模板与验收标准版本化；团队资产可复用。
 
@@ -100,4 +100,6 @@ pub trait BudgetManager: Send + Sync {
 
 2026-12-28 已完成 **s17 自治任务认领（方案 A，待用户验收）**：`tasks` 增加 `owner_session_id`/`owner_name`/`revision`（CAS 版本，初始 1、每次变更 +1）与状态索引；纯规则 `harness/tasks/rules.rs`（依赖阻塞、单 owner 单活跃任务、owner/lead 权限、状态机）；`TaskRepository` 提供 `claim`（指定任务或 `claim_next` 自动扫描 pending+无 owner+依赖全部完成的最早任务）、强制 `expected_revision` 的 `update_status` 与 `release_owned_by`，全部在 SQLite 事务内用条件更新完成；新增 `task_claim` 工具（内置工具 39 个），`task_update` 必填 `expected_revision`，`task_list/task_get` 展示 owner/revision；`BoardScopedTaskRepository` 将 teammate 的任务操作绑定到 lead 任务板并注入 actor 名称；teammate worker 空闲时按“inbox/协议消息优先 → 自动认领任务板 → `team.idle_poll_ms` 轮询”运行，认领后以任务提示进入 `StateMachineAgentLoop`，完成后可继续认领下一个，退出时释放名下 in_progress 任务；新增 `team.auto_claim_tasks`（true）与 `team.idle_poll_ms`（5000）2 条配置（配置总数 106）；研究记录见 `docs/research/20261228-autonomous-task-claim.md`、ADR-0009。
 
-仍待后续阶段：s18 Git worktree 隔离、跨 Agent 预算聚合与 ReviewGate、跨进程/多实例消息总线与租约、跨重启 worker 恢复、fork 上下文/续聊/审批镜像与 RPC/UI 管理端点。
+2026-12-28 已完成 **s18 Worktree 隔离（方案 A，已验收）**：新增 `harness/worktree/`（`WorktreeGit` 端口 + `GitCliWorktree`、`WorktreeManager` 端口 + `DefaultWorktreeManager`、名称校验）与 SQLite `worktree_records` 注册表（唯一 `(repo_root,name)`）、`tasks.worktree` 绑定列；worktree 位于 `<repo_root>/.opencreative/worktrees/<name>`、分支 `oc-wt/<name>`、记录创建时 `base_commit`；新增 3 个 lead-only 工具 `create_worktree`（Medium→Ask，可选绑定 pending 任务且不改状态，绑定 CAS revision+1）/`remove_worktree`（Medium→Ask，任务 in_progress 拒绝、未提交文件或领先提交默认拒绝并返回计数、`discard_changes=true` 强制删除并清除 pending 任务绑定）/`keep_worktree`（Low→Allow）；`LoopRequest.cwd_override` 使 `StateMachineAgentLoop` 本轮工具执行 cwd 与系统提示词 `{{workspace}}` 指向 worktree（不修改会话持久 cwd、不调用进程级 `chdir`）；teammate worker 自动认领或 `task_claim` 中途认领带 worktree 任务后切换 cwd，worktree 缺失时 fail closed 不回退主目录；teammate/subagent 工具白名单排除 3 个管理工具；新增 `worktree.enabled` 配置（默认 true，配置总数 107，内置工具 42），无协议 DTO 变更；研究记录见 `docs/research/20261228-worktree-isolation.md`、ADR-0010。
+
+仍待后续阶段：跨 Agent 预算聚合与 ReviewGate、跨进程/多实例消息总线与租约、跨重启 worker 恢复、fork 上下文/续聊/审批镜像与 RPC/UI 管理端点、worktree 自动合并/PR/清理与子代理 isolation。

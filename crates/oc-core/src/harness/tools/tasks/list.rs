@@ -13,6 +13,7 @@ const NO_SESSION: &str = "任务工具需要会话上下文";
 const EMPTY_LIST: &str = "当前会话没有任务";
 const LIST_HEADER: &str = "会话任务：\n";
 const UNASSIGNED: &str = "(未认领)";
+const MAIN_WORKSPACE: &str = "-";
 
 /// 任务列表工具。
 pub struct TaskListTool {
@@ -68,17 +69,19 @@ impl Tool for TaskListTool {
                     .owner
                     .as_ref()
                     .map_or(UNASSIGNED, |owner| owner.label());
+                let worktree = task.worktree.as_deref().unwrap_or(MAIN_WORKSPACE);
                 let suffix = if task.blocked_by.is_empty() {
                     String::new()
                 } else {
                     format!(" [blocked_by: {}]", task.blocked_by.join(", "))
                 };
                 rendered.push_str(&format!(
-                    "- {} | {} | rev={} | owner={} | {}{}\n",
+                    "- {} | {} | rev={} | owner={} | wt={} | {}{}\n",
                     task.id,
                     task.status.as_str(),
                     task.revision,
                     owner,
+                    worktree,
                     task.subject,
                     suffix
                 ));

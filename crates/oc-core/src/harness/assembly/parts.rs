@@ -1,0 +1,58 @@
+//! 装配过程使用的中间结构：把构造各组件所需的依赖显式分组，避免函数参数超过 5 个。
+
+use std::sync::Arc;
+
+use crate::domain::repositories::Repositories;
+use crate::harness::approval::ApprovalGateway;
+use crate::harness::clock::Clock;
+use crate::harness::cron::CronScheduler;
+use crate::harness::driver::TurnRegistry;
+use crate::harness::execution::ExecutionEnvironmentResolver;
+use crate::harness::policy::PolicyEvaluator;
+use crate::harness::provider::ChatProvider;
+use crate::harness::settings::HarnessSettings;
+use crate::harness::team::TeamManager;
+use crate::harness::tool_executor::ToolExecutor;
+use crate::harness::tools::ToolRegistry;
+use crate::harness::worktree::WorktreeManager;
+
+use super::runtime::RuntimeDefaults;
+
+/// 工具注册与运行时装配所需依赖。
+pub(super) struct ToolAssembly<'a> {
+    pub(super) repositories: &'a Repositories,
+    pub(super) provider: &'a Arc<dyn ChatProvider>,
+    pub(super) settings: &'a Arc<HarnessSettings>,
+    pub(super) policy: &'a Arc<dyn PolicyEvaluator>,
+    pub(super) approvals: &'a Arc<dyn ApprovalGateway>,
+    pub(super) turns: &'a Arc<TurnRegistry>,
+    pub(super) clock: &'a Arc<dyn Clock>,
+    pub(super) worktree: &'a Arc<dyn WorktreeManager>,
+}
+
+/// 工具执行器装配所需依赖。
+pub(super) struct ExecutorAssembly<'a> {
+    pub(super) repositories: &'a Repositories,
+    pub(super) tools: Arc<dyn ToolRegistry>,
+    pub(super) policy: Arc<dyn PolicyEvaluator>,
+    pub(super) approvals: Arc<dyn ApprovalGateway>,
+    pub(super) settings: Arc<HarnessSettings>,
+    pub(super) runtime: &'a RuntimeDefaults,
+    pub(super) environment_resolver: Arc<ExecutionEnvironmentResolver>,
+}
+
+/// 已完成装配、等待组合为 `Harness` 的组件集合。
+pub(super) struct HarnessAssembled {
+    pub(super) provider: Arc<dyn ChatProvider>,
+    pub(super) tools: Arc<dyn ToolRegistry>,
+    pub(super) cron: Arc<dyn CronScheduler>,
+    pub(super) team: Arc<dyn TeamManager>,
+    pub(super) policy: Arc<dyn PolicyEvaluator>,
+    pub(super) executor: Arc<dyn ToolExecutor>,
+    pub(super) settings: Arc<HarnessSettings>,
+    pub(super) turns: Arc<TurnRegistry>,
+    pub(super) repositories: Repositories,
+    pub(super) environment_resolver: Arc<ExecutionEnvironmentResolver>,
+    pub(super) runtime: RuntimeDefaults,
+    pub(super) worktree: Arc<dyn WorktreeManager>,
+}

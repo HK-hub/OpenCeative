@@ -45,6 +45,9 @@ pub enum HarnessError {
     /// 工具上下文初始化失败。
     #[error("工具上下文错误：{0}")]
     ToolSetup(String),
+    /// 指定的工作目录不存在或不是目录。
+    #[error("工作目录不可用：{0}")]
+    InvalidWorkingDirectory(String),
     /// 成本账本写入或查询失败。
     #[error("成本账本错误：{0}")]
     Cost(#[from] CostError),
@@ -94,6 +97,7 @@ impl HarnessError {
             Self::Compaction(_) => "compaction_error",
             Self::Execution(_) => "execution_environment_error",
             Self::ToolSetup(_) => "tool_setup_error",
+            Self::InvalidWorkingDirectory(_) => "invalid_working_directory",
             Self::Cost(_) => "cost_ledger_error",
             Self::BudgetExceeded(error) => match error.kind {
                 BudgetKind::ToolCalls => "tool_budget_exhausted",

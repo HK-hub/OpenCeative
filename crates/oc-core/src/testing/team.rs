@@ -134,6 +134,9 @@ fn teammate_tool_whitelist_excludes_delegation_and_cron() {
         tool_names::PLAN_APPROVAL_RESPONSE,
         tool_names::TASK_CREATE,
         tool_names::READ_FILE,
+        tool_names::CREATE_WORKTREE,
+        tool_names::REMOVE_WORKTREE,
+        tool_names::KEEP_WORKTREE,
     ]
     .into_iter()
     .map(str::to_owned)
@@ -150,6 +153,9 @@ fn teammate_tool_whitelist_excludes_delegation_and_cron() {
         tool_names::CRON_DELETE,
         tool_names::SHUTDOWN_TEAMMATE,
         tool_names::PLAN_APPROVAL_RESPONSE,
+        tool_names::CREATE_WORKTREE,
+        tool_names::REMOVE_WORKTREE,
+        tool_names::KEEP_WORKTREE,
     ] {
         assert!(
             !allowed.iter().any(|name| name == excluded),

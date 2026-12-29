@@ -79,6 +79,9 @@ fn is_disallowed_tool(name: &str) -> bool {
             | tool_names::CRON_CREATE
             | tool_names::CRON_LIST
             | tool_names::CRON_DELETE
+            | tool_names::CREATE_WORKTREE
+            | tool_names::REMOVE_WORKTREE
+            | tool_names::KEEP_WORKTREE
     )
 }
 

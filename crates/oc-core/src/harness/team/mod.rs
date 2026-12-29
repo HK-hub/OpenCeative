@@ -21,6 +21,7 @@ mod settings;
 mod shutdown;
 mod state;
 mod task_scope;
+mod task_turn;
 mod tool_scope;
 mod types;
 mod validation;

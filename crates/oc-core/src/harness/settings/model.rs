@@ -1,9 +1,6 @@
-//! Harness 运行参数与默认值。
-//!
-//! 预算、超时、文件读取上限与输出截断阈值都属于可调配置，
-//! 后续可由用户设置、项目设置或 Agent Profile 覆盖。
+//! `HarnessSettings` 结构、默认值与校验逻辑。
 
-use oc_agent::{AgentSettings, AgentSettingsError};
+use oc_agent::AgentSettings;
 use serde::{Deserialize, Serialize};
 
 use crate::harness::background::BackgroundSettings;
@@ -20,49 +17,18 @@ use crate::harness::skills::SkillSettings;
 use crate::harness::subagent::SubagentSettings;
 use crate::harness::team::TeamSettings;
 use crate::harness::terminal::{MAX_TERMINAL_SHELL_PATH_CHARS, TerminalShell};
-use crate::harness::web::{WebSearchSettings, WebSearchSettingsError};
+use crate::harness::web::WebSearchSettings;
+use crate::harness::worktree::WorktreeSettings;
 
-pub use crate::harness::web::{
-    DEFAULT_WEB_SEARCH_MAX_RESULTS, DEFAULT_WEB_SEARCH_TIMEOUT_MS, MAX_WEB_SEARCH_RESULTS,
+use super::constants::{
+    DEFAULT_COMMAND_TIMEOUT_MS, DEFAULT_CONTEXT_WINDOW_TOKENS, DEFAULT_KEEP_RECENT_TOKENS,
+    DEFAULT_MAX_COMPACTION_INPUT_CHARS, DEFAULT_MAX_FILE_READ_BYTES, DEFAULT_MAX_LIST_ENTRIES,
+    DEFAULT_MAX_PARALLEL_TOOL_CALLS, DEFAULT_MAX_TOOL_OUTPUT_CHARS, DEFAULT_MODEL_ID,
+    DEFAULT_RESERVE_TOKENS, DEFAULT_WEB_FETCH_MAX_BYTES, DEFAULT_WEB_FETCH_MAX_CHARS,
+    DEFAULT_WEB_FETCH_MAX_REDIRECTS, DEFAULT_WEB_FETCH_TIMEOUT_MS, DEFAULT_WEB_FETCH_USER_AGENT,
+    MAX_PARALLEL_TOOL_CALLS, MAX_WEB_FETCH_REDIRECTS, MAX_WEB_FETCH_USER_AGENT_LENGTH,
 };
-
-/// 未配置模型时使用的默认模型标识。
-pub const DEFAULT_MODEL_ID: &str = "gpt-4o-mini";
-/// 单条本地命令的默认超时时间（毫秒）。
-pub const DEFAULT_COMMAND_TIMEOUT_MS: u64 = 120_000;
-/// 单次 `read_file` 默认最多读取的字节数。
-pub const DEFAULT_MAX_FILE_READ_BYTES: usize = 256 * 1024;
-/// 工具输出进入模型上下文前允许保留的最大字符数。
-pub const DEFAULT_MAX_TOOL_OUTPUT_CHARS: usize = 32 * 1024;
-/// `list_dir` 默认最多返回的目录项数量。
-pub const DEFAULT_MAX_LIST_ENTRIES: usize = 1_000;
-/// 默认模型上下文窗口估算上限（token）。
-pub const DEFAULT_CONTEXT_WINDOW_TOKENS: u64 = 128_000;
-/// 默认保留给模型输出与工具结果的 token 预算。
-pub const DEFAULT_RESERVE_TOKENS: u64 = 16_000;
-/// 压缩时尽量保留的最近消息 token 预算。
-pub const DEFAULT_KEEP_RECENT_TOKENS: u64 = 20_000;
-/// 压缩摘要输入文本的最大字符数。
-pub const DEFAULT_MAX_COMPACTION_INPUT_CHARS: usize = 64 * 1024;
-/// 单批工具调用默认并发上限。
-pub const DEFAULT_MAX_PARALLEL_TOOL_CALLS: usize = 4;
-/// 单批工具调用允许的最大并发上限。
-pub const MAX_PARALLEL_TOOL_CALLS: usize = 16;
-/// 网页抓取默认总超时（毫秒）。
-pub const DEFAULT_WEB_FETCH_TIMEOUT_MS: u64 = 30_000;
-/// 网页抓取响应体默认最大字节数。
-pub const DEFAULT_WEB_FETCH_MAX_BYTES: usize = 5_000_000;
-/// 网页抓取输出默认最大字符数。
-pub const DEFAULT_WEB_FETCH_MAX_CHARS: usize = 100_000;
-/// 网页抓取默认最大重定向次数。
-pub const DEFAULT_WEB_FETCH_MAX_REDIRECTS: u32 = 10;
-/// 网页抓取默认 User-Agent。
-pub const DEFAULT_WEB_FETCH_USER_AGENT: &str =
-    "OpenCreative/0.1 (+https://github.com/HK-hub/OpenCeative)";
-/// 网页抓取允许的最大重定向次数。
-pub const MAX_WEB_FETCH_REDIRECTS: u32 = 50;
-/// 网页抓取 User-Agent 允许的最大字节数。
-pub const MAX_WEB_FETCH_USER_AGENT_LENGTH: usize = 512;
+use super::error::HarnessSettingsError;
 
 /// Harness 运行时设置。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -121,6 +87,8 @@ pub struct HarnessSettings {
     pub cron: CronSettings,
     /// Agent Teams 开关、成员上限、单轮模型预算与消息长度上限。
     pub team: TeamSettings,
+    /// 任务级 Git worktree 管理开关。
+    pub worktree: WorktreeSettings,
     /// Skill 技能开关与注入预算。
     pub skills: SkillSettings,
     /// 长期记忆开关、召回预算与写入约束。
@@ -169,6 +137,7 @@ impl Default for HarnessSettings {
             subagent: SubagentSettings::default(),
             cron: CronSettings::default(),
             team: TeamSettings::default(),
+            worktree: WorktreeSettings::default(),
             skills: SkillSettings::default(),
             memory: MemorySettings::default(),
             web_fetch_timeout_ms: DEFAULT_WEB_FETCH_TIMEOUT_MS,
@@ -191,42 +160,8 @@ impl HarnessSettings {
             return Err(HarnessSettingsError::EmptyPromptTemplate);
         }
         self.agent.validate()?;
-        if self.command_timeout_ms == 0 {
-            return Err(HarnessSettingsError::ZeroCommandTimeout);
-        }
-        if self.command_pty_cols == 0 || self.command_pty_cols > MAX_TERMINAL_DIMENSION {
-            return Err(HarnessSettingsError::InvalidCommandPtyDimension("cols"));
-        }
-        if self.command_pty_rows == 0 || self.command_pty_rows > MAX_TERMINAL_DIMENSION {
-            return Err(HarnessSettingsError::InvalidCommandPtyDimension("rows"));
-        }
-        if self.command_pty_max_capture_bytes < MIN_PTY_CAPTURE_BYTES
-            || self.command_pty_max_capture_bytes > MAX_PTY_CAPTURE_BYTES
-        {
-            return Err(HarnessSettingsError::InvalidCommandPtyCaptureLimit);
-        }
-        if let Some(path) = &self.command_shell_path {
-            validate_command_shell_path(path)?;
-        }
-        if self.max_file_read_bytes == 0 {
-            return Err(HarnessSettingsError::ZeroFileReadLimit);
-        }
-        if self.max_tool_output_chars == 0 {
-            return Err(HarnessSettingsError::ZeroToolOutputLimit);
-        }
-        if self.max_list_entries == 0 {
-            return Err(HarnessSettingsError::ZeroListEntryLimit);
-        }
-        let effective_limit = self.effective_context_limit();
-        if effective_limit == 0 {
-            return Err(HarnessSettingsError::InvalidContextWindow);
-        }
-        if self.keep_recent_tokens == 0 || self.keep_recent_tokens >= effective_limit {
-            return Err(HarnessSettingsError::InvalidKeepRecentTokens);
-        }
-        if self.max_compaction_input_chars == 0 {
-            return Err(HarnessSettingsError::ZeroCompactionInputLimit);
-        }
+        self.validate_command_settings()?;
+        self.validate_output_limits()?;
         self.validate_web_settings()?;
         self.memory
             .validate()
@@ -247,6 +182,50 @@ impl HarnessSettings {
             .map_err(HarnessSettingsError::Subagent)?;
         self.cron.validate().map_err(HarnessSettingsError::Cron)?;
         self.team.validate().map_err(HarnessSettingsError::Team)?;
+        Ok(())
+    }
+
+    fn validate_command_settings(&self) -> Result<(), HarnessSettingsError> {
+        if self.command_timeout_ms == 0 {
+            return Err(HarnessSettingsError::ZeroCommandTimeout);
+        }
+        if self.command_pty_cols == 0 || self.command_pty_cols > MAX_TERMINAL_DIMENSION {
+            return Err(HarnessSettingsError::InvalidCommandPtyDimension("cols"));
+        }
+        if self.command_pty_rows == 0 || self.command_pty_rows > MAX_TERMINAL_DIMENSION {
+            return Err(HarnessSettingsError::InvalidCommandPtyDimension("rows"));
+        }
+        if self.command_pty_max_capture_bytes < MIN_PTY_CAPTURE_BYTES
+            || self.command_pty_max_capture_bytes > MAX_PTY_CAPTURE_BYTES
+        {
+            return Err(HarnessSettingsError::InvalidCommandPtyCaptureLimit);
+        }
+        if let Some(path) = &self.command_shell_path {
+            validate_command_shell_path(path)?;
+        }
+        Ok(())
+    }
+
+    fn validate_output_limits(&self) -> Result<(), HarnessSettingsError> {
+        if self.max_file_read_bytes == 0 {
+            return Err(HarnessSettingsError::ZeroFileReadLimit);
+        }
+        if self.max_tool_output_chars == 0 {
+            return Err(HarnessSettingsError::ZeroToolOutputLimit);
+        }
+        if self.max_list_entries == 0 {
+            return Err(HarnessSettingsError::ZeroListEntryLimit);
+        }
+        let effective_limit = self.effective_context_limit();
+        if effective_limit == 0 {
+            return Err(HarnessSettingsError::InvalidContextWindow);
+        }
+        if self.keep_recent_tokens == 0 || self.keep_recent_tokens >= effective_limit {
+            return Err(HarnessSettingsError::InvalidKeepRecentTokens);
+        }
+        if self.max_compaction_input_chars == 0 {
+            return Err(HarnessSettingsError::ZeroCompactionInputLimit);
+        }
         Ok(())
     }
 
@@ -312,79 +291,4 @@ fn validate_command_shell_path(path: &str) -> Result<(), HarnessSettingsError> {
         return Err(HarnessSettingsError::InvalidCommandShellPath);
     }
     Ok(())
-}
-
-/// HarnessSettings 校验失败的原因。
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum HarnessSettingsError {
-    /// 默认模型标识为空。
-    #[error("default_model 不能为空")]
-    EmptyDefaultModel,
-    /// 系统提示词模板标识为空。
-    #[error("prompt_template 不能为空")]
-    EmptyPromptTemplate,
-    /// Agent 预算设置无效。
-    #[error("Agent 预算设置无效：{0}")]
-    Agent(#[from] AgentSettingsError),
-    /// 命令超时未配置。
-    #[error("command_timeout_ms 必须大于 0")]
-    ZeroCommandTimeout,
-    /// PTY 默认终端尺寸无效。
-    #[error("command_pty_{0} 必须在 1..={MAX_TERMINAL_DIMENSION} 范围内")]
-    InvalidCommandPtyDimension(&'static str),
-    /// PTY 输出捕获上限无效。
-    #[error(
-        "command_pty_max_capture_bytes 必须在 {MIN_PTY_CAPTURE_BYTES}..={MAX_PTY_CAPTURE_BYTES} 字节范围内"
-    )]
-    InvalidCommandPtyCaptureLimit,
-    /// 终端 shell 路径无效。
-    #[error(
-        "command_shell_path 不能为空、不能包含控制字符、长度不能超过 {MAX_TERMINAL_SHELL_PATH_CHARS}，且带目录时必须是绝对路径"
-    )]
-    InvalidCommandShellPath,
-    /// 文件读取上限无效。
-    #[error("max_file_read_bytes 必须大于 0")]
-    ZeroFileReadLimit,
-    /// 工具输出上限无效。
-    #[error("max_tool_output_chars 必须大于 0")]
-    ZeroToolOutputLimit,
-    /// 目录列举上限无效。
-    #[error("max_list_entries 必须大于 0")]
-    ZeroListEntryLimit,
-    /// 上下文窗口必须大于输出预留。
-    #[error("context_window_tokens 必须大于 reserve_tokens")]
-    InvalidContextWindow,
-    /// 保留预算必须大于 0 且小于有效上下文窗口。
-    #[error("keep_recent_tokens 必须大于 0 且小于有效上下文窗口")]
-    InvalidKeepRecentTokens,
-    /// 压缩输入上限无效。
-    #[error("max_compaction_input_chars 必须大于 0")]
-    ZeroCompactionInputLimit,
-    /// Web 抓取配置无效。
-    #[error("Web 抓取配置无效：{0}")]
-    InvalidWebFetch(&'static str),
-    /// Web 搜索配置无效。
-    #[error("Web 搜索配置无效：{0}")]
-    WebSearch(#[from] WebSearchSettingsError),
-    /// 记忆配置无效。
-    #[error("记忆配置无效：{0}")]
-    Memory(String),
-    /// 工具并发上限无效。
-    #[error("max_parallel_tool_calls 必须在 1..={MAX_PARALLEL_TOOL_CALLS} 范围内")]
-    InvalidParallelToolCalls,
-    /// 技能配置无效。
-    #[error("技能配置无效：{0}")]
-    Skills(String),
-    /// 后台任务配置无效。
-    #[error("后台任务配置无效：{0}")]
-    Background(String),
-    /// 子代理配置无效。
-    #[error("子代理配置无效：{0}")]
-    Subagent(String),
-    /// Cron 定时任务配置无效。
-    #[error("Cron 配置无效：{0}")]
-    Cron(String),
-    /// Agent Teams 配置无效。
-    #[error("Agent Teams 配置无效：{0}")]
-    Team(String),
 }

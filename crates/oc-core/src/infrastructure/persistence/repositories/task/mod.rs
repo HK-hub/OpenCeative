@@ -1,5 +1,6 @@
 //! SQLite 任务仓储：装配创建/查询与模块化的认领/流转实现。
 
+mod bind;
 mod claim;
 mod update;
 
@@ -11,8 +12,8 @@ use sea_orm::{
 use crate::domain::error::StoreError;
 use crate::domain::repositories::{RepoFuture, TaskRepository};
 use crate::harness::tasks::{
-    INITIAL_TASK_REVISION, TaskClaimOutcome, TaskClaimRequest, TaskDraft, TaskItem, TaskStatus,
-    TaskStatusOutcome, TaskUpdateRequest,
+    INITIAL_TASK_REVISION, TaskBindOutcome, TaskBindWorktreeRequest, TaskClaimOutcome,
+    TaskClaimRequest, TaskDraft, TaskItem, TaskStatus, TaskStatusOutcome, TaskUpdateRequest,
 };
 use crate::infrastructure::persistence::entities;
 use crate::infrastructure::persistence::mappers;
@@ -50,6 +51,7 @@ impl TaskRepository for SqliteTaskRepository {
                 description: draft.description,
                 status: TaskStatus::Pending,
                 owner: None,
+                worktree: None,
                 blocked_by: draft.blocked_by,
                 revision: INITIAL_TASK_REVISION,
                 created_at_ms: now,
@@ -127,6 +129,29 @@ impl TaskRepository for SqliteTaskRepository {
         Box::pin(
             async move { update::release_owned(&db, &board_session_id, &owner_session_id).await },
         )
+    }
+
+    fn bind_worktree(
+        &self,
+        request: TaskBindWorktreeRequest,
+    ) -> RepoFuture<'_, Result<TaskBindOutcome, StoreError>> {
+        let db = self.db.clone();
+        Box::pin(async move { bind::bind_worktree(&db, &request).await })
+    }
+
+    fn clear_worktree_if_pending(
+        &self,
+        board_session_id: &str,
+        task_id: &str,
+        worktree_name: &str,
+    ) -> RepoFuture<'_, Result<Option<TaskItem>, StoreError>> {
+        let db = self.db.clone();
+        let board_session_id = board_session_id.to_owned();
+        let task_id = task_id.to_owned();
+        let worktree_name = worktree_name.to_owned();
+        Box::pin(async move {
+            bind::clear_worktree_if_pending(&db, &board_session_id, &task_id, &worktree_name).await
+        })
     }
 }
 

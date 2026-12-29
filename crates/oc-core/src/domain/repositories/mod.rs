@@ -27,13 +27,13 @@ use crate::harness::cron::{
 };
 use crate::harness::memory::{MemoryRetriever, MemoryStore};
 use crate::harness::provider::CostSummary;
-use crate::harness::tasks::{
-    TaskClaimOutcome, TaskClaimRequest, TaskDraft, TaskItem, TaskStatusOutcome, TaskUpdateRequest,
-};
-
+mod task;
 mod team;
+mod worktree;
 
+pub use task::TaskRepository;
 pub use team::{TeamRepository, TeamRequestRepository};
+pub use worktree::WorktreeRepository;
 
 /// 仓储端口异步结果类型。
 pub type RepoFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -259,40 +259,6 @@ pub trait ModelCallRepository: Send + Sync {
     ) -> RepoFuture<'_, Result<Vec<ModelCallRecord>, StoreError>>;
 }
 
-/// 会话任务仓储接口（s12 任务板）。
-pub trait TaskRepository: Send + Sync {
-    /// 在会话内创建任务（初始状态 `pending`）。
-    fn create(
-        &self,
-        session_id: &str,
-        draft: TaskDraft,
-    ) -> RepoFuture<'_, Result<TaskItem, StoreError>>;
-    /// 读取会话内单个任务。
-    fn get(
-        &self,
-        session_id: &str,
-        id: &str,
-    ) -> RepoFuture<'_, Result<Option<TaskItem>, StoreError>>;
-    /// 列出会话全部任务（按创建顺序）。
-    fn list(&self, session_id: &str) -> RepoFuture<'_, Result<Vec<TaskItem>, StoreError>>;
-    /// 原子认领指定任务或扫描下一个可认领任务（事务内校验 owner/依赖/单活跃任务）。
-    fn claim(
-        &self,
-        request: TaskClaimRequest,
-    ) -> RepoFuture<'_, Result<TaskClaimOutcome, StoreError>>;
-    /// 按 `expected_revision` 做 CAS 状态流转（owner/lead 权限、依赖与状态机校验）。
-    fn update_status(
-        &self,
-        request: TaskUpdateRequest,
-    ) -> RepoFuture<'_, Result<TaskStatusOutcome, StoreError>>;
-    /// 释放某 owner 名下未完成任务，返回释放数量（worker 退出清理）。
-    fn release_owned_by(
-        &self,
-        board_session_id: &str,
-        owner_session_id: &str,
-    ) -> RepoFuture<'_, Result<u64, StoreError>>;
-}
-
 /// 定时任务仓储接口（s14 Cron Scheduler）。
 pub trait CronRepository: Send + Sync {
     /// 在活跃任务未达到 `max_active` 时原子创建调度，否则返回 `None`。
@@ -371,6 +337,8 @@ pub struct Repositories {
     pub approvals: Arc<dyn ApprovalRepository>,
     /// 会话任务仓储（s12 任务板）。
     pub tasks: Arc<dyn TaskRepository>,
+    /// Worktree 注册表仓储（s18 任务级隔离）。
+    pub worktrees: Arc<dyn WorktreeRepository>,
     /// 定时任务仓储（s14 Cron Scheduler）。
     pub cron: Arc<dyn CronRepository>,
     /// Agent Teams 仓储（s15 团队、成员与邮箱）。

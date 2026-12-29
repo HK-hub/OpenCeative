@@ -4,8 +4,6 @@
 //! 工具独占一批；无论并发与否，消息追加、结果记录与快照推进都严格按 ticket
 //! 顺序执行，保证与串行路径可观测等价。
 
-use std::path::PathBuf;
-
 use futures_util::stream::{self, StreamExt};
 use oc_agent::{AgentRun, ToolResult};
 use oc_protocol::{Session, ToolTicket};
@@ -82,7 +80,8 @@ impl StateMachineAgentLoop {
             .get(ticket.call_index as usize)
             .cloned()
             .ok_or_else(|| HarnessError::Internal(MISSING_PROVIDER_CALL.to_owned()))?;
-        let request = self.build_tool_request(state.session, state.meta, &ticket, &call);
+        let request =
+            self.build_tool_request(state.session, state.meta, &state.cwd, &ticket, &call);
         let record = self.executor.execute(request, cancel).await?;
         self.apply_tool_result(state, run, ticket, call, record)
             .await
@@ -104,7 +103,8 @@ impl StateMachineAgentLoop {
                 .get(ticket.call_index as usize)
                 .cloned()
                 .ok_or_else(|| HarnessError::Internal(MISSING_PROVIDER_CALL.to_owned()))?;
-            let request = self.build_tool_request(state.session, state.meta, &ticket, &call);
+            let request =
+                self.build_tool_request(state.session, state.meta, &state.cwd, &ticket, &call);
             prepared.push((ticket, call, request));
         }
         // `buffered` 保证并发上限与输出顺序：结果顺序始终与 batch 顺序一致。
@@ -165,6 +165,7 @@ impl StateMachineAgentLoop {
         &self,
         session: &Session,
         meta: TurnMeta<'_>,
+        cwd: &std::path::Path,
         ticket: &ToolTicket,
         call: &ProviderToolCall,
     ) -> ToolExecutionRequest {
@@ -182,7 +183,7 @@ impl StateMachineAgentLoop {
         };
         ToolExecutionRequest {
             session_id: session.id.clone(),
-            cwd: PathBuf::from(&session.cwd),
+            cwd: cwd.to_path_buf(),
             run_id: meta.run_id.to_owned(),
             turn_id: meta.turn_id.to_owned(),
             call_index: ticket.call_index,

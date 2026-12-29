@@ -11,7 +11,9 @@ use crate::harness::agent::{Agent, AgentBuildContext, AgentDefinition, AgentKind
 use crate::harness::approval::ApprovalGateway;
 use crate::harness::driver::{AgentLoop, LoopRequest, TurnGuard};
 use crate::harness::error::HarnessError;
-use crate::harness::tasks::{TaskClaimOutcome, TaskClaimRequest, TaskOwner};
+use std::path::PathBuf;
+
+use crate::harness::tasks::TaskOwner;
 
 use super::approval::TeamApprovalGateway;
 use super::delivery;
@@ -20,6 +22,7 @@ use super::message;
 use super::prompt;
 use super::runtime::TeamRuntime;
 use super::state::{WorkerMap, remove_worker};
+use super::task_turn::{self, TaskTurn, TaskTurnOutcome};
 use super::tool_scope::TeamToolRegistry;
 use super::types::{
     MAX_TEAM_INBOX_BATCH, TEAM_LEAD_NAME, TeamMemberStatus, TeamMessageDraft, TeamMessageKind,
@@ -28,8 +31,14 @@ use super::types::{
 
 struct TurnInput {
     prompt: String,
+    cwd_override: Option<PathBuf>,
     cancel: watch::Receiver<bool>,
     guard: TurnGuard,
+}
+
+enum WorkItem {
+    Prompt(String),
+    Task(TaskTurn),
 }
 
 /// 单个 teammate worker 的运行上下文。
@@ -58,9 +67,10 @@ pub(super) async fn run_teammate(mut ctx: TeammateWorkerContext) {
         }
     };
     let mut initial_prompt = Some(ctx.initial_prompt.clone());
+    let mut last_task_id: Option<String> = None;
     let mut final_status = TeamMemberStatus::Cancelled;
     loop {
-        let input = match next_turn_input(&mut ctx, &mut initial_prompt).await {
+        let input = match next_turn_input(&mut ctx, &mut initial_prompt, &mut last_task_id).await {
             Ok(Some(input)) => input,
             Ok(None) => break,
             Err(error) => {
@@ -97,6 +107,7 @@ async fn run_input(
             LoopRequest {
                 session_id: ctx.session_id.clone(),
                 prompt: input.prompt,
+                cwd_override: input.cwd_override,
             },
             input.cancel,
         )
@@ -129,6 +140,7 @@ async fn handle_turn_result(
 async fn next_turn_input(
     ctx: &mut TeammateWorkerContext,
     initial_prompt: &mut Option<String>,
+    last_task_id: &mut Option<String>,
 ) -> Result<Option<TurnInput>, TeamError> {
     loop {
         if *ctx.shutdown_rx.borrow() {
@@ -140,6 +152,7 @@ async fn next_turn_input(
             };
             return Ok(Some(TurnInput {
                 prompt,
+                cwd_override: None,
                 cancel,
                 guard,
             }));
@@ -147,12 +160,25 @@ async fn next_turn_input(
         let Some((cancel, guard)) = acquire_turn_guard(ctx).await? else {
             return Ok(None);
         };
-        if let Some(prompt) = next_work_prompt(ctx).await? {
-            return Ok(Some(TurnInput {
-                prompt,
-                cancel,
-                guard,
-            }));
+        match next_work_item(ctx, last_task_id).await? {
+            Some(WorkItem::Prompt(prompt)) => {
+                return Ok(Some(TurnInput {
+                    prompt,
+                    cwd_override: None,
+                    cancel,
+                    guard,
+                }));
+            }
+            Some(WorkItem::Task(turn)) => {
+                *last_task_id = Some(turn.task_id);
+                return Ok(Some(TurnInput {
+                    prompt: turn.prompt,
+                    cwd_override: turn.cwd_override,
+                    cancel,
+                    guard,
+                }));
+            }
+            None => {}
         }
         drop(guard);
         set_status(ctx, TeamMemberStatus::Idle).await;
@@ -162,8 +188,11 @@ async fn next_turn_input(
     }
 }
 
-/// 取下一轮 prompt：邮箱/协议消息优先，其次自动认领任务板上的可执行任务。
-async fn next_work_prompt(ctx: &TeammateWorkerContext) -> Result<Option<String>, TeamError> {
+/// 取下一项工作：邮箱/协议消息优先，其次任务认领/恢复。
+async fn next_work_item(
+    ctx: &TeammateWorkerContext,
+    last_task_id: &mut Option<String>,
+) -> Result<Option<WorkItem>, TeamError> {
     let messages = ctx
         .runtime
         .repositories
@@ -175,38 +204,22 @@ async fn next_work_prompt(ctx: &TeammateWorkerContext) -> Result<Option<String>,
         )
         .await?;
     if !messages.is_empty() {
-        return Ok(Some(message::format_inbox_prompt(&messages)));
+        return Ok(Some(WorkItem::Prompt(message::format_inbox_prompt(
+            &messages,
+        ))));
     }
-    claim_next_task_prompt(ctx).await
-}
-
-/// 空闲时尝试从共享任务板原子认领下一个可执行任务。
-async fn claim_next_task_prompt(ctx: &TeammateWorkerContext) -> Result<Option<String>, TeamError> {
-    if !ctx.runtime.settings.team.auto_claim_tasks {
-        return Ok(None);
-    }
-    let outcome = ctx
-        .runtime
-        .repositories
-        .tasks
-        .claim(TaskClaimRequest {
-            board_session_id: ctx.team_id.clone(),
-            task_id: None,
-            owner: TaskOwner::new(ctx.session_id.clone(), Some(ctx.name.clone())),
-            expected_revision: None,
-        })
-        .await?;
-    match outcome {
-        TaskClaimOutcome::Claimed(task) => Ok(Some(message::claimed_task_prompt(&task))),
-        TaskClaimOutcome::NoAvailableTask | TaskClaimOutcome::OwnerBusy { .. } => Ok(None),
-        other => {
+    match task_turn::next_task_turn(ctx, last_task_id.as_deref()).await? {
+        Some(TaskTurnOutcome::Ready(turn)) => Ok(Some(WorkItem::Task(turn))),
+        Some(TaskTurnOutcome::Unusable { task_id }) => {
             tracing::warn!(
                 session_id = %ctx.session_id,
-                outcome = ?other,
-                "teammate 自动认领任务出现意外结果"
+                task_id = %task_id,
+                "worktree 任务不可执行，保持认领等待人工处理"
             );
+            *last_task_id = Some(task_id);
             Ok(None)
         }
+        None => Ok(None),
     }
 }
 

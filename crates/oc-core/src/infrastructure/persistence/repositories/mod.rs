@@ -22,6 +22,7 @@ mod spill;
 mod task;
 mod team;
 mod team_request;
+mod worktree;
 
 pub use approval::SqliteApprovalRepository;
 pub use compaction::SqliteCompactionRepository;
@@ -40,3 +41,4 @@ pub use spill::SqliteSpillRepository;
 pub use task::SqliteTaskRepository;
 pub use team::SqliteTeamRepository;
 pub use team_request::SqliteTeamRequestRepository;
+pub use worktree::SqliteWorktreeRepository;

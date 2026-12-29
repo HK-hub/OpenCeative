@@ -61,8 +61,13 @@ impl AgentLoop for StateMachineAgentLoop {
         cancel: watch::Receiver<bool>,
     ) -> AgentLoopFuture<'_, Result<TurnStartResult, HarnessError>> {
         Box::pin(async move {
-            self.run_turn(&request.session_id, request.prompt, cancel)
-                .await
+            self.run_turn_with_cwd(
+                &request.session_id,
+                request.prompt,
+                request.cwd_override,
+                cancel,
+            )
+            .await
         })
     }
 }

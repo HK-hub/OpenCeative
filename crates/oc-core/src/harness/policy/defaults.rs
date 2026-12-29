@@ -63,66 +63,59 @@ const TEAM_MANAGEMENT_TOOLS: [&str; 6] = [
     tools::SUBMIT_PLAN,
     tools::PLAN_APPROVAL_RESPONSE,
 ];
+/// Worktree 生命周期工具：创建/删除修改仓库目录与分支，默认进入审批。
+const WORKTREE_MUTATION_TOOLS: [&str; 2] = [tools::CREATE_WORKTREE, tools::REMOVE_WORKTREE];
+/// Worktree 保留工具：仅更新注册表状态，默认放行。
+const WORKTREE_MANAGEMENT_TOOLS: [&str; 1] = [tools::KEEP_WORKTREE];
 
-/// 构造 code 模式默认声明式规则集合。
-pub fn default_code_rules() -> Vec<PolicyRule> {
-    let mut rules = default_rules(&READ_ONLY_TOOLS, PolicyAction::Allow, "只读工具");
-    rules.extend(default_rules(
-        &MUTATING_TOOLS,
-        PolicyAction::Ask,
-        "变更型工具",
-    ));
-    rules.extend(default_rules(
-        &MEMORY_TOOLS,
-        PolicyAction::Allow,
-        "本地记忆工具",
-    ));
-    rules.extend(default_rules(
-        &TASK_TOOLS,
-        PolicyAction::Allow,
-        "本地任务板工具",
-    ));
-    rules.extend(default_rules(
+/// 默认规则分组：工具集合、处置动作与中文说明；数组顺序即规则生成顺序。
+const DEFAULT_RULE_GROUPS: [(&[&str], PolicyAction, &str); 14] = [
+    (&READ_ONLY_TOOLS, PolicyAction::Allow, "只读工具"),
+    (&MUTATING_TOOLS, PolicyAction::Ask, "变更型工具"),
+    (&MEMORY_TOOLS, PolicyAction::Allow, "本地记忆工具"),
+    (&TASK_TOOLS, PolicyAction::Allow, "本地任务板工具"),
+    (
         &BACKGROUND_MANAGEMENT_TOOLS,
         PolicyAction::Allow,
         "后台任务管理工具",
-    ));
-    rules.extend(default_rules(
+    ),
+    (
         &SUBAGENT_DELEGATION_TOOLS,
         PolicyAction::Ask,
         "子代理委派工具",
-    ));
-    rules.extend(default_rules(
+    ),
+    (
         &SUBAGENT_MANAGEMENT_TOOLS,
         PolicyAction::Allow,
         "后台子代理管理工具",
-    ));
-    rules.extend(default_rules(
-        &CRON_CREATE_TOOLS,
-        PolicyAction::Ask,
-        "定时任务创建工具",
-    ));
-    rules.extend(default_rules(
+    ),
+    (&CRON_CREATE_TOOLS, PolicyAction::Ask, "定时任务创建工具"),
+    (
         &CRON_MANAGEMENT_TOOLS,
         PolicyAction::Allow,
         "定时任务管理工具",
-    ));
-    rules.extend(default_rules(
-        &TEAM_CREATE_TOOLS,
+    ),
+    (&TEAM_CREATE_TOOLS, PolicyAction::Ask, "团队创建工具"),
+    (&TEAM_SHUTDOWN_TOOLS, PolicyAction::Ask, "团队关闭工具"),
+    (&TEAM_MANAGEMENT_TOOLS, PolicyAction::Allow, "团队协作工具"),
+    (
+        &WORKTREE_MUTATION_TOOLS,
         PolicyAction::Ask,
-        "团队创建工具",
-    ));
-    rules.extend(default_rules(
-        &TEAM_SHUTDOWN_TOOLS,
-        PolicyAction::Ask,
-        "团队关闭工具",
-    ));
-    rules.extend(default_rules(
-        &TEAM_MANAGEMENT_TOOLS,
+        "工作区隔离工具",
+    ),
+    (
+        &WORKTREE_MANAGEMENT_TOOLS,
         PolicyAction::Allow,
-        "团队协作工具",
-    ));
-    rules
+        "工作区保留工具",
+    ),
+];
+
+/// 构造 code 模式默认声明式规则集合。
+pub fn default_code_rules() -> Vec<PolicyRule> {
+    DEFAULT_RULE_GROUPS
+        .iter()
+        .flat_map(|(tools, action, kind)| default_rules(tools, *action, kind))
+        .collect()
 }
 
 fn default_rules(tools: &[&str], action: PolicyAction, kind: &str) -> Vec<PolicyRule> {

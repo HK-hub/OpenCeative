@@ -13,6 +13,7 @@ pub struct Model {
     pub status: String,
     pub owner_session_id: Option<String>,
     pub owner_name: Option<String>,
+    pub worktree: Option<String>,
     pub blocked_by_json: String,
     pub revision: i64,
     pub created_at_ms: i64,

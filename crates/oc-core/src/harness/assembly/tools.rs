@@ -1,0 +1,154 @@
+//! 工具注册装配：内置工具、子代理、Cron、Agent Teams 与 Worktree 工具按设置开关注册。
+
+use std::sync::Arc;
+
+use crate::harness::background::InMemoryBackgroundTaskManager;
+use crate::harness::cron::{CronRuntime, CronScheduler, DefaultCronScheduler};
+use crate::harness::skills::{FileSkillCatalog, SkillCatalog};
+use crate::harness::subagent::{
+    DefaultSubagentManager, SubagentManager, SubagentRegistry, SubagentRuntime,
+};
+use crate::harness::team::{DefaultTeamManager, TeamManager, TeamRuntime};
+use crate::harness::tools::{
+    BuiltinToolDeps, CheckInboxTool, CreateWorktreeTool, CronCreateTool, CronDeleteTool,
+    CronListTool, InMemoryToolRegistry, KeepWorktreeTool, PlanApprovalResponseTool,
+    RemoveWorktreeTool, SendMessageTool, ShutdownResponseTool, ShutdownTeammateTool,
+    SpawnTeammateTool, SubagentKillTool, SubagentListTool, SubagentTool, SubagentWaitTool,
+    SubmitPlanTool, TeamListTool, ToolRegistry,
+};
+use crate::harness::worktree::WorktreeManager;
+
+use super::parts::ToolAssembly;
+
+/// 装配结果：工具注册表、定时任务调度端口与团队管理端口。
+pub(super) type AssembledTools = (
+    Arc<dyn ToolRegistry>,
+    Arc<dyn CronScheduler>,
+    Arc<dyn TeamManager>,
+);
+
+/// 依次构造基础工具注册表、子代理工具、Cron/Teams/Worktree 运行时并注册对应工具。
+pub(super) fn assemble_tools(parts: ToolAssembly<'_>) -> AssembledTools {
+    let registry = build_base_registry(&parts);
+    if parts.settings.subagent.enabled {
+        register_subagent_tools(&registry, &parts);
+    }
+    let base_tools: Arc<dyn ToolRegistry> = Arc::new(registry.clone());
+    let cron = build_cron_scheduler(&parts, Arc::clone(&base_tools));
+    let team = build_team_manager(&parts, base_tools);
+    register_optional_tools(&registry, &parts, &cron, &team);
+    (Arc::new(registry), cron, team)
+}
+
+fn build_base_registry(parts: &ToolAssembly<'_>) -> InMemoryToolRegistry {
+    // 技能开关关闭时不注册 load_skill，模型也就无法按需加载正文。
+    let skills: Option<Arc<dyn SkillCatalog>> = if parts.settings.skills.enabled {
+        Some(Arc::new(FileSkillCatalog::user_default()))
+    } else {
+        None
+    };
+    InMemoryToolRegistry::builtin_code_with_deps(BuiltinToolDeps {
+        memory: Some(Arc::clone(&parts.repositories.memories)),
+        skills,
+        tasks: Some(Arc::clone(&parts.repositories.tasks)),
+        background: Some(Arc::new(InMemoryBackgroundTaskManager::new(
+            parts.settings.background,
+        ))),
+        ..BuiltinToolDeps::default()
+    })
+}
+
+fn build_cron_scheduler(
+    parts: &ToolAssembly<'_>,
+    tools: Arc<dyn ToolRegistry>,
+) -> Arc<dyn CronScheduler> {
+    Arc::new(DefaultCronScheduler::new(
+        CronRuntime {
+            repositories: parts.repositories.clone(),
+            provider: Arc::clone(parts.provider),
+            tools,
+            policy: Arc::clone(parts.policy),
+            approvals: Arc::clone(parts.approvals),
+            turns: Arc::clone(parts.turns),
+        },
+        Arc::clone(parts.settings),
+        Arc::clone(parts.clock),
+    ))
+}
+
+fn build_team_manager(
+    parts: &ToolAssembly<'_>,
+    tools: Arc<dyn ToolRegistry>,
+) -> Arc<dyn TeamManager> {
+    Arc::new(DefaultTeamManager::new(TeamRuntime {
+        repositories: parts.repositories.clone(),
+        provider: Arc::clone(parts.provider),
+        tools,
+        policy: Arc::clone(parts.policy),
+        approvals: Arc::clone(parts.approvals),
+        turns: Arc::clone(parts.turns),
+        settings: Arc::clone(parts.settings),
+        clock: Arc::clone(parts.clock),
+    }))
+}
+
+fn register_optional_tools(
+    registry: &InMemoryToolRegistry,
+    parts: &ToolAssembly<'_>,
+    cron: &Arc<dyn CronScheduler>,
+    team: &Arc<dyn TeamManager>,
+) {
+    if parts.settings.cron.enabled {
+        register_cron_tools(registry, cron);
+    }
+    if parts.settings.team.enabled {
+        register_team_tools(registry, team);
+    }
+    if parts.settings.worktree.enabled {
+        register_worktree_tools(registry, parts.worktree);
+    }
+}
+
+fn register_cron_tools(registry: &InMemoryToolRegistry, scheduler: &Arc<dyn CronScheduler>) {
+    registry.register(Arc::new(CronCreateTool::new(scheduler)));
+    registry.register(Arc::new(CronListTool::new(scheduler)));
+    registry.register(Arc::new(CronDeleteTool::new(scheduler)));
+}
+
+fn register_team_tools(registry: &InMemoryToolRegistry, manager: &Arc<dyn TeamManager>) {
+    registry.register(Arc::new(SpawnTeammateTool::new(manager)));
+    registry.register(Arc::new(SendMessageTool::new(manager)));
+    registry.register(Arc::new(CheckInboxTool::new(manager)));
+    registry.register(Arc::new(TeamListTool::new(manager)));
+    registry.register(Arc::new(ShutdownTeammateTool::new(manager)));
+    registry.register(Arc::new(ShutdownResponseTool::new(manager)));
+    registry.register(Arc::new(SubmitPlanTool::new(manager)));
+    registry.register(Arc::new(PlanApprovalResponseTool::new(manager)));
+}
+
+fn register_worktree_tools(registry: &InMemoryToolRegistry, manager: &Arc<dyn WorktreeManager>) {
+    registry.register(Arc::new(CreateWorktreeTool::new(manager)));
+    registry.register(Arc::new(RemoveWorktreeTool::new(manager)));
+    registry.register(Arc::new(KeepWorktreeTool::new(manager)));
+}
+
+fn register_subagent_tools(registry: &InMemoryToolRegistry, parts: &ToolAssembly<'_>) {
+    let base_tools: Arc<dyn ToolRegistry> = Arc::new(registry.clone());
+    let runtime = SubagentRuntime {
+        repositories: parts.repositories.clone(),
+        provider: Arc::clone(parts.provider),
+        tools: base_tools,
+        policy: Arc::clone(parts.policy),
+        approvals: Arc::clone(parts.approvals),
+        turns: Arc::clone(parts.turns),
+    };
+    let manager: Arc<dyn SubagentManager> = Arc::new(DefaultSubagentManager::new(
+        runtime,
+        Arc::clone(parts.settings),
+        Arc::new(SubagentRegistry::builtin()),
+    ));
+    registry.register(Arc::new(SubagentTool::new(Arc::clone(&manager))));
+    registry.register(Arc::new(SubagentListTool::new(Arc::clone(&manager))));
+    registry.register(Arc::new(SubagentWaitTool::new(Arc::clone(&manager))));
+    registry.register(Arc::new(SubagentKillTool::new(manager)));
+}

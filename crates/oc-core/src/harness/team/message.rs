@@ -75,10 +75,11 @@ pub(crate) fn claimed_task_prompt(task: &TaskItem) -> String {
         task.description.trim()
     };
     format!(
-        "{CLAIMED_TASK_PREFIX}- id: {}\n- revision: {}\n- subject: {}\n- description: {description}",
+        "{CLAIMED_TASK_PREFIX}- id: {}\n- revision: {}\n- subject: {}\n- worktree: {}\n- description: {description}",
         task.id,
         task.revision,
         sanitize_text(&task.subject),
+        task.worktree.as_deref().unwrap_or("(主工作区)"),
     )
 }
 

@@ -1,5 +1,6 @@
 //! Turn 生命周期：启动、执行、完成、取消与失败收尾。
 
+use std::path::PathBuf;
 use std::time::Instant;
 
 use oc_agent::{AgentRun, AgentRunConfig};
@@ -34,7 +35,19 @@ impl StateMachineAgentLoop {
         prompt: String,
         cancel: watch::Receiver<bool>,
     ) -> Result<TurnStartResult, HarnessError> {
-        self.run_turn_internal(session_id, Some(prompt), cancel)
+        self.run_turn_with_cwd(session_id, prompt, None, cancel)
+            .await
+    }
+
+    /// 执行一轮带 cwd 覆盖的对话（例如任务绑定的 worktree）。
+    pub async fn run_turn_with_cwd(
+        &self,
+        session_id: &str,
+        prompt: String,
+        cwd_override: Option<PathBuf>,
+        cancel: watch::Receiver<bool>,
+    ) -> Result<TurnStartResult, HarnessError> {
+        self.run_turn_internal(session_id, Some(prompt), cwd_override, cancel)
             .await
     }
 
@@ -47,13 +60,14 @@ impl StateMachineAgentLoop {
         session_id: &str,
         cancel: watch::Receiver<bool>,
     ) -> Result<TurnStartResult, HarnessError> {
-        self.run_turn_internal(session_id, None, cancel).await
+        self.run_turn_internal(session_id, None, None, cancel).await
     }
 
     async fn run_turn_internal(
         &self,
         session_id: &str,
         prompt: Option<String>,
+        cwd_override: Option<PathBuf>,
         cancel: watch::Receiver<bool>,
     ) -> Result<TurnStartResult, HarnessError> {
         self.settings.validate()?;
@@ -62,6 +76,7 @@ impl StateMachineAgentLoop {
             .get_session(session_id)
             .await?
             .ok_or_else(|| StoreError::SessionNotFound(session_id.to_owned()))?;
+        let effective_cwd = resolve_effective_cwd(&session.cwd, cwd_override)?;
         let run_id = self.ids.new_id();
         let turn_id = self.ids.new_id();
         let config =
@@ -79,7 +94,9 @@ impl StateMachineAgentLoop {
         self.start_turn(meta, prompt, &run).await?;
         let limits = BudgetLimits::from_agent_settings(&self.settings.agent);
         self.budget.begin_run(&run_id, limits, self.clock.now_ms());
-        let result = self.run_loop(&session, meta, &mut run, cancel).await;
+        let result = self
+            .run_loop(&session, meta, &effective_cwd, &mut run, cancel)
+            .await;
         self.telemetry.histogram_ms(
             TURN_LATENCY_METRIC,
             started.elapsed().as_secs_f64() * 1_000.0,
@@ -204,5 +221,19 @@ impl StateMachineAgentLoop {
             .counter(TURN_FAILED_METRIC, 1, &[("reason", failure_code)]);
         span.finish(SpanStatus::Error(failure_code.to_owned()));
         Err(error)
+    }
+}
+
+/// 解析本次 turn 的实际工作目录：显式覆盖必须存在且为目录，否则 fail closed。
+fn resolve_effective_cwd(
+    session_cwd: &str,
+    cwd_override: Option<PathBuf>,
+) -> Result<PathBuf, HarnessError> {
+    match cwd_override {
+        Some(path) if path.is_dir() => Ok(path),
+        Some(path) => Err(HarnessError::InvalidWorkingDirectory(
+            path.display().to_string(),
+        )),
+        None => Ok(PathBuf::from(session_cwd)),
     }
 }

@@ -1,0 +1,86 @@
+//! Harness 设置校验错误。
+
+use oc_agent::AgentSettingsError;
+
+use crate::harness::execution::{
+    MAX_PTY_CAPTURE_BYTES, MAX_TERMINAL_DIMENSION, MIN_PTY_CAPTURE_BYTES,
+};
+use crate::harness::terminal::MAX_TERMINAL_SHELL_PATH_CHARS;
+use crate::harness::web::WebSearchSettingsError;
+
+use super::constants::MAX_PARALLEL_TOOL_CALLS;
+
+/// HarnessSettings 校验失败的原因。
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum HarnessSettingsError {
+    /// 默认模型标识为空。
+    #[error("default_model 不能为空")]
+    EmptyDefaultModel,
+    /// 系统提示词模板标识为空。
+    #[error("prompt_template 不能为空")]
+    EmptyPromptTemplate,
+    /// Agent 预算设置无效。
+    #[error("Agent 预算设置无效：{0}")]
+    Agent(#[from] AgentSettingsError),
+    /// 命令超时未配置。
+    #[error("command_timeout_ms 必须大于 0")]
+    ZeroCommandTimeout,
+    /// PTY 默认终端尺寸无效。
+    #[error("command_pty_{0} 必须在 1..={MAX_TERMINAL_DIMENSION} 范围内")]
+    InvalidCommandPtyDimension(&'static str),
+    /// PTY 输出捕获上限无效。
+    #[error(
+        "command_pty_max_capture_bytes 必须在 {MIN_PTY_CAPTURE_BYTES}..={MAX_PTY_CAPTURE_BYTES} 字节范围内"
+    )]
+    InvalidCommandPtyCaptureLimit,
+    /// 终端 shell 路径无效。
+    #[error(
+        "command_shell_path 不能为空、不能包含控制字符、长度不能超过 {MAX_TERMINAL_SHELL_PATH_CHARS}，且带目录时必须是绝对路径"
+    )]
+    InvalidCommandShellPath,
+    /// 文件读取上限无效。
+    #[error("max_file_read_bytes 必须大于 0")]
+    ZeroFileReadLimit,
+    /// 工具输出上限无效。
+    #[error("max_tool_output_chars 必须大于 0")]
+    ZeroToolOutputLimit,
+    /// 目录列举上限无效。
+    #[error("max_list_entries 必须大于 0")]
+    ZeroListEntryLimit,
+    /// 上下文窗口必须大于输出预留。
+    #[error("context_window_tokens 必须大于 reserve_tokens")]
+    InvalidContextWindow,
+    /// 保留预算必须大于 0 且小于有效上下文窗口。
+    #[error("keep_recent_tokens 必须大于 0 且小于有效上下文窗口")]
+    InvalidKeepRecentTokens,
+    /// 压缩输入上限无效。
+    #[error("max_compaction_input_chars 必须大于 0")]
+    ZeroCompactionInputLimit,
+    /// Web 抓取配置无效。
+    #[error("Web 抓取配置无效：{0}")]
+    InvalidWebFetch(&'static str),
+    /// Web 搜索配置无效。
+    #[error("Web 搜索配置无效：{0}")]
+    WebSearch(#[from] WebSearchSettingsError),
+    /// 记忆配置无效。
+    #[error("记忆配置无效：{0}")]
+    Memory(String),
+    /// 工具并发上限无效。
+    #[error("max_parallel_tool_calls 必须在 1..={MAX_PARALLEL_TOOL_CALLS} 范围内")]
+    InvalidParallelToolCalls,
+    /// 技能配置无效。
+    #[error("技能配置无效：{0}")]
+    Skills(String),
+    /// 后台任务配置无效。
+    #[error("后台任务配置无效：{0}")]
+    Background(String),
+    /// 子代理配置无效。
+    #[error("子代理配置无效：{0}")]
+    Subagent(String),
+    /// Cron 定时任务配置无效。
+    #[error("Cron 配置无效：{0}")]
+    Cron(String),
+    /// Agent Teams 配置无效。
+    #[error("Agent Teams 配置无效：{0}")]
+    Team(String),
+}

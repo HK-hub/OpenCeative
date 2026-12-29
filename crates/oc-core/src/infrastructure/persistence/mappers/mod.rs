@@ -17,6 +17,7 @@ mod run_snapshot;
 mod session;
 mod task;
 mod team;
+mod worktree;
 
 pub(crate) use approval::{approval_to_domain, approval_to_model};
 pub(crate) use common::{to_i64, to_u64};
@@ -39,3 +40,4 @@ pub(crate) use team::{
     team_member_to_domain, team_member_to_model, team_message_to_domain, team_message_to_model,
     team_request_to_domain, team_request_to_model, team_to_domain, team_to_model,
 };
+pub(crate) use worktree::{worktree_record_to_domain, worktree_record_to_model};

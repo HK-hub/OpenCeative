@@ -13,6 +13,7 @@ mod run_state;
 mod runtime;
 mod task;
 mod team;
+mod worktree;
 
 use sea_orm::DatabaseTransaction;
 
@@ -31,5 +32,6 @@ pub(super) async fn migrate(tx: &DatabaseTransaction) -> Result<(), StoreError> 
     task::create(tx).await?;
     cron::create(tx).await?;
     team::create(tx).await?;
+    worktree::create(tx).await?;
     seed_configs(tx, baseline_seeds()).await
 }

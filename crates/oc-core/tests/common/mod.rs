@@ -15,6 +15,7 @@ pub mod subagent_support;
 pub mod team_approval_support;
 pub mod team_support;
 pub mod web_search;
+pub mod worktree_support;
 
 use std::fs;
 use std::path::{Path, PathBuf};

@@ -1,5 +1,7 @@
 //! Agent Loop 主循环与 turn 完成收尾。
 
+use std::path::{Path, PathBuf};
+
 use oc_agent::AgentRun;
 use oc_protocol::{AgentRunStep, EventKind, Session, TurnResultStatus, TurnStartResult};
 use serde_json::json;
@@ -25,6 +27,8 @@ pub(super) struct LoopState<'a> {
     pub(super) completed_tool_calls: Vec<String>,
     /// 本 turn 生效的系统提示词（按模板 + 身份 + 工作区渲染）。
     pub(super) system_prompt: String,
+    /// 本 turn 生效的工作目录（会话 cwd 或 worktree cwd 覆盖）。
+    pub(super) cwd: PathBuf,
 }
 
 impl StateMachineAgentLoop {
@@ -32,15 +36,18 @@ impl StateMachineAgentLoop {
         &self,
         session: &'a Session,
         meta: TurnMeta<'a>,
+        cwd: &Path,
         run: &mut AgentRun,
         cancel: watch::Receiver<bool>,
     ) -> Result<TurnStartResult, HarnessError> {
+        let workspace = cwd.to_string_lossy().into_owned();
         let mut state = LoopState {
             session,
             meta,
             pending_tool_calls: Vec::new(),
             completed_tool_calls: Vec::new(),
-            system_prompt: self.settings.render_system_prompt(&session.cwd),
+            system_prompt: self.settings.render_system_prompt(&workspace),
+            cwd: cwd.to_path_buf(),
         };
         loop {
             if *cancel.borrow() {

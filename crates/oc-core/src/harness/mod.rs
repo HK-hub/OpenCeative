@@ -35,6 +35,7 @@ pub mod tool_executor;
 pub mod tool_schema;
 pub mod tools;
 pub mod web;
+pub mod worktree;
 
 pub use agent::{
     Agent, AgentBuildContext, AgentDefinition, AgentKind, AgentRegistry, ReActAgent,
@@ -166,9 +167,9 @@ pub use subagent::{
     SubagentStatus, builtin_profiles,
 };
 pub use tasks::{
-    INITIAL_TASK_REVISION, TaskClaimOutcome, TaskClaimRequest, TaskDraft, TaskError, TaskItem,
-    TaskOwner, TaskStatus, TaskStatusOutcome, TaskTransition, TaskUpdateRequest,
-    ensure_dependencies_exist, validate_draft,
+    INITIAL_TASK_REVISION, TaskBindOutcome, TaskBindWorktreeRequest, TaskClaimOutcome,
+    TaskClaimRequest, TaskDraft, TaskError, TaskItem, TaskOwner, TaskStatus, TaskStatusOutcome,
+    TaskTransition, TaskUpdateRequest, ensure_dependencies_exist, validate_draft,
 };
 pub use team::{
     DEFAULT_TEAM_AUTO_CLAIM_TASKS, DEFAULT_TEAM_IDLE_POLL_MS, DEFAULT_TEAM_MAX_MEMBERS,
@@ -212,4 +213,12 @@ pub use web::{
     WebSearchProvider, WebSearchProviderId, WebSearchProviderInfo, WebSearchProviderSettings,
     WebSearchRequest, WebSearchResponse, WebSearchResult, WebSearchSelection, WebSearchSettings,
     WebSearchSettingsError, WebSearchTarget, is_public_ip, validate_public_url,
+};
+pub use worktree::{
+    CreateWorktreeRequest, DEFAULT_WORKTREE_BASE_REF, DEFAULT_WORKTREE_ENABLED,
+    DefaultWorktreeManager, GitCliWorktree, GitWorktreeChangesRequest, GitWorktreeCreate,
+    GitWorktreeCreated, GitWorktreeRemove, KeepWorktreeRequest, MAX_WORKTREE_NAME_CHARS,
+    RemoveWorktreeRequest, WORKTREE_BRANCH_PREFIX, WORKTREE_STATE_DIR, WORKTREE_SUBDIR,
+    WorktreeChanges, WorktreeError, WorktreeFuture, WorktreeGit, WorktreeManager, WorktreeRecord,
+    WorktreeSaveOutcome, WorktreeSettings, WorktreeStatus, validate_worktree_name,
 };

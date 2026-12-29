@@ -84,6 +84,8 @@ pub struct TaskItem {
     pub status: TaskStatus,
     /// 当前负责人；未认领时为 `None`。
     pub owner: Option<TaskOwner>,
+    /// 绑定的 worktree 名称；`None` 表示在主工作区执行。
+    pub worktree: Option<String>,
     /// 依赖的任务标识（全部完成后才能开始）。
     pub blocked_by: Vec<String>,
     /// 乐观并发版本号：创建为 1，每次状态/owner 变更 +1。
@@ -216,6 +218,30 @@ pub struct TaskTransition {
     pub status: TaskStatus,
     /// 目标 owner（`None` 表示释放/清空）。
     pub owner: Option<TaskOwner>,
+}
+
+/// 绑定 worktree 的请求（仅允许 pending 任务）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TaskBindWorktreeRequest {
+    /// 目标任务板所在会话。
+    pub board_session_id: String,
+    /// 目标任务标识。
+    pub task_id: String,
+    /// 绑定的 worktree 名称。
+    pub worktree_name: String,
+}
+
+/// 绑定 worktree 的结果。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TaskBindOutcome {
+    /// 绑定成功或已绑定同一 worktree。
+    Bound(TaskItem),
+    /// 任务不存在。
+    NotFound,
+    /// 任务不是 pending 状态。
+    NotPending(TaskItem),
+    /// 任务已绑定其他 worktree。
+    AlreadyBound(TaskItem),
 }
 
 /// 校验草稿：标题非空、依赖不重复且不指向自身未知值（存在性由调用方用现有任务校验）。

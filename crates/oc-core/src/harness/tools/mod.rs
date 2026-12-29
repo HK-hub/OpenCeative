@@ -27,6 +27,7 @@ mod tasks;
 mod team;
 mod todo;
 mod web;
+mod worktree;
 mod write;
 
 pub use background::{
@@ -56,4 +57,5 @@ pub use team::{
 };
 pub use todo::TodoWriteTool;
 pub use web::{WebFetchTool, WebSearchTool};
+pub use worktree::{CreateWorktreeTool, KeepWorktreeTool, RemoveWorktreeTool};
 pub use write::WriteFileTool;

@@ -13,7 +13,7 @@ pub use rules::{
     missing_dependencies, plan_transition,
 };
 pub use types::{
-    INITIAL_TASK_REVISION, TaskClaimOutcome, TaskClaimRequest, TaskDraft, TaskItem, TaskOwner,
-    TaskStatus, TaskStatusOutcome, TaskTransition, TaskUpdateRequest, ensure_dependencies_exist,
-    validate_draft,
+    INITIAL_TASK_REVISION, TaskBindOutcome, TaskBindWorktreeRequest, TaskClaimOutcome,
+    TaskClaimRequest, TaskDraft, TaskItem, TaskOwner, TaskStatus, TaskStatusOutcome,
+    TaskTransition, TaskUpdateRequest, ensure_dependencies_exist, validate_draft,
 };

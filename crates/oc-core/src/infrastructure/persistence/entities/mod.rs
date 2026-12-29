@@ -26,3 +26,4 @@ pub mod team_message;
 pub mod team_request;
 pub mod tool_call;
 pub mod worktree;
+pub mod worktree_record;

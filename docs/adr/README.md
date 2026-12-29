@@ -20,3 +20,4 @@
 | 0007 | SQLite 持久 Agent Teams、邮箱投递与多轮 teammate worker | 已接受 |
 | 0008 | 结构化团队协议（消息优先级、shutdown/plan 握手与审批冒泡） | 提议（待用户验收） |
 | 0009 | 自治任务认领（owner、revision CAS 与 teammate 空闲自动认领） | 提议（待用户验收） |
+| 0010 | 任务级 Git worktree 隔离与 AgentLoop cwd 覆盖 | 已接受 |

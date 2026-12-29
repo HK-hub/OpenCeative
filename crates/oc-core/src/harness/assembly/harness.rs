@@ -1,0 +1,165 @@
+//! `Harness` 组合根：持有全部已装配端口，并接收外部注入的 Provider、设置与审批网关。
+
+use std::sync::Arc;
+
+use crate::domain::repositories::Repositories;
+use crate::harness::agent::AgentRegistry;
+use crate::harness::approval::ApprovalGateway;
+use crate::harness::budget::{BudgetManager, InMemoryBudgetManager};
+use crate::harness::clock::{Clock, IdGenerator};
+use crate::harness::compaction::{CompactionEngine, CompactionTrigger};
+use crate::harness::context::{
+    ContextAssembler, ContextBudgetPlanner, PromptCacheStrategy, TokenEstimator,
+};
+use crate::harness::cron::CronScheduler;
+use crate::harness::driver::TurnRegistry;
+use crate::harness::execution::ExecutionEnvironmentResolver;
+use crate::harness::policy::PolicyEvaluator;
+use crate::harness::provider::{ChatProvider, CostRecorder};
+use crate::harness::settings::{HarnessSettings, HarnessSettingsError};
+use crate::harness::team::TeamManager;
+use crate::harness::telemetry::TelemetrySink;
+use crate::harness::tool_executor::ToolExecutor;
+use crate::harness::tools::ToolRegistry;
+use crate::harness::worktree::WorktreeManager;
+
+use super::builders::{
+    build_environment_resolver, build_executor, build_policy, build_turns, build_worktree_manager,
+};
+use super::parts::{ExecutorAssembly, HarnessAssembled, ToolAssembly};
+use super::runtime::RuntimeDefaults;
+use super::tools::assemble_tools;
+
+/// Core 持有的 Harness 运行时依赖集合。
+#[derive(Clone)]
+pub struct Harness {
+    /// 模型 Provider 端口。
+    pub provider: Arc<dyn ChatProvider>,
+    /// 工具注册表端口。
+    pub tools: Arc<dyn ToolRegistry>,
+    /// 定时任务调度端口。
+    pub cron: Arc<dyn CronScheduler>,
+    /// Agent Teams 管理端口。
+    pub team: Arc<dyn TeamManager>,
+    /// 策略评估器端口。
+    pub policy: Arc<dyn PolicyEvaluator>,
+    /// 工具执行器端口。
+    pub executor: Arc<dyn ToolExecutor>,
+    /// 上下文组装器端口。
+    pub context: Arc<dyn ContextAssembler>,
+    /// Token 估算端口（上下文预算、记忆裁剪共用）。
+    pub estimator: Arc<dyn TokenEstimator>,
+    /// 上下文预算规划端口。
+    pub budget_planner: Arc<dyn ContextBudgetPlanner>,
+    /// Prompt Cache 前缀策略端口。
+    pub prompt_cache: Arc<dyn PromptCacheStrategy>,
+    /// 压缩引擎端口。
+    pub compaction: Arc<dyn CompactionEngine>,
+    /// 自动压缩触发策略端口。
+    pub compaction_trigger: Arc<dyn CompactionTrigger>,
+    /// Harness 设置。
+    pub settings: Arc<HarnessSettings>,
+    /// 每会话至多一个运行中 turn 的协调器与恢复器。
+    pub turns: Arc<TurnRegistry>,
+    /// 遥测接收器。
+    pub telemetry: Arc<dyn TelemetrySink>,
+    /// 时钟端口。
+    pub clock: Arc<dyn Clock>,
+    /// 标识生成器端口。
+    pub ids: Arc<dyn IdGenerator>,
+    /// 已装配的仓储集合。
+    pub repositories: Repositories,
+    /// 执行环境解析器（读取数据库配置）。
+    pub environment_resolver: Arc<ExecutionEnvironmentResolver>,
+    /// Provider 成本记账器（计算、账本累计与遥测）。
+    pub cost_recorder: Arc<CostRecorder>,
+    /// Agent run 预算管理器。
+    pub budget: Arc<dyn BudgetManager>,
+    /// Agent 定义注册表（ReAct 等）。
+    pub agents: Arc<AgentRegistry>,
+    /// 任务级 Git worktree 管理器端口。
+    pub worktree: Arc<dyn WorktreeManager>,
+}
+
+impl Harness {
+    /// 使用数据库仓储与默认适配器装配 Harness。
+    pub fn new(
+        repositories: &Repositories,
+        provider: Arc<dyn ChatProvider>,
+        settings: HarnessSettings,
+        approvals: Arc<dyn ApprovalGateway>,
+    ) -> Result<Self, HarnessSettingsError> {
+        settings.validate()?;
+        let settings = Arc::new(settings);
+        let repositories = repositories.clone();
+        let runtime = RuntimeDefaults::build(&provider, &repositories, settings.as_ref());
+        let environment_resolver = build_environment_resolver(&repositories);
+        let policy = build_policy();
+        let turns = build_turns(&repositories, &runtime.clock);
+        let worktree = build_worktree_manager(&repositories, &runtime.clock);
+        let (tools, cron, team) = assemble_tools(ToolAssembly {
+            repositories: &repositories,
+            provider: &provider,
+            settings: &settings,
+            policy: &policy,
+            approvals: &approvals,
+            turns: &turns,
+            clock: &runtime.clock,
+            worktree: &worktree,
+        });
+        let executor = build_executor(ExecutorAssembly {
+            repositories: &repositories,
+            tools: Arc::clone(&tools),
+            policy: Arc::clone(&policy),
+            approvals,
+            settings: Arc::clone(&settings),
+            runtime: &runtime,
+            environment_resolver: Arc::clone(&environment_resolver),
+        });
+        Ok(Self::from_assembled(HarnessAssembled {
+            provider,
+            tools,
+            cron,
+            team,
+            policy,
+            executor,
+            settings,
+            turns,
+            repositories,
+            environment_resolver,
+            runtime,
+            worktree,
+        }))
+    }
+
+    fn from_assembled(parts: HarnessAssembled) -> Self {
+        let runtime = parts.runtime;
+        let budget: Arc<dyn BudgetManager> = Arc::new(InMemoryBudgetManager::default());
+        let agents = Arc::new(AgentRegistry::builtin());
+        Self {
+            provider: parts.provider,
+            tools: parts.tools,
+            cron: parts.cron,
+            team: parts.team,
+            policy: parts.policy,
+            executor: parts.executor,
+            context: runtime.context,
+            estimator: runtime.estimator,
+            budget_planner: runtime.budget_planner,
+            prompt_cache: runtime.prompt_cache,
+            compaction: runtime.compaction,
+            compaction_trigger: runtime.compaction_trigger,
+            settings: parts.settings,
+            turns: parts.turns,
+            telemetry: runtime.telemetry,
+            clock: runtime.clock,
+            ids: runtime.ids,
+            repositories: parts.repositories,
+            environment_resolver: parts.environment_resolver,
+            cost_recorder: runtime.cost_recorder,
+            budget,
+            agents,
+            worktree: parts.worktree,
+        }
+    }
+}

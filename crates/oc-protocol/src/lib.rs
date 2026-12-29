@@ -102,6 +102,12 @@ pub mod tools {
     pub const TASK_LIST: &str = "task_list";
     /// 认领任务（指定任务或自动领取下一个可认领任务）。
     pub const TASK_CLAIM: &str = "task_claim";
+    /// 创建任务级 Git worktree（可绑定 pending 任务）。
+    pub const CREATE_WORKTREE: &str = "create_worktree";
+    /// 移除任务级 Git worktree（默认拒绝脏工作区）。
+    pub const REMOVE_WORKTREE: &str = "remove_worktree";
+    /// 保留任务级 Git worktree（标记 kept）。
+    pub const KEEP_WORKTREE: &str = "keep_worktree";
     /// 读取单条任务详情。
     pub const TASK_GET: &str = "task_get";
     /// 启动一个后台任务（长耗时命令）。

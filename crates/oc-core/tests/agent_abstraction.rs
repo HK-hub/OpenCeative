@@ -41,6 +41,7 @@ async fn run_agent(
             oc_core::harness::LoopRequest {
                 session_id: session_id.clone(),
                 prompt: "你好".to_owned(),
+                cwd_override: None,
             },
             cancel_rx,
         )

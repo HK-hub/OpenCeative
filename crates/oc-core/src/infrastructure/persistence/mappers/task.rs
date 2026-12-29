@@ -19,6 +19,7 @@ pub(crate) fn task_to_domain(model: entities::task::Model) -> Result<TaskItem, S
         status: TaskStatus::parse(&model.status)
             .ok_or_else(|| StoreError::InvalidData(format!("未知任务状态：{}", model.status)))?,
         owner,
+        worktree: model.worktree,
         blocked_by: serde_json::from_str(&model.blocked_by_json)?,
         revision: to_u64(model.revision),
         created_at_ms: to_u64(model.created_at_ms),
@@ -38,6 +39,7 @@ pub(crate) fn task_to_model(task: &TaskItem) -> Result<entities::task::ActiveMod
             task.owner.as_ref().map(|owner| owner.session_id.clone()),
         ),
         owner_name: ActiveValue::Set(task.owner.as_ref().and_then(|owner| owner.name.clone())),
+        worktree: ActiveValue::Set(task.worktree.clone()),
         blocked_by_json: ActiveValue::Set(serde_json::to_string(&task.blocked_by)?),
         revision: ActiveValue::Set(to_i64(task.revision)),
         created_at_ms: ActiveValue::Set(to_i64(task.created_at_ms)),

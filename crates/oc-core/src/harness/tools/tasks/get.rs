@@ -15,6 +15,7 @@ const DETAIL_HEADER: &str = "任务详情：\n";
 const EMPTY_DESCRIPTION: &str = "(无描述)";
 const NO_DEPENDENCIES: &str = "(无依赖)";
 const UNASSIGNED: &str = "(未认领)";
+const MAIN_WORKSPACE: &str = "(主工作区)";
 
 #[derive(Debug, Clone, Deserialize)]
 struct TaskGetArgs {
@@ -89,8 +90,9 @@ impl Tool for TaskGetTool {
                 .owner
                 .as_ref()
                 .map_or(UNASSIGNED, |owner| owner.label());
+            let worktree = task.worktree.as_deref().unwrap_or(MAIN_WORKSPACE);
             Ok(ToolOutput::success(format!(
-                "{DETAIL_HEADER}- id: {}\n- subject: {}\n- status: {}\n- revision: {}\n- owner: {owner}\n- blocked_by: {}\n- description: {}",
+                "{DETAIL_HEADER}- id: {}\n- subject: {}\n- status: {}\n- revision: {}\n- owner: {owner}\n- worktree: {worktree}\n- blocked_by: {}\n- description: {}",
                 task.id,
                 task.subject,
                 task.status.as_str(),

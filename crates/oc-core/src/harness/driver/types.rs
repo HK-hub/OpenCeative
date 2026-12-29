@@ -1,5 +1,7 @@
 //! Driver 请求、恢复报告与 turn 元信息值对象。
 
+use std::path::PathBuf;
+
 /// Agent Loop 异步调用返回类型。
 pub type AgentLoopFuture<'a, T> =
     std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send + 'a>>;
@@ -11,6 +13,8 @@ pub struct LoopRequest {
     pub session_id: String,
     /// 用户输入。
     pub prompt: String,
+    /// 本轮工具执行与工作区提示词使用的 cwd 覆盖（例如任务绑定的 worktree）。
+    pub cwd_override: Option<PathBuf>,
 }
 
 /// 崩溃恢复动作。

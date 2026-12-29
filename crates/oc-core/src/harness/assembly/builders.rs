@@ -1,0 +1,91 @@
+//! 组合根辅助构造器：策略管道、Turn 注册表、Worktree 管理器、执行环境解析器与工具执行器。
+
+use std::sync::Arc;
+
+use crate::config_system::{ConfigResolver, ConfigService, DefaultConfigValidator};
+use crate::domain::repositories::Repositories;
+use crate::harness::clock::Clock;
+use crate::harness::driver::TurnRegistry;
+use crate::harness::execution::{ExecutionEnvironmentRegistry, ExecutionEnvironmentResolver};
+use crate::harness::hooks::HookRegistry;
+use crate::harness::policy::{
+    PolicyEvaluator, PolicyPipeline, RulePolicyEvaluator, default_code_rules,
+};
+use crate::harness::terminal::SystemShellResolver;
+use crate::harness::tool_executor::{
+    DefaultToolExecutor, DefaultToolResultPolicy, ToolExecutor, ToolExecutorDeps,
+};
+use crate::harness::tool_schema::JsonSchemaValidator;
+use crate::harness::worktree::{DefaultWorktreeManager, GitCliWorktree, WorktreeManager};
+
+use super::parts::ExecutorAssembly;
+
+/// 构造默认策略评估管道：规则评估器作为第一层。
+pub(super) fn build_policy() -> Arc<dyn PolicyEvaluator> {
+    Arc::new(PolicyPipeline::builtin(Arc::new(RulePolicyEvaluator::new(
+        default_code_rules(),
+    ))))
+}
+
+/// 构造带恢复能力的每会话单 turn 协调器。
+pub(super) fn build_turns(
+    repositories: &Repositories,
+    clock: &Arc<dyn Clock>,
+) -> Arc<TurnRegistry> {
+    Arc::new(TurnRegistry::with_recovery(
+        repositories.run_snapshots.clone(),
+        repositories.events.clone(),
+        Arc::clone(clock),
+    ))
+}
+
+/// 构造任务级 Git worktree 管理器，Git 操作经 `WorktreeGit` 端口封装。
+pub(super) fn build_worktree_manager(
+    repositories: &Repositories,
+    clock: &Arc<dyn Clock>,
+) -> Arc<dyn WorktreeManager> {
+    Arc::new(DefaultWorktreeManager::new(
+        Arc::clone(&repositories.worktrees),
+        Arc::clone(&repositories.tasks),
+        Arc::new(GitCliWorktree::new()),
+        Arc::clone(clock),
+    ))
+}
+
+/// 构造执行环境解析器：从数据库配置读取环境类型并匹配已注册后端。
+pub(super) fn build_environment_resolver(
+    repositories: &Repositories,
+) -> Arc<ExecutionEnvironmentResolver> {
+    let config_resolver: Arc<dyn ConfigResolver> = Arc::new(ConfigService::new(
+        repositories.configs.clone(),
+        Arc::new(DefaultConfigValidator),
+    ));
+    Arc::new(ExecutionEnvironmentResolver::new(
+        Arc::new(ExecutionEnvironmentRegistry::builtin()),
+        config_resolver,
+    ))
+}
+
+/// 构造统一工具执行器：校验、策略、审批、执行环境、结果治理与遥测全链路。
+pub(super) fn build_executor(parts: ExecutorAssembly<'_>) -> Arc<dyn ToolExecutor> {
+    let result_policy = Arc::new(DefaultToolResultPolicy::new(
+        parts.settings.max_tool_output_chars,
+        Some(parts.repositories.spills.clone()),
+    ));
+    Arc::new(DefaultToolExecutor::new(ToolExecutorDeps {
+        tools: parts.tools,
+        policy: parts.policy,
+        approvals: parts.approvals,
+        executions: parts.environment_resolver,
+        validator: Arc::new(JsonSchemaValidator),
+        result_policy,
+        events: parts.repositories.events.clone(),
+        approval_store: Some(parts.repositories.approvals.clone()),
+        settings: parts.settings,
+        clock: Arc::clone(&parts.runtime.clock),
+        ids: Arc::clone(&parts.runtime.ids),
+        telemetry: Arc::clone(&parts.runtime.telemetry),
+        shell_resolver: Arc::new(SystemShellResolver::default()),
+        hooks: Arc::new(HookRegistry::builtin(Arc::clone(&parts.runtime.telemetry))),
+    }))
+}

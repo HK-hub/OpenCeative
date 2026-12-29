@@ -5,8 +5,8 @@ use std::sync::Arc;
 use crate::domain::error::StoreError;
 use crate::domain::repositories::{RepoFuture, TaskRepository};
 use crate::harness::tasks::{
-    TaskClaimOutcome, TaskClaimRequest, TaskDraft, TaskItem, TaskOwner, TaskStatusOutcome,
-    TaskUpdateRequest,
+    TaskBindOutcome, TaskBindWorktreeRequest, TaskClaimOutcome, TaskClaimRequest, TaskDraft,
+    TaskItem, TaskOwner, TaskStatusOutcome, TaskUpdateRequest,
 };
 
 /// 以固定 `board_session_id` 与 `actor` 转发全部任务操作的仓储视图。
@@ -77,5 +77,23 @@ impl TaskRepository for BoardScopedTaskRepository {
     ) -> RepoFuture<'_, Result<u64, StoreError>> {
         self.inner
             .release_owned_by(&self.board_session_id, &self.actor.session_id)
+    }
+
+    fn bind_worktree(
+        &self,
+        mut request: TaskBindWorktreeRequest,
+    ) -> RepoFuture<'_, Result<TaskBindOutcome, StoreError>> {
+        request.board_session_id = self.board_session_id.clone();
+        self.inner.bind_worktree(request)
+    }
+
+    fn clear_worktree_if_pending(
+        &self,
+        _board_session_id: &str,
+        task_id: &str,
+        worktree_name: &str,
+    ) -> RepoFuture<'_, Result<Option<TaskItem>, StoreError>> {
+        self.inner
+            .clear_worktree_if_pending(&self.board_session_id, task_id, worktree_name)
     }
 }
