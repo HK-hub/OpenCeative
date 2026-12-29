@@ -1,8 +1,11 @@
-//! 工具注册装配：内置工具、子代理、Cron、Agent Teams 与 Worktree 工具按设置开关注册。
+//! 工具注册装配：内置工具、后台任务、子代理、Cron、Agent Teams 与 Worktree 工具按设置开关注册。
 
 use std::sync::Arc;
 
-use crate::harness::background::InMemoryBackgroundTaskManager;
+use crate::harness::background::{
+    BackgroundCompletionSink, BackgroundRuntime, BackgroundTaskManager,
+    DefaultBackgroundCompletionSink, DefaultBackgroundTaskManager,
+};
 use crate::harness::cron::{CronRuntime, CronScheduler, DefaultCronScheduler};
 use crate::harness::skills::{FileSkillCatalog, SkillCatalog};
 use crate::harness::subagent::{
@@ -20,42 +23,75 @@ use crate::harness::worktree::WorktreeManager;
 
 use super::parts::ToolAssembly;
 
-/// 装配结果：工具注册表、定时任务调度端口与团队管理端口。
-pub(super) type AssembledTools = (
-    Arc<dyn ToolRegistry>,
-    Arc<dyn CronScheduler>,
-    Arc<dyn TeamManager>,
-);
+/// 装配结果：工具注册表、后台任务、定时任务与团队管理端口。
+pub(super) struct AssembledTools {
+    pub(super) tools: Arc<dyn ToolRegistry>,
+    pub(super) cron: Arc<dyn CronScheduler>,
+    pub(super) team: Arc<dyn TeamManager>,
+    pub(super) background: Arc<dyn BackgroundTaskManager>,
+}
 
-/// 依次构造基础工具注册表、子代理工具、Cron/Teams/Worktree 运行时并注册对应工具。
+/// 依次构造基础工具注册表、后台任务管理器、子代理、Cron/Teams/Worktree 运行时并注册对应工具。
 pub(super) fn assemble_tools(parts: ToolAssembly<'_>) -> AssembledTools {
-    let registry = build_base_registry(&parts);
+    let registry = InMemoryToolRegistry::new();
+    let base_tools: Arc<dyn ToolRegistry> = Arc::new(registry.clone());
+    let background = build_background_manager(&parts, Arc::clone(&base_tools));
+    register_builtin_tools(&registry, &parts, &background);
     if parts.settings.subagent.enabled {
         register_subagent_tools(&registry, &parts);
     }
-    let base_tools: Arc<dyn ToolRegistry> = Arc::new(registry.clone());
     let cron = build_cron_scheduler(&parts, Arc::clone(&base_tools));
     let team = build_team_manager(&parts, base_tools);
     register_optional_tools(&registry, &parts, &cron, &team);
-    (Arc::new(registry), cron, team)
+    AssembledTools {
+        tools: Arc::new(registry),
+        cron,
+        team,
+        background,
+    }
 }
 
-fn build_base_registry(parts: &ToolAssembly<'_>) -> InMemoryToolRegistry {
+fn build_background_manager(
+    parts: &ToolAssembly<'_>,
+    tools: Arc<dyn ToolRegistry>,
+) -> Arc<dyn BackgroundTaskManager> {
+    let runtime = BackgroundRuntime {
+        repositories: parts.repositories.clone(),
+        provider: Arc::clone(parts.provider),
+        tools,
+        policy: Arc::clone(parts.policy),
+        approvals: Arc::clone(parts.approvals),
+        turns: Arc::clone(parts.turns),
+        settings: Arc::clone(parts.settings),
+    };
+    let completion: Arc<dyn BackgroundCompletionSink> =
+        Arc::new(DefaultBackgroundCompletionSink::new(runtime));
+    Arc::new(DefaultBackgroundTaskManager::new(
+        Arc::clone(&parts.repositories.background_tasks),
+        parts.settings.background,
+        Arc::clone(parts.clock),
+        Some(completion),
+    ))
+}
+
+fn register_builtin_tools(
+    registry: &InMemoryToolRegistry,
+    parts: &ToolAssembly<'_>,
+    background: &Arc<dyn BackgroundTaskManager>,
+) {
     // 技能开关关闭时不注册 load_skill，模型也就无法按需加载正文。
     let skills: Option<Arc<dyn SkillCatalog>> = if parts.settings.skills.enabled {
         Some(Arc::new(FileSkillCatalog::user_default()))
     } else {
         None
     };
-    InMemoryToolRegistry::builtin_code_with_deps(BuiltinToolDeps {
+    registry.register_builtin_tools(BuiltinToolDeps {
         memory: Some(Arc::clone(&parts.repositories.memories)),
         skills,
         tasks: Some(Arc::clone(&parts.repositories.tasks)),
-        background: Some(Arc::new(InMemoryBackgroundTaskManager::new(
-            parts.settings.background,
-        ))),
+        background: Some(Arc::clone(background)),
         ..BuiltinToolDeps::default()
-    })
+    });
 }
 
 fn build_cron_scheduler(

@@ -28,6 +28,8 @@ pub struct BackgroundSettings {
     pub max_concurrent: usize,
     /// 单次 `background_output` 有限等待（`wait_ms`）的上限（毫秒）。
     pub max_wait_ms: u64,
+    /// 任务完成后是否自动注入结果并唤醒空闲会话。
+    pub auto_deliver: bool,
 }
 
 impl Default for BackgroundSettings {
@@ -36,6 +38,7 @@ impl Default for BackgroundSettings {
             max_output_bytes: DEFAULT_BACKGROUND_MAX_OUTPUT_BYTES,
             max_concurrent: DEFAULT_BACKGROUND_MAX_CONCURRENT,
             max_wait_ms: DEFAULT_BACKGROUND_MAX_WAIT_MS,
+            auto_deliver: true,
         }
     }
 }

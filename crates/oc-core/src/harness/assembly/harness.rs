@@ -5,6 +5,7 @@ use std::sync::Arc;
 use crate::domain::repositories::Repositories;
 use crate::harness::agent::AgentRegistry;
 use crate::harness::approval::ApprovalGateway;
+use crate::harness::background::BackgroundTaskManager;
 use crate::harness::budget::{BudgetManager, InMemoryBudgetManager};
 use crate::harness::clock::{Clock, IdGenerator};
 use crate::harness::compaction::{CompactionEngine, CompactionTrigger};
@@ -79,6 +80,8 @@ pub struct Harness {
     pub agents: Arc<AgentRegistry>,
     /// 任务级 Git worktree 管理器端口。
     pub worktree: Arc<dyn WorktreeManager>,
+    /// 后台任务管理端口。
+    pub background: Arc<dyn BackgroundTaskManager>,
 }
 
 impl Harness {
@@ -97,7 +100,7 @@ impl Harness {
         let policy = build_policy();
         let turns = build_turns(&repositories, &runtime.clock);
         let worktree = build_worktree_manager(&repositories, &runtime.clock);
-        let (tools, cron, team) = assemble_tools(ToolAssembly {
+        let assembled = assemble_tools(ToolAssembly {
             repositories: &repositories,
             provider: &provider,
             settings: &settings,
@@ -109,7 +112,7 @@ impl Harness {
         });
         let executor = build_executor(ExecutorAssembly {
             repositories: &repositories,
-            tools: Arc::clone(&tools),
+            tools: Arc::clone(&assembled.tools),
             policy: Arc::clone(&policy),
             approvals,
             settings: Arc::clone(&settings),
@@ -118,9 +121,10 @@ impl Harness {
         });
         Ok(Self::from_assembled(HarnessAssembled {
             provider,
-            tools,
-            cron,
-            team,
+            tools: assembled.tools,
+            cron: assembled.cron,
+            team: assembled.team,
+            background: assembled.background,
             policy,
             executor,
             settings,
@@ -160,6 +164,7 @@ impl Harness {
             budget,
             agents,
             worktree: parts.worktree,
+            background: parts.background,
         }
     }
 }

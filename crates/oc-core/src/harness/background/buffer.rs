@@ -33,16 +33,13 @@ impl OutputBuffer {
 
     /// 从绝对偏移读取增量内容，返回 `(文本, 下次偏移, 是否丢失前缀)`。
     pub(crate) fn read_from(&self, offset: u64) -> (String, u64, bool) {
-        let buffered = self.data.len() as u64;
-        let floor = self.total.saturating_sub(buffered);
-        let lost_prefix = offset < floor;
-        let start = offset.max(floor).min(self.total);
-        let skip = (start - floor) as usize;
-        let bytes: Vec<u8> = self.data.iter().skip(skip).copied().collect();
-        // 只在完整 UTF-8 字符边界推进读取偏移：跨块被截断的多字节序列留到下次读取，
-        // 避免把同一个字符解码成乱码后再次重复。
-        let (content, consumed) = decode_utf8_prefix(&bytes);
-        (content, start + consumed as u64, lost_prefix)
+        let bytes: Vec<u8> = self.data.iter().copied().collect();
+        read_snapshot(self.total, &bytes, offset)
+    }
+
+    /// 返回当前保留的原始尾部字节快照（用于终态持久化）。
+    pub(crate) fn snapshot_bytes(&self) -> Vec<u8> {
+        self.data.iter().copied().collect()
     }
 
     /// 已写入总字节数。
@@ -54,6 +51,21 @@ impl OutputBuffer {
     pub(crate) fn truncated(&self) -> bool {
         self.total > self.data.len() as u64
     }
+}
+
+/// 按绝对偏移读取尾部字节快照，返回 `(文本, 下次偏移, 是否丢失前缀)`。
+///
+/// `bytes` 必须是总输出 `total` 的尾部连续字节；只在完整 UTF-8 字符边界
+/// 推进读取偏移，跨块被截断的多字节序列留到下次读取，避免乱码与重复。
+pub(crate) fn read_snapshot(total: u64, bytes: &[u8], offset: u64) -> (String, u64, bool) {
+    let buffered = bytes.len() as u64;
+    let floor = total.saturating_sub(buffered);
+    let lost_prefix = offset < floor;
+    let start = offset.max(floor).min(total);
+    let skip = (start - floor) as usize;
+    let tail = &bytes[skip.min(bytes.len())..];
+    let (content, consumed) = decode_utf8_prefix(tail);
+    (content, start + consumed as u64, lost_prefix)
 }
 
 fn decode_utf8_prefix(bytes: &[u8]) -> (String, usize) {

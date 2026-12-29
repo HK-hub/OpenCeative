@@ -2,20 +2,21 @@
 
 use super::config::SeedConfig;
 use crate::config_system::{
-    KEY_TOOLS_BACKGROUND_MAX_CONCURRENT, KEY_TOOLS_BACKGROUND_MAX_OUTPUT_BYTES,
-    KEY_TOOLS_BACKGROUND_MAX_WAIT_MS, KEY_TOOLS_COMMAND_PTY_COLS,
-    KEY_TOOLS_COMMAND_PTY_MAX_CAPTURE_BYTES, KEY_TOOLS_COMMAND_PTY_ROWS, KEY_TOOLS_COMMAND_SHELL,
-    KEY_TOOLS_COMMAND_SHELL_PATH, KEY_TOOLS_COMMAND_TIMEOUT_MS, KEY_TOOLS_MAX_FILE_READ_BYTES,
-    KEY_TOOLS_MAX_LIST_ENTRIES, KEY_TOOLS_MAX_TOOL_OUTPUT_CHARS, KEY_TOOLS_WEB_FETCH_MAX_BYTES,
-    KEY_TOOLS_WEB_FETCH_MAX_CHARS, KEY_TOOLS_WEB_FETCH_MAX_REDIRECTS,
-    KEY_TOOLS_WEB_FETCH_TIMEOUT_MS, KEY_TOOLS_WEB_FETCH_USER_AGENT,
+    KEY_TOOLS_BACKGROUND_AUTO_DELIVER, KEY_TOOLS_BACKGROUND_MAX_CONCURRENT,
+    KEY_TOOLS_BACKGROUND_MAX_OUTPUT_BYTES, KEY_TOOLS_BACKGROUND_MAX_WAIT_MS,
+    KEY_TOOLS_COMMAND_PTY_COLS, KEY_TOOLS_COMMAND_PTY_MAX_CAPTURE_BYTES,
+    KEY_TOOLS_COMMAND_PTY_ROWS, KEY_TOOLS_COMMAND_SHELL, KEY_TOOLS_COMMAND_SHELL_PATH,
+    KEY_TOOLS_COMMAND_TIMEOUT_MS, KEY_TOOLS_MAX_FILE_READ_BYTES, KEY_TOOLS_MAX_LIST_ENTRIES,
+    KEY_TOOLS_MAX_TOOL_OUTPUT_CHARS, KEY_TOOLS_WEB_FETCH_MAX_BYTES, KEY_TOOLS_WEB_FETCH_MAX_CHARS,
+    KEY_TOOLS_WEB_FETCH_MAX_REDIRECTS, KEY_TOOLS_WEB_FETCH_TIMEOUT_MS,
+    KEY_TOOLS_WEB_FETCH_USER_AGENT,
 };
 
 pub(super) fn seeds() -> Vec<SeedConfig> {
     SEEDS.to_vec()
 }
 
-const SEEDS: [SeedConfig; 17] = [
+const SEEDS: [SeedConfig; 18] = [
     SeedConfig {
         key: KEY_TOOLS_COMMAND_TIMEOUT_MS,
         category: "tools",
@@ -184,6 +185,16 @@ const SEEDS: [SeedConfig; 17] = [
         default_value_json: "30000",
         description: "后台任务单次等待输出（wait_ms）的上限（毫秒）",
         constraints_json: r#"{"min":100,"max":600000}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_TOOLS_BACKGROUND_AUTO_DELIVER,
+        category: "tools",
+        tags_json: r#"["tools","background","notification"]"#,
+        value_type: "boolean",
+        default_value_json: "true",
+        description: "后台任务完成后是否自动向所属会话注入 <background-task-result> 并在空闲时唤醒 turn",
+        constraints_json: "{}",
         is_secret_ref: false,
     },
 ];

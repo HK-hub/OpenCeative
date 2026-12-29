@@ -27,10 +27,12 @@ use crate::harness::cron::{
 };
 use crate::harness::memory::{MemoryRetriever, MemoryStore};
 use crate::harness::provider::CostSummary;
+mod background;
 mod task;
 mod team;
 mod worktree;
 
+pub use background::BackgroundTaskRepository;
 pub use task::TaskRepository;
 pub use team::{TeamRepository, TeamRequestRepository};
 pub use worktree::WorktreeRepository;
@@ -337,6 +339,8 @@ pub struct Repositories {
     pub approvals: Arc<dyn ApprovalRepository>,
     /// 会话任务仓储（s12 任务板）。
     pub tasks: Arc<dyn TaskRepository>,
+    /// 后台任务持久化仓储（s13 补全）。
+    pub background_tasks: Arc<dyn BackgroundTaskRepository>,
     /// Worktree 注册表仓储（s18 任务级隔离）。
     pub worktrees: Arc<dyn WorktreeRepository>,
     /// 定时任务仓储（s14 Cron Scheduler）。

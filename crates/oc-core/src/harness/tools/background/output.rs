@@ -48,7 +48,7 @@ impl Tool for BackgroundOutputTool {
     }
 
     fn description(&self) -> &str {
-        "增量读取后台任务输出：首次 offset=0，之后传上次返回的 next_offset。可设置 wait_ms 做有限等待，直到出现新输出、任务结束或超时；仅在确实需要等待时才使用较长 wait_ms，不要忙等轮询。"
+        "增量读取后台任务输出：首次 offset=0，之后传上次返回的 next_offset。可设置 wait_ms 做有限等待，直到出现新输出、任务结束或超时；任务完成时通常会自动注入通知并唤醒会话，因此不要忙等轮询，仅在确实需要当前输出时才使用较长 wait_ms。"
     }
 
     fn parameters_schema(&self) -> Value {
@@ -98,6 +98,7 @@ impl Tool for BackgroundOutputTool {
                 .manager
                 .wait_output(&args.id, args.offset, args.wait_ms)
                 .await
+                .map_err(|error| ToolError::Background(error.to_string()))?
             else {
                 return Ok(ToolOutput::error(format!("{NOT_FOUND_PREFIX}{}", args.id)));
             };

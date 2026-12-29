@@ -36,6 +36,8 @@ const UNCONFIGURED_PROVIDER_MESSAGE: &str =
     "未检测到可用的模型凭据，Core 将以未配置 Provider 模式启动";
 const RECOVERED_RUNS_MESSAGE: &str = "启动恢复：已安全终止未完成的 run 数量：";
 const MCP_TOOLS_REGISTERED_MESSAGE: &str = "已注册 MCP 工具数量：";
+const BACKGROUND_RECOVERED_PREFIX: &str = "启动恢复：已标记中断的后台任务数量：";
+const BACKGROUND_RECOVERY_FAILED_PREFIX: &str = "后台任务恢复失败：";
 const MCP_INIT_FAILED_PREFIX: &str = "MCP 初始化失败：";
 const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -129,6 +131,7 @@ async fn run_serve(args: ServeArgs) -> Result<(), Box<dyn std::error::Error>> {
         runtime.settings.clone(),
     )?);
     report_recovery(&service).await;
+    report_background_recovery(&service).await;
     attach_mcp(&service, &runtime.mcp_servers).await;
     run_server(service, args.endpoint, runtime.settings.cron).await
 }
@@ -213,6 +216,14 @@ async fn report_recovery(service: &CoreService) {
         && !report.recovered.is_empty()
     {
         eprintln!("{RECOVERED_RUNS_MESSAGE}{}", report.recovered.len());
+    }
+}
+
+async fn report_background_recovery(service: &CoreService) {
+    match service.recover_background_tasks().await {
+        Ok(count) if count > 0 => eprintln!("{BACKGROUND_RECOVERED_PREFIX}{count}"),
+        Ok(_) => {}
+        Err(error) => eprintln!("{BACKGROUND_RECOVERY_FAILED_PREFIX}{error}"),
     }
 }
 

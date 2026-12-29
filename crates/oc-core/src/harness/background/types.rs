@@ -15,6 +15,8 @@ pub enum BackgroundStatus {
     Failed,
     /// 被显式终止。
     Killed,
+    /// 上次进程退出时仍在运行，无法在本进程重新附着。
+    Interrupted,
 }
 
 impl BackgroundStatus {
@@ -25,12 +27,25 @@ impl BackgroundStatus {
             Self::Succeeded => "succeeded",
             Self::Failed => "failed",
             Self::Killed => "killed",
+            Self::Interrupted => "interrupted",
         }
     }
 
     /// 是否已是终态。
     pub fn is_terminal(self) -> bool {
         !matches!(self, Self::Running)
+    }
+
+    /// 从数据库字符串解析状态。
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "running" => Some(Self::Running),
+            "succeeded" => Some(Self::Succeeded),
+            "failed" => Some(Self::Failed),
+            "killed" => Some(Self::Killed),
+            "interrupted" => Some(Self::Interrupted),
+            _ => None,
+        }
     }
 }
 
@@ -81,4 +96,41 @@ pub struct BackgroundOutput {
     pub next_offset: u64,
     /// 是否因环形缓冲丢弃了所请求偏移之前的数据。
     pub lost_prefix: bool,
+}
+
+/// 持久化后台任务记录：终态快照与环形缓冲尾部原始字节。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackgroundTaskRecord {
+    /// 任务快照。
+    pub snapshot: BackgroundTaskSnapshot,
+    /// 终态时保留的原始尾部输出字节；运行中或崩溃恢复的任务为 `None`。
+    pub output: Option<Vec<u8>>,
+}
+
+/// 终态写回参数。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackgroundTaskFinish {
+    /// 任务标识。
+    pub id: String,
+    /// 终态。
+    pub status: BackgroundStatus,
+    /// 退出码。
+    pub exit_code: Option<i32>,
+    /// 结束时间（毫秒）。
+    pub finished_at_ms: u64,
+    /// 已产生输出总字节数。
+    pub total_bytes: u64,
+    /// 是否发生过输出丢弃。
+    pub output_truncated: bool,
+    /// 终态保留的原始尾部输出字节。
+    pub output: Option<Vec<u8>>,
+}
+
+/// 完成回灌载荷：终态快照与 UTF-8 宽松解码后的尾部输出。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackgroundCompletion {
+    /// 任务终态快照。
+    pub snapshot: BackgroundTaskSnapshot,
+    /// 尾部输出文本。
+    pub output: String,
 }

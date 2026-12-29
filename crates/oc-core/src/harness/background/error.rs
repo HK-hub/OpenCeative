@@ -12,4 +12,7 @@ pub enum BackgroundError {
     /// 启动失败。
     #[error("后台任务启动失败：{0}")]
     Spawn(String),
+    /// 持久化失败。
+    #[error("后台任务持久化失败：{0}")]
+    Store(String),
 }

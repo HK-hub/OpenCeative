@@ -96,6 +96,12 @@ impl InMemoryToolRegistry {
     /// 使用显式依赖装配首批 code 模式本地工具。
     pub fn builtin_code_with_deps(deps: BuiltinToolDeps) -> Self {
         let registry = Self::new();
+        registry.register_builtin_tools(deps);
+        registry
+    }
+
+    /// 把内置工具注册到当前注册表（组合根可先建表再注入依赖）。
+    pub fn register_builtin_tools(&self, deps: BuiltinToolDeps) {
         let BuiltinToolDeps {
             fs,
             search,
@@ -115,9 +121,8 @@ impl InMemoryToolRegistry {
                 background,
             }));
         for tool in tools {
-            ToolRegistry::register(&registry, tool);
+            ToolRegistry::register(self, tool);
         }
-        registry
     }
 
     /// 以链式方式追加一个工具。

@@ -6,12 +6,13 @@ use std::path::Path;
 use std::sync::Arc;
 
 use common::{setup_session, temp_root};
+use oc_core::Repositories;
 use oc_core::harness::{
     AutoApprovalGateway, BackgroundError, BackgroundOutput, BackgroundSettings,
     BackgroundStartRequest, BackgroundStatus, BackgroundTaskManager, BackgroundTaskSnapshot,
-    BuiltinToolDeps, Harness, HarnessSettings, InMemoryBackgroundTaskManager, InMemoryToolRegistry,
+    BuiltinToolDeps, DefaultBackgroundTaskManager, Harness, HarnessSettings, InMemoryToolRegistry,
     MockProvider, NativeExecutionEnvironment, PolicyAction, PolicyEvaluator, PolicyInput,
-    PolicyScope, RulePolicyEvaluator, ToolContext, ToolRegistry, default_code_rules,
+    PolicyScope, RulePolicyEvaluator, SystemClock, ToolContext, ToolRegistry, default_code_rules,
 };
 use oc_protocol::{ApprovalDecision, ApprovalRisk, tools};
 use serde_json::json;
@@ -55,11 +56,19 @@ fn long_running_command() -> (String, Vec<String>) {
     )
 }
 
-fn manager_with(max_concurrent: usize) -> Arc<dyn BackgroundTaskManager> {
-    Arc::new(InMemoryBackgroundTaskManager::new(BackgroundSettings {
-        max_concurrent,
-        ..BackgroundSettings::default()
-    }))
+fn manager_with(
+    repositories: &Repositories,
+    max_concurrent: usize,
+) -> Arc<dyn BackgroundTaskManager> {
+    Arc::new(DefaultBackgroundTaskManager::new(
+        Arc::clone(&repositories.background_tasks),
+        BackgroundSettings {
+            max_concurrent,
+            ..BackgroundSettings::default()
+        },
+        Arc::new(SystemClock),
+        None,
+    ))
 }
 
 fn start_request(
@@ -98,6 +107,7 @@ async fn collect_until_terminal(
         let output = manager
             .wait_output(id, offset, WAIT_LIMIT_MS)
             .await
+            .expect("等待不报错")
             .expect("任务存在");
         offset = output.next_offset;
         collected.push_str(&output.content);
@@ -139,8 +149,10 @@ fn parse_next_offset(content: &str) -> u64 {
 
 #[tokio::test]
 async fn runs_command_and_reads_output_until_completion() {
-    let manager = manager_with(4);
-    let snapshot = start_native(&manager, "session-a", echo_command("bg-ok")).await;
+    let root = temp_root("oc-background-run");
+    let (repositories, session_id) = setup_session(&root).await;
+    let manager = manager_with(&repositories, 4);
+    let snapshot = start_native(&manager, &session_id, echo_command("bg-ok")).await;
     assert_eq!(snapshot.status, BackgroundStatus::Running);
     assert!(snapshot.finished_at_ms.is_none());
 
@@ -151,44 +163,65 @@ async fn runs_command_and_reads_output_until_completion() {
     assert!(collected.contains("bg-ok"), "输出应包含标记：{collected}");
     assert!(final_output.snapshot.total_bytes > 0);
 
-    let listed = manager.list("session-a");
+    let listed = manager.list(&session_id).await.expect("列出后台任务");
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].id, snapshot.id);
-    assert!(manager.list("session-b").is_empty());
+    assert!(
+        manager
+            .list("session-b")
+            .await
+            .expect("空会话列表")
+            .is_empty()
+    );
 
     let tail = manager
         .wait_output(&snapshot.id, final_output.next_offset, 0)
         .await
+        .expect("等待不报错")
         .expect("任务存在");
     assert!(tail.content.is_empty());
     assert_eq!(tail.next_offset, final_output.next_offset);
 
-    assert!(manager.output("missing", 0).is_none());
-    assert!(manager.wait_output("missing", 0, 0).await.is_none());
+    assert!(manager.output("missing", 0).await.expect("查询").is_none());
+    assert!(
+        manager
+            .wait_output("missing", 0, 0)
+            .await
+            .expect("等待")
+            .is_none()
+    );
 }
 
 #[tokio::test]
 async fn kill_terminates_running_task_tree() {
-    let manager = manager_with(4);
-    let snapshot = start_native(&manager, "session-kill", long_running_command()).await;
+    let root = temp_root("oc-background-kill");
+    let (repositories, session_id) = setup_session(&root).await;
+    let manager = manager_with(&repositories, 4);
+    let snapshot = start_native(&manager, &session_id, long_running_command()).await;
     assert_eq!(snapshot.status, BackgroundStatus::Running);
     assert!(manager.kill(&snapshot.id), "首次 kill 应返回 true");
     assert!(!manager.kill(&snapshot.id), "重复 kill 应返回 false");
 
     let (final_output, _) = collect_until_terminal(&manager, &snapshot.id).await;
     assert_eq!(final_output.snapshot.status, BackgroundStatus::Killed);
-    assert!(manager.list("session-kill")[0].status.is_terminal());
+    assert!(
+        manager.list(&session_id).await.expect("列表")[0]
+            .status
+            .is_terminal()
+    );
     assert!(!manager.kill("missing"));
 }
 
 #[tokio::test]
 async fn concurrency_limit_rejects_extra_task_until_slot_frees() {
-    let manager = manager_with(1);
-    let first = start_native(&manager, "session-limit", long_running_command()).await;
+    let root = temp_root("oc-background-limit");
+    let (repositories, session_id) = setup_session(&root).await;
+    let manager = manager_with(&repositories, 1);
+    let first = start_native(&manager, &session_id, long_running_command()).await;
     let error = manager
         .start(
             Arc::new(NativeExecutionEnvironment),
-            start_request("session-limit", echo_command("second")),
+            start_request(&session_id, echo_command("second")),
         )
         .await
         .expect_err("超过并发上限必须拒绝");
@@ -197,7 +230,7 @@ async fn concurrency_limit_rejects_extra_task_until_slot_frees() {
     let (killed, _) = collect_until_terminal(&manager, &first.id).await;
     assert_eq!(killed.snapshot.status, BackgroundStatus::Killed);
 
-    let second = start_native(&manager, "session-limit", echo_command("second")).await;
+    let second = start_native(&manager, &session_id, echo_command("second")).await;
     let (done, collected) = collect_until_terminal(&manager, &second.id).await;
     assert_eq!(done.snapshot.status, BackgroundStatus::Succeeded);
     assert!(collected.contains("second"));
@@ -205,7 +238,11 @@ async fn concurrency_limit_rejects_extra_task_until_slot_frees() {
 
 #[tokio::test]
 async fn invalid_start_requests_are_rejected() {
-    let manager = manager_with(2);
+    let repositories = oc_core::SqliteDatabase::open_in_memory()
+        .await
+        .expect("内存库")
+        .repositories();
+    let manager = manager_with(&repositories, 2);
     let empty = manager
         .start(
             Arc::new(NativeExecutionEnvironment),
@@ -239,7 +276,7 @@ async fn invalid_start_requests_are_rejected() {
 async fn background_tools_start_list_read_wait_and_kill() {
     let root = temp_root("oc-background-tools");
     let (repositories, session_id) = setup_session(&root).await;
-    let manager = manager_with(4);
+    let manager = manager_with(&repositories, 4);
     let registry = InMemoryToolRegistry::builtin_code_with_deps(BuiltinToolDeps {
         background: Some(Arc::clone(&manager)),
         tasks: Some(Arc::clone(&repositories.tasks)),
@@ -342,7 +379,7 @@ async fn background_tools_validate_arguments() {
     let root = temp_root("oc-background-args");
     let (repositories, session_id) = setup_session(&root).await;
     let registry = InMemoryToolRegistry::builtin_code_with_deps(BuiltinToolDeps {
-        background: Some(manager_with(2)),
+        background: Some(manager_with(&repositories, 2)),
         tasks: Some(Arc::clone(&repositories.tasks)),
         ..BuiltinToolDeps::default()
     });

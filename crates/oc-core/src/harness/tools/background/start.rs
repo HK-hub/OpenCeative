@@ -149,5 +149,6 @@ fn map_background_error(error: BackgroundError) -> ToolError {
         BackgroundError::EmptyProgram => ToolError::InvalidArguments(EMPTY_PROGRAM.to_owned()),
         BackgroundError::ConcurrencyLimit(_) => ToolError::Background(error.to_string()),
         BackgroundError::Spawn(_) => ToolError::ExecutionEnvironment(error.to_string()),
+        BackgroundError::Store(_) => ToolError::Background(error.to_string()),
     }
 }

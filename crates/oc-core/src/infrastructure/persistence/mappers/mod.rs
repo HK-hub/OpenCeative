@@ -4,6 +4,7 @@
 //! Repository 不直接拼接字段，领域层不感知数据库表示。
 
 mod approval;
+mod background;
 mod common;
 mod compaction;
 mod config;
@@ -20,6 +21,7 @@ mod team;
 mod worktree;
 
 pub(crate) use approval::{approval_to_domain, approval_to_model};
+pub(crate) use background::{background_task_to_domain, background_task_to_model};
 pub(crate) use common::{to_i64, to_u64};
 pub(crate) use compaction::{compaction_to_domain, compaction_to_model};
 pub(crate) use config::{

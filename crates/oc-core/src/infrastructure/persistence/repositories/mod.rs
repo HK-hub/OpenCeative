@@ -4,6 +4,7 @@
 //! 事务边界、版本 CAS 与 Outbox 原子写入在此层保证。
 
 mod approval;
+mod background;
 mod compaction;
 mod config;
 mod constants;
@@ -25,6 +26,7 @@ mod team_request;
 mod worktree;
 
 pub use approval::SqliteApprovalRepository;
+pub use background::SqliteBackgroundTaskRepository;
 pub use compaction::SqliteCompactionRepository;
 pub use config::SqliteConfigRepository;
 pub use controller::SqliteControllerLeaseRepository;

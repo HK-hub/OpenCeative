@@ -9,19 +9,20 @@ use sea_orm::{ConnectOptions, Database, DatabaseConnection};
 
 use crate::domain::error::StoreError;
 use crate::domain::repositories::{
-    ApprovalRepository, CompactionRepository, ConfigRepository, ControllerLeaseRepository,
-    CronRepository, EventRepository, MessageRepository, ModelCallRepository, OutboxRepository,
-    ProjectRepository, Repositories, RunSnapshotRepository, SessionRepository, SpillRepository,
-    TeamRepository, TeamRequestRepository, WorktreeRepository,
+    ApprovalRepository, BackgroundTaskRepository, CompactionRepository, ConfigRepository,
+    ControllerLeaseRepository, CronRepository, EventRepository, MessageRepository,
+    ModelCallRepository, OutboxRepository, ProjectRepository, Repositories, RunSnapshotRepository,
+    SessionRepository, SpillRepository, TeamRepository, TeamRequestRepository, WorktreeRepository,
 };
 
 use super::repositories::{
-    SqliteApprovalRepository, SqliteCompactionRepository, SqliteConfigRepository,
-    SqliteControllerLeaseRepository, SqliteCronRepository, SqliteEventRepository,
-    SqliteMemoryRetriever, SqliteMemoryStore, SqliteMessageRepository, SqliteModelCallRepository,
-    SqliteOutboxRepository, SqliteProjectRepository, SqliteRunSnapshotRepository,
-    SqliteSessionRepository, SqliteSpillRepository, SqliteTaskRepository, SqliteTeamRepository,
-    SqliteTeamRequestRepository, SqliteWorktreeRepository,
+    SqliteApprovalRepository, SqliteBackgroundTaskRepository, SqliteCompactionRepository,
+    SqliteConfigRepository, SqliteControllerLeaseRepository, SqliteCronRepository,
+    SqliteEventRepository, SqliteMemoryRetriever, SqliteMemoryStore, SqliteMessageRepository,
+    SqliteModelCallRepository, SqliteOutboxRepository, SqliteProjectRepository,
+    SqliteRunSnapshotRepository, SqliteSessionRepository, SqliteSpillRepository,
+    SqliteTaskRepository, SqliteTeamRepository, SqliteTeamRequestRepository,
+    SqliteWorktreeRepository,
 };
 
 const SQLITE_MEMORY_URL: &str = "sqlite::memory:";
@@ -117,6 +118,8 @@ fn build_repositories(connection: DatabaseConnection) -> Repositories {
         memories: Arc::new(SqliteMemoryStore::new(connection.clone())),
         memory_retriever: Arc::new(SqliteMemoryRetriever::new(connection.clone())),
         tasks: Arc::new(SqliteTaskRepository::new(connection.clone())),
+        background_tasks: Arc::new(SqliteBackgroundTaskRepository::new(connection.clone()))
+            as Arc<dyn BackgroundTaskRepository>,
         cron: Arc::new(SqliteCronRepository::new(connection.clone())) as Arc<dyn CronRepository>,
         team: Arc::new(SqliteTeamRepository::new(connection.clone())) as Arc<dyn TeamRepository>,
         team_requests: Arc::new(SqliteTeamRequestRepository::new(connection.clone()))

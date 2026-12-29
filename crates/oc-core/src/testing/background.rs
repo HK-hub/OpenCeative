@@ -1,11 +1,12 @@
 //! 后台任务白盒测试：输出环截断与偏移、UTF-8 字符边界、状态与配置校验。
 
-use crate::harness::background::buffer::OutputBuffer;
+use crate::harness::background::buffer::{OutputBuffer, read_snapshot};
+use crate::harness::background::format_notification;
 use crate::harness::background::{
-    BackgroundSettings, BackgroundStatus, DEFAULT_BACKGROUND_MAX_CONCURRENT,
-    DEFAULT_BACKGROUND_MAX_OUTPUT_BYTES, DEFAULT_BACKGROUND_MAX_WAIT_MS,
-    MAX_BACKGROUND_MAX_CONCURRENT, MAX_BACKGROUND_MAX_OUTPUT_BYTES, MAX_BACKGROUND_MAX_WAIT_MS,
-    MIN_BACKGROUND_MAX_OUTPUT_BYTES, MIN_BACKGROUND_MAX_WAIT_MS,
+    BackgroundCompletion, BackgroundSettings, BackgroundStatus, BackgroundTaskSnapshot,
+    DEFAULT_BACKGROUND_MAX_CONCURRENT, DEFAULT_BACKGROUND_MAX_OUTPUT_BYTES,
+    DEFAULT_BACKGROUND_MAX_WAIT_MS, MAX_BACKGROUND_MAX_CONCURRENT, MAX_BACKGROUND_MAX_OUTPUT_BYTES,
+    MAX_BACKGROUND_MAX_WAIT_MS, MIN_BACKGROUND_MAX_OUTPUT_BYTES, MIN_BACKGROUND_MAX_WAIT_MS,
 };
 
 #[test]
@@ -15,13 +16,17 @@ fn status_labels_and_terminal_states_are_stable() {
     assert_eq!(BackgroundStatus::Succeeded.as_str(), "succeeded");
     assert_eq!(BackgroundStatus::Failed.as_str(), "failed");
     assert_eq!(BackgroundStatus::Killed.as_str(), "killed");
+    assert_eq!(BackgroundStatus::Interrupted.as_str(), "interrupted");
     for status in [
         BackgroundStatus::Succeeded,
         BackgroundStatus::Failed,
         BackgroundStatus::Killed,
+        BackgroundStatus::Interrupted,
     ] {
         assert!(status.is_terminal());
+        assert_eq!(BackgroundStatus::parse(status.as_str()), Some(status));
     }
+    assert_eq!(BackgroundStatus::parse("unknown"), None);
 }
 
 #[test]
@@ -56,6 +61,11 @@ fn output_buffer_drops_oldest_bytes_and_reports_lost_prefix() {
     assert_eq!(next, 6);
     assert!(lost, "请求的偏移早于缓冲起点应报告前缀丢失");
 
+    let persisted = buffer.snapshot_bytes();
+    assert_eq!(persisted, b"cdef", "终态快照应保留最近 4 字节原始数据");
+    let (content, next, lost) = read_snapshot(6, &persisted, 0);
+    assert_eq!((content.as_str(), next, lost), ("cdef", 6, true));
+
     let (content, next, lost) = buffer.read_from(4);
     assert_eq!(content, "ef");
     assert_eq!(next, 6);
@@ -84,6 +94,7 @@ fn settings_validate_rejects_out_of_range_values() {
     assert_eq!(valid.max_output_bytes, DEFAULT_BACKGROUND_MAX_OUTPUT_BYTES);
     assert_eq!(valid.max_concurrent, DEFAULT_BACKGROUND_MAX_CONCURRENT);
     assert_eq!(valid.max_wait_ms, DEFAULT_BACKGROUND_MAX_WAIT_MS);
+    assert!(valid.auto_deliver);
 
     let cases = [
         BackgroundSettings {
@@ -117,4 +128,32 @@ fn settings_validate_rejects_out_of_range_values() {
             "越界配置必须校验失败：{settings:?}"
         );
     }
+}
+
+#[test]
+fn completion_notification_formats_attributes_notice_and_truncation() {
+    let completion = BackgroundCompletion {
+        snapshot: BackgroundTaskSnapshot {
+            id: "id-\"1\"".to_owned(),
+            session_id: "sess\n1".to_owned(),
+            command: "echo done".to_owned(),
+            status: BackgroundStatus::Failed,
+            exit_code: Some(2),
+            started_at_ms: 1,
+            finished_at_ms: Some(2),
+            total_bytes: 10,
+            output_truncated: false,
+        },
+        output: "0123456789".to_owned(),
+    };
+    let notification = format_notification(&completion, 4);
+    assert!(notification.contains("不是用户输入"));
+    assert!(notification.contains("不可信数据"));
+    assert!(notification.contains("id=\"id-'1'\""), "{notification}");
+    assert!(notification.contains("session_id=\"sess 1\""));
+    assert!(notification.contains("status=\"failed\""));
+    assert!(notification.contains("exit_code=\"2\""));
+    assert!(notification.contains("0123"));
+    assert!(notification.contains("...[后台任务输出已截断]"));
+    assert!(!notification.contains("456789"));
 }

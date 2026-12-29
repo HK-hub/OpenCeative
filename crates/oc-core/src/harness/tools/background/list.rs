@@ -54,7 +54,11 @@ impl Tool for BackgroundListTool {
                 .session_id
                 .clone()
                 .ok_or_else(|| ToolError::InvalidArguments(NO_SESSION.to_owned()))?;
-            let tasks = self.manager.list(&session_id);
+            let tasks = self
+                .manager
+                .list(&session_id)
+                .await
+                .map_err(|error| ToolError::Background(error.to_string()))?;
             if tasks.is_empty() {
                 return Ok(ToolOutput::success(EMPTY_LIST));
             }

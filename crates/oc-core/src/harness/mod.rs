@@ -47,9 +47,10 @@ pub use approval::{
 };
 pub use assembly::Harness;
 pub use background::{
-    BackgroundError, BackgroundFuture, BackgroundOutput, BackgroundSettings,
-    BackgroundStartRequest, BackgroundStatus, BackgroundTaskManager, BackgroundTaskSnapshot,
-    InMemoryBackgroundTaskManager,
+    BackgroundCompletion, BackgroundCompletionSink, BackgroundError, BackgroundFuture,
+    BackgroundOutput, BackgroundRuntime, BackgroundSettings, BackgroundStartRequest,
+    BackgroundStatus, BackgroundTaskFinish, BackgroundTaskManager, BackgroundTaskRecord,
+    BackgroundTaskSnapshot, DefaultBackgroundCompletionSink, DefaultBackgroundTaskManager,
 };
 pub use budget::{
     BudgetExceeded, BudgetKind, BudgetLimits, BudgetManager, BudgetSnapshot, BudgetUsage,

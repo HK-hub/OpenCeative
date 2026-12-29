@@ -82,6 +82,8 @@ pub const KEY_TOOLS_BACKGROUND_MAX_OUTPUT_BYTES: &str = "tools.background_max_ou
 pub const KEY_TOOLS_BACKGROUND_MAX_CONCURRENT: &str = "tools.background_max_concurrent";
 /// 配置键：后台任务单次等待输出上限（毫秒）。
 pub const KEY_TOOLS_BACKGROUND_MAX_WAIT_MS: &str = "tools.background_max_wait_ms";
+/// 配置键：后台任务完成后是否自动注入结果并唤醒空闲会话。
+pub const KEY_TOOLS_BACKGROUND_AUTO_DELIVER: &str = "tools.background_auto_deliver";
 /// 配置键：子代理开关。
 pub const KEY_SUBAGENT_ENABLED: &str = "subagent.enabled";
 /// 配置键：子代理嵌套委派深度上限。

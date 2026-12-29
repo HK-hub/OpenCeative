@@ -6,18 +6,23 @@
 pub(crate) mod buffer;
 mod error;
 mod manager;
+mod notification;
 mod ports;
 mod settings;
 mod types;
 
 pub use error::BackgroundError;
-pub use manager::InMemoryBackgroundTaskManager;
-pub use ports::{BackgroundFuture, BackgroundTaskManager};
+pub use manager::DefaultBackgroundTaskManager;
+#[cfg(test)]
+pub(crate) use notification::format_notification;
+pub use notification::{BackgroundRuntime, DefaultBackgroundCompletionSink};
+pub use ports::{BackgroundCompletionSink, BackgroundFuture, BackgroundTaskManager};
 pub use settings::{
     BackgroundSettings, DEFAULT_BACKGROUND_MAX_CONCURRENT, DEFAULT_BACKGROUND_MAX_OUTPUT_BYTES,
     DEFAULT_BACKGROUND_MAX_WAIT_MS, MAX_BACKGROUND_MAX_CONCURRENT, MAX_BACKGROUND_MAX_OUTPUT_BYTES,
     MAX_BACKGROUND_MAX_WAIT_MS, MIN_BACKGROUND_MAX_OUTPUT_BYTES, MIN_BACKGROUND_MAX_WAIT_MS,
 };
 pub use types::{
-    BackgroundOutput, BackgroundStartRequest, BackgroundStatus, BackgroundTaskSnapshot,
+    BackgroundCompletion, BackgroundOutput, BackgroundStartRequest, BackgroundStatus,
+    BackgroundTaskFinish, BackgroundTaskRecord, BackgroundTaskSnapshot,
 };

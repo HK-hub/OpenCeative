@@ -9,6 +9,7 @@ use crate::config_system::{ConfigService, DefaultConfigValidator};
 use crate::constants::error_message;
 use crate::domain::models::CostQuery;
 use crate::domain::repositories::Repositories;
+use crate::harness::background::BackgroundError;
 use crate::harness::cron::CronScheduler;
 use crate::harness::driver::{TurnCoordinator, TurnError};
 use crate::harness::mcp::{
@@ -122,6 +123,13 @@ impl CoreService {
     /// 执行启动期崩溃恢复：安全终止未完成的 run 并返回报告。
     pub async fn recover_turns(&self) -> Result<RecoveryReport, TurnError> {
         self.harness.turns.recover_turns().await
+    }
+
+    /// 执行启动期后台任务恢复：把上次进程遗留的 `running` 记录标记为 `interrupted`。
+    ///
+    /// 返回被标记的中断任务数量；不重新附着原进程，也不补投完成通知。
+    pub async fn recover_background_tasks(&self) -> Result<u64, BackgroundError> {
+        self.harness.background.recover_interrupted().await
     }
 
     /// 返回启动 Cron 调度 worker 所需的调度器句柄。

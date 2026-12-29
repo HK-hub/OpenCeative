@@ -7,7 +7,9 @@ use std::sync::Arc;
 use crate::harness::execution::ExecutionEnvironment;
 
 use super::error::BackgroundError;
-use super::types::{BackgroundOutput, BackgroundStartRequest, BackgroundTaskSnapshot};
+use super::types::{
+    BackgroundCompletion, BackgroundOutput, BackgroundStartRequest, BackgroundTaskSnapshot,
+};
 
 /// 后台任务异步结果类型。
 pub type BackgroundFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -25,9 +27,20 @@ pub trait BackgroundTaskManager: Send + Sync {
         request: BackgroundStartRequest,
     ) -> BackgroundFuture<'_, Result<BackgroundTaskSnapshot, BackgroundError>>;
     /// 列出会话内全部后台任务（按启动时间排序）。
-    fn list(&self, session_id: &str) -> Vec<BackgroundTaskSnapshot>;
+    ///
+    /// 合并内存中的运行任务与 SQLite 持久化记录；历史 `interrupted` 任务也会返回。
+    fn list(
+        &self,
+        session_id: &str,
+    ) -> BackgroundFuture<'_, Result<Vec<BackgroundTaskSnapshot>, BackgroundError>>;
     /// 从 `offset` 开始读取增量输出；任务不存在返回 `None`。
-    fn output(&self, id: &str, offset: u64) -> Option<BackgroundOutput>;
+    ///
+    /// 运行中任务读取内存环形缓冲；非 live 任务回退读取持久化终态输出。
+    fn output(
+        &self,
+        id: &str,
+        offset: u64,
+    ) -> BackgroundFuture<'_, Result<Option<BackgroundOutput>, BackgroundError>>;
     /// 等待任务产生新输出、进入终态或等待超时（`wait_ms` 为 0 时立即返回快照）。
     ///
     /// 任务不存在返回 `None`；收到取消信号不会中断等待（由调用方取消 future）。
@@ -36,7 +49,15 @@ pub trait BackgroundTaskManager: Send + Sync {
         id: &str,
         offset: u64,
         wait_ms: u64,
-    ) -> BackgroundFuture<'_, Option<BackgroundOutput>>;
+    ) -> BackgroundFuture<'_, Result<Option<BackgroundOutput>, BackgroundError>>;
     /// 终止任务；返回是否找到并发出终止信号（已终态或已请求终止返回 false）。
     fn kill(&self, id: &str) -> bool;
+    /// 将上次进程遗留的 `running` 任务标记为 `interrupted`，返回受影响数量。
+    fn recover_interrupted(&self) -> BackgroundFuture<'_, Result<u64, BackgroundError>>;
+}
+
+/// 后台任务完成回灌端口：监视任务在终态持久化后调用。
+pub trait BackgroundCompletionSink: Send + Sync {
+    /// 处理一次后台任务完成（注入会话消息并在空闲时唤醒 turn）。
+    fn on_completed(&self, completion: BackgroundCompletion) -> BackgroundFuture<'_, ()>;
 }

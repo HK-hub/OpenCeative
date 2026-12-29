@@ -3,6 +3,7 @@
 //! 实体只描述存储结构，不直接暴露给应用层；所有转换由 `mappers` 完成。
 
 pub mod approval;
+pub mod background_task;
 pub mod compaction;
 pub mod config_definition;
 pub mod config_history;

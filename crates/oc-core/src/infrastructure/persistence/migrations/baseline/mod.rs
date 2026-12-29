@@ -3,6 +3,7 @@
 //! 所有表结构与配置种子在同一个事务内创建；正式稳定前只维护本基线，
 //! 不再区分 v2/v3 等增量迁移。
 
+mod background;
 mod billing;
 mod config;
 mod conversation;
@@ -33,5 +34,6 @@ pub(super) async fn migrate(tx: &DatabaseTransaction) -> Result<(), StoreError> 
     cron::create(tx).await?;
     team::create(tx).await?;
     worktree::create(tx).await?;
+    background::create(tx).await?;
     seed_configs(tx, baseline_seeds()).await
 }

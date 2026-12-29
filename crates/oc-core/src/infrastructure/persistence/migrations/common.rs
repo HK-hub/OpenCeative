@@ -50,6 +50,18 @@ pub(super) fn i64_optional(name: impl IntoIden) -> ColumnDef {
     ColumnDef::new(name).big_integer().null().to_owned()
 }
 
+pub(super) fn integer_optional(name: impl IntoIden) -> ColumnDef {
+    ColumnDef::new(name).integer().null().to_owned()
+}
+
+pub(super) fn boolean_required(name: impl IntoIden) -> ColumnDef {
+    ColumnDef::new(name).boolean().not_null().to_owned()
+}
+
+pub(super) fn blob_optional(name: impl IntoIden) -> ColumnDef {
+    ColumnDef::new(name).blob().null().to_owned()
+}
+
 pub(super) fn text_required(name: impl IntoIden) -> ColumnDef {
     ColumnDef::new(name).text().not_null().to_owned()
 }
