@@ -27,6 +27,7 @@ scraper.workspace = true
 ring.workspace = true
 sea-orm.workspace = true
 secrecy.workspace = true
+keyring.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sse-stream.workspace = true

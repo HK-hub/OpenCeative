@@ -74,8 +74,11 @@ pub use context::{
     build_prompt_cache_strategy,
 };
 pub use credentials::{
-    CompositeCredentialProvider, CredentialError, CredentialProvider, EnvCredentialProvider,
-    ExposeSecret, FileCredentialProvider, SecretString, parse_credential_reference, redact_secret,
+    CREDENTIAL_REF_SCHEME, CREDENTIAL_SCHEME_ENV, CREDENTIAL_SCHEME_FILE,
+    CREDENTIAL_SCHEME_KEYRING, CompositeCredentialProvider, CredentialError, CredentialProvider,
+    EnvCredentialProvider, ExposeSecret, FileCredentialProvider, KeyringCredentialProvider,
+    KeyringStore, MAX_KEYRING_PART_CHARS, OsKeyringStore, SecretString, parse_credential_reference,
+    parse_keyring_locator, redact_secret,
 };
 pub use cron::{
     CronCreateRequest, CronDraft, CronError, CronFuture, CronOutcome, CronRun, CronRunFinish,
