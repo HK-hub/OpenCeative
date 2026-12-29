@@ -47,6 +47,7 @@ async fn todo_write_persists_event_and_injects_next_model_step() {
                 RequestId::Integer(2),
                 methods::TURN_START,
                 &TurnStartParams {
+                    attachments: Vec::new(),
                     session_id: session_id.clone(),
                     client_id: "client-a".to_owned(),
                     lease_epoch,
@@ -89,7 +90,7 @@ async fn todo_write_persists_event_and_injects_next_model_step() {
     assert_eq!(requests.len(), 2);
     assert!(requests[1].messages.iter().any(|message| {
         message.role == oc_core::harness::ChatRole::System
-            && message.content.as_deref().is_some_and(|content| {
+            && message.text().as_deref().is_some_and(|content| {
                 content.contains("当前会话待办") && content.contains("检查实现")
             })
     }));

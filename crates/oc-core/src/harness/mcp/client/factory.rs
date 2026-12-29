@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use http::{HeaderName, HeaderValue};
 use rmcp::transport::TokioChildProcess;
+use rmcp::transport::auth::{AuthClient, ClientCredentialsConfig, OAuthState};
 use rmcp::transport::streamable_http_client::{
     StreamableHttpClientTransport, StreamableHttpClientTransportConfig,
 };
@@ -17,7 +18,8 @@ use crate::harness::mcp::constants::{
     DEFAULT_CREDENTIAL_HEADER, DEFAULT_CREDENTIAL_PREFIX, MCP_MAX_MESSAGE_BYTES,
 };
 use crate::harness::mcp::{
-    McpCatalogChangeSink, McpError, McpFuture, McpServerConfig, McpSettings, McpTransportConfig,
+    DenyMcpServerRequestHandler, McpCatalogChangeSink, McpError, McpFuture, McpOAuthConfig,
+    McpServerConfig, McpServerRequestHandler, McpSettings, McpTransportConfig,
 };
 
 use super::ports::McpSession;
@@ -31,6 +33,7 @@ pub struct RmcpSessionFactory {
     client_name: String,
     client_version: String,
     settings: McpSettings,
+    server_requests: Arc<dyn McpServerRequestHandler>,
 }
 
 impl RmcpSessionFactory {
@@ -45,12 +48,22 @@ impl RmcpSessionFactory {
             client_name: client_name.into(),
             client_version: client_version.into(),
             settings: McpSettings::default(),
+            server_requests: Arc::new(DenyMcpServerRequestHandler),
         }
     }
 
     /// 设置 MCP 目录刷新、分页与资源读取配置。
     pub fn with_settings(mut self, settings: McpSettings) -> Self {
         self.settings = settings;
+        self
+    }
+
+    /// 注入服务端主动请求处理器（Sampling/Elicitation）。
+    pub fn with_server_requests(
+        mut self,
+        server_requests: Arc<dyn McpServerRequestHandler>,
+    ) -> Self {
+        self.server_requests = server_requests;
         self
     }
 
@@ -72,6 +85,7 @@ impl RmcpSessionFactory {
             max_list_pages: self.settings.max_list_pages,
             resource_max_bytes: self.settings.resource_max_bytes,
             auto_refresh: self.settings.auto_refresh,
+            client_capabilities: config.client_capabilities,
         }
     }
 
@@ -99,7 +113,13 @@ impl RmcpSessionFactory {
                 McpError::Transport(format!("启动 MCP 服务器 {command} 失败：{error}"))
             })?;
         spawn_stderr_logger(stderr);
-        let session = RmcpSession::connect_transport(transport, options, changes).await?;
+        let session = RmcpSession::connect_transport(
+            transport,
+            options,
+            changes,
+            Arc::clone(&self.server_requests),
+        )
+        .await?;
         Ok(Arc::new(session))
     }
 
@@ -118,8 +138,50 @@ impl RmcpSessionFactory {
             target.credential_header,
             target.credential_prefix,
         )?;
+        if let Some(oauth) = target.oauth {
+            let secret = self
+                .credentials
+                .resolve(&oauth.client_secret_ref)
+                .map_err(|error| McpError::Auth(error.to_string()))?;
+            let mut state = OAuthState::new(target.url, None)
+                .await
+                .map_err(|error| McpError::Auth(error.to_string()))?;
+            state
+                .authenticate_client_credentials(ClientCredentialsConfig::ClientSecret {
+                    client_id: oauth.client_id.clone(),
+                    client_secret: secret.expose_secret().to_owned(),
+                    scopes: oauth.scopes.clone(),
+                    resource: oauth.resource.clone(),
+                })
+                .await
+                .map_err(|error| McpError::Auth(error.to_string()))?;
+            let manager = state
+                .into_authorization_manager()
+                .ok_or_else(|| McpError::Auth("OAuth 状态机未进入 Authorized".to_owned()))?;
+            let client = rmcp_reqwest::Client::builder().build().map_err(|error| {
+                McpError::Transport(format!("创建 OAuth HTTP 客户端失败：{error}"))
+            })?;
+            let transport = StreamableHttpClientTransport::with_client(
+                AuthClient::new(client, manager),
+                transport_config,
+            );
+            let session = RmcpSession::connect_transport(
+                transport,
+                options,
+                changes,
+                Arc::clone(&self.server_requests),
+            )
+            .await?;
+            return Ok(Arc::new(session));
+        }
         let transport = StreamableHttpClientTransport::from_config(transport_config);
-        let session = RmcpSession::connect_transport(transport, options, changes).await?;
+        let session = RmcpSession::connect_transport(
+            transport,
+            options,
+            changes,
+            Arc::clone(&self.server_requests),
+        )
+        .await?;
         Ok(Arc::new(session))
     }
 }
@@ -150,6 +212,7 @@ impl McpSessionFactory for RmcpSessionFactory {
                     credential_ref,
                     credential_header,
                     credential_prefix,
+                    oauth,
                 } => {
                     self.connect_streamable_http(
                         StreamableHttpTarget {
@@ -158,6 +221,7 @@ impl McpSessionFactory for RmcpSessionFactory {
                             credential_ref: credential_ref.as_deref(),
                             credential_header: credential_header.as_deref(),
                             credential_prefix: credential_prefix.as_deref(),
+                            oauth: oauth.as_ref(),
                         },
                         options,
                         changes,
@@ -175,6 +239,7 @@ struct StreamableHttpTarget<'a> {
     credential_ref: Option<&'a str>,
     credential_header: Option<&'a str>,
     credential_prefix: Option<&'a str>,
+    oauth: Option<&'a McpOAuthConfig>,
 }
 
 fn spawn_stderr_logger(stderr: Option<tokio::process::ChildStderr>) {

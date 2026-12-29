@@ -8,12 +8,15 @@ use serde::{Deserialize, Serialize};
 
 const SCOPE_USER: &str = "user";
 const SCOPE_PROJECT: &str = "project";
+const SCOPE_BUILTIN: &str = "builtin";
 const SKILL_ENTRY_FILE: &str = "SKILL.md";
 
 /// Skill 作用域；项目级同名技能覆盖用户级。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SkillScope {
+    /// Core 内置示例技能。
+    Builtin,
     /// `~/.opencreative/skills`。
     User,
     /// `<project>/.opencreative/skills`。
@@ -24,10 +27,20 @@ impl SkillScope {
     /// 稳定配置值。
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::Builtin => SCOPE_BUILTIN,
             Self::User => SCOPE_USER,
             Self::Project => SCOPE_PROJECT,
         }
     }
+}
+
+/// 技能目录下的附带资源（相对技能根目录）。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SkillResources {
+    /// `references/` 下的资料文件。
+    pub references: Vec<String>,
+    /// `scripts/` 下的脚本文件。
+    pub scripts: Vec<String>,
 }
 
 /// Skill 的轻量元数据（渐进式披露第一层：只含名称与描述）。

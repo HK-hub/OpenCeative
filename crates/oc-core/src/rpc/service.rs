@@ -14,7 +14,7 @@ use crate::harness::cron::CronScheduler;
 use crate::harness::driver::{TurnCoordinator, TurnError};
 use crate::harness::mcp::{
     DefaultMcpClientManager, McpClientManager, McpError, McpServerConfig, McpToolSyncHandle,
-    McpToolSyncService, RmcpSessionFactory,
+    McpToolSyncService, ProviderMcpServerRequestHandler, RmcpSessionFactory,
 };
 use crate::harness::outbox::{
     ConfigChangeNotifier, DefaultOutboxDispatcher, OutboxDispatchReport, OutboxDispatcher,
@@ -256,6 +256,13 @@ impl CoreService {
         self.harness.current_settings()
     }
 
+    /// 订阅进程内瞬时流式事件（模型/工具增量，不落库）。
+    pub(crate) fn subscribe_transient_events(
+        &self,
+    ) -> tokio::sync::broadcast::Receiver<oc_protocol::TransientEventNotification> {
+        self.harness.loop_runtime.transient_events.subscribe()
+    }
+
     /// 执行一轮 Outbox 批处理（供测试、运维命令或兼容性验证手动触发）。
     pub async fn dispatch_outbox_once(&self) -> Result<OutboxDispatchReport, OutboxError> {
         self.outbox.dispatch_once().await
@@ -380,6 +387,11 @@ impl CoreService {
         }
         let names: Vec<String> = enabled.iter().map(|server| server.name.clone()).collect();
         let settings = self.harness.current_settings().mcp.clone();
+        let sampling_model = self.harness.current_settings().default_model.clone();
+        let server_requests = Arc::new(ProviderMcpServerRequestHandler::new(
+            Arc::clone(&self.harness.provider),
+            sampling_model,
+        ));
         let manager: Arc<dyn McpClientManager> = Arc::new(
             DefaultMcpClientManager::new(
                 enabled,
@@ -388,7 +400,8 @@ impl CoreService {
                         "opencreative-core",
                         self.config.server_version().to_owned(),
                     )
-                    .with_settings(settings.clone()),
+                    .with_settings(settings.clone())
+                    .with_server_requests(server_requests),
                 ),
             )?
             .with_settings(settings),

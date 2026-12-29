@@ -30,7 +30,11 @@ fn input(tool: &str, scope: PolicyScope) -> PolicyInput {
 
 fn settings(mode: PermissionMode, rules: Vec<PermissionRuleConfig>) -> Arc<HarnessSettings> {
     Arc::new(HarnessSettings {
-        permission: PermissionSettings { mode, rules },
+        permission: PermissionSettings {
+            mode,
+            rules,
+            ..PermissionSettings::default()
+        },
         ..HarnessSettings::default()
     })
 }
@@ -112,7 +116,7 @@ async fn permission_seeds_and_runtime_config_resolve_scoped_rules() {
         })
         .await
         .expect("读取权限配置定义");
-    assert_eq!(definitions.len(), 2);
+    assert_eq!(definitions.len(), 3);
     config
         .set(ConfigWrite {
             config_key: KEY_PERMISSION_MODE.to_owned(),

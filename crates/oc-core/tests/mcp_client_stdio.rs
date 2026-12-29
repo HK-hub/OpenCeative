@@ -379,6 +379,7 @@ async fn mcp_tool_runs_through_shared_approval_pipeline() {
             RequestId::Integer(2),
             methods::TURN_START,
             &TurnStartParams {
+                attachments: Vec::new(),
                 session_id: turn_session,
                 client_id: "client-a".to_owned(),
                 lease_epoch,

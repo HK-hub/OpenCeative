@@ -13,11 +13,12 @@ use crate::harness::subagent::{
 };
 use crate::harness::team::{DefaultTeamManager, TeamManager, TeamRuntime};
 use crate::harness::tools::{
-    BuiltinToolDeps, CheckInboxTool, CreateWorktreeTool, CronCreateTool, CronDeleteTool,
-    CronListTool, InMemoryToolRegistry, KeepWorktreeTool, PlanApprovalResponseTool,
-    RemoveWorktreeTool, SendMessageTool, ShutdownResponseTool, ShutdownTeammateTool,
-    SpawnTeammateTool, SubagentKillTool, SubagentListTool, SubagentTool, SubagentWaitTool,
-    SubmitPlanTool, TeamListTool, ToolRegistry,
+    BuiltinToolDeps, CheckInboxTool, CleanupWorktreesTool, CreateWorktreePrTool,
+    CreateWorktreeTool, CronCreateTool, CronDeleteTool, CronListTool, InMemoryToolRegistry,
+    KeepWorktreeTool, MergeWorktreeTool, PlanApprovalResponseTool, RemoveWorktreeTool,
+    SendMessageTool, ShutdownResponseTool, ShutdownTeammateTool, SpawnTeammateTool,
+    SubagentKillTool, SubagentListTool, SubagentTool, SubagentWaitTool, SubmitPlanTool,
+    TeamListTool, ToolRegistry,
 };
 use crate::harness::worktree::WorktreeManager;
 
@@ -175,6 +176,9 @@ fn register_worktree_tools(registry: &InMemoryToolRegistry, manager: &Arc<dyn Wo
     registry.register(Arc::new(CreateWorktreeTool::new(manager)));
     registry.register(Arc::new(RemoveWorktreeTool::new(manager)));
     registry.register(Arc::new(KeepWorktreeTool::new(manager)));
+    registry.register(Arc::new(MergeWorktreeTool::new(manager)));
+    registry.register(Arc::new(CreateWorktreePrTool::new(manager)));
+    registry.register(Arc::new(CleanupWorktreesTool::new(manager)));
 }
 
 fn register_subagent_tools(registry: &InMemoryToolRegistry, parts: &ToolAssembly<'_>) {

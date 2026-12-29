@@ -5,6 +5,7 @@ mod git_cli;
 mod manager;
 mod name;
 mod ports;
+mod pr_cli;
 mod settings;
 mod types;
 
@@ -16,11 +17,14 @@ pub use manager::{
 };
 pub use name::{MAX_WORKTREE_NAME_CHARS, validate_worktree_name};
 pub use ports::{
-    GitWorktreeChangesRequest, GitWorktreeCreate, GitWorktreeCreated, GitWorktreeRemove,
-    WorktreeChanges, WorktreeFuture, WorktreeGit, WorktreeManager,
+    GitWorktreeChangesRequest, GitWorktreeCreate, GitWorktreeCreated, GitWorktreeMerge,
+    GitWorktreeMergeOutcome, GitWorktreeRemove, WorktreeChanges, WorktreeFuture, WorktreeGit,
+    WorktreeManager, WorktreePullRequest, WorktreePullRequestProvider,
 };
+pub use pr_cli::GhCliPullRequestProvider;
 pub use settings::{DEFAULT_WORKTREE_ENABLED, WorktreeSettings};
 pub use types::{
-    CreateWorktreeRequest, KeepWorktreeRequest, RemoveWorktreeRequest, WorktreeRecord,
-    WorktreeSaveOutcome, WorktreeStatus,
+    CleanupWorktreesOutcome, CleanupWorktreesRequest, CreateWorktreePrRequest,
+    CreateWorktreeRequest, KeepWorktreeRequest, MergeWorktreeOutcome, MergeWorktreeRequest,
+    RemoveWorktreeRequest, WorktreePrOutcome, WorktreeRecord, WorktreeSaveOutcome, WorktreeStatus,
 };

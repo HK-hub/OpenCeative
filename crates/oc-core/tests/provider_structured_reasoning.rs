@@ -354,6 +354,7 @@ async fn driver_persists_and_reprojects_reasoning_history() {
                 RequestId::Integer(1),
                 methods::TURN_START,
                 &TurnStartParams {
+                    attachments: Vec::new(),
                     session_id: session_id.clone(),
                     client_id: "client-a".to_owned(),
                     lease_epoch,

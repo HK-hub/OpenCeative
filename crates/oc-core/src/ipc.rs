@@ -10,7 +10,8 @@ use std::time::Duration;
 use futures_util::{SinkExt, StreamExt};
 use oc_protocol::{
     EventDesyncNotice, EventNotification, EventSubscribeParams, JSON_RPC_VERSION, JsonRpcErrorCode,
-    MAX_IPC_FRAME_BYTES, RequestId, RpcError, RpcNotification, RpcRequest, RpcResponse, methods,
+    MAX_IPC_FRAME_BYTES, RequestId, RpcError, RpcNotification, RpcRequest, RpcResponse,
+    TransientEventNotification, methods,
 };
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{mpsc, watch};
@@ -202,6 +203,7 @@ async fn event_pump(
     mut cancel: watch::Receiver<bool>,
 ) {
     let mut cursor = params.after_seq;
+    let mut deltas = service.subscribe_transient_events();
     let mut interval = tokio::time::interval(EVENT_POLL_INTERVAL);
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
@@ -244,6 +246,28 @@ async fn event_pump(
         tokio::select! {
             _ = cancel.changed() => return,
             _ = interval.tick() => {}
+            delta = deltas.recv() => {
+                match delta {
+                    Ok(notification) if notification.session_id == params.session_id => {
+                        let Some(line) = delta_notification_line(notification) else {
+                            return;
+                        };
+                        match tx.try_send(line) {
+                            Ok(()) => {}
+                            Err(mpsc::error::TrySendError::Full(_)) => {
+                                send_desync_notice(&tx, &params.session_id, cursor);
+                                return;
+                            }
+                            Err(mpsc::error::TrySendError::Closed(_)) => return,
+                        }
+                    }
+                    Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Closed) => {}
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                        send_desync_notice(&tx, &params.session_id, cursor);
+                        return;
+                    }
+                }
+            }
         }
     }
 }
@@ -274,6 +298,16 @@ fn send_desync_notice(tx: &mpsc::Sender<String>, session_id: &str, after_seq: u6
     if let Ok(line) = serde_json::to_string(&notification) {
         let _ = tx.try_send(line);
     }
+}
+
+fn delta_notification_line(notification: TransientEventNotification) -> Option<String> {
+    let params = serde_json::to_value(notification).ok()?;
+    let notification = RpcNotification {
+        jsonrpc: JSON_RPC_VERSION.to_owned(),
+        method: methods::EVENT_DELTA_NOTIFICATION.to_owned(),
+        params: Some(params),
+    };
+    serde_json::to_string(&notification).ok()
 }
 
 fn spawn_connection<S>(stream: S, service: Arc<CoreService>)

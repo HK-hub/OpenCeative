@@ -15,7 +15,7 @@ use crate::harness::context::{ContextAssembler, ContextBudgetPlanner, PromptCach
 use crate::harness::context::{EnvironmentContextProvider, ProjectInstructionsLoader};
 use crate::harness::error::HarnessError;
 use crate::harness::hooks::HookRegistry;
-use crate::harness::memory::{MemoryRetriever, MemoryStore};
+use crate::harness::memory::{MemoryExtractor, MemoryRetriever, MemoryStore};
 use crate::harness::provider::{ChatProvider, CostRecorder};
 use crate::harness::recovery::{FailureClassifier, RecoveryPolicy};
 use crate::harness::session_scope::SessionSettingsResolver;
@@ -25,6 +25,7 @@ use crate::harness::tool_executor::ToolExecutor;
 use crate::harness::tools::ToolRegistry;
 
 use super::ports::AgentLoop;
+use super::transient::TransientEventSink;
 use super::types::{AgentLoopFuture, LoopRequest};
 
 /// 基于 `AgentRun` 状态机的 Agent Loop 实现。
@@ -61,6 +62,8 @@ pub struct StateMachineAgentLoop {
     pub(super) instructions_loader: Arc<dyn ProjectInstructionsLoader>,
     pub(super) environment_provider: Arc<dyn EnvironmentContextProvider>,
     pub(super) todos: Arc<dyn SessionTodoRepository>,
+    pub(super) transient_events: Arc<dyn TransientEventSink>,
+    pub(super) memory_extractor: Arc<dyn MemoryExtractor>,
 }
 
 impl StateMachineAgentLoop {

@@ -3,6 +3,7 @@
 mod config;
 mod cron;
 mod harness;
+mod hooks;
 mod mcp;
 mod memory;
 mod outbox;
@@ -24,6 +25,7 @@ use config::SeedConfig;
 pub(crate) fn baseline_seeds() -> Vec<SeedConfig> {
     let mut seeds = cron::seeds();
     seeds.extend(harness::seeds());
+    seeds.extend(hooks::seeds());
     seeds.extend(mcp::seeds());
     seeds.extend(memory::seeds());
     seeds.extend(outbox::seeds());

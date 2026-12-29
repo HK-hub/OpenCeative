@@ -198,7 +198,9 @@ fn build_provider(
                 .clone()
                 .unwrap_or_else(|| format!("env:{env_key}"));
             let provider_config =
-                ProviderConfig::new(protocol, base_url, SecretString::from(api_key));
+                ProviderConfig::new(protocol, base_url, SecretString::from(api_key))
+                    .with_native_web_search(runtime.native_web_search)
+                    .with_prompt_cache_retention(runtime.prompt_cache_retention.clone());
             let provider = ProviderRegistry::builtin().create(&provider_config)?;
             let identity = ProviderIdentity::new(protocol, credential_label);
             let clock: Arc<dyn oc_core::harness::Clock> = Arc::new(SystemClock);

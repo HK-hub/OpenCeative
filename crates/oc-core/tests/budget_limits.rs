@@ -206,6 +206,7 @@ async fn execute_turn(
                 RequestId::Integer(2),
                 methods::TURN_START,
                 &TurnStartParams {
+                    attachments: Vec::new(),
                     session_id: session_id.clone(),
                     client_id: "client-a".to_owned(),
                     lease_epoch,
@@ -291,6 +292,7 @@ async fn driver_rejects_tool_batch_before_any_tool_executes() {
                 RequestId::Integer(2),
                 methods::TURN_START,
                 &TurnStartParams {
+                    attachments: Vec::new(),
                     session_id: session_id.clone(),
                     client_id: "client-a".to_owned(),
                     lease_epoch,

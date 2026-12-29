@@ -121,3 +121,48 @@ pub struct EventDesyncNotice {
     /// 恒为 `true`，提示客户端重新拉取快照或游标。
     pub requires_snapshot: bool,
 }
+
+/// 瞬时流式事件：只实时推送、不写入 SQLite。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum TransientEvent {
+    /// 模型文本增量。
+    ModelTextDelta {
+        /// 新增文本片段。
+        delta: String,
+    },
+    /// 模型 reasoning 增量。
+    ModelReasoningDelta {
+        /// reasoning 块序号。
+        index: usize,
+        /// 新增思考片段。
+        delta: String,
+    },
+    /// 工具调用参数增量。
+    ToolCallDelta {
+        /// 工具调用序号。
+        index: usize,
+        /// Provider 工具调用标识。
+        call_id: String,
+        /// 新增参数 JSON 片段。
+        delta: String,
+    },
+}
+
+/// `event.delta` 实时通知载荷。
+///
+/// `seq` 为 turn 内瞬时事件序号，仅用于排序与去重，不参与持久事件游标；
+/// 客户端断线重连后必须依赖持久事件与快照重新同步。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TransientEventNotification {
+    /// 会话标识。
+    pub session_id: String,
+    /// 所属 run。
+    pub run_id: String,
+    /// 所属 turn。
+    pub turn_id: String,
+    /// turn 内从 1 开始严格递增的瞬时事件序号。
+    pub seq: u64,
+    /// 瞬时事件载荷。
+    pub event: TransientEvent,
+}

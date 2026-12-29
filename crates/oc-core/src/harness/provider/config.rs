@@ -14,10 +14,13 @@ pub const DEFAULT_PROVIDER_MAX_TOKENS: u64 = 4_096;
 #[serde(rename_all = "snake_case")]
 pub enum ProviderProtocol {
     /// OpenAI Chat Completions。
+    #[serde(rename = "openai_chat")]
     OpenAiChat,
     /// OpenAI Responses API。
+    #[serde(rename = "openai_responses")]
     OpenAiResponses,
     /// Anthropic Messages API。
+    #[serde(rename = "anthropic_messages")]
     AnthropicMessages,
 }
 
@@ -53,6 +56,10 @@ pub struct ProviderConfig {
     pub api_key: SecretString,
     /// 请求的最大输出 token 数。
     pub max_tokens: u64,
+    /// 是否启用 Provider 原生 Web Search 工具。
+    pub native_web_search: bool,
+    /// OpenAI Responses 可选的 `prompt_cache_retention` 值（例如 `24h`）。
+    pub prompt_cache_retention: Option<String>,
 }
 
 impl fmt::Debug for ProviderConfig {
@@ -63,6 +70,8 @@ impl fmt::Debug for ProviderConfig {
             .field("base_url", &self.base_url)
             .field("api_key", &"<redacted>")
             .field("max_tokens", &self.max_tokens)
+            .field("native_web_search", &self.native_web_search)
+            .field("prompt_cache_retention", &self.prompt_cache_retention)
             .finish()
     }
 }
@@ -79,12 +88,26 @@ impl ProviderConfig {
             base_url: base_url.into(),
             api_key,
             max_tokens: DEFAULT_PROVIDER_MAX_TOKENS,
+            native_web_search: false,
+            prompt_cache_retention: None,
         }
     }
 
     /// 覆盖最大输出 token 数。
     pub fn with_max_tokens(mut self, max_tokens: u64) -> Self {
         self.max_tokens = max_tokens;
+        self
+    }
+
+    /// 启用或禁用 Provider 原生 Web Search 工具。
+    pub fn with_native_web_search(mut self, enabled: bool) -> Self {
+        self.native_web_search = enabled;
+        self
+    }
+
+    /// 设置 OpenAI Responses 的 Prompt Cache 保留策略。
+    pub fn with_prompt_cache_retention(mut self, retention: Option<String>) -> Self {
+        self.prompt_cache_retention = retention;
         self
     }
 }

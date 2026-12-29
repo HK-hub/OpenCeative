@@ -3,6 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::agent::MessageAttachment;
 use super::tool::ApprovalDecision;
 
 /// `turn.start` 请求参数。
@@ -16,6 +17,9 @@ pub struct TurnStartParams {
     pub lease_epoch: u64,
     /// 用户输入提示词。
     pub prompt: String,
+    /// 可选的图片/文件附件；图片受模型视觉能力约束。
+    #[serde(default)]
+    pub attachments: Vec<MessageAttachment>,
 }
 
 /// Turn 的最终状态。

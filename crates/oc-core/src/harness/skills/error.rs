@@ -15,4 +15,7 @@ pub enum SkillError {
     /// 文件读取失败。
     #[error("技能读取失败：{0}")]
     Io(String),
+    /// 资源路径越出技能目录。
+    #[error("技能资源路径超出技能目录：{0}")]
+    PathOutsideSkill(String),
 }

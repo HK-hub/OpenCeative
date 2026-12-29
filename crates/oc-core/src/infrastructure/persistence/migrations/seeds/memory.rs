@@ -2,15 +2,19 @@
 
 use super::config::SeedConfig;
 use crate::config_system::{
-    KEY_MEMORY_DECAY_HALF_LIFE_DAYS, KEY_MEMORY_ENABLED, KEY_MEMORY_MAX_CONTENT_CHARS,
-    KEY_MEMORY_RECALL_MAX_TOKENS, KEY_MEMORY_RECALL_TOP_K, KEY_MEMORY_WRITE_ENABLED,
+    KEY_MEMORY_AUTO_EXTRACT_ENABLED, KEY_MEMORY_AUTO_EXTRACT_MAX_ITEMS,
+    KEY_MEMORY_DECAY_HALF_LIFE_DAYS, KEY_MEMORY_EMBEDDINGS_API_KEY, KEY_MEMORY_EMBEDDINGS_BASE_URL,
+    KEY_MEMORY_EMBEDDINGS_BATCH_SIZE, KEY_MEMORY_EMBEDDINGS_MODEL,
+    KEY_MEMORY_EMBEDDINGS_TIMEOUT_MS, KEY_MEMORY_ENABLED, KEY_MEMORY_MAX_CONTENT_CHARS,
+    KEY_MEMORY_RECALL_MAX_TOKENS, KEY_MEMORY_RECALL_TOP_K, KEY_MEMORY_SEMANTIC_CANDIDATE_LIMIT,
+    KEY_MEMORY_SEMANTIC_ENABLED, KEY_MEMORY_WRITE_ENABLED,
 };
 
 pub(super) fn seeds() -> Vec<SeedConfig> {
     SEEDS.to_vec()
 }
 
-const SEEDS: [SeedConfig; 6] = [
+const SEEDS: [SeedConfig; 15] = [
     SeedConfig {
         key: KEY_MEMORY_ENABLED,
         category: "memory",
@@ -69,6 +73,96 @@ const SEEDS: [SeedConfig; 6] = [
         default_value_json: "30",
         description: "记忆时间衰减半衰期（天），越小越偏向新记忆",
         constraints_json: r#"{"min":1,"max":3650}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_MEMORY_SEMANTIC_ENABLED,
+        category: "memory",
+        tags_json: r#"["memory","recall","semantic"]"#,
+        value_type: "boolean",
+        default_value_json: "false",
+        description: "是否启用 OpenAI 兼容 Embedding 语义召回（未配置凭据时自动回退词面检索）",
+        constraints_json: "{}",
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_MEMORY_SEMANTIC_CANDIDATE_LIMIT,
+        category: "memory",
+        tags_json: r#"["memory","recall","semantic","limit"]"#,
+        value_type: "integer",
+        default_value_json: "200",
+        description: "语义召回单次加载的最大候选记忆数",
+        constraints_json: r#"{"min":1,"max":2000}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_MEMORY_EMBEDDINGS_BASE_URL,
+        category: "memory",
+        tags_json: r#"["memory","embedding","provider"]"#,
+        value_type: "string",
+        default_value_json: r#""https://api.openai.com/v1""#,
+        description: "OpenAI 兼容 Embedding API base URL",
+        constraints_json: "{}",
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_MEMORY_EMBEDDINGS_MODEL,
+        category: "memory",
+        tags_json: r#"["memory","embedding","model"]"#,
+        value_type: "string",
+        default_value_json: r#""text-embedding-3-small""#,
+        description: "Embedding 模型标识",
+        constraints_json: "{}",
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_MEMORY_EMBEDDINGS_API_KEY,
+        category: "memory",
+        tags_json: r#"["memory","embedding","credential"]"#,
+        value_type: "credential_ref",
+        default_value_json: r#""""#,
+        description: "Embedding API Key 的凭据引用（禁止明文）",
+        constraints_json: "{}",
+        is_secret_ref: true,
+    },
+    SeedConfig {
+        key: KEY_MEMORY_EMBEDDINGS_TIMEOUT_MS,
+        category: "memory",
+        tags_json: r#"["memory","embedding","timeout"]"#,
+        value_type: "duration_ms",
+        default_value_json: "15000",
+        description: "Embedding API 单次请求超时（毫秒）",
+        constraints_json: r#"{"min":1000,"max":120000}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_MEMORY_EMBEDDINGS_BATCH_SIZE,
+        category: "memory",
+        tags_json: r#"["memory","embedding","batch"]"#,
+        value_type: "integer",
+        default_value_json: "64",
+        description: "Embedding 单批最多文本数",
+        constraints_json: r#"{"min":1,"max":512}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_MEMORY_AUTO_EXTRACT_ENABLED,
+        category: "memory",
+        tags_json: r#"["memory","auto_extract","turn"]"#,
+        value_type: "boolean",
+        default_value_json: "false",
+        description: "是否在 turn 完成后调用模型自动提炼长期记忆（默认关闭）",
+        constraints_json: "{}",
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_MEMORY_AUTO_EXTRACT_MAX_ITEMS,
+        category: "memory",
+        tags_json: r#"["memory","auto_extract","limit"]"#,
+        value_type: "integer",
+        default_value_json: "5",
+        description: "单次自动提炼最多写入的记忆条数（1..=8）",
+        constraints_json: r#"{"min":1,"max":8}"#,
         is_secret_ref: false,
     },
 ];

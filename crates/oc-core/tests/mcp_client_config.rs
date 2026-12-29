@@ -192,6 +192,7 @@ fn mcp_server_config_roundtrips_json_and_parses_handshake_modes() {
             credential_ref,
             credential_header,
             credential_prefix,
+            ..
         } => {
             assert_eq!(url, "https://example.com/mcp");
             assert_eq!(headers.get("X-Trace").map(String::as_str), Some("1"));

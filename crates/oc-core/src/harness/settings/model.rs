@@ -9,6 +9,7 @@ use crate::harness::execution::{
     DEFAULT_PTY_CAPTURE_BYTES, DEFAULT_TERMINAL_COLS, DEFAULT_TERMINAL_ROWS, MAX_PTY_CAPTURE_BYTES,
     MAX_TERMINAL_DIMENSION, MIN_PTY_CAPTURE_BYTES,
 };
+use crate::harness::hooks::HooksSettings;
 use crate::harness::mcp::McpSettings;
 use crate::harness::memory::MemorySettings;
 use crate::harness::outbox::OutboxSettings;
@@ -125,6 +126,8 @@ pub struct HarnessSettings {
     pub web_search: WebSearchSettings,
     /// 权限模式与声明式规则。
     pub permission: PermissionSettings,
+    /// 配置化命令 Hook。
+    pub hooks: HooksSettings,
 }
 
 impl Default for HarnessSettings {
@@ -173,6 +176,7 @@ impl Default for HarnessSettings {
             web_fetch_user_agent: DEFAULT_WEB_FETCH_USER_AGENT.to_owned(),
             web_search: WebSearchSettings::default(),
             permission: PermissionSettings::default(),
+            hooks: HooksSettings::default(),
         }
     }
 }
@@ -223,6 +227,7 @@ impl HarnessSettings {
         self.permission
             .validate()
             .map_err(HarnessSettingsError::Permission)?;
+        self.hooks.validate().map_err(HarnessSettingsError::Hooks)?;
         Ok(())
     }
 

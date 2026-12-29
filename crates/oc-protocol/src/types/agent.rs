@@ -97,6 +97,67 @@ pub enum MessageRole {
     Tool,
 }
 
+/// 会话消息附件的类型。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MessageAttachmentKind {
+    /// 图片附件。
+    Image,
+    /// 文档/文件附件。
+    File,
+}
+
+/// 用户消息携带的多模态附件。
+///
+/// 图片与文件必须且只能提供 `data_base64` 或 `url` 之一；凭据、本地绝对路径
+/// 不得放入 `url`，客户端应在边界完成校验与大小限制。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct MessageAttachment {
+    /// 附件类型。
+    pub kind: MessageAttachmentKind,
+    /// 展示名称；文件附件建议提供。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// MIME 类型（例如 `image/png`、`application/pdf`）。
+    pub mime_type: String,
+    /// Base64 编码的附件内容。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data_base64: Option<String>,
+    /// 图片 URL（仅图片且服务端允许远程 URL 时使用）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+
+impl MessageAttachment {
+    /// 校验附件基本字段与互斥来源。
+    pub fn validate(&self) -> Result<(), String> {
+        if self.mime_type.trim().is_empty() {
+            return Err("附件 mime_type 不能为空".to_owned());
+        }
+        match (&self.data_base64, &self.url) {
+            (Some(_), Some(_)) => Err("附件不能同时提供 data_base64 与 url".to_owned()),
+            (None, None) => Err("附件必须提供 data_base64 或 url".to_owned()),
+            (Some(data), None) if data.trim().is_empty() => {
+                Err("附件 data_base64 不能为空".to_owned())
+            }
+            (None, Some(url))
+                if !(url.starts_with("https://")
+                    || url.starts_with("http://")
+                    || url.starts_with("data:")) =>
+            {
+                Err("附件 url 仅支持 http/https/data URL".to_owned())
+            }
+            (None, Some(url)) if url.contains(['\r', '\n']) => {
+                Err("附件 url 不能包含换行".to_owned())
+            }
+            _ if self.kind == MessageAttachmentKind::File && self.url.is_some() => {
+                Err("文件附件必须使用 data_base64 内联传递".to_owned())
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
 /// 消息中 reasoning 块的类别。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -146,6 +207,9 @@ pub struct MessageNode {
     pub role: MessageRole,
     /// 文本内容。
     pub content: String,
+    /// 用户消息附带的图片/文件；其他角色为空。
+    #[serde(default)]
+    pub attachments: Vec<MessageAttachment>,
     /// 助手消息携带的 reasoning 历史，用于跨轮透传。
     pub reasoning: Vec<MessageReasoningBlock>,
     /// 助手消息中的工具调用声明。

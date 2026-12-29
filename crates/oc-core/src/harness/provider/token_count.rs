@@ -7,13 +7,17 @@ use lru::LruCache;
 use tiktoken_rs::o200k_base_singleton;
 
 use super::metering::{TokenCount, TokenCountSource};
-use super::types::ChatRequest;
+use super::types::{ChatContentPart, ChatRequest};
 
 const TOKEN_CACHE_CAPACITY: usize = 1_024;
 const MAX_CACHED_TEXT_BYTES: usize = 4_096;
 const MESSAGE_OVERHEAD_TOKENS: u64 = 4;
 const TOOL_OVERHEAD_TOKENS: u64 = 8;
 const REPLY_PRIMER_TOKENS: u64 = 3;
+/// 图片内容块按固定视觉 token 估算，避免把 base64 当作文本计数。
+const IMAGE_TOKEN_ESTIMATE: u64 = 85;
+/// 文件内容块只计元数据，不展开 base64。
+const FILE_TOKEN_ESTIMATE: u64 = 256;
 
 /// 使用 `o200k_base` 的输入计数器；只做请求投影与缓存，不实现分词算法。
 #[derive(Debug)]
@@ -36,8 +40,13 @@ impl TiktokenInputCounter {
         let mut tokens = REPLY_PRIMER_TOKENS;
         for message in &request.messages {
             tokens = tokens.saturating_add(MESSAGE_OVERHEAD_TOKENS);
-            if let Some(content) = &message.content {
-                tokens = tokens.saturating_add(self.count_text(content));
+            for part in &message.content {
+                tokens = tokens.saturating_add(match part {
+                    ChatContentPart::Text { text } => self.count_text(text),
+                    ChatContentPart::Image { .. } => IMAGE_TOKEN_ESTIMATE,
+                    ChatContentPart::File { name, .. } => FILE_TOKEN_ESTIMATE
+                        .saturating_add(name.as_deref().map_or(0, |value| self.count_text(value))),
+                });
             }
             for call in &message.tool_calls {
                 tokens = tokens

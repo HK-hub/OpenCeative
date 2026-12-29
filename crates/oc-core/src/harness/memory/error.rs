@@ -23,4 +23,7 @@ pub enum MemoryError {
     /// 存储层错误（数据库/IO）。
     #[error("记忆存储错误：{0}")]
     Store(String),
+    /// Embedding 配置、请求或响应错误。
+    #[error("记忆语义检索错误：{0}")]
+    Embedding(String),
 }

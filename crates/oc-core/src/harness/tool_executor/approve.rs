@@ -3,12 +3,10 @@
 use oc_protocol::ApprovalDecision;
 
 use crate::domain::models::ApprovalRecord;
-use crate::harness::approval::{
-    ApprovalError, ApprovalPrompt, ApprovalScope, DEFAULT_APPROVAL_TTL_MS,
-};
+use crate::harness::approval::{ApprovalError, ApprovalPrompt, ApprovalScope};
 use crate::harness::error::HarnessError;
 use crate::harness::execution::CancelToken;
-use crate::harness::policy::{PolicyAction, PolicyDecision, risk_label};
+use crate::harness::policy::{ApprovalRuleWriteRequest, PolicyAction, PolicyDecision, risk_label};
 use crate::harness::tools::ToolOutput;
 
 use super::constants::{
@@ -105,6 +103,25 @@ impl DefaultToolExecutor {
                 )
                 .await;
         }
+        if matches!(
+            decision,
+            ApprovalDecision::AllowSession | ApprovalDecision::AllowAlways
+        ) {
+            let request_rule = ApprovalRuleWriteRequest {
+                session_id: request.session_id.clone(),
+                effective_scope: request.effective_scope.clone(),
+                tool_name: request.call.name.clone(),
+                permanent: decision == ApprovalDecision::AllowAlways,
+            };
+            if let Err(error) = self
+                .deps
+                .permission_rules
+                .append_approval_rule(request_rule)
+                .await
+            {
+                tracing::warn!(error = %error, "审批记忆规则写入失败，本次允许仍生效");
+            }
+        }
         Ok(ApprovalStage::Authorized(Some(approval_id.to_owned())))
     }
 
@@ -172,7 +189,14 @@ impl DefaultToolExecutor {
             .decision
             .obligations
             .approval_ttl_ms
-            .unwrap_or(DEFAULT_APPROVAL_TTL_MS);
+            .unwrap_or_else(|| {
+                self.deps
+                    .settings
+                    .snapshot()
+                    .permission
+                    .approval_ttl_ms
+                    .max(1)
+            });
         let now_ms = self.deps.clock.now_ms();
         let risk = prepared.tool.risk();
         let (approval_session_id, origin_session_id, origin_label) = scope

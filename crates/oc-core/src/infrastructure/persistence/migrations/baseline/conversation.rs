@@ -79,13 +79,18 @@ fn messages_table() -> sea_orm::sea_query::TableCreateStatement {
         .to_owned()
 }
 
-fn message_columns() -> [ColumnDef; 9] {
+fn message_columns() -> [ColumnDef; 10] {
     [
         string_pk(entities::message::Column::Id),
         string_required(entities::message::Column::SessionId),
         string_optional(entities::message::Column::ParentId),
         string_required(entities::message::Column::Role),
         text_required(entities::message::Column::ContentJson),
+        ColumnDef::new(entities::message::Column::AttachmentsJson)
+            .text()
+            .not_null()
+            .default("[]")
+            .to_owned(),
         ColumnDef::new(entities::message::Column::ToolCallsJson)
             .text()
             .not_null()

@@ -6,8 +6,9 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use super::builtin::{builtin_document, builtin_documents};
 use super::error::SkillError;
-use super::types::{SkillDocument, SkillMetadata, SkillScope};
+use super::types::{SkillDocument, SkillMetadata, SkillResources, SkillScope};
 use agent_skills::SkillDirectory;
 
 const APP_DIR: &str = ".opencreative";
@@ -19,6 +20,8 @@ pub trait SkillCatalog: Send + Sync {
     fn list(&self, project_dir: &Path) -> Result<Vec<SkillMetadata>, SkillError>;
     /// 按名称加载完整技能文档（项目级覆盖用户级）。
     fn load(&self, name: &str, project_dir: &Path) -> Result<SkillDocument, SkillError>;
+    /// 列举技能下的 `references/` 与 `scripts/` 资源（相对路径）。
+    fn resources(&self, name: &str, project_dir: &Path) -> Result<SkillResources, SkillError>;
 }
 
 /// 一个挂载的 Skill 根目录。
@@ -52,6 +55,7 @@ impl SkillRoot {
 #[derive(Debug, Clone, Default)]
 pub struct FileSkillCatalog {
     user_root: Option<SkillRoot>,
+    include_builtins: bool,
 }
 
 impl FileSkillCatalog {
@@ -59,6 +63,7 @@ impl FileSkillCatalog {
     pub fn with_user_root(root: SkillRoot) -> Self {
         Self {
             user_root: Some(root),
+            include_builtins: false,
         }
     }
 
@@ -66,11 +71,23 @@ impl FileSkillCatalog {
     pub fn user_default() -> Self {
         Self {
             user_root: SkillRoot::user_default(),
+            include_builtins: true,
         }
+    }
+
+    /// 显式启用内置示例技能。
+    pub fn with_builtins(mut self) -> Self {
+        self.include_builtins = true;
+        self
     }
 
     fn index(&self, project_dir: &Path) -> Result<BTreeMap<String, SkillMetadata>, SkillError> {
         let mut index = BTreeMap::new();
+        if self.include_builtins {
+            for document in builtin_documents() {
+                index.insert(document.metadata.name.clone(), document.metadata);
+            }
+        }
         if let Some(user) = &self.user_root {
             index_into(&mut index, user)?;
         }
@@ -99,6 +116,9 @@ impl SkillCatalog for FileSkillCatalog {
         let metadata = index
             .remove(name)
             .ok_or_else(|| SkillError::NotFound(name.to_owned()))?;
+        if metadata.scope == SkillScope::Builtin {
+            return builtin_document(name).ok_or_else(|| SkillError::NotFound(name.to_owned()));
+        }
         let loaded = SkillDirectory::load(&metadata.dir)
             .map_err(|error| SkillError::Io(error.to_string()))?;
         Ok(SkillDocument {
@@ -106,6 +126,74 @@ impl SkillCatalog for FileSkillCatalog {
             body: loaded.skill().body_trimmed().to_owned(),
         })
     }
+
+    fn resources(&self, name: &str, project_dir: &Path) -> Result<SkillResources, SkillError> {
+        let index = self.index(project_dir)?;
+        let metadata = index
+            .get(name)
+            .ok_or_else(|| SkillError::NotFound(name.to_owned()))?;
+        if metadata.scope == SkillScope::Builtin {
+            return Ok(SkillResources::default());
+        }
+        Ok(SkillResources {
+            references: scan_assets(&metadata.dir, "references")?,
+            scripts: scan_assets(&metadata.dir, "scripts")?,
+        })
+    }
+}
+
+const MAX_SKILL_ASSETS_PER_KIND: usize = 64;
+const MAX_SKILL_ASSET_DEPTH: usize = 2;
+
+fn scan_assets(skill_dir: &Path, subdir: &str) -> Result<Vec<String>, SkillError> {
+    let root = skill_dir.join(subdir);
+    let mut assets = Vec::new();
+    collect_assets(skill_dir, &root, 0, &mut assets)?;
+    assets.sort();
+    Ok(assets)
+}
+
+fn collect_assets(
+    skill_dir: &Path,
+    dir: &Path,
+    depth: usize,
+    assets: &mut Vec<String>,
+) -> Result<(), SkillError> {
+    if depth > MAX_SKILL_ASSET_DEPTH || assets.len() >= MAX_SKILL_ASSETS_PER_KIND {
+        return Ok(());
+    }
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(SkillError::Io(format!("{}: {error}", dir.display()))),
+    };
+    for entry in entries.flatten() {
+        if assets.len() >= MAX_SKILL_ASSETS_PER_KIND {
+            break;
+        }
+        let path = entry.path();
+        let file_type = entry
+            .file_type()
+            .map_err(|error| SkillError::Io(error.to_string()))?;
+        if file_type.is_symlink() {
+            continue;
+        }
+        let relative = path
+            .strip_prefix(skill_dir)
+            .map_err(|_| SkillError::PathOutsideSkill(path.display().to_string()))?;
+        if relative
+            .components()
+            .any(|component| matches!(component, std::path::Component::ParentDir))
+        {
+            continue;
+        }
+        if file_type.is_dir() {
+            collect_assets(skill_dir, &path, depth + 1, assets)?;
+        } else if file_type.is_file() {
+            assets.push(relative.to_string_lossy().replace('\\', "/"));
+        }
+    }
+    Ok(())
 }
 
 fn scan_root(root: &SkillRoot) -> Result<Vec<SkillMetadata>, SkillError> {

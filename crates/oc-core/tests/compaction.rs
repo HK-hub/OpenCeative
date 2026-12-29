@@ -17,6 +17,7 @@ use oc_protocol::{Compaction, MessageNode, MessageRole, ToolCallSpec};
 
 fn message(id: &str, role: MessageRole, content: &str) -> MessageNode {
     MessageNode {
+        attachments: Vec::new(),
         id: id.to_owned(),
         session_id: "session".to_owned(),
         parent_id: None,

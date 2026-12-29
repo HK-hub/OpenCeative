@@ -7,14 +7,18 @@ use crate::domain::repositories::Repositories;
 use crate::harness::clock::Clock;
 use crate::harness::driver::TurnRegistry;
 use crate::harness::execution::{ExecutionEnvironmentRegistry, ExecutionEnvironmentResolver};
-use crate::harness::policy::{PermissionPolicyEvaluator, PolicyEvaluator, PolicyPipeline};
+use crate::harness::policy::{
+    ConfigPermissionRuleWriter, PermissionPolicyEvaluator, PolicyEvaluator, PolicyPipeline,
+};
 use crate::harness::settings::SettingsProvider;
 use crate::harness::terminal::SystemShellResolver;
 use crate::harness::tool_executor::{
     DefaultToolExecutor, DefaultToolResultPolicy, ToolExecutor, ToolExecutorDeps,
 };
 use crate::harness::tool_schema::JsonSchemaValidator;
-use crate::harness::worktree::{DefaultWorktreeManager, GitCliWorktree, WorktreeManager};
+use crate::harness::worktree::{
+    DefaultWorktreeManager, GhCliPullRequestProvider, GitCliWorktree, WorktreeManager,
+};
 
 use super::parts::ExecutorAssembly;
 
@@ -46,6 +50,7 @@ pub(super) fn build_worktree_manager(
         Arc::clone(&repositories.worktrees),
         Arc::clone(&repositories.tasks),
         Arc::new(GitCliWorktree::new()),
+        Arc::new(GhCliPullRequestProvider::new()),
         Arc::clone(clock),
     ))
 }
@@ -66,6 +71,14 @@ pub(super) fn build_environment_resolver(
 
 /// 构造统一工具执行器：校验、策略、审批、执行环境、结果治理与遥测全链路。
 pub(super) fn build_executor(parts: ExecutorAssembly<'_>) -> Arc<dyn ToolExecutor> {
+    let permission_service = Arc::new(ConfigService::new(
+        parts.repositories.configs.clone(),
+        Arc::new(DefaultConfigValidator),
+    ));
+    let permission_rules = Arc::new(ConfigPermissionRuleWriter::new(
+        parts.repositories.configs.clone(),
+        permission_service,
+    ));
     let result_policy = Arc::new(DefaultToolResultPolicy::live(
         Arc::clone(&parts.settings),
         Some(parts.repositories.spills.clone()),
@@ -74,6 +87,7 @@ pub(super) fn build_executor(parts: ExecutorAssembly<'_>) -> Arc<dyn ToolExecuto
         tools: parts.tools,
         policy: parts.policy,
         approvals: parts.approvals,
+        permission_rules,
         executions: parts.environment_resolver,
         validator: Arc::new(JsonSchemaValidator),
         result_policy,

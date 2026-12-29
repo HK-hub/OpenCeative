@@ -1,0 +1,160 @@
+//! Cron 定时任务管理 RPC。
+
+use oc_protocol::{
+    CronDeleteParams, CronDeleteResult, CronListParams, CronListResult, CronRunNowParams,
+    CronRunNowResult, CronScheduleDto, JsonRpcErrorCode, RequestId, RpcResponse,
+};
+use serde_json::Value;
+
+use super::super::response::{parse_params, rpc_error, rpc_success, store_error_response};
+use super::super::service::CoreService;
+use crate::constants::error_message;
+use crate::harness::cron::{CronError, CronSchedule};
+
+impl CoreService {
+    pub(in crate::rpc) async fn handle_cron_list(
+        &self,
+        id: RequestId,
+        params: Option<Value>,
+    ) -> RpcResponse {
+        let params: CronListParams = match parse_params(id.clone(), params) {
+            Ok(params) => params,
+            Err(response) => return *response,
+        };
+        if let Err(response) = self.require_session(id.clone(), &params.session_id).await {
+            return *response;
+        }
+        match self.harness.cron.list(&params.session_id).await {
+            Ok(schedules) => rpc_success(
+                id,
+                &CronListResult {
+                    schedules: schedules.iter().map(schedule_dto).collect(),
+                },
+            ),
+            Err(error) => cron_error_response(id, error),
+        }
+    }
+
+    pub(in crate::rpc) async fn handle_cron_delete(
+        &self,
+        id: RequestId,
+        params: Option<Value>,
+    ) -> RpcResponse {
+        let params: CronDeleteParams = match parse_params(id.clone(), params) {
+            Ok(params) => params,
+            Err(response) => return *response,
+        };
+        if let Err(response) = self.require_session(id.clone(), &params.session_id).await {
+            return *response;
+        }
+        match self
+            .harness
+            .cron
+            .delete(&params.session_id, &params.schedule_id)
+            .await
+        {
+            Ok(deleted) => rpc_success(id, &CronDeleteResult { deleted }),
+            Err(error) => cron_error_response(id, error),
+        }
+    }
+
+    pub(in crate::rpc) async fn handle_cron_run_now(
+        &self,
+        id: RequestId,
+        params: Option<Value>,
+    ) -> RpcResponse {
+        let params: CronRunNowParams = match parse_params(id.clone(), params) {
+            Ok(params) => params,
+            Err(response) => return *response,
+        };
+        if let Err(response) = self
+            .require_controller(
+                id.clone(),
+                &params.session_id,
+                &params.client_id,
+                params.lease_epoch,
+            )
+            .await
+        {
+            return *response;
+        }
+        match self
+            .harness
+            .cron
+            .run_now(&params.session_id, &params.schedule_id)
+            .await
+        {
+            Ok(outcome) => rpc_success(
+                id,
+                &CronRunNowResult {
+                    status: outcome.status.as_str().to_owned(),
+                    turn_id: outcome.turn_id,
+                    run_id: outcome.run_id,
+                    error: outcome.error,
+                },
+            ),
+            Err(error) => cron_error_response(id, error),
+        }
+    }
+
+    async fn require_session(
+        &self,
+        id: RequestId,
+        session_id: &str,
+    ) -> Result<(), Box<RpcResponse>> {
+        match self.repositories.sessions.get_session(session_id).await {
+            Ok(Some(_)) => Ok(()),
+            Ok(None) => Err(Box::new(rpc_error(
+                id,
+                JsonRpcErrorCode::NOT_FOUND,
+                error_message::NOT_FOUND,
+            ))),
+            Err(error) => Err(Box::new(store_error_response(id, error))),
+        }
+    }
+}
+
+fn schedule_dto(schedule: &CronSchedule) -> CronScheduleDto {
+    CronScheduleDto {
+        id: schedule.id.clone(),
+        session_id: schedule.session_id.clone(),
+        name: schedule.name.clone(),
+        cron_expression: schedule.cron_expression.clone(),
+        timezone: schedule.timezone.clone(),
+        prompt: schedule.prompt.clone(),
+        recurring: schedule.recurring,
+        status: schedule.status.as_str().to_owned(),
+        next_run_at_ms: schedule.next_run_at_ms,
+        expires_at_ms: schedule.expires_at_ms,
+        last_run_at_ms: schedule.last_run_at_ms,
+        last_outcome: schedule.last_outcome.map(|value| value.as_str().to_owned()),
+        last_error: schedule.last_error.clone(),
+        run_count: schedule.run_count,
+        created_at_ms: schedule.created_at_ms,
+        updated_at_ms: schedule.updated_at_ms,
+    }
+}
+
+fn cron_error_response(id: RequestId, error: CronError) -> RpcResponse {
+    match error {
+        CronError::SessionNotFound(_) | CronError::NotFound(_) => {
+            rpc_error(id, JsonRpcErrorCode::NOT_FOUND, error.to_string())
+        }
+        CronError::Disabled
+        | CronError::InvalidCron(_)
+        | CronError::InvalidTimezone(_)
+        | CronError::InvalidPrompt(_)
+        | CronError::InvalidName(_)
+        | CronError::TooManySchedules(_) => {
+            rpc_error(id, JsonRpcErrorCode::INVALID_PARAMS, error.to_string())
+        }
+        CronError::Store(_) | CronError::Internal(_) => {
+            tracing::warn!(error = %error, "Cron RPC 失败");
+            rpc_error(
+                id,
+                JsonRpcErrorCode::INTERNAL_ERROR,
+                error_message::INTERNAL_ERROR,
+            )
+        }
+    }
+}

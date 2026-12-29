@@ -39,6 +39,7 @@ fn reasoning_message_and_cost_dtos_round_trip() {
         parent_id: None,
         role: MessageRole::Assistant,
         content: "完成".to_owned(),
+        attachments: Vec::new(),
         reasoning: vec![MessageReasoningBlock {
             kind: MessageReasoningKind::Text,
             text: "思考".to_owned(),

@@ -123,12 +123,12 @@ async fn max_output_tokens_continuation_persists_partial_and_prompt() {
     assert_eq!(requests.len(), 3);
     assert!(requests[2].messages.iter().any(|message| {
         message.role == oc_core::harness::ChatRole::Assistant
-            && message.content.as_deref() == Some("partial-2")
+            && message.text().as_deref() == Some("partial-2")
     }));
     assert!(requests[2].messages.iter().any(|message| {
         message.role == oc_core::harness::ChatRole::User
             && message
-                .content
+                .text()
                 .as_deref()
                 .is_some_and(|content| content.contains("Output token limit hit"))
     }));

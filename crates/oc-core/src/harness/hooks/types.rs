@@ -5,6 +5,14 @@ use serde_json::Value;
 /// Hook 生命周期事件点。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HookEvent {
+    /// 会话首次启动或恢复时触发；可阻断或注入会话级上下文。
+    SessionStart,
+    /// 会话结束前触发；仅观察/注入收尾说明。
+    SessionEnd,
+    /// 子代理即将启动；可阻断或注入初始化上下文。
+    SubagentStart,
+    /// 子代理结束；仅观察结果或注入摘要。
+    SubagentStop,
     /// 用户提交 prompt 前：可阻断提交，或注入附加上下文。
     UserPromptSubmit,
     /// 工具执行前：可阻断执行。
@@ -20,9 +28,30 @@ pub enum HookEvent {
 }
 
 impl HookEvent {
+    /// 解析事件名；未知值返回 `None`。
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim() {
+            "SessionStart" => Some(Self::SessionStart),
+            "SessionEnd" => Some(Self::SessionEnd),
+            "SubagentStart" => Some(Self::SubagentStart),
+            "SubagentStop" => Some(Self::SubagentStop),
+            "UserPromptSubmit" => Some(Self::UserPromptSubmit),
+            "PreToolUse" => Some(Self::PreToolUse),
+            "PostToolUse" => Some(Self::PostToolUse),
+            "Stop" => Some(Self::Stop),
+            "PreCompact" => Some(Self::PreCompact),
+            "PostCompact" => Some(Self::PostCompact),
+            _ => None,
+        }
+    }
+
     /// 稳定事件名（日志、遥测与测试用）。
     pub const fn as_str(self) -> &'static str {
         match self {
+            Self::SessionStart => "SessionStart",
+            Self::SessionEnd => "SessionEnd",
+            Self::SubagentStart => "SubagentStart",
+            Self::SubagentStop => "SubagentStop",
             Self::UserPromptSubmit => "UserPromptSubmit",
             Self::PreToolUse => "PreToolUse",
             Self::PostToolUse => "PostToolUse",
@@ -149,6 +178,20 @@ pub enum HookPayload {
         /// 压缩后摘要（仅 `PostCompact` 有值）。
         summary: Option<String>,
     },
+    /// 会话生命周期事件。
+    Session {
+        /// 触发原因（start/resume/end 等）。
+        reason: String,
+    },
+    /// 子代理生命周期事件。
+    Subagent {
+        /// 子代理会话标识。
+        child_session_id: String,
+        /// 子代理画像标识。
+        profile: Option<String>,
+        /// 结束结果（仅 SubagentStop 有值）。
+        outcome: Option<String>,
+    },
 }
 
 impl HookPayload {
@@ -156,7 +199,11 @@ impl HookPayload {
     pub fn tool_name(&self) -> Option<&str> {
         match self {
             Self::Tool { tool_name, .. } => Some(tool_name),
-            Self::UserPrompt { .. } | Self::Stop { .. } | Self::Compact { .. } => None,
+            Self::UserPrompt { .. }
+            | Self::Stop { .. }
+            | Self::Compact { .. }
+            | Self::Session { .. }
+            | Self::Subagent { .. } => None,
         }
     }
 }
@@ -170,6 +217,63 @@ pub struct HookContext {
 }
 
 impl HookContext {
+    /// 会话启动上下文。
+    pub fn session_start(scope: HookScope, reason: impl Into<String>) -> Self {
+        Self {
+            event: HookEvent::SessionStart,
+            scope,
+            payload: HookPayload::Session {
+                reason: reason.into(),
+            },
+        }
+    }
+
+    /// 会话结束上下文。
+    pub fn session_end(scope: HookScope, reason: impl Into<String>) -> Self {
+        Self {
+            event: HookEvent::SessionEnd,
+            scope,
+            payload: HookPayload::Session {
+                reason: reason.into(),
+            },
+        }
+    }
+
+    /// 子代理启动上下文。
+    pub fn subagent_start(
+        scope: HookScope,
+        child_session_id: impl Into<String>,
+        profile: Option<String>,
+    ) -> Self {
+        Self {
+            event: HookEvent::SubagentStart,
+            scope,
+            payload: HookPayload::Subagent {
+                child_session_id: child_session_id.into(),
+                profile,
+                outcome: None,
+            },
+        }
+    }
+
+    /// 子代理结束上下文。
+    pub fn subagent_stop(
+        scope: HookScope,
+        child_session_id: impl Into<String>,
+        profile: Option<String>,
+        outcome: impl Into<String>,
+    ) -> Self {
+        Self {
+            event: HookEvent::SubagentStop,
+            scope,
+            payload: HookPayload::Subagent {
+                child_session_id: child_session_id.into(),
+                profile,
+                outcome: Some(outcome.into()),
+            },
+        }
+    }
+
     /// 用户提交 prompt 前上下文。
     pub fn user_prompt(scope: HookScope, prompt: impl Into<String>) -> Self {
         Self {
@@ -276,6 +380,81 @@ impl HookContext {
     /// 工具事件的工具名。
     pub fn tool_name(&self) -> Option<&str> {
         self.payload.tool_name()
+    }
+
+    /// 序列化为命令 Hook 的 JSON stdin 协议。
+    pub fn to_json(&self) -> Value {
+        let mut value = serde_json::json!({
+            "hook_event_name": self.event.as_str(),
+            "session_id": self.scope.session_id(),
+            "run_id": self.scope.run_id(),
+            "turn_id": self.scope.turn_id(),
+            "cwd": self.scope.cwd(),
+        });
+        if let Some(object) = value.as_object_mut() {
+            match &self.payload {
+                HookPayload::Tool {
+                    tool_name,
+                    arguments,
+                    output,
+                } => {
+                    object.insert("tool_name".to_owned(), Value::String(tool_name.clone()));
+                    object.insert("tool_input".to_owned(), arguments.clone());
+                    if let Some(output) = output {
+                        object.insert("tool_output".to_owned(), Value::String(output.clone()));
+                    }
+                }
+                HookPayload::UserPrompt { prompt } => {
+                    object.insert("prompt".to_owned(), Value::String(prompt.clone()));
+                }
+                HookPayload::Stop {
+                    outcome,
+                    last_assistant_message,
+                    stop_hook_active,
+                } => {
+                    object.insert(
+                        "outcome".to_owned(),
+                        Value::String(outcome.as_str().to_owned()),
+                    );
+                    object.insert(
+                        "stop_hook_active".to_owned(),
+                        Value::Bool(*stop_hook_active),
+                    );
+                    if let Some(message) = last_assistant_message {
+                        object.insert(
+                            "last_assistant_message".to_owned(),
+                            Value::String(message.clone()),
+                        );
+                    }
+                }
+                HookPayload::Compact { reason, summary } => {
+                    object.insert("reason".to_owned(), Value::String(reason.clone()));
+                    if let Some(summary) = summary {
+                        object.insert("summary".to_owned(), Value::String(summary.clone()));
+                    }
+                }
+                HookPayload::Session { reason } => {
+                    object.insert("reason".to_owned(), Value::String(reason.clone()));
+                }
+                HookPayload::Subagent {
+                    child_session_id,
+                    profile,
+                    outcome,
+                } => {
+                    object.insert(
+                        "child_session_id".to_owned(),
+                        Value::String(child_session_id.clone()),
+                    );
+                    if let Some(profile) = profile {
+                        object.insert("profile".to_owned(), Value::String(profile.clone()));
+                    }
+                    if let Some(outcome) = outcome {
+                        object.insert("outcome".to_owned(), Value::String(outcome.clone()));
+                    }
+                }
+            }
+        }
+        value
     }
 }
 

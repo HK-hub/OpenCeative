@@ -133,7 +133,7 @@ async fn harness_turn_injects_project_instructions_and_environment() {
         .messages
         .iter()
         .filter(|message| message.role == oc_core::harness::ChatRole::System)
-        .filter_map(|message| message.content.as_deref())
+        .filter_map(|message| message.text())
         .collect::<Vec<_>>()
         .join("\n");
     assert!(system.contains("仓库约定：回答必须包含 MAGIC"));

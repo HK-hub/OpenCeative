@@ -124,7 +124,10 @@ impl Harness {
         let policy = build_policy(Arc::clone(&provider_settings));
         let turns = build_turns(&repositories, &loop_runtime.clock);
         let worktree = build_worktree_manager(&repositories, &loop_runtime.clock);
-        let hooks = Arc::new(HookRegistry::builtin(Arc::clone(&loop_runtime.telemetry)));
+        let hooks = Arc::new(HookRegistry::builtin_with_settings(
+            Arc::clone(&loop_runtime.telemetry),
+            Arc::clone(&provider_settings),
+        ));
         let assembled = assemble_tools(ToolAssembly {
             repositories: &repositories,
             provider: &provider,

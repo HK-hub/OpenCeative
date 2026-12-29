@@ -1,13 +1,18 @@
 //! RPC 处理器：按领域拆分 system/project/session/controller/events/turn/config。
 
+mod approval;
+mod background;
 mod catalog;
 mod config;
 mod controller;
+mod cron;
 mod events;
 mod memory;
+mod models;
 mod project;
 mod prompt;
 mod session;
+mod skills;
 mod system;
 mod tasks;
 mod turn;

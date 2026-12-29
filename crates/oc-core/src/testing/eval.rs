@@ -160,10 +160,10 @@ fn path_substitution_canonicalizer_normalizes_both_separators() {
     let normalized = canonicalizer.canonicalize(request.clone());
     let expected = format!("工作区 {WORKSPACE_PLACEHOLDER} 与 {WORKSPACE_PLACEHOLDER}");
     assert_eq!(
-        normalized.messages[0].content.as_deref(),
+        normalized.messages[0].text().as_deref(),
         Some(expected.as_str())
     );
-    assert_eq!(normalized.messages[1].content.as_deref(), Some("保持原样"));
+    assert_eq!(normalized.messages[1].text().as_deref(), Some("保持原样"));
     let plan = normalized.prompt_cache.expect("保留 prompt cache 计划");
     assert_eq!(plan.key, None, "路径相关哈希键应被清除");
     assert!(plan.stable_prefix);

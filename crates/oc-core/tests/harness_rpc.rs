@@ -54,6 +54,7 @@ async fn rpc_turn_waits_for_approval_response_then_writes_file() {
             RequestId::Integer(2),
             methods::TURN_START,
             &TurnStartParams {
+                attachments: Vec::new(),
                 session_id: turn_session,
                 client_id: "client-a".to_owned(),
                 lease_epoch,
@@ -258,6 +259,7 @@ async fn rpc_compact_summarizes_old_messages_and_projects_context_for_next_turn(
                 RequestId::Integer(3),
                 methods::TURN_START,
                 &TurnStartParams {
+                    attachments: Vec::new(),
                     session_id: session_id.clone(),
                     client_id: "client-a".to_owned(),
                     lease_epoch,
@@ -278,18 +280,18 @@ async fn rpc_compact_summarizes_old_messages_and_projects_context_for_next_turn(
     let projected = &requests[1].messages;
     assert!(projected.iter().any(|message| {
         message
-            .content
+            .text()
             .as_deref()
             .is_some_and(|content| content.contains("历史摘要"))
     }));
     assert!(
         projected
             .iter()
-            .any(|message| { message.content.as_deref() == Some("保留消息三") })
+            .any(|message| { message.text().as_deref() == Some("保留消息三") })
     );
     assert!(!projected.iter().any(|message| {
         message
-            .content
+            .text()
             .as_deref()
             .is_some_and(|content| content.contains("旧问题"))
     }));

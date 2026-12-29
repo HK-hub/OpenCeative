@@ -11,12 +11,57 @@ use crate::harness::error::HarnessError;
 
 use super::super::error::CronError;
 use super::super::message;
-use super::super::types::{CronOutcome, CronRunFinish, CronRunStatus, MAX_CRON_ERROR_CHARS};
+use super::super::types::{
+    CronOutcome, CronRunFinish, CronRunNowOutcome, CronRunStatus, CronSchedule,
+    MAX_CRON_ERROR_CHARS,
+};
 use super::{ClaimedCron, DefaultCronScheduler};
 
 const ERROR_TRUNCATED_SUFFIX: &str = "...";
 
 impl DefaultCronScheduler {
+    pub(super) async fn execute_now(
+        &self,
+        schedule: CronSchedule,
+    ) -> Result<CronRunNowOutcome, CronError> {
+        let session_id = schedule.session_id.clone();
+        let (cancel_rx, guard) = match self.runtime.turns.try_start(&session_id) {
+            Ok(started) => started,
+            Err(HarnessError::ActiveTurnExists) => {
+                return Ok(CronRunNowOutcome {
+                    status: CronRunStatus::SkippedBusy,
+                    turn_id: None,
+                    run_id: None,
+                    error: None,
+                });
+            }
+            Err(error) => {
+                return Ok(CronRunNowOutcome {
+                    status: CronRunStatus::Failed,
+                    turn_id: None,
+                    run_id: None,
+                    error: Some(truncate_error(&error.to_string())),
+                });
+            }
+        };
+        let now = self.clock.now_ms();
+        let task = ClaimedCron {
+            schedule,
+            run_id: String::new(),
+            scheduled_for_ms: now,
+            late: false,
+        };
+        let result = self.drive_claimed_turn(&task, &session_id, cancel_rx).await;
+        drop(guard);
+        let (status, _outcome, turn_id, run_id, error) = classify_turn_result(result);
+        Ok(CronRunNowOutcome {
+            status,
+            turn_id,
+            run_id,
+            error,
+        })
+    }
+
     pub(super) async fn run_claimed(&self, task: ClaimedCron) -> Result<CronRunStatus, CronError> {
         let session_id = task.schedule.session_id.clone();
         let (cancel_rx, guard) = match self.runtime.turns.try_start(&session_id) {

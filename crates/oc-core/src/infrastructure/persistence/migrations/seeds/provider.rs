@@ -6,8 +6,9 @@ use crate::config_system::{
     KEY_PROVIDER_CIRCUIT_BREAKER_ENABLED, KEY_PROVIDER_CIRCUIT_BREAKER_FAILURE_THRESHOLD,
     KEY_PROVIDER_CIRCUIT_BREAKER_HALF_OPEN_MAX_CALLS,
     KEY_PROVIDER_CIRCUIT_BREAKER_HALF_OPEN_SUCCESS_THRESHOLD,
-    KEY_PROVIDER_CIRCUIT_BREAKER_OPEN_DURATION_MS, KEY_PROVIDER_OPENAI_API_KEY,
-    KEY_PROVIDER_OPENAI_BASE_URL, KEY_PROVIDER_PROTOCOL, KEY_PROVIDER_RATE_LIMIT_BURST_SIZE,
+    KEY_PROVIDER_CIRCUIT_BREAKER_OPEN_DURATION_MS, KEY_PROVIDER_MODEL_CATALOG,
+    KEY_PROVIDER_NATIVE_WEB_SEARCH, KEY_PROVIDER_OPENAI_API_KEY, KEY_PROVIDER_OPENAI_BASE_URL,
+    KEY_PROVIDER_PROMPT_CACHE_RETENTION, KEY_PROVIDER_PROTOCOL, KEY_PROVIDER_RATE_LIMIT_BURST_SIZE,
     KEY_PROVIDER_RATE_LIMIT_DIMENSIONS, KEY_PROVIDER_RATE_LIMIT_ENABLED,
     KEY_PROVIDER_RATE_LIMIT_MAX_REQUESTS_PER_SECOND, KEY_PROVIDER_RATE_LIMIT_MAX_WAIT_MS,
     KEY_PROVIDER_RETRY_BASE_DELAY_MS, KEY_PROVIDER_RETRY_MAX_ATTEMPTS,
@@ -18,7 +19,7 @@ pub(super) fn seeds() -> Vec<SeedConfig> {
     SEEDS.to_vec()
 }
 
-const SEEDS: [SeedConfig; 19] = [
+const SEEDS: [SeedConfig; 22] = [
     SeedConfig {
         key: KEY_PROVIDER_OPENAI_API_KEY,
         category: "provider",
@@ -68,6 +69,26 @@ const SEEDS: [SeedConfig; 19] = [
         description: "Anthropic API Key 的凭据引用（禁止明文）",
         constraints_json: "{}",
         is_secret_ref: true,
+    },
+    SeedConfig {
+        key: KEY_PROVIDER_NATIVE_WEB_SEARCH,
+        category: "provider",
+        tags_json: r#"["provider","web_search","native"]"#,
+        value_type: "boolean",
+        default_value_json: "false",
+        description: "是否向 Provider 发送原生 Web Search 工具声明（Responses/Anthropic/Chat 搜索模型）",
+        constraints_json: "{}",
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_PROVIDER_PROMPT_CACHE_RETENTION,
+        category: "provider",
+        tags_json: r#"["provider","cache","prompt"]"#,
+        value_type: "enum",
+        default_value_json: r#""off""#,
+        description: "OpenAI Responses Prompt Cache 保留策略：off、in_memory 或 24h",
+        constraints_json: r#"{"allowed_values":["off","in_memory","24h"]}"#,
+        is_secret_ref: false,
     },
     SeedConfig {
         key: KEY_MCP_SERVERS,
@@ -207,6 +228,16 @@ const SEEDS: [SeedConfig; 19] = [
         default_value_json: "1",
         description: "Provider 熔断半开状态恢复闭合所需的连续成功探测数",
         constraints_json: r#"{"min":1,"max":64}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_PROVIDER_MODEL_CATALOG,
+        category: "provider",
+        tags_json: r#"["provider","model","catalog"]"#,
+        value_type: "json",
+        default_value_json: "[]",
+        description: "自定义或覆盖模型目录条目数组（id、aliases、provider、capabilities、价格）",
+        constraints_json: "{}",
         is_secret_ref: false,
     },
 ];

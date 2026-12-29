@@ -22,6 +22,7 @@ ignore.workspace = true
 jsonschema.workspace = true
 reqwest.workspace = true
 rmcp.workspace = true
+rmcp-reqwest.workspace = true
 portable-pty.workspace = true
 scraper.workspace = true
 ring.workspace = true

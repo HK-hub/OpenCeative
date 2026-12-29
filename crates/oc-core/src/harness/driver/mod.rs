@@ -9,7 +9,9 @@ mod assembly;
 mod context_step;
 mod error;
 mod loop_runner;
+mod memory_extract;
 mod model_step;
+mod model_stream;
 mod ports;
 mod recall;
 mod recovery;
@@ -19,6 +21,7 @@ mod state_machine;
 mod stop_hooks;
 mod support;
 mod tool_step;
+mod transient;
 mod turn_lifecycle;
 mod turn_registry;
 mod types;
@@ -28,6 +31,9 @@ pub use error::TurnError;
 pub use ports::{AgentLoop, TurnCoordinator};
 pub use runtime::{LoopRuntime, LoopRuntimeDeps};
 pub use state_machine::StateMachineAgentLoop;
+pub use transient::{
+    SharedTransientEventBus, TRANSIENT_CHANNEL_CAPACITY, TransientEventBus, TransientEventSink,
+};
 pub use turn_registry::{TurnGuard, TurnRegistry};
 pub use types::{
     AgentLoopFuture, CrashRecoveryAction, LoopRequest, RecoveredRun, RecoveryReport,

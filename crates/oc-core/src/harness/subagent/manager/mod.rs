@@ -13,6 +13,7 @@ use crate::constants::event_payload;
 use crate::harness::approval::{ApprovalGateway, SessionApprovalProxy};
 use crate::harness::clock::{Clock, SystemClock};
 use crate::harness::driver::AgentLoop;
+use crate::harness::hooks::{HookContext, HookDecision, HookScope};
 use crate::harness::settings::SettingsProvider;
 
 use super::child::{
@@ -84,6 +85,9 @@ impl DefaultSubagentManager {
             .clone()
             .try_acquire_owned()
             .map_err(|_| SubagentError::ConcurrencyLimit(settings.subagent.max_concurrent))?;
+        let hook_context = self
+            .subagent_start_hook(&parent, &profile, &request.description)
+            .await?;
         let title = format!("{CHILD_TITLE_PREFIX}{}", request.description);
         let child = self
             .runtime
@@ -101,7 +105,29 @@ impl DefaultSubagentManager {
             profile,
             can_delegate,
             permit,
+            hook_context,
         })
+    }
+
+    async fn subagent_start_hook(
+        &self,
+        parent: &oc_protocol::Session,
+        profile: &SubagentProfile,
+        description: &str,
+    ) -> Result<String, SubagentError> {
+        let scope = HookScope::with_cwd(&parent.id, "", "", std::path::Path::new(&parent.cwd));
+        let context = HookContext::subagent_start(
+            scope,
+            format!("pending:{description}"),
+            Some(profile.name.clone()),
+        );
+        match self.runtime.hooks.evaluate_async(&context).await {
+            HookDecision::Block { reason } => Err(SubagentError::InvalidRequest(format!(
+                "SubagentStart Hook 阻断子代理：{reason}"
+            ))),
+            HookDecision::Inject { context } => Ok(context),
+            HookDecision::Continue => Ok(String::new()),
+        }
     }
 
     fn resolve_profile(&self, name: &str) -> Result<SubagentProfile, SubagentError> {
@@ -122,6 +148,11 @@ impl DefaultSubagentManager {
             &current.identity_prompt,
             prepared.can_delegate,
         );
+        let prompt = if prepared.hook_context.trim().is_empty() {
+            prompt
+        } else {
+            format!("{prompt}\n\n{}", prepared.hook_context)
+        };
         let allowed = effective_allowed_tools(
             &prepared.profile,
             prepared.can_delegate,
@@ -207,7 +238,21 @@ impl DefaultSubagentManager {
             EventKind::SubagentCompleted,
             payload,
         )
-        .await
+        .await?;
+        let scope = HookScope::new(
+            &snapshot.parent_session_id,
+            "",
+            "",
+            snapshot.parent_session_id.as_str(),
+        );
+        let hook = HookContext::subagent_stop(
+            scope,
+            snapshot.session_id.clone(),
+            Some(snapshot.subagent_type.clone()),
+            snapshot.status.as_str(),
+        );
+        let _ = self.runtime.hooks.evaluate_async(&hook).await;
+        Ok(())
     }
 
     async fn run_foreground(
@@ -279,6 +324,7 @@ async fn fork_parent_messages(
                 session_id: child_session_id.to_owned(),
                 role: message.role,
                 content: message.content,
+                attachments: message.attachments,
                 reasoning: message.reasoning,
                 tool_calls: message.tool_calls,
                 tool_call_id: message.tool_call_id,

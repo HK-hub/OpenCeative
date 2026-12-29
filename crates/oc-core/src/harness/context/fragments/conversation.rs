@@ -2,10 +2,13 @@
 
 use std::collections::BTreeSet;
 
-use oc_protocol::{MessageNode, MessageReasoningBlock, MessageReasoningKind, MessageRole};
+use oc_protocol::{
+    MessageAttachment, MessageAttachmentKind, MessageNode, MessageReasoningBlock,
+    MessageReasoningKind, MessageRole,
+};
 
 use crate::harness::provider::{
-    ChatMessage, ChatRole, ProviderToolCall, ReasoningBlock, ReasoningKind,
+    ChatContentPart, ChatMessage, ChatRole, ProviderToolCall, ReasoningBlock, ReasoningKind,
 };
 
 use super::super::index::compaction_start_index;
@@ -98,12 +101,51 @@ fn stabilize_tool_pairing(messages: Vec<ChatMessage>) -> Vec<ChatMessage> {
 fn project_message(node: &MessageNode) -> Option<ChatMessage> {
     match node.role {
         MessageRole::System => None,
-        MessageRole::User => Some(ChatMessage::user(node.content.clone())),
+        MessageRole::User => Some(user_message(node)),
         MessageRole::Assistant => Some(project_assistant(node)),
         MessageRole::Tool => Some(ChatMessage::tool(
             node.tool_call_id.clone().unwrap_or_default(),
             node.content.clone(),
         )),
+    }
+}
+
+fn user_message(node: &MessageNode) -> ChatMessage {
+    if node.attachments.is_empty() {
+        return ChatMessage::user(node.content.clone());
+    }
+    let mut parts = Vec::with_capacity(node.attachments.len() + 1);
+    if !node.content.is_empty() {
+        parts.push(ChatContentPart::text(node.content.clone()));
+    }
+    for attachment in &node.attachments {
+        if let Some(part) = attachment_part(attachment) {
+            parts.push(part);
+        }
+    }
+    ChatMessage::user_parts(parts)
+}
+
+fn attachment_part(attachment: &MessageAttachment) -> Option<ChatContentPart> {
+    match attachment.kind {
+        MessageAttachmentKind::Image => {
+            if let Some(url) = &attachment.url {
+                return Some(ChatContentPart::image(url.clone(), None));
+            }
+            attachment.data_base64.as_ref().map(|data| {
+                ChatContentPart::image(format!("data:{};base64,{data}", attachment.mime_type), None)
+            })
+        }
+        MessageAttachmentKind::File => {
+            attachment
+                .data_base64
+                .as_ref()
+                .map(|data| ChatContentPart::File {
+                    name: attachment.name.clone(),
+                    mime_type: attachment.mime_type.clone(),
+                    data_base64: data.clone(),
+                })
+        }
     }
 }
 

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use oc_agent::{AgentRun, AgentRunConfig};
-use oc_protocol::{EventKind, MessageRole, TurnResultStatus, TurnStartResult};
+use oc_protocol::{EventKind, MessageAttachment, MessageRole, TurnResultStatus, TurnStartResult};
 use serde_json::json;
 use tokio::sync::watch;
 
@@ -44,6 +44,18 @@ impl StateMachineAgentLoop {
             .await
     }
 
+    /// 执行一轮带多模态附件的对话。
+    pub async fn run_turn_with_attachments(
+        &self,
+        session_id: &str,
+        prompt: String,
+        attachments: Vec<MessageAttachment>,
+        cancel: watch::Receiver<bool>,
+    ) -> Result<TurnStartResult, HarnessError> {
+        self.run_turn_internal(session_id, Some(prompt), attachments, None, cancel, None)
+            .await
+    }
+
     /// 执行一轮带 cwd 覆盖的对话（例如任务绑定的 worktree）。
     pub async fn run_turn_with_cwd(
         &self,
@@ -52,8 +64,15 @@ impl StateMachineAgentLoop {
         cwd_override: Option<PathBuf>,
         cancel: watch::Receiver<bool>,
     ) -> Result<TurnStartResult, HarnessError> {
-        self.run_turn_internal(session_id, Some(prompt), cwd_override, cancel, None)
-            .await
+        self.run_turn_internal(
+            session_id,
+            Some(prompt),
+            Vec::new(),
+            cwd_override,
+            cancel,
+            None,
+        )
+        .await
     }
 
     /// 执行一轮已由调用方注入输入消息的 turn（后台子代理完成通知等场景）。
@@ -65,7 +84,7 @@ impl StateMachineAgentLoop {
         session_id: &str,
         cancel: watch::Receiver<bool>,
     ) -> Result<TurnStartResult, HarnessError> {
-        self.run_turn_internal(session_id, None, None, cancel, None)
+        self.run_turn_internal(session_id, None, Vec::new(), None, cancel, None)
             .await
     }
 
@@ -77,18 +96,51 @@ impl StateMachineAgentLoop {
         cancel: watch::Receiver<bool>,
         identifiers: TurnIdentifiers,
     ) -> Result<TurnStartResult, HarnessError> {
-        self.run_turn_internal(session_id, Some(prompt), None, cancel, Some(identifiers))
-            .await
+        self.run_turn_internal(
+            session_id,
+            Some(prompt),
+            Vec::new(),
+            None,
+            cancel,
+            Some(identifiers),
+        )
+        .await
+    }
+
+    /// 使用调用方预分配标识执行带附件的异步 turn。
+    pub async fn run_turn_with_ids_and_attachments(
+        &self,
+        session_id: &str,
+        prompt: String,
+        attachments: Vec<MessageAttachment>,
+        cancel: watch::Receiver<bool>,
+        identifiers: TurnIdentifiers,
+    ) -> Result<TurnStartResult, HarnessError> {
+        self.run_turn_internal(
+            session_id,
+            Some(prompt),
+            attachments,
+            None,
+            cancel,
+            Some(identifiers),
+        )
+        .await
     }
 
     async fn run_turn_internal(
         &self,
         session_id: &str,
         prompt: Option<String>,
+        attachments: Vec<MessageAttachment>,
         cwd_override: Option<PathBuf>,
         cancel: watch::Receiver<bool>,
         identifiers: Option<TurnIdentifiers>,
     ) -> Result<TurnStartResult, HarnessError> {
+        for attachment in &attachments {
+            attachment
+                .validate()
+                .map_err(HarnessError::InvalidAttachment)?;
+        }
         let session = self
             .sessions
             .get_session(session_id)
@@ -119,7 +171,10 @@ impl StateMachineAgentLoop {
         let started = Instant::now();
         let limits = BudgetLimits::from_agent_settings(&settings.agent);
         self.budget.begin_run(&run_id, limits, self.clock.now_ms());
-        let result = match self.start_turn(meta, prompt, &effective_cwd, &run).await {
+        let result = match self
+            .start_turn(meta, prompt, attachments, &effective_cwd, &run)
+            .await
+        {
             Ok(hook_context) => {
                 let recovery = RecoveryState::new(settings.default_model.clone());
                 let mut state = LoopState {
@@ -134,6 +189,8 @@ impl StateMachineAgentLoop {
                     settings,
                     recovery,
                     allowed_tools,
+                    transient_seq: 0,
+                    active_skills: Vec::new(),
                 };
                 self.run_loop(&mut state, &mut run, cancel).await
             }
@@ -155,12 +212,38 @@ impl StateMachineAgentLoop {
         &self,
         meta: TurnMeta<'_>,
         prompt: Option<String>,
+        attachments: Vec<MessageAttachment>,
         cwd: &Path,
         run: &AgentRun,
     ) -> Result<Vec<String>, HarnessError> {
         let mut hook_context = Vec::new();
+        let scope = HookScope::with_cwd(meta.session_id, meta.run_id, meta.turn_id, cwd);
+        if self
+            .messages
+            .list_messages(meta.session_id)
+            .await?
+            .is_empty()
+        {
+            match self
+                .hooks
+                .evaluate_async(&HookContext::session_start(scope.clone(), "start"))
+                .await
+            {
+                HookDecision::Block { reason } => {
+                    return Err(HarnessError::HookBlocked {
+                        event: HookEvent::SessionStart.as_str(),
+                        reason,
+                    });
+                }
+                HookDecision::Inject { context } => hook_context.push(context),
+                HookDecision::Continue => {}
+            }
+        }
         let user_message = match prompt {
-            Some(prompt) => self.submit_user_prompt(meta, prompt, cwd, &mut hook_context)?,
+            Some(prompt) => {
+                self.submit_user_prompt(meta, prompt, attachments, cwd, &mut hook_context)
+                    .await?
+            }
             None => None,
         };
         let payload = json!({
@@ -181,33 +264,26 @@ impl StateMachineAgentLoop {
         Ok(hook_context)
     }
 
-    fn submit_user_prompt(
+    async fn submit_user_prompt(
         &self,
         meta: TurnMeta<'_>,
         prompt: String,
+        attachments: Vec<MessageAttachment>,
         cwd: &Path,
         hook_context: &mut Vec<String>,
     ) -> Result<Option<MessageDraft>, HarnessError> {
         let scope = HookScope::with_cwd(meta.session_id, meta.run_id, meta.turn_id, cwd);
         let context = HookContext::user_prompt(scope, prompt.clone());
-        match self.hooks.evaluate(&context) {
+        match self.hooks.evaluate_async(&context).await {
             HookDecision::Block { reason } => Err(HarnessError::HookBlocked {
                 event: HookEvent::UserPromptSubmit.as_str(),
                 reason,
             }),
             HookDecision::Inject { context } => {
                 hook_context.push(context);
-                Ok(Some(MessageDraft::text(
-                    meta.session_id,
-                    MessageRole::User,
-                    prompt,
-                )))
+                Ok(Some(user_draft(meta, prompt, attachments)))
             }
-            HookDecision::Continue => Ok(Some(MessageDraft::text(
-                meta.session_id,
-                MessageRole::User,
-                prompt,
-            ))),
+            HookDecision::Continue => Ok(Some(user_draft(meta, prompt, attachments))),
         }
     }
 
@@ -289,7 +365,8 @@ impl StateMachineAgentLoop {
         )
         .await?;
         self.telemetry.counter(TURN_CANCELLED_METRIC, 1, &[]);
-        self.observe_stop_hooks(meta, cwd, StopOutcome::Cancelled, None);
+        self.observe_stop_hooks(meta, cwd, StopOutcome::Cancelled, None)
+            .await;
         span.finish(SpanStatus::Error(CANCEL_SIGNAL.to_owned()));
         Ok(TurnStartResult {
             run_id: meta.run_id.to_owned(),
@@ -336,10 +413,19 @@ impl StateMachineAgentLoop {
         }
         self.telemetry
             .counter(TURN_FAILED_METRIC, 1, &[("reason", failure_code)]);
-        self.observe_stop_hooks(meta, cwd, StopOutcome::Failed, None);
+        self.observe_stop_hooks(meta, cwd, StopOutcome::Failed, None)
+            .await;
         span.finish(SpanStatus::Error(failure_code.to_owned()));
         Err(error)
     }
+}
+
+fn user_draft(
+    meta: TurnMeta<'_>,
+    prompt: String,
+    attachments: Vec<MessageAttachment>,
+) -> MessageDraft {
+    MessageDraft::text(meta.session_id, MessageRole::User, prompt).with_attachments(attachments)
 }
 
 /// 解析本次 turn 的实际工作目录：显式覆盖必须存在且为目录，否则 fail closed。

@@ -21,6 +21,13 @@ use super::types::TurnMeta;
 const TURN_COMPLETED_METRIC: &str = "turn.completed";
 const HOOK_CONTEXT_HEADER: &str = "\n\n# Harness Hook Context\n";
 
+/// 已加载 Skill 的工具约束作用域。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct ActiveSkillScope {
+    pub(super) name: String,
+    pub(super) allowed_tools: Vec<String>,
+}
+
 /// 单次 turn 循环内的共享可变状态。
 pub(super) struct LoopState<'a> {
     pub(super) session: &'a Session,
@@ -42,6 +49,10 @@ pub(super) struct LoopState<'a> {
     pub(super) recovery: RecoveryState,
     /// 本 turn 生效的模式/画像工具白名单；`None` 表示不限制。
     pub(super) allowed_tools: Option<Vec<String>>,
+    /// 本 turn 瞬时事件序号（仅排序/去重，不落库）。
+    pub(super) transient_seq: u64,
+    /// 本轮已加载的 Skill；用于收窄模型可见工具与执行前校验。
+    pub(super) active_skills: Vec<ActiveSkillScope>,
 }
 
 impl LoopState<'_> {
@@ -53,6 +64,29 @@ impl LoopState<'_> {
             prompt.push_str(context);
         }
         prompt
+    }
+
+    /// 计算本轮生效的工具白名单：模式白名单 ∩ 已加载 Skill 白名单并集。
+    pub(super) fn effective_allowed_tools(&self) -> Option<Vec<String>> {
+        let restricted: Vec<&ActiveSkillScope> = self
+            .active_skills
+            .iter()
+            .filter(|skill| !skill.allowed_tools.is_empty())
+            .collect();
+        if restricted.is_empty() {
+            return self.allowed_tools.clone();
+        }
+        let mut allowed: std::collections::BTreeSet<String> = restricted
+            .iter()
+            .flat_map(|skill| skill.allowed_tools.iter().cloned())
+            .collect();
+        allowed.insert(oc_protocol::tools::LOAD_SKILL.to_owned());
+        if let Some(mode_allowed) = &self.allowed_tools {
+            allowed.retain(|tool| {
+                mode_allowed.contains(tool) || tool == oc_protocol::tools::LOAD_SKILL
+            });
+        }
+        Some(allowed.into_iter().collect())
     }
 }
 
@@ -79,12 +113,15 @@ impl StateMachineAgentLoop {
                     self.tool_step(state, run, tickets, cancel.clone()).await?;
                 }
                 AgentRunStep::Done { final_response } => {
-                    if let Some(feedback) = self.stop_hook_feedback(
-                        state,
-                        &final_response,
-                        stop_hook_active,
-                        stop_continuations,
-                    ) {
+                    if let Some(feedback) = self
+                        .stop_hook_feedback(
+                            state,
+                            &final_response,
+                            stop_hook_active,
+                            stop_continuations,
+                        )
+                        .await
+                    {
                         stop_continuations = stop_continuations.saturating_add(1);
                         self.deliver_stop_feedback(state, stop_continuations, &feedback)
                             .await?;
@@ -93,6 +130,17 @@ impl StateMachineAgentLoop {
                         let snapshot = self.build_snapshot(state.meta, run, Vec::new());
                         self.save_snapshot(snapshot).await?;
                         continue;
+                    }
+                    if state.settings.memory.auto_extract_enabled {
+                        match self.messages.list_messages(&state.session.id).await {
+                            Ok(messages) => {
+                                self.extract_turn_memories(state, &messages, cancel.clone())
+                                    .await;
+                            }
+                            Err(error) => {
+                                tracing::warn!(error = %error, "读取消息失败，跳过自动记忆提炼");
+                            }
+                        }
                     }
                     return self.complete_turn(state, run, final_response).await;
                 }

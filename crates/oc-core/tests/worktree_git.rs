@@ -137,6 +137,7 @@ async fn manager_enforces_dirty_guard_with_real_git_and_sqlite() {
         Arc::clone(&repositories.worktrees),
         Arc::clone(&repositories.tasks),
         Arc::new(GitCliWorktree::new()),
+        Arc::new(oc_core::harness::worktree::GhCliPullRequestProvider::new()),
         Arc::new(SystemClock),
     );
     let task = repositories

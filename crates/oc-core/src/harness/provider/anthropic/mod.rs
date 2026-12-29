@@ -44,6 +44,7 @@ pub struct AnthropicConfig {
     api_key: String,
     max_tokens: u64,
     anthropic_version: String,
+    native_web_search: bool,
 }
 
 impl fmt::Debug for AnthropicConfig {
@@ -54,6 +55,7 @@ impl fmt::Debug for AnthropicConfig {
             .field("api_key", &"<redacted>")
             .field("max_tokens", &self.max_tokens)
             .field("anthropic_version", &self.anthropic_version)
+            .field("native_web_search", &self.native_web_search)
             .finish()
     }
 }
@@ -66,6 +68,7 @@ impl AnthropicConfig {
             api_key: api_key.into(),
             max_tokens: DEFAULT_PROVIDER_MAX_TOKENS,
             anthropic_version: DEFAULT_ANTHROPIC_VERSION.to_owned(),
+            native_web_search: false,
         }
     }
 
@@ -78,6 +81,12 @@ impl AnthropicConfig {
     /// 覆盖最大输出 token 数。
     pub fn with_max_tokens(mut self, max_tokens: u64) -> Self {
         self.max_tokens = max_tokens;
+        self
+    }
+
+    /// 启用 Anthropic 原生 Web Search 工具。
+    pub fn with_native_web_search(mut self, enabled: bool) -> Self {
+        self.native_web_search = enabled;
         self
     }
 
@@ -148,6 +157,7 @@ impl ChatProvider for AnthropicMessagesProvider {
             let wire_request = AnthropicRequest::from_chat_request(
                 &request,
                 request.max_output_tokens.unwrap_or(self.config.max_tokens),
+                self.config.native_web_search,
             )?;
             let body = wire_request.count_tokens_body()?;
             let headers = vec![
@@ -193,6 +203,7 @@ impl ChatProvider for AnthropicMessagesProvider {
             let wire_request = AnthropicRequest::from_chat_request(
                 &request,
                 request.max_output_tokens.unwrap_or(self.config.max_tokens),
+                self.config.native_web_search,
             )?;
             let body = request_body(&wire_request)?;
             let headers = vec![
@@ -244,6 +255,7 @@ impl ProviderFactory for AnthropicMessagesFactory {
             api_key: config.api_key.expose_secret().to_owned(),
             max_tokens: config.max_tokens,
             anthropic_version: DEFAULT_ANTHROPIC_VERSION.to_owned(),
+            native_web_search: config.native_web_search,
         };
         Ok(Arc::new(AnthropicMessagesProvider::new(anthropic_config)?))
     }

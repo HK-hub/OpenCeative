@@ -33,6 +33,8 @@ pub struct MemoryEntry {
     pub last_used_at_ms: Option<u64>,
     /// 被召回次数。
     pub use_count: u32,
+    /// 检索阶段计算的语义相似度（千分比 0..=1000）；仅内存态，不落库。
+    pub semantic_score_permille: Option<u16>,
 }
 
 /// 待写入的记忆草稿；`upsert` 按「作用域 + 作用域标识 + 内容哈希」去重。

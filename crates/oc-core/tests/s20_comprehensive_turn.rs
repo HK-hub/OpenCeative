@@ -213,7 +213,7 @@ fn has_system_message(request: &ChatRequest, needle: &str) -> bool {
     request.messages.iter().any(|message| {
         message.role == ChatRole::System
             && message
-                .content
+                .text()
                 .as_deref()
                 .is_some_and(|content| content.contains(needle))
     })
@@ -223,7 +223,7 @@ fn has_user_message(request: &ChatRequest, needle: &str) -> bool {
     request.messages.iter().any(|message| {
         message.role == ChatRole::User
             && message
-                .content
+                .text()
                 .as_deref()
                 .is_some_and(|content| content.contains(needle))
     })
@@ -334,7 +334,7 @@ async fn comprehensive_turn_with_live_model() {
             .iter()
             .any(|message| message.role == ChatRole::Tool
                 && message
-                    .content
+                    .text()
                     .as_deref()
                     .is_some_and(|content| content.contains("桥接完成"))),
         "动态工具可见的请求中应包含桥接工具结果"
@@ -345,7 +345,7 @@ async fn comprehensive_turn_with_live_model() {
         .position(|message| {
             message.role == ChatRole::Tool
                 && message
-                    .content
+                    .text()
                     .as_deref()
                     .is_some_and(|content| content.contains("桥接完成"))
         })
@@ -356,7 +356,7 @@ async fn comprehensive_turn_with_live_model() {
         .position(|message| {
             message.role == ChatRole::User
                 && message
-                    .content
+                    .text()
                     .as_deref()
                     .is_some_and(|content| content.contains(NOTIFICATION))
         })

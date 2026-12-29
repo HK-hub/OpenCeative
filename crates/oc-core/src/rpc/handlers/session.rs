@@ -170,10 +170,15 @@ impl CoreService {
             tools.retain(|definition| allowed.contains(&definition.name));
         }
         let hook_scope = HookScope::with_cwd(&session.id, "", "", Path::new(&session.cwd));
-        let instructions = match self.harness.hooks.evaluate(&HookContext::compact_pre(
-            hook_scope.clone(),
-            CompactionReason::Manual.as_str(),
-        )) {
+        let instructions = match self
+            .harness
+            .hooks
+            .evaluate_async(&HookContext::compact_pre(
+                hook_scope.clone(),
+                CompactionReason::Manual.as_str(),
+            ))
+            .await
+        {
             HookDecision::Block { reason } => {
                 return harness_error_response(
                     id,
@@ -193,11 +198,15 @@ impl CoreService {
         let started = Instant::now();
         match self.harness.compaction.compact(request, cancel_rx).await {
             Ok(Some(outcome)) => {
-                let _ = self.harness.hooks.evaluate(&HookContext::compact_post(
-                    hook_scope,
-                    CompactionReason::Manual.as_str(),
-                    outcome.compaction.summary.clone(),
-                ));
+                let _ = self
+                    .harness
+                    .hooks
+                    .evaluate_async(&HookContext::compact_post(
+                        hook_scope,
+                        CompactionReason::Manual.as_str(),
+                        outcome.compaction.summary.clone(),
+                    ))
+                    .await;
                 let latency_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
                 if let Err(error) = self
                     .harness

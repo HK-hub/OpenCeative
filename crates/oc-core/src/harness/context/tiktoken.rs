@@ -18,6 +18,8 @@ const TOKEN_CACHE_CAPACITY: usize = 1_024;
 const MAX_CACHED_TEXT_BYTES: usize = 4_096;
 const MESSAGE_OVERHEAD_TOKENS: u64 = 4;
 const TOOL_OVERHEAD_TOKENS: u64 = 8;
+const IMAGE_ATTACHMENT_TOKENS: u64 = 85;
+const FILE_ATTACHMENT_TOKENS: u64 = 256;
 
 /// 使用 `o200k_base` 词表的 Token 估算器。
 pub struct TiktokenTokenEstimator {
@@ -75,6 +77,12 @@ impl TokenEstimator for TiktokenTokenEstimator {
         let mut tokens = self
             .count_tokens(&message.content)
             .saturating_add(self.message_overhead_tokens);
+        for attachment in &message.attachments {
+            tokens = tokens.saturating_add(match attachment.kind {
+                oc_protocol::MessageAttachmentKind::Image => IMAGE_ATTACHMENT_TOKENS,
+                oc_protocol::MessageAttachmentKind::File => FILE_ATTACHMENT_TOKENS,
+            });
+        }
         for call in &message.tool_calls {
             tokens = tokens
                 .saturating_add(self.count_tokens(&call.id))

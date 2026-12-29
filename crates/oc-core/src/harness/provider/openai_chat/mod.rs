@@ -37,6 +37,7 @@ const JSON_CONTENT_TYPE: &str = "application/json";
 pub struct OpenAiChatConfig {
     base_url: String,
     api_key: String,
+    native_web_search: bool,
 }
 
 impl fmt::Debug for OpenAiChatConfig {
@@ -45,6 +46,7 @@ impl fmt::Debug for OpenAiChatConfig {
             .debug_struct("OpenAiChatConfig")
             .field("base_url", &self.base_url)
             .field("api_key", &"<redacted>")
+            .field("native_web_search", &self.native_web_search)
             .finish()
     }
 }
@@ -55,12 +57,19 @@ impl OpenAiChatConfig {
         Self {
             base_url: DEFAULT_OPENAI_BASE_URL.to_owned(),
             api_key: api_key.into(),
+            native_web_search: false,
         }
     }
 
     /// 覆盖兼容端点的 base URL。
     pub fn with_base_url(mut self, base_url: impl Into<String>) -> Self {
         self.base_url = base_url.into();
+        self
+    }
+
+    /// 启用 Provider 原生 Web Search。
+    pub fn with_native_web_search(mut self, enabled: bool) -> Self {
+        self.native_web_search = enabled;
         self
     }
 
@@ -140,7 +149,8 @@ impl ChatProvider for OpenAiChatProvider {
             if request.model.trim().is_empty() {
                 return Err(ProviderError::Protocol("模型标识不能为空".to_owned()));
             }
-            let wire_request = OpenAiChatRequest::from_chat_request(&request)?;
+            let wire_request =
+                OpenAiChatRequest::from_chat_request(&request, self.config.native_web_search)?;
             let body = request_body(&wire_request)?;
             let headers = vec![
                 (
@@ -183,6 +193,7 @@ impl ProviderFactory for OpenAiChatFactory {
         let chat_config = OpenAiChatConfig {
             base_url: config.base_url.clone(),
             api_key: config.api_key.expose_secret().to_owned(),
+            native_web_search: config.native_web_search,
         };
         Ok(Arc::new(OpenAiChatProvider::new(chat_config)?))
     }

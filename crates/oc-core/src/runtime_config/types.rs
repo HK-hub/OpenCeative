@@ -22,6 +22,10 @@ pub struct RuntimeConfig {
     pub openai_credential_ref: Option<String>,
     /// Anthropic API Key 的凭据引用；`None` 表示未配置。
     pub anthropic_credential_ref: Option<String>,
+    /// 是否启用 Provider 原生 Web Search。
+    pub native_web_search: bool,
+    /// OpenAI Responses Prompt Cache 保留策略。
+    pub prompt_cache_retention: Option<String>,
     /// MCP 服务器配置列表（`mcp.servers`）。
     pub mcp_servers: Vec<McpServerConfig>,
     /// Provider 弹性配置（重试、限流、熔断）。

@@ -3,6 +3,8 @@
 pub(super) const EXECUTION_ENVIRONMENT_NATIVE: &str = "native";
 pub(super) const EXECUTION_ENVIRONMENT_SANDBOXED: &str = "sandboxed";
 pub(super) const APPROVAL_DECISION_ALLOW: &str = "allow";
+pub(super) const APPROVAL_DECISION_ALLOW_SESSION: &str = "allow_session";
+pub(super) const APPROVAL_DECISION_ALLOW_ALWAYS: &str = "allow_always";
 pub(super) const APPROVAL_DECISION_DENY: &str = "deny";
 pub(super) const STORE_ERROR_LOG: &str = "store operation failed";
 pub(super) const CONFIG_STORE_ERROR_LOG: &str = "config store operation failed";

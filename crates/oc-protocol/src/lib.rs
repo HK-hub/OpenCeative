@@ -15,24 +15,31 @@ pub use jsonrpc::{
 };
 pub use schema::{ProtocolSchema, schema_bundle};
 pub use types::{
-    AgentListResult, AgentProfileDescriptor, AgentRunStep, ApprovalDecision, ApprovalRequest,
-    ApprovalRespondParams, ApprovalRespondResult, ApprovalRisk, ClientInfo, Compaction,
-    ConfigDefinitionDto, ConfigGetParams, ConfigHistoryEntryDto, ConfigHistoryParams,
-    ConfigHistoryResult, ConfigListParams, ConfigListResult, ConfigResolvedDto, ConfigSetParams,
-    ConfigUnsetParams, ConfigUnsetResult, ConfigValueDto, ControllerClaimParams,
-    ControllerClaimResult, ControllerMutationResult, ControllerReleaseParams,
-    ControllerTransferParams, CreateSessionParams, DEFAULT_CONFIG_ACTOR, Event, EventDesyncNotice,
-    EventKind, EventNotification, EventSubscribeParams, EventSubscribeResult, HealthResult,
-    InitializeParams, InitializeResult, ListEventsParams, ListEventsResult, MemoryDeleteParams,
-    MemoryDeleteResult, MemoryEntryDto, MemoryListParams, MemoryListResult, MessageNode,
+    AgentListResult, AgentProfileDescriptor, AgentRunStep, ApprovalDecision, ApprovalListParams,
+    ApprovalListResult, ApprovalRequest, ApprovalRespondParams, ApprovalRespondResult,
+    ApprovalRisk, BackgroundKillParams, BackgroundKillResult, BackgroundListParams,
+    BackgroundListResult, BackgroundOutputParams, BackgroundOutputResult, BackgroundTaskDto,
+    ClientInfo, Compaction, ConfigDefinitionDto, ConfigGetParams, ConfigHistoryEntryDto,
+    ConfigHistoryParams, ConfigHistoryResult, ConfigListParams, ConfigListResult,
+    ConfigResolvedDto, ConfigSetParams, ConfigUnsetParams, ConfigUnsetResult, ConfigValueDto,
+    ControllerClaimParams, ControllerClaimResult, ControllerMutationResult,
+    ControllerReleaseParams, ControllerTransferParams, CreateSessionParams, CronDeleteParams,
+    CronDeleteResult, CronListParams, CronListResult, CronRunNowParams, CronRunNowResult,
+    CronScheduleDto, DEFAULT_CONFIG_ACTOR, Event, EventDesyncNotice, EventKind, EventNotification,
+    EventSubscribeParams, EventSubscribeResult, HealthResult, InitializeParams, InitializeResult,
+    ListEventsParams, ListEventsResult, MemoryDeleteParams, MemoryDeleteResult, MemoryEntryDto,
+    MemoryListParams, MemoryListResult, MessageAttachment, MessageAttachmentKind, MessageNode,
     MessageReasoningBlock, MessageReasoningKind, MessageRole, ModeCapabilityPack, ModeListResult,
-    ModelCostSummaryDto, PluginDescriptor, Project, ProjectAddParams, ProjectListResult,
-    PromptListResult, PromptPreviewParams, PromptPreviewResult, PromptTemplateDescriptor,
-    RuntimeCostParams, RuntimeCostResult, RuntimeStatus, Session, SessionCompactParams,
-    SessionCompactResult, SessionController, SessionCreateResult, SessionIdParams,
-    SessionListResult, SessionSummary, SessionSummaryResult, TaskDeleteParams, TaskDeleteResult,
-    TaskItemDto, TaskListParams, TaskListResult, TodoItem, TodoListResult, TodoStatus, ToolCall,
-    ToolCallSpec, ToolStatus, ToolTicket, TurnCancelParams, TurnCancelResult, TurnResultStatus,
+    ModelCapabilitiesDto, ModelCostSummaryDto, ModelDescriptorDto, ModelListParams,
+    ModelListResult, PermissionExplainParams, PermissionExplainResult, PluginDescriptor, Project,
+    ProjectAddParams, ProjectListResult, PromptListResult, PromptPreviewParams,
+    PromptPreviewResult, PromptTemplateDescriptor, RuntimeCostParams, RuntimeCostResult,
+    RuntimeStatus, Session, SessionCompactParams, SessionCompactResult, SessionController,
+    SessionCreateResult, SessionIdParams, SessionListResult, SessionSummary, SessionSummaryResult,
+    SkillDescriptor, SkillListParams, SkillListResult, SkillLoadParams, SkillLoadResult,
+    TaskDeleteParams, TaskDeleteResult, TaskItemDto, TaskListParams, TaskListResult, TodoItem,
+    TodoListResult, TodoStatus, ToolCall, ToolCallSpec, ToolStatus, ToolTicket, TransientEvent,
+    TransientEventNotification, TurnCancelParams, TurnCancelResult, TurnResultStatus,
     TurnStartParams, TurnStartResult, TurnSubmitResult, WorktreeRef,
 };
 
@@ -140,6 +147,12 @@ pub mod tools {
     pub const REMOVE_WORKTREE: &str = "remove_worktree";
     /// 保留任务级 Git worktree（标记 kept）。
     pub const KEEP_WORKTREE: &str = "keep_worktree";
+    /// 合并 worktree 分支到当前仓库分支。
+    pub const MERGE_WORKTREE: &str = "merge_worktree";
+    /// 为 worktree 分支创建 Pull Request。
+    pub const CREATE_WORKTREE_PR: &str = "create_worktree_pr";
+    /// 清理已无改动且未保留的 worktree。
+    pub const CLEANUP_WORKTREES: &str = "cleanup_worktrees";
     /// 列出 MCP 服务器提供的资源（可按 server 过滤）。
     pub const LIST_MCP_RESOURCES: &str = "list_mcp_resources";
     /// 列出 MCP 服务器的资源 URI 模板（可按 server 过滤）。
@@ -224,6 +237,8 @@ pub mod methods {
     pub const EVENT_SUBSCRIBE: &str = "event.subscribe";
     /// 服务端推送的实时事件通知方法。
     pub const EVENT_NOTIFICATION: &str = "event.notification";
+    /// 服务端推送的瞬时流式增量通知方法（不落库）。
+    pub const EVENT_DELTA_NOTIFICATION: &str = "event.delta";
     /// 慢消费者失步时的重同步通知方法。
     pub const EVENT_DESYNC_NOTIFICATION: &str = "event.desync";
     /// 启动一轮 Agent 执行并等待完成。
@@ -234,6 +249,10 @@ pub mod methods {
     pub const TURN_CANCEL: &str = "turn.cancel";
     /// 响应待处理工具审批请求。
     pub const APPROVAL_RESPOND: &str = "approval.respond";
+    /// 列出会话待处理审批请求。
+    pub const APPROVAL_LIST: &str = "approval.list";
+    /// 解释一次工具调用的权限决策。
+    pub const PERMISSION_EXPLAIN: &str = "permission.explain";
     /// 手动压缩会话上下文。
     pub const SESSION_COMPACT: &str = "session.compact";
     /// 列出配置定义。
@@ -266,4 +285,22 @@ pub mod methods {
     pub const TASK_LIST: &str = "task.list";
     /// 删除会话任务板任务（仍被依赖时拒绝）。
     pub const TASK_DELETE: &str = "task.delete";
+    /// 列出可用技能（内置、用户与项目级）。
+    pub const SKILL_LIST: &str = "skill.list";
+    /// 加载技能正文与附带资源索引。
+    pub const SKILL_LOAD: &str = "skill.load";
+    /// 列出会话 Cron 定时任务。
+    pub const CRON_LIST: &str = "cron.list";
+    /// 删除 Cron 定时任务。
+    pub const CRON_DELETE: &str = "cron.delete";
+    /// 立即执行一次 Cron 任务。
+    pub const CRON_RUN_NOW: &str = "cron.run_now";
+    /// 列出会话后台任务。
+    pub const BACKGROUND_LIST: &str = "background.list";
+    /// 读取后台任务输出。
+    pub const BACKGROUND_OUTPUT: &str = "background.output";
+    /// 终止后台任务。
+    pub const BACKGROUND_KILL: &str = "background.kill";
+    /// 列出可用模型目录（可触发远端刷新）。
+    pub const MODEL_LIST: &str = "model.list";
 }

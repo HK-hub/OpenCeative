@@ -11,6 +11,7 @@ pub struct Model {
     pub parent_id: Option<String>,
     pub role: String,
     pub content_json: String,
+    pub attachments_json: String,
     pub created_at_ms: i64,
     pub tool_calls_json: String,
     pub reasoning_json: String,

@@ -20,6 +20,10 @@ const MODE_DEFAULT: &str = "default";
 const MODE_ACCEPT_EDITS: &str = "accept_edits";
 const MODE_PLAN: &str = "plan";
 const MODE_BYPASS: &str = "bypass";
+/// 默认审批有效期（10 分钟）。
+pub const DEFAULT_APPROVAL_TTL_MS: u64 = 600_000;
+/// 审批有效期上限（24 小时）。
+pub const MAX_APPROVAL_TTL_MS: u64 = 86_400_000;
 
 /// 会话权限模式。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -169,13 +173,25 @@ impl PermissionRuleConfig {
 }
 
 /// 权限配置集合：模式与规则列表。
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct PermissionSettings {
     /// 当前权限模式。
     pub mode: PermissionMode,
     /// 声明式规则列表。
     pub rules: Vec<PermissionRuleConfig>,
+    /// 审批请求默认有效期（毫秒）。
+    pub approval_ttl_ms: u64,
+}
+
+impl Default for PermissionSettings {
+    fn default() -> Self {
+        Self {
+            mode: PermissionMode::Default,
+            rules: Vec::new(),
+            approval_ttl_ms: DEFAULT_APPROVAL_TTL_MS,
+        }
+    }
 }
 
 impl PermissionSettings {
@@ -183,6 +199,9 @@ impl PermissionSettings {
     pub fn validate(&self) -> Result<(), PermissionSettingsError> {
         if self.rules.len() > MAX_PERMISSION_RULES {
             return Err(PermissionSettingsError::TooManyRules(self.rules.len()));
+        }
+        if self.approval_ttl_ms == 0 || self.approval_ttl_ms > MAX_APPROVAL_TTL_MS {
+            return Err(PermissionSettingsError::InvalidApprovalTtl);
         }
         let mut seen = std::collections::BTreeSet::new();
         for rule in &self.rules {

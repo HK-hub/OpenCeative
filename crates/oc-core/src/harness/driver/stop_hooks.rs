@@ -22,7 +22,7 @@ const TRUNCATED_SUFFIX: &str = "\n...[Stop Hook 反馈已截断]";
 
 impl StateMachineAgentLoop {
     /// 评估 Stop Hook；返回需要续跑的反馈文本，返回 `None` 表示正常结束。
-    pub(super) fn stop_hook_feedback(
+    pub(super) async fn stop_hook_feedback(
         &self,
         state: &LoopState<'_>,
         final_response: &str,
@@ -41,7 +41,7 @@ impl StateMachineAgentLoop {
             Some(final_response.to_owned()),
             stop_hook_active,
         );
-        let reason = match self.hooks.evaluate(&context) {
+        let reason = match self.hooks.evaluate_async(&context).await {
             HookDecision::Continue => return None,
             HookDecision::Block { reason } | HookDecision::Inject { context: reason } => reason,
         };
@@ -87,7 +87,7 @@ impl StateMachineAgentLoop {
     }
 
     /// 仅观察 Stop Hook（取消/失败路径不续跑）。
-    pub(super) fn observe_stop_hooks(
+    pub(super) async fn observe_stop_hooks(
         &self,
         meta: TurnMeta<'_>,
         cwd: &Path,
@@ -96,7 +96,7 @@ impl StateMachineAgentLoop {
     ) {
         let scope = HookScope::with_cwd(meta.session_id, meta.run_id, meta.turn_id, cwd);
         let context = HookContext::stop(scope, outcome, last_assistant_message, false);
-        let _ = self.hooks.evaluate(&context);
+        let _ = self.hooks.evaluate_async(&context).await;
     }
 
     fn format_stop_feedback(&self, attempt: u32, feedback: &str, max_chars: usize) -> String {

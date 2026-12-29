@@ -78,7 +78,7 @@ async fn driver_injects_skill_index_but_not_body() {
     let messages = run_turn(&repositories, &session_id, "随机构建任务").await;
     let joined: String = messages
         .iter()
-        .filter_map(|message| message.content.clone())
+        .filter_map(|message| message.text())
         .collect::<Vec<_>>()
         .join("\n");
     assert!(joined.contains("deploy：部署流程"), "索引应常驻：{joined}");

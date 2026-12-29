@@ -32,6 +32,7 @@ pub(crate) fn message_to_domain(
     let role = parse_message_role(&model.role)
         .ok_or_else(|| StoreError::InvalidData(format!("未知消息角色：{}", model.role)))?;
     let content: String = serde_json::from_str(&model.content_json)?;
+    let attachments = serde_json::from_str(&model.attachments_json)?;
     let tool_calls: Vec<ToolCallSpec> = serde_json::from_str(&model.tool_calls_json)?;
     let reasoning = serde_json::from_str(&model.reasoning_json)?;
     Ok(MessageNode {
@@ -40,6 +41,7 @@ pub(crate) fn message_to_domain(
         parent_id: model.parent_id,
         role,
         content,
+        attachments,
         reasoning,
         tool_calls,
         tool_call_id: model.tool_call_id,

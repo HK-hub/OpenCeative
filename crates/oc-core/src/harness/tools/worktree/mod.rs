@@ -3,12 +3,18 @@
 //! 三个工具共享 `WorktreeManager` 端口，仅 lead/主会话可用；teammate 与
 //! subagent 白名单排除它们，避免越权创建或删除隔离目录与分支。
 
+mod cleanup;
 mod create;
 mod keep;
+mod merge;
+mod pr;
 mod remove;
 
+pub use cleanup::CleanupWorktreesTool;
 pub use create::CreateWorktreeTool;
 pub use keep::KeepWorktreeTool;
+pub use merge::MergeWorktreeTool;
+pub use pr::CreateWorktreePrTool;
 pub use remove::RemoveWorktreeTool;
 
 use super::contract::{ToolContext, ToolError};

@@ -5,7 +5,10 @@ use std::sync::Arc;
 use std::sync::Mutex as StdMutex;
 use std::time::Duration;
 
-use rmcp::model::CallToolRequestParams;
+use rmcp::model::{
+    CallToolRequestParams, CallToolResponse, CallToolResult, CancelTaskParams, CreateTaskResult,
+    GetTaskParams, TASKS_EXTENSION_ID, TaskPayload,
+};
 use rmcp::service::{ClientServiceExt, RoleClient, RunningService, ServiceError};
 use serde_json::Value;
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -15,9 +18,10 @@ use tokio::task::JoinHandle;
 
 use crate::harness::execution::CancelToken;
 use crate::harness::mcp::{
-    McpCatalogChangeSink, McpConnectionInfo, McpError, McpFuture, McpPromptDescriptor,
-    McpPromptResult, McpProtocolEra, McpResourceDescriptor, McpResourceReadResult,
-    McpResourceTemplateDescriptor, McpSessionOptions, McpToolCallResult, McpToolDescriptor,
+    DenyMcpServerRequestHandler, McpCatalogChangeSink, McpConnectionInfo, McpError, McpFuture,
+    McpPromptDescriptor, McpPromptResult, McpProtocolEra, McpResourceDescriptor,
+    McpResourceReadResult, McpResourceTemplateDescriptor, McpServerRequestHandler,
+    McpSessionOptions, McpToolCallResult, McpToolDescriptor,
 };
 
 use super::super::handler::CatalogClientHandler;
@@ -56,13 +60,20 @@ impl RmcpSession {
         R: AsyncRead + Unpin + Send + 'static,
         W: AsyncWrite + Unpin + Send + 'static,
     {
-        Self::connect_transport((read, write), options, changes).await
+        Self::connect_transport(
+            (read, write),
+            options,
+            changes,
+            Arc::new(DenyMcpServerRequestHandler),
+        )
+        .await
     }
 
     pub(crate) async fn connect_transport<T, E, A>(
         transport: T,
         options: McpSessionOptions,
         changes: Arc<dyn McpCatalogChangeSink>,
+        server_requests: Arc<dyn McpServerRequestHandler>,
     ) -> Result<Self, McpError>
     where
         T: rmcp::transport::IntoTransport<RoleClient, E, A>,
@@ -70,8 +81,12 @@ impl RmcpSession {
     {
         let timeout_ms = options.timeout_ms.max(MIN_REQUEST_TIMEOUT_MS);
         let client_config = build_client_config(&options);
-        let handler =
-            CatalogClientHandler::new(client_config, Arc::clone(&changes), options.auto_refresh);
+        let handler = CatalogClientHandler::new(
+            client_config,
+            Arc::clone(&changes),
+            options.auto_refresh,
+            server_requests,
+        );
         let lifecycle = lifecycle_mode(options.handshake);
         let serve = handler.serve_with_lifecycle(transport, lifecycle);
         let service = tokio::time::timeout(Duration::from_millis(timeout_ms), serve)
@@ -208,6 +223,15 @@ impl McpSession for RmcpSession {
             let guard = self.service.lock().await;
             let service = guard.as_ref().ok_or_else(Self::service_error)?;
             let timeout_ms = self.timeout_ms;
+            let tasks_enabled = self
+                .info
+                .server_capabilities
+                .get("extensions")
+                .and_then(|extensions| extensions.get(TASKS_EXTENSION_ID))
+                .is_some();
+            if tasks_enabled {
+                return self.call_task_tool(service, params, &cancel).await;
+            }
             let mut cancel_watch = cancel.clone();
             let call = service.call_tool(params);
             let result = tokio::select! {
@@ -284,6 +308,119 @@ impl McpSession for RmcpSession {
             }
             Ok(())
         })
+    }
+}
+
+impl RmcpSession {
+    async fn call_task_tool(
+        &self,
+        service: &RunningService<RoleClient, CatalogClientHandler>,
+        params: CallToolRequestParams,
+        cancel: &CancelToken,
+    ) -> Result<McpToolCallResult, McpError> {
+        let timeout_ms = self.timeout_ms;
+        let mut cancel_watch = cancel.clone();
+        let response = tokio::select! {
+            _ = cancel_watch.changed() => return Err(McpError::Cancelled),
+            result = tokio::time::timeout(
+                Duration::from_millis(timeout_ms),
+                service.call_tool_once(params),
+            ) => match result {
+                Err(_) => return Err(McpError::Timeout(timeout_ms)),
+                Ok(Ok(response)) => response,
+                Ok(Err(error)) => return Err(map_service_error(error)),
+            }
+        };
+        match response {
+            CallToolResponse::Complete(result) => parse_call_result(result),
+            CallToolResponse::Task(task) => self.poll_task(service, task, cancel).await,
+            CallToolResponse::InputRequired(_) => Err(McpError::Unsupported(
+                "MCP Tasks 与 MRTR input_required 组合暂不支持".to_owned(),
+            )),
+            _ => Err(McpError::Unsupported(
+                "MCP 返回了未知的工具调用响应类型".to_owned(),
+            )),
+        }
+    }
+
+    async fn poll_task(
+        &self,
+        service: &RunningService<RoleClient, CatalogClientHandler>,
+        task: CreateTaskResult,
+        cancel: &CancelToken,
+    ) -> Result<McpToolCallResult, McpError> {
+        const MIN_POLL_MS: u64 = 50;
+        const MAX_POLL_MS: u64 = 5_000;
+        const DEFAULT_POLL_MS: u64 = 500;
+        const MAX_TASK_WAIT_MS: u64 = 300_000;
+        let task_id = task.task.task_id;
+        let mut interval_ms = task
+            .task
+            .poll_interval_ms
+            .unwrap_or(DEFAULT_POLL_MS)
+            .clamp(MIN_POLL_MS, MAX_POLL_MS);
+        let deadline = tokio::time::Instant::now()
+            + Duration::from_millis((self.timeout_ms * 5).clamp(1_000, MAX_TASK_WAIT_MS));
+        loop {
+            if *cancel.borrow() {
+                let _ = service
+                    .peer()
+                    .cancel_task(CancelTaskParams::new(task_id))
+                    .await;
+                return Err(McpError::Cancelled);
+            }
+            let result = match tokio::time::timeout(
+                Duration::from_millis(self.timeout_ms),
+                service.get_task(GetTaskParams::new(task_id.clone())),
+            )
+            .await
+            {
+                Err(_) => return Err(McpError::Timeout(self.timeout_ms)),
+                Ok(Err(error)) => return Err(map_service_error(error)),
+                Ok(Ok(result)) => result,
+            };
+            if let Some(poll) = result.task.task.poll_interval_ms {
+                interval_ms = poll.clamp(MIN_POLL_MS, MAX_POLL_MS);
+            }
+            match result.task.payload {
+                TaskPayload::Completed { result } => {
+                    let result: CallToolResult = serde_json::from_value(Value::Object(result))
+                        .map_err(|error| {
+                            McpError::Protocol(format!("解析 MCP 任务结果失败：{error}"))
+                        })?;
+                    return parse_call_result(result);
+                }
+                TaskPayload::Failed { error } => {
+                    return Err(McpError::Protocol(format!(
+                        "MCP 任务失败：{}",
+                        serde_json::to_string(&error).unwrap_or_default()
+                    )));
+                }
+                TaskPayload::Cancelled => return Err(McpError::Cancelled),
+                TaskPayload::InputRequired { .. } => {
+                    return Err(McpError::Unsupported(
+                        "MCP 任务进入 input_required，但未配置任务输入处理器".to_owned(),
+                    ));
+                }
+                TaskPayload::Working => {}
+                _ => {}
+            }
+            if tokio::time::Instant::now() >= deadline {
+                let _ = service
+                    .peer()
+                    .cancel_task(CancelTaskParams::new(task_id))
+                    .await;
+                return Err(McpError::Timeout(self.timeout_ms));
+            }
+            let mut cancel_wait = cancel.clone();
+            tokio::select! {
+                _ = cancel_wait.changed() => {
+                    let _ = service.peer().cancel_task(CancelTaskParams::new(task_id)).await;
+                    return Err(McpError::Cancelled);
+                }
+                _ = tokio::time::sleep(Duration::from_millis(interval_ms)) => {}
+            }
+        }
     }
 }
 

@@ -99,6 +99,7 @@ fn bench_compaction_cut_point(criterion: &mut Criterion) {
     let content = "x".repeat(BENCH_MESSAGE_CONTENT_CHARS);
     let messages: Vec<MessageNode> = (0..BENCH_MESSAGE_COUNT)
         .map(|index| MessageNode {
+            attachments: Vec::new(),
             id: format!("m-{index}"),
             session_id: "session-bench".to_owned(),
             parent_id: None,

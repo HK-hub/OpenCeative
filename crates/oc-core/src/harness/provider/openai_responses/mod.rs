@@ -38,6 +38,8 @@ const ITEM_TYPE_FUNCTION_CALL: &str = "function_call";
 pub struct OpenAiResponsesConfig {
     base_url: String,
     api_key: String,
+    native_web_search: bool,
+    prompt_cache_retention: Option<String>,
 }
 
 impl fmt::Debug for OpenAiResponsesConfig {
@@ -46,6 +48,8 @@ impl fmt::Debug for OpenAiResponsesConfig {
             .debug_struct("OpenAiResponsesConfig")
             .field("base_url", &self.base_url)
             .field("api_key", &"<redacted>")
+            .field("native_web_search", &self.native_web_search)
+            .field("prompt_cache_retention", &self.prompt_cache_retention)
             .finish()
     }
 }
@@ -56,12 +60,26 @@ impl OpenAiResponsesConfig {
         Self {
             base_url: DEFAULT_OPENAI_BASE_URL.to_owned(),
             api_key: api_key.into(),
+            native_web_search: false,
+            prompt_cache_retention: None,
         }
     }
 
     /// 覆盖 base URL。
     pub fn with_base_url(mut self, base_url: impl Into<String>) -> Self {
         self.base_url = base_url.into();
+        self
+    }
+
+    /// 启用 Responses 原生 Web Search。
+    pub fn with_native_web_search(mut self, enabled: bool) -> Self {
+        self.native_web_search = enabled;
+        self
+    }
+
+    /// 设置 Prompt Cache 保留策略（例如 `24h`）。
+    pub fn with_prompt_cache_retention(mut self, retention: Option<String>) -> Self {
+        self.prompt_cache_retention = retention;
         self
     }
 
@@ -141,7 +159,11 @@ impl ChatProvider for OpenAiResponsesProvider {
             if request.model.trim().is_empty() {
                 return Err(ProviderError::Protocol("模型标识不能为空".to_owned()));
             }
-            let wire_request = ResponsesRequest::from_chat_request(&request)?;
+            let wire_request = ResponsesRequest::from_chat_request(
+                &request,
+                self.config.native_web_search,
+                self.config.prompt_cache_retention.as_deref(),
+            )?;
             let body = request_body(&wire_request)?;
             let headers = vec![
                 (
@@ -184,6 +206,8 @@ impl ProviderFactory for OpenAiResponsesFactory {
         let responses_config = OpenAiResponsesConfig {
             base_url: config.base_url.clone(),
             api_key: config.api_key.expose_secret().to_owned(),
+            native_web_search: config.native_web_search,
+            prompt_cache_retention: config.prompt_cache_retention.clone(),
         };
         Ok(Arc::new(OpenAiResponsesProvider::new(responses_config)?))
     }

@@ -350,6 +350,19 @@ pub struct CronTickReport {
     pub has_more_due: bool,
 }
 
+/// 立即执行一次定时任务的结果。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CronRunNowOutcome {
+    /// 执行状态。
+    pub status: CronRunStatus,
+    /// 关联 turn 标识。
+    pub turn_id: Option<String>,
+    /// 关联 run 标识。
+    pub run_id: Option<String>,
+    /// 失败原因。
+    pub error: Option<String>,
+}
+
 impl CronTickReport {
     /// 按运行终态累计统计。
     pub(crate) fn record(&mut self, status: CronRunStatus) {

@@ -153,6 +153,7 @@ async fn single_connection_streams_turn_and_answers_approval() {
         .call(
             methods::TURN_SUBMIT,
             &TurnStartParams {
+                attachments: Vec::new(),
                 session_id: session_id.clone(),
                 client_id: CLIENT_ID.to_owned(),
                 lease_epoch,
@@ -229,6 +230,7 @@ async fn single_connection_cancels_submitted_turn() {
         .call(
             methods::TURN_SUBMIT,
             &TurnStartParams {
+                attachments: Vec::new(),
                 session_id: session_id.clone(),
                 client_id: CLIENT_ID.to_owned(),
                 lease_epoch,

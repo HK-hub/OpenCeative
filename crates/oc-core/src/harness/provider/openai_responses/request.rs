@@ -3,15 +3,22 @@
 use serde_json::{Value, json};
 
 use crate::harness::provider::{
-    ChatRequest, ChatRole, ProviderError, ReasoningBlock, ReasoningKind, StructuredOutputSpec,
+    ChatContentPart, ChatMessage, ChatRequest, ChatRole, ImageDetail, ProviderError,
+    ReasoningBlock, ReasoningKind, StructuredOutputSpec,
 };
 
 use super::ITEM_TYPE_FUNCTION_CALL;
 
 const ITEM_TYPE_REASONING: &str = "reasoning";
 const SUMMARY_TEXT_TYPE: &str = "summary_text";
+const INPUT_TEXT_TYPE: &str = "input_text";
+const INPUT_IMAGE_TYPE: &str = "input_image";
+const INPUT_FILE_TYPE: &str = "input_file";
+const OUTPUT_TEXT_TYPE: &str = "output_text";
 const INCLUDE_REASONING_CIPHERTEXT: &str = "reasoning.encrypted_content";
 const JSON_SCHEMA_TYPE: &str = "json_schema";
+const WEB_SEARCH_TOOL_TYPE: &str = "web_search";
+const INCLUDE_WEB_SEARCH_RESULTS: &str = "web_search_call.results";
 
 #[derive(Debug, serde::Serialize)]
 pub(super) struct ResponsesRequest {
@@ -25,6 +32,8 @@ pub(super) struct ResponsesRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     prompt_cache_key: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    prompt_cache_retention: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     max_output_tokens: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     text: Option<ResponsesText>,
@@ -32,19 +41,21 @@ pub(super) struct ResponsesRequest {
 }
 
 impl ResponsesRequest {
-    pub(super) fn from_chat_request(request: &ChatRequest) -> Result<Self, ProviderError> {
+    pub(super) fn from_chat_request(
+        request: &ChatRequest,
+        native_web_search: bool,
+        cache_retention: Option<&str>,
+    ) -> Result<Self, ProviderError> {
         let mut instructions = Vec::new();
         let mut input = Vec::new();
         for message in &request.messages {
             match message.role {
                 ChatRole::System => {
-                    if let Some(content) = &message.content {
-                        instructions.push(content.clone());
-                    }
+                    instructions.push(message.text_lossy());
                 }
                 ChatRole::User => input.push(json!({
                     "role": "user",
-                    "content": [{"type": "input_text", "text": message.content.clone().unwrap_or_default()}],
+                    "content": responses_user_content(message)?,
                 })),
                 ChatRole::Assistant => {
                     push_assistant_input(message, &mut input);
@@ -52,11 +63,18 @@ impl ResponsesRequest {
                 ChatRole::Tool => input.push(json!({
                     "type": "function_call_output",
                     "call_id": message.tool_call_id.clone().unwrap_or_default(),
-                    "output": message.content.clone().unwrap_or_default(),
+                    "output": message.text_lossy(),
                 })),
             }
         }
-        let tools = request.tools.iter().map(tool_to_value).collect();
+        let mut tools: Vec<Value> = request.tools.iter().map(tool_to_value).collect();
+        if native_web_search {
+            tools.push(json!({"type": WEB_SEARCH_TOOL_TYPE}));
+        }
+        let mut include = vec![INCLUDE_REASONING_CIPHERTEXT];
+        if native_web_search {
+            include.push(INCLUDE_WEB_SEARCH_RESULTS);
+        }
         let text = match &request.structured_output {
             Some(spec) => {
                 spec.validate()?;
@@ -74,23 +92,70 @@ impl ResponsesRequest {
                 .prompt_cache
                 .as_ref()
                 .and_then(|plan| plan.key.clone()),
+            prompt_cache_retention: request
+                .prompt_cache
+                .as_ref()
+                .and(cache_retention)
+                .map(str::to_owned),
             max_output_tokens: request.max_output_tokens,
             text,
-            include: vec![INCLUDE_REASONING_CIPHERTEXT],
+            include,
         })
     }
 }
 
-fn push_assistant_input(message: &crate::harness::provider::ChatMessage, input: &mut Vec<Value>) {
+fn responses_user_content(message: &ChatMessage) -> Result<Vec<Value>, ProviderError> {
+    let mut content = Vec::with_capacity(message.content.len());
+    for part in &message.content {
+        match part {
+            ChatContentPart::Text { text } => {
+                content.push(json!({"type": INPUT_TEXT_TYPE, "text": text}));
+            }
+            ChatContentPart::Image { url, detail } => {
+                let mut block = serde_json::Map::new();
+                block.insert("type".to_owned(), json!(INPUT_IMAGE_TYPE));
+                block.insert("image_url".to_owned(), json!(url));
+                if let Some(detail) = detail {
+                    block.insert("detail".to_owned(), json!(image_detail_label(*detail)));
+                }
+                content.push(Value::Object(block));
+            }
+            ChatContentPart::File {
+                name,
+                mime_type,
+                data_base64,
+            } => {
+                content.push(json!({
+                    "type": INPUT_FILE_TYPE,
+                    "filename": name.clone().unwrap_or_else(|| "attachment".to_owned()),
+                    "file_data": format!("data:{mime_type};base64,{data_base64}"),
+                }));
+            }
+        }
+    }
+    if content.is_empty() {
+        content.push(json!({"type": INPUT_TEXT_TYPE, "text": ""}));
+    }
+    Ok(content)
+}
+
+fn image_detail_label(detail: ImageDetail) -> &'static str {
+    match detail {
+        ImageDetail::Auto => "auto",
+        ImageDetail::Low => "low",
+        ImageDetail::High => "high",
+    }
+}
+
+fn push_assistant_input(message: &ChatMessage, input: &mut Vec<Value>) {
     for block in &message.reasoning {
         input.push(reasoning_item(block));
     }
-    if let Some(content) = &message.content
-        && !content.is_empty()
-    {
+    let text = message.text_lossy();
+    if !text.is_empty() && !message.has_image() && !message.has_file() {
         input.push(json!({
             "role": "assistant",
-            "content": [{"type": "output_text", "text": content}],
+            "content": [{"type": OUTPUT_TEXT_TYPE, "text": text}],
         }));
     }
     for call in &message.tool_calls {

@@ -11,6 +11,7 @@ use oc_protocol::{Compaction, MessageNode, MessageRole, ToolCallSpec};
 
 fn message(id: &str, role: MessageRole, content: &str) -> MessageNode {
     MessageNode {
+        attachments: Vec::new(),
         id: id.to_owned(),
         session_id: "session".to_owned(),
         parent_id: None,
@@ -68,18 +69,16 @@ fn assembler_orders_fragments_and_projects_compaction() {
         DefaultContextAssembler::builtin(estimator).with_provider(Arc::new(SuffixFragment));
     let projection = assembler.assemble(&request);
     assert_eq!(projection.messages.len(), 4);
-    assert!(matches!(
-        &projection.messages[0],
-        ChatMessage { content: Some(content), .. } if content == "系统"
-    ));
+    assert_eq!(projection.messages[0].role, ChatRole::System);
+    assert_eq!(projection.messages[0].text().as_deref(), Some("系统"));
     assert!(
         projection.messages[1]
-            .content
+            .text()
             .as_deref()
             .is_some_and(|content| content.contains("旧摘要"))
     );
-    assert_eq!(projection.messages[2].content.as_deref(), Some("新问题"));
-    assert_eq!(projection.messages[3].content.as_deref(), Some("尾片段"));
+    assert_eq!(projection.messages[2].text().as_deref(), Some("新问题"));
+    assert_eq!(projection.messages[3].text().as_deref(), Some("尾片段"));
     assert!(projection.estimated_tokens > 0);
     assert_eq!(projection.estimated_tokens, assembler.estimate(&request));
 }
@@ -115,10 +114,10 @@ fn conversation_projection_defers_injected_notice_until_after_tool_results() {
     assert_eq!(projected.len(), 3);
     assert_eq!(projected[0].role, ChatRole::Assistant);
     assert_eq!(projected[1].role, ChatRole::Tool);
-    assert_eq!(projected[1].content.as_deref(), Some("工具结果"));
+    assert_eq!(projected[1].text().as_deref(), Some("工具结果"));
     assert_eq!(projected[2].role, ChatRole::User);
     assert_eq!(
-        projected[2].content.as_deref(),
+        projected[2].text().as_deref(),
         Some("[harness] 后台任务完成通知")
     );
 }

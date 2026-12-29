@@ -17,6 +17,7 @@ mod config;
 mod constants;
 mod error;
 mod naming;
+mod server_requests;
 mod settings;
 mod tool;
 
@@ -28,7 +29,9 @@ pub use client::{
     McpSessionOptions, McpToolCallResult, McpToolDescriptor, McpToolSyncHandle, McpToolSyncService,
     RmcpSession, RmcpSessionFactory, register_mcp_tools,
 };
-pub use config::{McpHandshakeMode, McpServerConfig, McpTransportConfig};
+pub use config::{
+    McpClientCapabilities, McpHandshakeMode, McpOAuthConfig, McpServerConfig, McpTransportConfig,
+};
 pub use constants::{
     DEFAULT_CREDENTIAL_HEADER, DEFAULT_CREDENTIAL_PREFIX, DEFAULT_MCP_MAX_LIST_PAGES,
     DEFAULT_MCP_REQUEST_TIMEOUT_MS, DEFAULT_MCP_RESOURCE_MAX_BYTES, LEGACY_PROTOCOL_VERSION,
@@ -37,6 +40,11 @@ pub use constants::{
 };
 pub use error::McpError;
 pub use naming::mcp_tool_name;
+pub use server_requests::{
+    DenyMcpServerRequestHandler, McpElicitationAction, McpElicitationRequest,
+    McpElicitationResponse, McpSamplingMessage, McpSamplingRequest, McpSamplingResponse,
+    McpServerRequestFuture, McpServerRequestHandler, ProviderMcpServerRequestHandler,
+};
 pub use settings::McpSettings;
 pub use tool::McpToolAdapter;
 

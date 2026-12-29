@@ -110,4 +110,7 @@ pub enum HarnessSettingsError {
     /// 权限模式或规则配置无效。
     #[error("权限配置无效：{0}")]
     Permission(#[from] PermissionSettingsError),
+    /// 命令 Hook 配置无效。
+    #[error("Hook 配置无效：{0}")]
+    Hooks(String),
 }

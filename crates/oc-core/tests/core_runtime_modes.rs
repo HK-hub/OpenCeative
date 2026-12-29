@@ -107,7 +107,7 @@ async fn mode_and_profile_drive_prompt_tools_and_scoped_model() {
         .messages
         .iter()
         .filter(|message| message.role == oc_core::harness::ChatRole::System)
-        .filter_map(|message| message.content.as_deref())
+        .filter_map(|message| message.text())
         .collect::<Vec<_>>()
         .join("\n");
     assert!(system_text.contains("设计助手"), "应使用 design 模板");

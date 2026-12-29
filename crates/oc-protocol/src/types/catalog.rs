@@ -2,6 +2,7 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// Prompt 模板目录条目。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -103,4 +104,61 @@ pub struct MemoryDeleteParams {
 pub struct MemoryDeleteResult {
     /// 是否实际删除。
     pub deleted: bool,
+}
+
+/// Skill 目录条目。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SkillDescriptor {
+    /// 技能名。
+    pub name: String,
+    /// 一句话描述。
+    pub description: String,
+    /// 来源作用域（builtin/user/project）。
+    pub scope: String,
+    /// `allowed-tools` 白名单。
+    pub allowed_tools: Vec<String>,
+    /// frontmatter 自定义元数据。
+    pub metadata: BTreeMap<String, String>,
+    /// 许可证声明。
+    pub license: Option<String>,
+    /// 兼容性声明。
+    pub compatibility: Option<String>,
+    /// 来源目录或 `builtin:<name>` 标识。
+    pub provenance: String,
+}
+
+/// `skill.list` 请求参数。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SkillListParams {
+    /// 已注册项目标识。
+    pub project_id: String,
+}
+
+/// `skill.list` 返回结果。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SkillListResult {
+    /// 可见技能列表。
+    pub skills: Vec<SkillDescriptor>,
+}
+
+/// `skill.load` 请求参数。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SkillLoadParams {
+    /// 已注册项目标识。
+    pub project_id: String,
+    /// 技能名。
+    pub name: String,
+}
+
+/// `skill.load` 返回结果。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SkillLoadResult {
+    /// 技能元数据。
+    pub skill: SkillDescriptor,
+    /// 正文。
+    pub body: String,
+    /// `references/` 资源列表。
+    pub references: Vec<String>,
+    /// `scripts/` 资源列表。
+    pub scripts: Vec<String>,
 }

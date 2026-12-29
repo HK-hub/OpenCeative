@@ -7,6 +7,7 @@ use crate::harness::approval::ApprovalGateway;
 use crate::harness::clock::{Clock, IdGenerator};
 use crate::harness::execution::ExecutionEnvironmentResolver;
 use crate::harness::hooks::HookRegistry;
+use crate::harness::policy::PermissionRuleWriter;
 use crate::harness::policy::PolicyEvaluator;
 use crate::harness::settings::SettingsProvider;
 use crate::harness::telemetry::TelemetrySink;
@@ -24,6 +25,8 @@ pub struct ToolExecutorDeps {
     pub policy: Arc<dyn PolicyEvaluator>,
     /// 审批网关。
     pub approvals: Arc<dyn ApprovalGateway>,
+    /// 审批记忆规则写入端口。
+    pub permission_rules: Arc<dyn PermissionRuleWriter>,
     /// 执行环境解析器。
     pub executions: Arc<ExecutionEnvironmentResolver>,
     /// Schema 校验器。

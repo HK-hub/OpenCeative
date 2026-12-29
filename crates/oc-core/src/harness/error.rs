@@ -91,6 +91,9 @@ pub enum HarnessError {
     /// 会话引用了未注册的 Agent Profile。
     #[error("不支持的 Agent Profile：{0}")]
     InvalidAgentProfile(String),
+    /// 消息附件无效（字段、来源或大小约束失败）。
+    #[error("消息附件无效：{0}")]
+    InvalidAttachment(String),
     /// 模型尝试调用当前模式/画像白名单外的工具。
     #[error("工具 {tool} 不在当前模式或 Agent 白名单内")]
     ToolNotAllowed {
@@ -151,6 +154,7 @@ impl HarnessError {
             Self::HookBlocked { .. } => "hook_blocked",
             Self::InvalidMode(_) => "invalid_mode",
             Self::InvalidAgentProfile(_) => "invalid_agent_profile",
+            Self::InvalidAttachment(_) => "invalid_attachment",
             Self::ToolNotAllowed { .. } => "tool_not_allowed",
             Self::Internal(_) => "internal_error",
         }

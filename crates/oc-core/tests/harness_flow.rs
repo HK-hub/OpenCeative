@@ -53,7 +53,7 @@ async fn driver_runs_read_tool_loop_and_persists_messages_and_events() {
     );
     assert!(requests[1].messages.iter().any(|message| {
         message.tool_call_id.as_deref() == Some("call_1")
-            && message.content.as_deref() == Some("你好，世界")
+            && message.text().as_deref() == Some("你好，世界")
     }));
 
     let messages = repositories
@@ -123,7 +123,7 @@ async fn driver_records_denied_write_without_touching_filesystem() {
     assert!(requests[1].messages.iter().any(|message| {
         message.role == oc_core::harness::provider::ChatRole::Tool
             && message
-                .content
+                .text()
                 .as_deref()
                 .is_some_and(|content| content.contains("拒绝"))
     }));

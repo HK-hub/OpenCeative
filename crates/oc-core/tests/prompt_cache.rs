@@ -35,6 +35,7 @@ async fn start_turn(service: &CoreService, session_id: &str, lease_epoch: u64) -
                 RequestId::Integer(2),
                 methods::TURN_START,
                 &TurnStartParams {
+                    attachments: Vec::new(),
                     session_id: session_id.to_owned(),
                     client_id: "client-a".to_owned(),
                     lease_epoch,

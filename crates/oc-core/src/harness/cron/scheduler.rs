@@ -14,9 +14,10 @@ use super::error::CronError;
 use super::ports::{CronFuture, CronScheduler};
 use super::runtime::CronRuntime;
 use super::types::{
-    CronCreateRequest, CronDraft, CronOutcome, CronRunFinish, CronRunStart, CronRunStatus,
-    CronSchedule, CronScheduleTransition, CronStatus, CronTickReport, DEFAULT_CRON_NAME,
-    DEFAULT_CRON_NAME_CHARS, LATE_AFTER_MS, MAX_CRON_NAME_CHARS, MAX_CRON_PROMPT_CHARS,
+    CronCreateRequest, CronDraft, CronOutcome, CronRunFinish, CronRunNowOutcome, CronRunStart,
+    CronRunStatus, CronSchedule, CronScheduleTransition, CronStatus, CronTickReport,
+    DEFAULT_CRON_NAME, DEFAULT_CRON_NAME_CHARS, LATE_AFTER_MS, MAX_CRON_NAME_CHARS,
+    MAX_CRON_PROMPT_CHARS,
 };
 
 const MS_PER_DAY: u64 = 86_400_000;
@@ -207,6 +208,31 @@ impl CronScheduler for DefaultCronScheduler {
                 .cron
                 .delete_schedule(&session_id, &schedule_id)
                 .await?)
+        })
+    }
+
+    fn run_now(
+        &self,
+        session_id: &str,
+        schedule_id: &str,
+    ) -> CronFuture<'_, Result<CronRunNowOutcome, CronError>> {
+        let session_id = session_id.to_owned();
+        let schedule_id = schedule_id.to_owned();
+        Box::pin(async move {
+            if !self.settings.snapshot().cron.enabled {
+                return Err(CronError::Disabled);
+            }
+            let schedules = self
+                .runtime
+                .repositories
+                .cron
+                .list_schedules(&session_id)
+                .await?;
+            let schedule = schedules
+                .into_iter()
+                .find(|schedule| schedule.id == schedule_id)
+                .ok_or_else(|| CronError::NotFound(schedule_id.clone()))?;
+            self.execute_now(schedule).await
         })
     }
 

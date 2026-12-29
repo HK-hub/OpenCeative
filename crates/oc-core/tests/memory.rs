@@ -236,7 +236,7 @@ async fn driver_injects_recalled_memory_into_model_messages() {
     assert!(
         messages
             .iter()
-            .any(|message| message.content.as_deref().is_some_and(|content| {
+            .any(|message| message.text().as_deref().is_some_and(|content| {
                 content.contains("长期记忆") && content.contains("SeaORM")
             })),
         "命中的记忆必须注入模型上下文"
@@ -254,7 +254,7 @@ async fn driver_injects_recalled_memory_into_model_messages() {
     assert!(
         !messages.iter().any(|message| {
             message
-                .content
+                .text()
                 .as_deref()
                 .is_some_and(|content| content.contains("长期记忆"))
         }),
@@ -273,7 +273,7 @@ async fn memory_config_seeds_are_queryable() {
         })
         .await
         .expect("查询记忆配置");
-    assert_eq!(definitions.len(), 6, "应包含 6 条记忆配置种子");
+    assert_eq!(definitions.len(), 15, "应包含 15 条记忆配置种子");
     assert!(
         definitions
             .iter()

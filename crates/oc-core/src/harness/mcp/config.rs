@@ -15,6 +15,49 @@ fn default_request_timeout_ms() -> u64 {
     DEFAULT_MCP_REQUEST_TIMEOUT_MS
 }
 
+fn default_tasks_capability() -> bool {
+    true
+}
+
+/// 客户端向 MCP 服务器声明的可选能力。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct McpClientCapabilities {
+    /// 是否声明并允许服务端 Sampling 请求（默认关闭）。
+    pub sampling: bool,
+    /// 是否声明并允许服务端 Elicitation 请求（默认关闭）。
+    pub elicitation: bool,
+    /// 是否声明 SEP-2663 Tasks 扩展（默认开启）。
+    #[serde(default = "default_tasks_capability")]
+    pub tasks: bool,
+}
+
+impl Default for McpClientCapabilities {
+    fn default() -> Self {
+        Self {
+            sampling: false,
+            elicitation: false,
+            tasks: default_tasks_capability(),
+        }
+    }
+}
+
+/// Streamable HTTP 的 OAuth 客户端凭据配置（SEP-1046）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct McpOAuthConfig {
+    /// 预注册客户端 ID。
+    pub client_id: String,
+    /// 客户端密钥的凭据引用（禁止明文）。
+    pub client_secret_ref: String,
+    /// 请求的 scope 列表。
+    #[serde(default)]
+    pub scopes: Vec<String>,
+    /// 可选的 RFC 8707 resource 指示符。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resource: Option<String>,
+}
+
 /// MCP 握手/协议选择模式。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
@@ -62,6 +105,9 @@ pub enum McpTransportConfig {
         /// 凭据前缀（默认 `Bearer `）。
         #[serde(default, skip_serializing_if = "Option::is_none")]
         credential_prefix: Option<String>,
+        /// 可选的 OAuth 客户端凭据配置；存在时由 rmcp 管理令牌获取与刷新。
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        oauth: Option<McpOAuthConfig>,
     },
 }
 
@@ -82,6 +128,9 @@ pub struct McpServerConfig {
     /// 单次请求与握手超时毫秒数。
     #[serde(default = "default_request_timeout_ms")]
     pub request_timeout_ms: u64,
+    /// 客户端能力声明；默认仅启用 Tasks，Sampling/Elicitation 需显式 opt-in。
+    #[serde(default)]
+    pub client_capabilities: McpClientCapabilities,
 }
 
 impl McpServerConfig {
@@ -101,12 +150,14 @@ impl McpServerConfig {
                 credential_ref,
                 credential_header,
                 credential_prefix,
+                oauth,
             } => validate_http(
                 url,
                 headers,
                 credential_ref.as_deref(),
                 credential_header.as_deref(),
                 credential_prefix.as_deref(),
+                oauth.as_ref(),
             ),
         }
     }
@@ -142,6 +193,7 @@ fn validate_http(
     credential_ref: Option<&str>,
     credential_header: Option<&str>,
     credential_prefix: Option<&str>,
+    oauth: Option<&McpOAuthConfig>,
 ) -> Result<(), McpError> {
     if !(url.starts_with("http://") || url.starts_with("https://")) {
         return Err(McpError::InvalidConfig(format!(
@@ -169,6 +221,27 @@ fn validate_http(
         return Err(McpError::InvalidConfig(
             "MCP credential_prefix 不能包含换行".to_owned(),
         ));
+    }
+    if let Some(oauth) = oauth {
+        if oauth.client_id.trim().is_empty() || oauth.client_id.contains(['\r', '\n']) {
+            return Err(McpError::InvalidConfig(
+                "MCP OAuth client_id 不能为空或包含换行".to_owned(),
+            ));
+        }
+        if oauth.client_secret_ref.trim().is_empty() {
+            return Err(McpError::InvalidConfig(
+                "MCP OAuth client_secret_ref 不能为空".to_owned(),
+            ));
+        }
+        if oauth
+            .scopes
+            .iter()
+            .any(|scope| scope.trim().is_empty() || scope.contains(['\r', '\n']))
+        {
+            return Err(McpError::InvalidConfig(
+                "MCP OAuth scope 不能为空或包含换行".to_owned(),
+            ));
+        }
     }
     Ok(())
 }

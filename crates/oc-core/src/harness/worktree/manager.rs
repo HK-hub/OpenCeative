@@ -12,12 +12,13 @@ use crate::harness::tasks::{TaskBindOutcome, TaskBindWorktreeRequest, TaskStatus
 use super::error::WorktreeError;
 use super::name::validate_worktree_name;
 use super::ports::{
-    GitWorktreeChangesRequest, GitWorktreeCreate, GitWorktreeRemove, WorktreeFuture, WorktreeGit,
-    WorktreeManager,
+    GitWorktreeChangesRequest, GitWorktreeCreate, GitWorktreeMerge, GitWorktreeRemove,
+    WorktreeFuture, WorktreeGit, WorktreeManager, WorktreePullRequest, WorktreePullRequestProvider,
 };
 use super::types::{
-    CreateWorktreeRequest, KeepWorktreeRequest, RemoveWorktreeRequest, WorktreeRecord,
-    WorktreeSaveOutcome, WorktreeStatus,
+    CleanupWorktreesOutcome, CleanupWorktreesRequest, CreateWorktreePrRequest,
+    CreateWorktreeRequest, KeepWorktreeRequest, MergeWorktreeOutcome, MergeWorktreeRequest,
+    RemoveWorktreeRequest, WorktreePrOutcome, WorktreeRecord, WorktreeSaveOutcome, WorktreeStatus,
 };
 
 /// 仓库根下存放 worktree 的状态目录名。
@@ -34,6 +35,7 @@ pub struct DefaultWorktreeManager {
     worktrees: Arc<dyn WorktreeRepository>,
     tasks: Arc<dyn TaskRepository>,
     git: Arc<dyn WorktreeGit>,
+    pr: Arc<dyn WorktreePullRequestProvider>,
     clock: Arc<dyn Clock>,
 }
 
@@ -43,12 +45,14 @@ impl DefaultWorktreeManager {
         worktrees: Arc<dyn WorktreeRepository>,
         tasks: Arc<dyn TaskRepository>,
         git: Arc<dyn WorktreeGit>,
+        pr: Arc<dyn WorktreePullRequestProvider>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
             worktrees,
             tasks,
             git,
+            pr,
             clock,
         }
     }
@@ -324,6 +328,100 @@ impl WorktreeManager for DefaultWorktreeManager {
         Box::pin(async move {
             let (_, repo_root_text) = self.discover_repo_root(&cwd).await?;
             Ok(self.worktrees.list(&repo_root_text).await?)
+        })
+    }
+
+    fn merge(
+        &self,
+        request: MergeWorktreeRequest,
+    ) -> WorktreeFuture<'_, Result<MergeWorktreeOutcome, WorktreeError>> {
+        Box::pin(async move {
+            validate_worktree_name(&request.name)?;
+            let (repo_root, repo_root_text) = self.discover_repo_root(&request.cwd).await?;
+            let record = self
+                .worktrees
+                .get(&repo_root_text, &request.name)
+                .await?
+                .ok_or_else(|| WorktreeError::NotFound(request.name.clone()))?;
+            if !record.status.is_usable() {
+                return Err(WorktreeError::AlreadyRemoved(request.name));
+            }
+            let outcome = self
+                .git
+                .merge_into_current(GitWorktreeMerge {
+                    repo_root,
+                    branch: record.branch.clone(),
+                })
+                .await?;
+            Ok(MergeWorktreeOutcome {
+                record,
+                merged: outcome.merged,
+                commit: outcome.commit,
+            })
+        })
+    }
+
+    fn create_pr(
+        &self,
+        request: CreateWorktreePrRequest,
+    ) -> WorktreeFuture<'_, Result<WorktreePrOutcome, WorktreeError>> {
+        Box::pin(async move {
+            validate_worktree_name(&request.name)?;
+            if request.title.trim().is_empty() {
+                return Err(WorktreeError::Git("PR 标题不能为空".to_owned()));
+            }
+            let (repo_root, repo_root_text) = self.discover_repo_root(&request.cwd).await?;
+            let record = self
+                .worktrees
+                .get(&repo_root_text, &request.name)
+                .await?
+                .ok_or_else(|| WorktreeError::NotFound(request.name.clone()))?;
+            if !record.status.is_usable() {
+                return Err(WorktreeError::AlreadyRemoved(request.name));
+            }
+            let base_branch = request.base_branch.unwrap_or_else(|| "main".to_owned());
+            let url = self
+                .pr
+                .create(WorktreePullRequest {
+                    repo_root,
+                    branch: record.branch.clone(),
+                    base_branch,
+                    title: request.title,
+                    body: request.body,
+                })
+                .await?;
+            Ok(WorktreePrOutcome { record, url })
+        })
+    }
+
+    fn cleanup(
+        &self,
+        request: CleanupWorktreesRequest,
+    ) -> WorktreeFuture<'_, Result<CleanupWorktreesOutcome, WorktreeError>> {
+        Box::pin(async move {
+            let (repo_root, repo_root_text) = self.discover_repo_root(&request.cwd).await?;
+            let records = self.worktrees.list(&repo_root_text).await?;
+            let mut outcome = CleanupWorktreesOutcome::default();
+            for record in records {
+                if record.status != WorktreeStatus::Active {
+                    if record.status.is_usable() {
+                        outcome.skipped.push(record.name);
+                    }
+                    continue;
+                }
+                if self.ensure_removable(&record, false).await.is_err() {
+                    outcome.skipped.push(record.name);
+                    continue;
+                }
+                match self.apply_removal(repo_root.clone(), &record).await {
+                    Ok(_) => outcome.removed.push(record.name),
+                    Err(error) => {
+                        tracing::warn!(error = %error, name = %record.name, "清理 worktree 失败");
+                        outcome.skipped.push(record.name);
+                    }
+                }
+            }
+            Ok(outcome)
         })
     }
 }

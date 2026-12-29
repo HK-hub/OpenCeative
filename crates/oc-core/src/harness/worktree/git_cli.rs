@@ -9,8 +9,8 @@ use tokio::process::Command;
 
 use super::error::WorktreeError;
 use super::ports::{
-    GitWorktreeChangesRequest, GitWorktreeCreate, GitWorktreeCreated, GitWorktreeRemove,
-    WorktreeChanges, WorktreeFuture, WorktreeGit,
+    GitWorktreeChangesRequest, GitWorktreeCreate, GitWorktreeCreated, GitWorktreeMerge,
+    GitWorktreeMergeOutcome, GitWorktreeRemove, WorktreeChanges, WorktreeFuture, WorktreeGit,
 };
 
 const GIT_PROGRAM: &str = "git";
@@ -125,6 +125,54 @@ impl WorktreeGit for GitCliWorktree {
                 .parse::<u32>()
                 .map_err(|_| WorktreeError::Git(format!("无法解析 worktree 提交计数：{count}")))?;
             Ok(WorktreeChanges { files, commits })
+        })
+    }
+
+    fn merge_into_current(
+        &self,
+        request: GitWorktreeMerge,
+    ) -> WorktreeFuture<'_, Result<GitWorktreeMergeOutcome, WorktreeError>> {
+        Box::pin(async move {
+            let range = format!("HEAD..{}", request.branch);
+            let ahead = run_git(
+                &request.repo_root,
+                vec![text("rev-list"), text("--count"), text(&range)],
+            )
+            .await?;
+            let ahead = ahead
+                .trim()
+                .parse::<u32>()
+                .map_err(|_| WorktreeError::Git(format!("无法解析待合并提交数：{ahead}")))?;
+            if ahead == 0 {
+                let commit = run_git(&request.repo_root, vec![text("rev-parse"), text("HEAD")])
+                    .await
+                    .ok();
+                return Ok(GitWorktreeMergeOutcome {
+                    merged: false,
+                    commit,
+                });
+            }
+            let merge_result = run_git(
+                &request.repo_root,
+                vec![
+                    text("merge"),
+                    text("--no-ff"),
+                    text("--no-edit"),
+                    text(&request.branch),
+                ],
+            )
+            .await;
+            if let Err(error) = merge_result {
+                let _ = run_git(&request.repo_root, vec![text("merge"), text("--abort")]).await;
+                return Err(error);
+            }
+            let commit = run_git(&request.repo_root, vec![text("rev-parse"), text("HEAD")])
+                .await
+                .ok();
+            Ok(GitWorktreeMergeOutcome {
+                merged: true,
+                commit,
+            })
         })
     }
 }

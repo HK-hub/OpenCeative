@@ -3,8 +3,8 @@
 use serde_json::Value;
 
 use crate::harness::provider::{
-    ChatMessage, ChatRequest, ChatRole, ProviderError, ProviderToolCall, StructuredOutputSpec,
-    ToolDefinition,
+    ChatContentPart, ChatMessage, ChatRequest, ChatRole, ImageDetail, ProviderError,
+    ProviderToolCall, StructuredOutputSpec, ToolDefinition,
 };
 
 const OPENAI_FUNCTION_TYPE: &str = "function";
@@ -23,12 +23,17 @@ pub(super) struct OpenAiChatRequest {
     prompt_cache_key: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     max_completion_tokens: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    web_search_options: Option<Value>,
     stream_options: OpenAiStreamOptions,
     stream: bool,
 }
 
 impl OpenAiChatRequest {
-    pub(super) fn from_chat_request(request: &ChatRequest) -> Result<Self, ProviderError> {
+    pub(super) fn from_chat_request(
+        request: &ChatRequest,
+        native_web_search: bool,
+    ) -> Result<Self, ProviderError> {
         let response_format = match &request.structured_output {
             Some(spec) => {
                 spec.validate()?;
@@ -42,7 +47,7 @@ impl OpenAiChatRequest {
                 .messages
                 .iter()
                 .map(OpenAiMessage::from_chat_message)
-                .collect(),
+                .collect::<Result<Vec<_>, _>>()?,
             tools: request
                 .tools
                 .iter()
@@ -54,6 +59,7 @@ impl OpenAiChatRequest {
                 .as_ref()
                 .and_then(|plan| plan.key.clone()),
             max_completion_tokens: request.max_output_tokens,
+            web_search_options: native_web_search.then(|| serde_json::json!({})),
             stream_options: OpenAiStreamOptions {
                 include_usage: INCLUDE_USAGE,
             },
@@ -101,7 +107,7 @@ struct OpenAiJsonSchema {
 struct OpenAiMessage {
     role: ChatRole,
     #[serde(skip_serializing_if = "Option::is_none")]
-    content: Option<String>,
+    content: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     reasoning_content: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -111,10 +117,11 @@ struct OpenAiMessage {
 }
 
 impl OpenAiMessage {
-    fn from_chat_message(message: &ChatMessage) -> Self {
-        Self {
+    fn from_chat_message(message: &ChatMessage) -> Result<Self, ProviderError> {
+        let content = openai_content(message)?;
+        Ok(Self {
             role: message.role,
-            content: message.content.clone(),
+            content,
             reasoning_content: message.reasoning_text(),
             tool_calls: message
                 .tool_calls
@@ -122,7 +129,62 @@ impl OpenAiMessage {
                 .map(OpenAiToolCall::from_call)
                 .collect(),
             tool_call_id: message.tool_call_id.clone(),
+        })
+    }
+}
+
+fn openai_content(message: &ChatMessage) -> Result<Option<Value>, ProviderError> {
+    if message.content.is_empty() {
+        return Ok(None);
+    }
+    let text_only = message
+        .content
+        .iter()
+        .all(|part| matches!(part, ChatContentPart::Text { .. }));
+    if text_only {
+        return Ok(Some(Value::String(message.text_lossy())));
+    }
+    if message.role != ChatRole::User {
+        return Err(ProviderError::InvalidRequest(
+            "OpenAI Chat 仅用户消息支持多模态内容块".to_owned(),
+        ));
+    }
+    let mut parts = Vec::with_capacity(message.content.len());
+    for part in &message.content {
+        match part {
+            ChatContentPart::Text { text } => {
+                parts.push(serde_json::json!({"type": "text", "text": text}));
+            }
+            ChatContentPart::Image { url, detail } => {
+                let mut image = serde_json::Map::new();
+                image.insert("url".to_owned(), Value::String(url.clone()));
+                if let Some(detail) = detail {
+                    image.insert(
+                        "detail".to_owned(),
+                        Value::String(image_detail_label(*detail).to_owned()),
+                    );
+                }
+                parts.push(serde_json::json!({
+                    "type": "image_url",
+                    "image_url": Value::Object(image),
+                }));
+            }
+            ChatContentPart::File { .. } => {
+                return Err(ProviderError::InvalidRequest(
+                    "OpenAI Chat 协议不支持内联文件块，请改用 openai_responses 或 anthropic_messages"
+                        .to_owned(),
+                ));
+            }
         }
+    }
+    Ok(Some(Value::Array(parts)))
+}
+
+fn image_detail_label(detail: ImageDetail) -> &'static str {
+    match detail {
+        ImageDetail::Auto => "auto",
+        ImageDetail::Low => "low",
+        ImageDetail::High => "high",
     }
 }
 

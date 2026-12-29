@@ -107,3 +107,18 @@
 
 - **已落地**：`read_file` 行范围/行号；`grep` output_mode/multiline/type/head_limit；`edit_file` 多编辑 + 原子写；压缩结构化摘要、工具结果清理、`harness.compaction_model`、Pre/PostCompact Hook；`prompt.list`/`prompt.preview` 与 `memory.list`/`memory.delete` RPC；子代理 `fork_context` 与 Profile `model`/`max_model_calls`；错误恢复多模型 fallback 链；`task_delete` 与 `task_list.status`（工具 + `task.list`/`task.delete` RPC）；后台 `wait_terminal` + `background_wait`（配置 137、工具 49）。
 - **仍未落地**：Provider 多模态/动态模型目录/provider-native search；Memory 语义/向量检索与自动提炼；Team worker 重启恢复/ReviewGate；Worktree merge/PR 与子代理 worktree 隔离；MCP OAuth/sampling/elicitation/Tasks/ACP；命令 Hook 配置化与审批永久规则。详见 `docs/research/20261229-harness-p1-upgrade.md`。
+
+## 9. P2 实施记录（2026-12-29）
+
+- **已落地（ADR-0025，配置种子 151、内置工具 52、`PROTOCOL_VERSION=0.1.0`）**：
+  - **事件流**：`event.delta` 瞬时通知（`TransientEvent` 文本/reasoning/工具参数增量），`TransientEventBus` 仅广播不落库；IPC `event.subscribe` 同时消费 DB 游标与瞬时总线，慢消费者失步提示重同步；模型步改为直接消费 `ProviderStream`。
+  - **Provider**：`ChatMessage` 升级多模态 `ChatContentPart`（文本/图片/文件），OpenAI Chat/Responses/Anthropic 协议映射与附件持久化（`messages.attachments_json`）；配置化原生 Web Search（`provider.native_web_search`）、Responses `prompt_cache_retention`；`provider.model_catalog` 配置覆盖 + `model.list` 可选远端 `/models` 刷新。
+  - **记忆**：`EmbeddingProvider` + OpenAI 兼容 `/embeddings` 适配器、`HybridMemoryRetriever`（词面 ∪ 语义候选、语义千分比信号）、`DefaultMemoryRanker` 多信号权重；Turn 后 `ProviderMemoryExtractor` 自动提炼（脱敏、去重、预算/账单记录，默认关闭）；7 条 `memory.semantic/embeddings` + 2 条 `memory.auto_extract` 配置。
+  - **Hooks/审批/Skill**：异步 `HookRegistry::evaluate_async`；配置化命令 Hook（argv、stdin JSON、stdout 决策、退出码 2 阻断、超时、cwd/env 白名单、输出上限、脱敏、失败策略、显式 opt-in）；新增 SessionStart/SessionEnd/SubagentStart/SubagentStop 事件（SessionStart/Subagent 生命周期已接线）；`ApprovalDecision::{AllowSession,AllowAlways}` + `ConfigPermissionRuleWriter` 写入会话/用户规则 + `permission.approval_ttl_ms` + `approval.list`/`permission.explain` RPC；Skill `allowed-tools` 真实收窄模型工具集与调用校验，`references/scripts` 资源列举、`skill.list`/`skill.load` RPC、内置示例技能与 provenance。
+  - **Worktree/Cron/后台/MCP**：Worktree `merge_worktree`/`create_worktree_pr`/`cleanup_worktrees` + Git/GitHub CLI 端口；Cron `cron.list`/`cron.delete`/`cron.run_now` RPC；后台 `background.list`/`output`/`kill` RPC；MCP 启用 `rmcp auth + elicitation`，支持 OAuth 客户端凭据（`OAuthState` + `AuthClient`）、Sampling（`ProviderMcpServerRequestHandler`，无工具/无本地上下文并限流限长）、Elicitation 端口（默认 Decline）、SEP-2663 Tasks（`call_tool_once` + `tasks/get` 轮询 + 取消/超时）与任务能力声明。
+- **已知边界（后续批次）**：
+  - Team worker 运行态仍为进程内状态，重启恢复/ReviewGate/预算聚合待补；Worktree enter/exit 与子代理 worktree 隔离待补。
+  - Background PTY、跨重启 reattach/输出重放、前台转后台与日志 artifact 待补（当前重启标记 `interrupted` 并保留终态输出）。
+  - Cron pause/resume/update/事件触发/多进程租约待补。
+  - MCP 交互式浏览器 OAuth 登录、Elicitation UI 回调、stdio 退避重启与 ACP/Sidecar 待补。
+  - `memory.search`/`memory.update` 独立 RPC、ContextCompact 独立微压缩阶段与压缩评测集扩充待补。

@@ -2,7 +2,7 @@
 
 use serde_json::Value;
 
-use crate::harness::mcp::McpHandshakeMode;
+use crate::harness::mcp::{McpClientCapabilities, McpHandshakeMode};
 
 /// MCP 协议代际。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -238,4 +238,6 @@ pub struct McpSessionOptions {
     pub resource_max_bytes: usize,
     /// 是否订阅目录变化通知。
     pub auto_refresh: bool,
+    /// 客户端能力声明（sampling/elicitation/tasks）。
+    pub client_capabilities: McpClientCapabilities,
 }

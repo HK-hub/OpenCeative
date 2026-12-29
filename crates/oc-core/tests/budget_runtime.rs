@@ -65,6 +65,7 @@ async fn wall_time_budget_cancels_pending_model_call() {
                 RequestId::Integer(2),
                 methods::TURN_START,
                 &TurnStartParams {
+                    attachments: Vec::new(),
                     session_id: session_id.clone(),
                     client_id: "client-a".to_owned(),
                     lease_epoch,
@@ -140,6 +141,7 @@ async fn success_turn_persists_budget_snapshot_and_runtime_cost_rpc() {
                 RequestId::Integer(2),
                 methods::TURN_START,
                 &TurnStartParams {
+                    attachments: Vec::new(),
                     session_id: session_id.clone(),
                     client_id: "client-a".to_owned(),
                     lease_epoch,

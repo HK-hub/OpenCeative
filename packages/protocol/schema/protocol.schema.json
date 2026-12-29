@@ -132,6 +132,16 @@
           "type": "string"
         },
         {
+          "const": "allow_session",
+          "description": "允许本会话内同名工具后续调用（写入会话级规则）。",
+          "type": "string"
+        },
+        {
+          "const": "allow_always",
+          "description": "始终允许同名工具（写入用户级规则）。",
+          "type": "string"
+        },
+        {
           "const": "deny",
           "description": "拒绝调用，模型将收到拒绝结果。",
           "type": "string"
@@ -1393,9 +1403,71 @@
       ],
       "type": "object"
     },
+    "MessageAttachment": {
+      "description": "用户消息携带的多模态附件。\n\n图片与文件必须且只能提供 `data_base64` 或 `url` 之一；凭据、本地绝对路径\n不得放入 `url`，客户端应在边界完成校验与大小限制。",
+      "properties": {
+        "data_base64": {
+          "description": "Base64 编码的附件内容。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/MessageAttachmentKind",
+          "description": "附件类型。"
+        },
+        "mime_type": {
+          "description": "MIME 类型（例如 `image/png`、`application/pdf`）。",
+          "type": "string"
+        },
+        "name": {
+          "description": "展示名称；文件附件建议提供。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "description": "图片 URL（仅图片且服务端允许远程 URL 时使用）。",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "mime_type"
+      ],
+      "type": "object"
+    },
+    "MessageAttachmentKind": {
+      "description": "会话消息附件的类型。",
+      "oneOf": [
+        {
+          "const": "image",
+          "description": "图片附件。",
+          "type": "string"
+        },
+        {
+          "const": "file",
+          "description": "文档/文件附件。",
+          "type": "string"
+        }
+      ]
+    },
     "MessageNode": {
       "description": "持久化的会话消息节点。",
       "properties": {
+        "attachments": {
+          "default": [],
+          "description": "用户消息附带的图片/文件；其他角色为空。",
+          "items": {
+            "$ref": "#/$defs/MessageAttachment"
+          },
+          "type": "array"
+        },
         "content": {
           "description": "文本内容。",
           "type": "string"
@@ -2842,6 +2914,14 @@
     "TurnStartParams": {
       "description": "`turn.start` 请求参数。",
       "properties": {
+        "attachments": {
+          "default": [],
+          "description": "可选的图片/文件附件；图片受模型视觉能力约束。",
+          "items": {
+            "$ref": "#/$defs/MessageAttachment"
+          },
+          "type": "array"
+        },
         "client_id": {
           "description": "调用方客户端标识。",
           "type": "string"

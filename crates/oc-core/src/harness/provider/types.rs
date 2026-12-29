@@ -14,6 +14,62 @@ use serde_json::Value;
 use super::error::ProviderError;
 use super::metering::PromptCachePlan;
 
+/// 图片细节级别；对应 OpenAI `detail` 字段。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ImageDetail {
+    /// 由 Provider 自动决定。
+    Auto,
+    /// 低分辨率概览。
+    Low,
+    /// 高分辨率分析。
+    High,
+}
+
+/// 协议无关的消息内容块。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ChatContentPart {
+    /// 文本块。
+    Text {
+        /// 文本内容。
+        text: String,
+    },
+    /// 图片块；`url` 可以是 https URL 或 `data:` URL。
+    Image {
+        /// 图片地址。
+        url: String,
+        /// 可选细节级别。
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        detail: Option<ImageDetail>,
+    },
+    /// 文件块；内容以 base64 内联，避免客户端向 Provider 暴露本地路径。
+    File {
+        /// 文件名；可选。
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+        /// MIME 类型。
+        mime_type: String,
+        /// Base64 编码内容。
+        data_base64: String,
+    },
+}
+
+impl ChatContentPart {
+    /// 创建文本块。
+    pub fn text(text: impl Into<String>) -> Self {
+        Self::Text { text: text.into() }
+    }
+
+    /// 创建图片块。
+    pub fn image(url: impl Into<String>, detail: Option<ImageDetail>) -> Self {
+        Self::Image {
+            url: url.into(),
+            detail,
+        }
+    }
+}
+
 /// Provider 异步调用返回的 boxed future。
 pub type ProviderFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -177,8 +233,8 @@ pub struct ProviderToolCall {
 pub struct ChatMessage {
     /// 消息角色。
     pub role: ChatRole,
-    /// 文本内容；仅工具调用消息时可为 `None`。
-    pub content: Option<String>,
+    /// 有序内容块；仅工具调用/空回复消息时可为空。
+    pub content: Vec<ChatContentPart>,
     /// 助手消息携带的工具调用。
     pub tool_calls: Vec<ProviderToolCall>,
     /// 工具结果消息关联的调用标识。
@@ -192,7 +248,7 @@ impl ChatMessage {
     pub fn system(content: impl Into<String>) -> Self {
         Self {
             role: ChatRole::System,
-            content: Some(content.into()),
+            content: vec![ChatContentPart::text(content)],
             tool_calls: Vec::new(),
             tool_call_id: None,
             reasoning: Vec::new(),
@@ -203,7 +259,7 @@ impl ChatMessage {
     pub fn user(content: impl Into<String>) -> Self {
         Self {
             role: ChatRole::User,
-            content: Some(content.into()),
+            content: vec![ChatContentPart::text(content)],
             tool_calls: Vec::new(),
             tool_call_id: None,
             reasoning: Vec::new(),
@@ -214,7 +270,9 @@ impl ChatMessage {
     pub fn assistant(content: Option<String>, tool_calls: Vec<ProviderToolCall>) -> Self {
         Self {
             role: ChatRole::Assistant,
-            content,
+            content: content
+                .map(|text| vec![ChatContentPart::text(text)])
+                .unwrap_or_default(),
             tool_calls,
             tool_call_id: None,
             reasoning: Vec::new(),
@@ -229,7 +287,9 @@ impl ChatMessage {
     ) -> Self {
         Self {
             role: ChatRole::Assistant,
-            content,
+            content: content
+                .map(|text| vec![ChatContentPart::text(text)])
+                .unwrap_or_default(),
             tool_calls,
             tool_call_id: None,
             reasoning,
@@ -240,11 +300,54 @@ impl ChatMessage {
     pub fn tool(tool_call_id: impl Into<String>, content: impl Into<String>) -> Self {
         Self {
             role: ChatRole::Tool,
-            content: Some(content.into()),
+            content: vec![ChatContentPart::text(content)],
             tool_calls: Vec::new(),
             tool_call_id: Some(tool_call_id.into()),
             reasoning: Vec::new(),
         }
+    }
+
+    /// 创建带有序多模态内容块的用户消息。
+    pub fn user_parts(parts: Vec<ChatContentPart>) -> Self {
+        Self {
+            role: ChatRole::User,
+            content: parts,
+            tool_calls: Vec::new(),
+            tool_call_id: None,
+            reasoning: Vec::new(),
+        }
+    }
+
+    /// 返回拼接后的文本内容；没有任何文本块时返回 `None`。
+    pub fn text(&self) -> Option<String> {
+        let mut found = false;
+        let mut output = String::new();
+        for part in &self.content {
+            if let ChatContentPart::Text { text } = part {
+                found = true;
+                output.push_str(text);
+            }
+        }
+        found.then_some(output)
+    }
+
+    /// 返回文本内容的宽松视图（无文本时为空字符串）。
+    pub fn text_lossy(&self) -> String {
+        self.text().unwrap_or_default()
+    }
+
+    /// 是否包含图片块。
+    pub fn has_image(&self) -> bool {
+        self.content
+            .iter()
+            .any(|part| matches!(part, ChatContentPart::Image { .. }))
+    }
+
+    /// 是否包含文件块。
+    pub fn has_file(&self) -> bool {
+        self.content
+            .iter()
+            .any(|part| matches!(part, ChatContentPart::File { .. }))
     }
 
     /// 拼接助手消息中的可见 reasoning 文本；供兼容字段回传使用。

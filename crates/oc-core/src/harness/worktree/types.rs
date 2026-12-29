@@ -113,3 +113,63 @@ pub enum WorktreeSaveOutcome {
     /// 同仓库已存在活跃或保留记录。
     Duplicate(WorktreeRecord),
 }
+
+/// 合并 worktree 分支到当前仓库分支的请求。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MergeWorktreeRequest {
+    /// 用于发现仓库根的工作目录。
+    pub cwd: PathBuf,
+    /// worktree 名称。
+    pub name: String,
+}
+
+/// 合并结果。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MergeWorktreeOutcome {
+    /// 最新 worktree 记录。
+    pub record: WorktreeRecord,
+    /// 是否产生新的合并提交。
+    pub merged: bool,
+    /// 合并后的 HEAD 提交。
+    pub commit: Option<String>,
+}
+
+/// 创建 Pull Request 的请求。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CreateWorktreePrRequest {
+    /// 用于发现仓库根的工作目录。
+    pub cwd: PathBuf,
+    /// worktree 名称。
+    pub name: String,
+    /// PR 标题。
+    pub title: String,
+    /// PR 正文。
+    pub body: String,
+    /// 目标基础分支；`None` 使用 worktree 记录的基础分支。
+    pub base_branch: Option<String>,
+}
+
+/// Pull Request 创建结果。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorktreePrOutcome {
+    /// worktree 记录。
+    pub record: WorktreeRecord,
+    /// PR URL。
+    pub url: String,
+}
+
+/// 清理 worktree 的请求。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CleanupWorktreesRequest {
+    /// 用于发现仓库根的工作目录。
+    pub cwd: PathBuf,
+}
+
+/// 清理结果。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CleanupWorktreesOutcome {
+    /// 已移除的 worktree 名称。
+    pub removed: Vec<String>,
+    /// 因脏工作区、占用或 kept 状态跳过的名称。
+    pub skipped: Vec<String>,
+}

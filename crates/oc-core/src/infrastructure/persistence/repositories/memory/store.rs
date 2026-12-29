@@ -62,6 +62,7 @@ impl MemoryStore for SqliteMemoryStore {
                 updated_at_ms: now,
                 last_used_at_ms: None,
                 use_count: 0,
+                semantic_score_permille: None,
             };
             mappers::memory_to_model(&entry, hash)
                 .insert(&db)

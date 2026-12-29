@@ -7,6 +7,7 @@
 use futures_util::stream::{self, StreamExt};
 use oc_agent::{AgentRun, ToolResult};
 use oc_protocol::{Session, ToolTicket};
+use std::sync::Arc;
 use tokio::sync::watch;
 
 use crate::config_system::EffectiveScope;
@@ -149,6 +150,7 @@ impl StateMachineAgentLoop {
         record: ToolExecutionRecord,
     ) -> Result<(), HarnessError> {
         let is_error = record.output.is_error;
+        self.activate_skill_if_loaded(state, &call, is_error).await;
         let fingerprint = format!("{}:{}", call.name, arguments_digest(&call.arguments));
         run.record_tool_result(ToolResult {
             ticket_id: ticket.id,
@@ -165,6 +167,43 @@ impl StateMachineAgentLoop {
         self.persist_tool_result(draft, snapshot).await?;
         self.finish_tool_outcome(state, &call.name, failure_attempts)
             .await
+    }
+
+    async fn activate_skill_if_loaded(
+        &self,
+        state: &mut LoopState<'_>,
+        call: &ProviderToolCall,
+        is_error: bool,
+    ) {
+        if is_error || call.name != oc_protocol::tools::LOAD_SKILL {
+            return;
+        }
+        let Ok(arguments) = serde_json::from_str::<serde_json::Value>(&call.arguments) else {
+            return;
+        };
+        let Some(name) = arguments.get("name").and_then(serde_json::Value::as_str) else {
+            return;
+        };
+        let name = name.trim().to_owned();
+        if name.is_empty() {
+            return;
+        }
+        let catalog = Arc::clone(&self.skills);
+        let project_dir = state.cwd.clone();
+        let loaded = tokio::task::spawn_blocking(move || catalog.load(&name, &project_dir)).await;
+        if let Ok(Ok(document)) = loaded
+            && !state
+                .active_skills
+                .iter()
+                .any(|existing| existing.name == document.metadata.name)
+        {
+            state
+                .active_skills
+                .push(super::loop_runner::ActiveSkillScope {
+                    name: document.metadata.name,
+                    allowed_tools: document.metadata.allowed_tools,
+                });
+        }
     }
 
     fn note_tool_outcome(

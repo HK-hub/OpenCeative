@@ -9,7 +9,9 @@ use crate::harness::approval::ApprovalGateway;
 use crate::harness::clock::{Clock, IdGenerator};
 use crate::harness::execution::{ExecutionEnvironmentRegistry, ExecutionEnvironmentResolver};
 use crate::harness::hooks::HookRegistry;
-use crate::harness::policy::{PolicyEvaluator, PolicyPipeline};
+use crate::harness::policy::{
+    ConfigPermissionRuleWriter, PermissionRuleWriter, PolicyEvaluator, PolicyPipeline,
+};
 use crate::harness::provider::ChatProvider;
 use crate::harness::settings::SettingsProvider;
 use crate::harness::telemetry::TelemetrySink;
@@ -98,7 +100,7 @@ impl StateMachineAgentLoop {
             context: Arc::clone(&runtime.context),
             estimator: Arc::clone(&runtime.estimator),
             memory_store: repositories.memories.clone(),
-            memory_retriever: repositories.memory_retriever.clone(),
+            memory_retriever: Arc::clone(&runtime.memory_retriever),
             skills: Arc::clone(&runtime.skills),
             budget_planner: Arc::clone(&runtime.budget_planner),
             prompt_cache: Arc::clone(&runtime.prompt_cache),
@@ -119,6 +121,9 @@ impl StateMachineAgentLoop {
             instructions_loader: Arc::clone(&runtime.instructions_loader),
             environment_provider: Arc::clone(&runtime.environment_provider),
             todos: Arc::clone(&runtime.todos),
+            transient_events: Arc::clone(&runtime.transient_events)
+                as Arc<dyn super::TransientEventSink>,
+            memory_extractor: Arc::clone(&runtime.memory_extractor),
         }
     }
 
@@ -136,7 +141,7 @@ impl StateMachineAgentLoop {
             context: Arc::clone(&runtime.context),
             estimator: Arc::clone(&runtime.estimator),
             memory_store: harness.repositories.memories.clone(),
-            memory_retriever: harness.repositories.memory_retriever.clone(),
+            memory_retriever: Arc::clone(&runtime.memory_retriever),
             skills: Arc::clone(&runtime.skills),
             budget_planner: Arc::clone(&runtime.budget_planner),
             prompt_cache: Arc::clone(&runtime.prompt_cache),
@@ -157,6 +162,9 @@ impl StateMachineAgentLoop {
             instructions_loader: Arc::clone(&runtime.instructions_loader),
             environment_provider: Arc::clone(&runtime.environment_provider),
             todos: Arc::clone(&runtime.todos),
+            transient_events: Arc::clone(&runtime.transient_events)
+                as Arc<dyn super::TransientEventSink>,
+            memory_extractor: Arc::clone(&runtime.memory_extractor),
         }
     }
 }
@@ -177,10 +185,18 @@ fn assemble_executor(parts: ExecutorParts<'_>) -> Arc<dyn ToolExecutor> {
     let clock: Arc<dyn Clock> = Arc::clone(&parts.runtime.clock);
     let ids: Arc<dyn IdGenerator> = Arc::clone(&parts.runtime.ids);
     let telemetry: Arc<dyn TelemetrySink> = Arc::clone(&parts.runtime.telemetry);
+    let permission_service = Arc::new(ConfigService::new(
+        parts.repositories.configs.clone(),
+        Arc::new(DefaultConfigValidator),
+    ));
+    let permission_rules: Arc<dyn PermissionRuleWriter> = Arc::new(
+        ConfigPermissionRuleWriter::new(parts.repositories.configs.clone(), permission_service),
+    );
     let executor: Arc<dyn ToolExecutor> = Arc::new(DefaultToolExecutor::new(ToolExecutorDeps {
         tools: parts.tools,
         policy: parts.policy,
         approvals: parts.approvals,
+        permission_rules,
         executions: environment_resolver,
         validator: Arc::new(JsonSchemaValidator),
         result_policy,

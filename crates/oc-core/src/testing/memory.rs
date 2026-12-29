@@ -26,6 +26,7 @@ fn entry(id: &str, content: &str, importance: u8, pinned: bool, updated_at_ms: u
         updated_at_ms,
         last_used_at_ms: None,
         use_count: 0,
+        semantic_score_permille: None,
     }
 }
 

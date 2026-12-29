@@ -17,6 +17,11 @@ use crate::harness::context::{
     ProjectInstructionsLoader, PromptCacheStrategy, SystemEnvironmentContextProvider,
     TiktokenTokenEstimator, TokenEstimator,
 };
+use crate::harness::credentials::CompositeCredentialProvider;
+use crate::harness::memory::{
+    ConfigOpenAiEmbeddingProvider, EmbeddingProvider, HybridMemoryRetriever, MemoryExtractor,
+    MemoryRetriever, ProviderMemoryExtractor,
+};
 use crate::harness::mode::ModeRegistry;
 use crate::harness::provider::{ChatProvider, CostRecorder, build_persistent_cost_recorder};
 use crate::harness::recovery::{
@@ -25,6 +30,8 @@ use crate::harness::recovery::{
 use crate::harness::session_scope::{ConfigScopeResolver, SessionSettingsResolver};
 use crate::harness::skills::{FileSkillCatalog, SkillCatalog};
 use crate::harness::telemetry::{InMemoryTelemetry, TelemetrySink};
+
+use super::transient::TransientEventBus;
 
 /// 构造 [`LoopRuntime`] 所需的共享基础设施依赖。
 pub struct LoopRuntimeDeps<'a> {
@@ -84,6 +91,12 @@ pub struct LoopRuntime {
     pub modes: Arc<ModeRegistry>,
     /// Agent 画像注册表。
     pub agents: Arc<AgentRegistry>,
+    /// 瞬时事件总线（流式增量，不落库）。
+    pub transient_events: Arc<TransientEventBus>,
+    /// 长期记忆检索端口（词面 + 可选语义混合）。
+    pub memory_retriever: Arc<dyn MemoryRetriever>,
+    /// Turn 后自动提炼长期记忆端口。
+    pub memory_extractor: Arc<dyn MemoryExtractor>,
 }
 
 impl LoopRuntime {
@@ -120,9 +133,19 @@ impl LoopRuntime {
             Arc::new(DefaultConfigValidator),
         ));
         let scope_resolver: Arc<dyn SessionSettingsResolver> = Arc::new(ConfigScopeResolver::new(
-            config,
+            Arc::clone(&config),
             Arc::clone(&deps.modes),
             Arc::clone(&deps.agents),
+        ));
+        let embedder: Arc<dyn EmbeddingProvider> = Arc::new(ConfigOpenAiEmbeddingProvider::new(
+            Arc::clone(&config),
+            Arc::new(CompositeCredentialProvider::builtin()),
+        ));
+        let memory_retriever: Arc<dyn MemoryRetriever> = Arc::new(HybridMemoryRetriever::new(
+            deps.repositories.memory_retriever.clone(),
+            deps.repositories.memories.clone(),
+            config,
+            embedder,
         ));
         Self {
             clock: Arc::clone(&clock),
@@ -148,6 +171,9 @@ impl LoopRuntime {
             todos: deps.repositories.todos.clone(),
             modes: deps.modes,
             agents: deps.agents,
+            transient_events: Arc::new(TransientEventBus::new()),
+            memory_retriever,
+            memory_extractor: Arc::new(ProviderMemoryExtractor::new(Arc::clone(deps.provider))),
         }
     }
 

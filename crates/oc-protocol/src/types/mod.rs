@@ -4,10 +4,13 @@
 //! 时间戳统一表示 UTC Unix 毫秒。
 
 mod agent;
+mod background;
 mod catalog;
 mod config;
 mod cost;
+mod cron;
 mod event;
+mod model;
 mod session;
 mod session_summary;
 mod system;
@@ -17,13 +20,18 @@ mod tool;
 mod turn;
 
 pub use agent::{
-    AgentListResult, AgentProfileDescriptor, AgentRunStep, MessageNode, MessageReasoningBlock,
-    MessageReasoningKind, MessageRole, ModeCapabilityPack, ModeListResult, PluginDescriptor,
-    ToolCallSpec,
+    AgentListResult, AgentProfileDescriptor, AgentRunStep, MessageAttachment,
+    MessageAttachmentKind, MessageNode, MessageReasoningBlock, MessageReasoningKind, MessageRole,
+    ModeCapabilityPack, ModeListResult, PluginDescriptor, ToolCallSpec,
+};
+pub use background::{
+    BackgroundKillParams, BackgroundKillResult, BackgroundListParams, BackgroundListResult,
+    BackgroundOutputParams, BackgroundOutputResult, BackgroundTaskDto,
 };
 pub use catalog::{
     MemoryDeleteParams, MemoryDeleteResult, MemoryEntryDto, MemoryListParams, MemoryListResult,
     PromptListResult, PromptPreviewParams, PromptPreviewResult, PromptTemplateDescriptor,
+    SkillDescriptor, SkillListParams, SkillListResult, SkillLoadParams, SkillLoadResult,
 };
 pub use config::{
     ConfigDefinitionDto, ConfigGetParams, ConfigHistoryEntryDto, ConfigHistoryParams,
@@ -31,10 +39,16 @@ pub use config::{
     ConfigUnsetParams, ConfigUnsetResult, ConfigValueDto, DEFAULT_CONFIG_ACTOR,
 };
 pub use cost::{ModelCostSummaryDto, RuntimeCostParams, RuntimeCostResult};
+pub use cron::{
+    CronDeleteParams, CronDeleteResult, CronListParams, CronListResult, CronRunNowParams,
+    CronRunNowResult, CronScheduleDto,
+};
 pub use event::{
     Event, EventDesyncNotice, EventKind, EventNotification, EventSubscribeParams,
-    EventSubscribeResult, ListEventsParams, ListEventsResult,
+    EventSubscribeResult, ListEventsParams, ListEventsResult, TransientEvent,
+    TransientEventNotification,
 };
+pub use model::{ModelCapabilitiesDto, ModelDescriptorDto, ModelListParams, ModelListResult};
 pub use session::{
     ControllerClaimParams, ControllerClaimResult, ControllerMutationResult,
     ControllerReleaseParams, ControllerTransferParams, CreateSessionParams, Session,
@@ -48,7 +62,8 @@ pub use system::{
 pub use task::{TaskDeleteParams, TaskDeleteResult, TaskItemDto, TaskListParams, TaskListResult};
 pub use todo::{TodoItem, TodoListResult, TodoStatus};
 pub use tool::{
-    ApprovalDecision, ApprovalRequest, ApprovalRisk, Compaction, ToolCall, ToolStatus, ToolTicket,
+    ApprovalDecision, ApprovalListParams, ApprovalListResult, ApprovalRequest, ApprovalRisk,
+    Compaction, PermissionExplainParams, PermissionExplainResult, ToolCall, ToolStatus, ToolTicket,
 };
 pub use turn::{
     ApprovalRespondParams, ApprovalRespondResult, SessionCompactParams, SessionCompactResult,

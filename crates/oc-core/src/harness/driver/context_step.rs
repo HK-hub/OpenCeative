@@ -176,7 +176,7 @@ impl StateMachineAgentLoop {
             .latest_compaction(&state.session.id)
             .await?;
         let mut tools = self.tools.definitions();
-        if let Some(allowed) = &state.allowed_tools {
+        if let Some(allowed) = state.effective_allowed_tools() {
             tools.retain(|definition| allowed.contains(&definition.name));
         }
         let memory = self.recall_memory(state, &messages).await;
@@ -248,10 +248,14 @@ impl StateMachineAgentLoop {
             state.meta.turn_id,
             &state.cwd,
         );
-        let instructions = match self.hooks.evaluate(&HookContext::compact_pre(
-            hook_scope.clone(),
-            reason.as_str(),
-        )) {
+        let instructions = match self
+            .hooks
+            .evaluate_async(&HookContext::compact_pre(
+                hook_scope.clone(),
+                reason.as_str(),
+            ))
+            .await
+        {
             HookDecision::Block { reason } => {
                 tracing::warn!(reason = %reason, "PreCompact Hook 阻断压缩");
                 return Ok(false);
@@ -295,11 +299,14 @@ impl StateMachineAgentLoop {
             1,
             &[(COMPACTION_TRIGGER_ATTR, reason.as_str())],
         );
-        let _ = self.hooks.evaluate(&HookContext::compact_post(
-            hook_scope,
-            reason.as_str(),
-            outcome.compaction.summary.clone(),
-        ));
+        let _ = self
+            .hooks
+            .evaluate_async(&HookContext::compact_post(
+                hook_scope,
+                reason.as_str(),
+                outcome.compaction.summary.clone(),
+            ))
+            .await;
         Ok(true)
     }
 

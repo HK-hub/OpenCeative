@@ -3,6 +3,7 @@
 //!
 //! Skill 只是声明式指令与附带资料，不执行宿主代码。
 
+mod builtin;
 mod catalog;
 mod error;
 mod fragment;
@@ -15,4 +16,4 @@ pub use error::SkillError;
 pub use fragment::SkillIndexFragment;
 pub use render::{SKILL_INDEX_HEADER, render_skill_index, within_token_budget};
 pub use settings::{DEFAULT_SKILL_MAX_TOKENS, SkillSettings};
-pub use types::{SkillDocument, SkillMetadata, SkillScope};
+pub use types::{SkillDocument, SkillMetadata, SkillResources, SkillScope};

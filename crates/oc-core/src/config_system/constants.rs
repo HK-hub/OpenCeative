@@ -50,6 +50,10 @@ pub const KEY_HARNESS_STOP_HOOK_BLOCK_CAP: &str = "harness.stop_hook_block_cap";
 pub const KEY_PERMISSION_MODE: &str = "permission.mode";
 /// 配置键：声明式权限规则列表（JSON 数组）。
 pub const KEY_PERMISSION_RULES: &str = "permission.rules";
+/// 配置键：审批请求默认有效期（毫秒）。
+pub const KEY_PERMISSION_APPROVAL_TTL_MS: &str = "permission.approval_ttl_ms";
+/// 配置键：命令 Hook 配置列表。
+pub const KEY_HOOKS_COMMANDS: &str = "hooks.commands";
 /// 配置键：是否启用 Skill 技能注入。
 pub const KEY_SKILLS_ENABLED: &str = "skills.enabled";
 /// 配置键：单次注入技能片段的 token 预算。
@@ -186,6 +190,12 @@ pub const KEY_PROVIDER_OPENAI_BASE_URL: &str = "provider.openai.base_url";
 pub const KEY_PROVIDER_ANTHROPIC_API_KEY: &str = "provider.anthropic.api_key";
 /// 配置键：Anthropic base URL。
 pub const KEY_PROVIDER_ANTHROPIC_BASE_URL: &str = "provider.anthropic.base_url";
+/// 配置键：是否启用 Provider 原生 Web Search 工具。
+pub const KEY_PROVIDER_NATIVE_WEB_SEARCH: &str = "provider.native_web_search";
+/// 配置键：OpenAI Responses Prompt Cache 保留策略。
+pub const KEY_PROVIDER_PROMPT_CACHE_RETENTION: &str = "provider.prompt_cache_retention";
+/// 配置键：自定义/覆盖模型目录条目（JSON 数组）。
+pub const KEY_PROVIDER_MODEL_CATALOG: &str = "provider.model_catalog";
 /// 配置键：MCP 服务器配置列表。
 pub const KEY_MCP_SERVERS: &str = "mcp.servers";
 /// 配置键：是否订阅 MCP 目录变化并自动刷新工具注册表。
@@ -240,6 +250,24 @@ pub const KEY_MEMORY_RECALL_MAX_TOKENS: &str = "memory.recall.max_tokens";
 pub const KEY_MEMORY_MAX_CONTENT_CHARS: &str = "memory.max_content_chars";
 /// 配置键：记忆时间衰减半衰期（天）。
 pub const KEY_MEMORY_DECAY_HALF_LIFE_DAYS: &str = "memory.decay_half_life_days";
+/// 配置键：是否启用语义向量召回。
+pub const KEY_MEMORY_SEMANTIC_ENABLED: &str = "memory.semantic.enabled";
+/// 配置键：语义召回候选上限。
+pub const KEY_MEMORY_SEMANTIC_CANDIDATE_LIMIT: &str = "memory.semantic.candidate_limit";
+/// 配置键：Embedding API base URL。
+pub const KEY_MEMORY_EMBEDDINGS_BASE_URL: &str = "memory.embeddings.base_url";
+/// 配置键：Embedding 模型标识。
+pub const KEY_MEMORY_EMBEDDINGS_MODEL: &str = "memory.embeddings.model";
+/// 配置键：Embedding API Key 凭据引用。
+pub const KEY_MEMORY_EMBEDDINGS_API_KEY: &str = "memory.embeddings.api_key";
+/// 配置键：Embedding 请求超时（毫秒）。
+pub const KEY_MEMORY_EMBEDDINGS_TIMEOUT_MS: &str = "memory.embeddings.timeout_ms";
+/// 配置键：Embedding 单批文本数量。
+pub const KEY_MEMORY_EMBEDDINGS_BATCH_SIZE: &str = "memory.embeddings.batch_size";
+/// 配置键：是否在 turn 结束后自动提炼长期记忆。
+pub const KEY_MEMORY_AUTO_EXTRACT_ENABLED: &str = "memory.auto_extract.enabled";
+/// 配置键：单次自动提炼最多写入条数。
+pub const KEY_MEMORY_AUTO_EXTRACT_MAX_ITEMS: &str = "memory.auto_extract.max_items";
 
 /// 配置键：是否启用 Outbox 后台 worker。
 pub const KEY_OUTBOX_ENABLED: &str = "outbox.enabled";

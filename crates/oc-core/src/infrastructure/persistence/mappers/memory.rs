@@ -26,6 +26,7 @@ pub(crate) fn memory_to_domain(
         updated_at_ms: to_u64(model.updated_at_ms),
         last_used_at_ms: model.last_used_at_ms.map(to_u64),
         use_count: u32::try_from(model.use_count).unwrap_or_default(),
+        semantic_score_permille: None,
     })
 }
 

@@ -1,6 +1,8 @@
 //! 持久化相关领域值对象。
 
-use oc_protocol::{Compaction, MessageReasoningBlock, MessageRole, ToolCallSpec};
+use oc_protocol::{
+    Compaction, MessageAttachment, MessageReasoningBlock, MessageRole, ToolCallSpec,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -18,6 +20,8 @@ pub enum ModelCallKind {
     Conversation,
     /// 上下文压缩摘要模型调用。
     Compaction,
+    /// Turn 后长期记忆自动提炼调用。
+    MemoryExtraction,
 }
 
 impl ModelCallKind {
@@ -26,6 +30,7 @@ impl ModelCallKind {
         match self {
             Self::Conversation => "conversation",
             Self::Compaction => "compaction",
+            Self::MemoryExtraction => "memory_extraction",
         }
     }
 
@@ -34,6 +39,7 @@ impl ModelCallKind {
         match value {
             "conversation" => Some(Self::Conversation),
             "compaction" => Some(Self::Compaction),
+            "memory_extraction" => Some(Self::MemoryExtraction),
             _ => None,
         }
     }
@@ -104,6 +110,8 @@ pub struct MessageDraft {
     pub role: MessageRole,
     /// 消息文本内容。
     pub content: String,
+    /// 用户消息附带的多模态附件。
+    pub attachments: Vec<MessageAttachment>,
     /// 助手 reasoning 历史。
     pub reasoning: Vec<MessageReasoningBlock>,
     /// 助手工具调用。
@@ -123,6 +131,7 @@ impl MessageDraft {
             session_id: session_id.into(),
             role,
             content: content.into(),
+            attachments: Vec::new(),
             reasoning: Vec::new(),
             tool_calls: Vec::new(),
             tool_call_id: None,
@@ -140,6 +149,7 @@ impl MessageDraft {
             session_id: session_id.into(),
             role: MessageRole::Assistant,
             content: content.into(),
+            attachments: Vec::new(),
             reasoning,
             tool_calls,
             tool_call_id: None,
@@ -156,10 +166,17 @@ impl MessageDraft {
             session_id: session_id.into(),
             role: MessageRole::Tool,
             content: content.into(),
+            attachments: Vec::new(),
             reasoning: Vec::new(),
             tool_calls: Vec::new(),
             tool_call_id: Some(tool_call_id.into()),
         }
+    }
+
+    /// 替换消息附件；仅用户消息应携带附件。
+    pub fn with_attachments(mut self, attachments: Vec<MessageAttachment>) -> Self {
+        self.attachments = attachments;
+        self
     }
 }
 

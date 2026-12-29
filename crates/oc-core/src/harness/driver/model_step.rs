@@ -132,7 +132,7 @@ impl StateMachineAgentLoop {
 
     async fn complete_model(
         &self,
-        state: &LoopState<'_>,
+        state: &mut LoopState<'_>,
         request: ChatRequest,
         cancel: watch::Receiver<bool>,
     ) -> Result<ChatResponse, HarnessError> {
@@ -168,7 +168,7 @@ impl StateMachineAgentLoop {
 
     async fn invoke_model(
         &self,
-        state: &LoopState<'_>,
+        state: &mut LoopState<'_>,
         request: ChatRequest,
         cancel: watch::Receiver<bool>,
         model: &str,
@@ -178,8 +178,16 @@ impl StateMachineAgentLoop {
             .check_wall_time(state.meta.run_id, self.clock.now_ms())?;
         self.check_model_usage_budgets(state.meta.run_id)?;
         let remaining = self.remaining_wall_time(state.meta.run_id)?;
-        let provider_result =
-            tokio::time::timeout(remaining, self.provider.complete(request, cancel)).await;
+        let provider_result = tokio::time::timeout(remaining, async {
+            let stream = self.provider.stream(request, cancel).await?;
+            super::model_stream::collect_stream_with_events(
+                stream,
+                state,
+                self.transient_events.as_ref(),
+            )
+            .await
+        })
+        .await;
         let response = match provider_result {
             Ok(Ok(response)) => response,
             Ok(Err(ProviderError::Cancelled)) => return Err(HarnessError::Cancelled),
@@ -266,7 +274,7 @@ impl StateMachineAgentLoop {
         run: &mut AgentRun,
         response: ChatResponse,
     ) -> Result<(), HarnessError> {
-        if let Some(allowed) = &state.allowed_tools {
+        if let Some(allowed) = state.effective_allowed_tools() {
             for call in &response.tool_calls {
                 if !allowed.contains(&call.name) {
                     return Err(HarnessError::ToolNotAllowed {

@@ -11,7 +11,10 @@ use crate::domain::models::ApprovalResolution;
 use crate::harness::HarnessError;
 use crate::harness::driver::{StateMachineAgentLoop, TurnIdentifiers};
 
-use super::super::constants::{APPROVAL_DECISION_ALLOW, APPROVAL_DECISION_DENY};
+use super::super::constants::{
+    APPROVAL_DECISION_ALLOW, APPROVAL_DECISION_ALLOW_ALWAYS, APPROVAL_DECISION_ALLOW_SESSION,
+    APPROVAL_DECISION_DENY,
+};
 use super::super::response::{
     harness_error_response, parse_params, rpc_error, rpc_success, store_error_response,
 };
@@ -47,7 +50,12 @@ impl CoreService {
         };
         let driver = StateMachineAgentLoop::from_harness(&self.harness);
         match driver
-            .run_turn(&params.session_id, params.prompt, cancel_rx)
+            .run_turn_with_attachments(
+                &params.session_id,
+                params.prompt,
+                params.attachments,
+                cancel_rx,
+            )
             .await
         {
             Ok(result) => rpc_success(id, &result),
@@ -95,7 +103,13 @@ impl CoreService {
         drop(tokio::spawn(async move {
             let driver = StateMachineAgentLoop::from_harness(&harness);
             if let Err(error) = driver
-                .run_turn_with_ids(&session_id, params.prompt, cancel_rx, identifiers)
+                .run_turn_with_ids_and_attachments(
+                    &session_id,
+                    params.prompt,
+                    params.attachments,
+                    cancel_rx,
+                    identifiers,
+                )
                 .await
             {
                 tracing::debug!(
@@ -187,6 +201,8 @@ impl CoreService {
 fn approval_decision_label(decision: ApprovalDecision) -> &'static str {
     match decision {
         ApprovalDecision::Allow => APPROVAL_DECISION_ALLOW,
+        ApprovalDecision::AllowSession => APPROVAL_DECISION_ALLOW_SESSION,
+        ApprovalDecision::AllowAlways => APPROVAL_DECISION_ALLOW_ALWAYS,
         ApprovalDecision::Deny => APPROVAL_DECISION_DENY,
     }
 }

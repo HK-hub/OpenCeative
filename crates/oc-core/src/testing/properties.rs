@@ -92,6 +92,7 @@ fn message(index: usize, role: MessageRole, content: String) -> MessageNode {
         parent_id: None,
         role,
         content,
+        attachments: Vec::new(),
         reasoning: Vec::new(),
         tool_calls: Vec::new(),
         tool_call_id: None,

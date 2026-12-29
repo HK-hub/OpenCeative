@@ -63,7 +63,7 @@ impl DefaultToolExecutor {
         );
         let tool_name = tool.name().to_owned();
         let pre = HookContext::tool_pre(scope.clone(), tool_name.clone(), arguments.clone());
-        let output = match self.deps.hooks.evaluate(&pre) {
+        let output = match self.deps.hooks.evaluate_async(&pre).await {
             HookDecision::Block { reason } => {
                 ToolOutput::error(format!("工具被 Hook 阻断：{reason}"))
             }
@@ -74,7 +74,7 @@ impl DefaultToolExecutor {
         };
         let post = HookContext::tool_post(scope, tool_name, arguments, output.content.clone());
         // PostToolUse 仅用于观察：返回 Block 也不会回滚已发生的副作用。
-        let _ = self.deps.hooks.evaluate(&post);
+        let _ = self.deps.hooks.evaluate_async(&post).await;
         let status = if output.is_error {
             STATUS_ERROR
         } else {

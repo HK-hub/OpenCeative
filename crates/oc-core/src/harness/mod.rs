@@ -129,17 +129,21 @@ pub use execution::{
     TerminalSize,
 };
 pub use hooks::{
-    AuditHook, Hook, HookContext, HookDecision, HookEvent, HookPayload, HookRegistry, HookScope,
-    RecordingHook, StopOutcome,
+    AuditHook, CommandHookRunner, Hook, HookCommandConfig, HookContext, HookDecision, HookEvent,
+    HookFailureMode, HookPayload, HookRegistry, HookScope, HooksSettings, RecordingHook,
+    StopOutcome,
 };
 pub use mcp::{
-    DefaultMcpClientManager, McpCatalogChangeSink, McpCatalogKind, McpClientManager,
-    McpConnectionInfo, McpError, McpFuture, McpHandshakeMode, McpPromptArgument,
-    McpPromptDescriptor, McpPromptMessage, McpPromptResult, McpProtocolEra, McpResourceContent,
-    McpResourceDescriptor, McpResourceReadResult, McpResourceTemplateDescriptor,
-    McpServerCapabilities, McpServerConfig, McpSession, McpSessionFactory, McpSessionOptions,
-    McpSettings, McpToolAdapter, McpToolCallResult, McpToolDescriptor, McpToolSyncHandle,
-    McpToolSyncService, McpTransportConfig, RmcpSession, RmcpSessionFactory, register_mcp_tools,
+    DefaultMcpClientManager, DenyMcpServerRequestHandler, McpCatalogChangeSink, McpCatalogKind,
+    McpClientCapabilities, McpClientManager, McpConnectionInfo, McpElicitationAction,
+    McpElicitationRequest, McpElicitationResponse, McpError, McpFuture, McpHandshakeMode,
+    McpOAuthConfig, McpPromptArgument, McpPromptDescriptor, McpPromptMessage, McpPromptResult,
+    McpProtocolEra, McpResourceContent, McpResourceDescriptor, McpResourceReadResult,
+    McpResourceTemplateDescriptor, McpSamplingMessage, McpSamplingRequest, McpSamplingResponse,
+    McpServerCapabilities, McpServerConfig, McpServerRequestHandler, McpSession, McpSessionFactory,
+    McpSessionOptions, McpSettings, McpToolAdapter, McpToolCallResult, McpToolDescriptor,
+    McpToolSyncHandle, McpToolSyncService, McpTransportConfig, ProviderMcpServerRequestHandler,
+    RmcpSession, RmcpSessionFactory, register_mcp_tools,
 };
 pub use mode::{ModeCapability, ModeRegistry, builtin_modes};
 pub use outbox::{
@@ -166,12 +170,12 @@ pub use provider::{
     AnthropicConfig, AnthropicMessagesProvider, AtomicCircuitBreaker, ByteStream, CASSETTE_VERSION,
     Cassette, CassetteError, CassetteFuture, CassetteId, CassetteInteraction, CassetteOutcome,
     CassetteProvider, CassetteRequestCanonicalizer, CassetteStore, CatalogCostCalculator,
-    CatalogError, ChatMessage, ChatProvider, ChatRequest, ChatResponse, ChatRole, CircuitBreaker,
-    CircuitBreakerSettings, CircuitBreakerState, CircuitBreakingProvider, CircuitKey,
-    CircuitOutcome, CircuitPermit, CircuitSnapshot, CostCalculator, CostError, CostEstimate,
-    CostFuture, CostLedger, CostRecordRequest, CostRecorder, CostSource, CostSummary,
+    CatalogError, ChatContentPart, ChatMessage, ChatProvider, ChatRequest, ChatResponse, ChatRole,
+    CircuitBreaker, CircuitBreakerSettings, CircuitBreakerState, CircuitBreakingProvider,
+    CircuitKey, CircuitOutcome, CircuitPermit, CircuitSnapshot, CostCalculator, CostError,
+    CostEstimate, CostFuture, CostLedger, CostRecordRequest, CostRecorder, CostSource, CostSummary,
     ExponentialBackoffRetry, FileCassetteStore, GovernorRateLimiter, HttpTransport,
-    IdentityCanonicalizer, InMemoryCassetteStore, InMemoryCostLedger, MockProvider,
+    IdentityCanonicalizer, ImageDetail, InMemoryCassetteStore, InMemoryCostLedger, MockProvider,
     ModelCapabilities, ModelCatalog, ModelCostSummary, ModelDescriptor, NoopCircuitBreaker,
     NoopRateLimiter, OpenAiChatConfig, OpenAiChatProvider, OpenAiResponsesConfig,
     OpenAiResponsesProvider, PathSubstitutionCanonicalizer, PromptCachePlan, ProviderConfig,

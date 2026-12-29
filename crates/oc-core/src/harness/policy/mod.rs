@@ -10,6 +10,7 @@ mod permission;
 mod pipeline;
 mod ports;
 mod risk;
+mod rule_writer;
 mod rules;
 mod scope;
 mod settings;
@@ -22,6 +23,10 @@ pub use permission::PermissionPolicyEvaluator;
 pub use pipeline::PolicyPipeline;
 pub use ports::{Guardrail, PolicyEvaluator};
 pub use risk::risk_label;
+pub use rule_writer::{
+    ApprovalRuleWriteRequest, ConfigPermissionRuleWriter, PermissionRuleWriteError,
+    PermissionRuleWriteFuture, PermissionRuleWriter,
+};
 pub use rules::{PolicyRule, RulePolicyEvaluator, default_risk_decision};
 pub use scope::PolicyRuleScope;
 pub use settings::{

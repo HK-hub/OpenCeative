@@ -6,7 +6,9 @@ use std::pin::Pin;
 
 use super::error::WorktreeError;
 use super::types::{
-    CreateWorktreeRequest, KeepWorktreeRequest, RemoveWorktreeRequest, WorktreeRecord,
+    CleanupWorktreesOutcome, CleanupWorktreesRequest, CreateWorktreePrRequest,
+    CreateWorktreeRequest, KeepWorktreeRequest, MergeWorktreeOutcome, MergeWorktreeRequest,
+    RemoveWorktreeRequest, WorktreePrOutcome, WorktreeRecord,
 };
 
 /// Worktree 异步调用返回类型。
@@ -63,6 +65,48 @@ pub struct WorktreeChanges {
     pub commits: u32,
 }
 
+/// 将 worktree 分支合并到仓库当前分支的参数。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GitWorktreeMerge {
+    /// 仓库根目录（主 worktree）。
+    pub repo_root: PathBuf,
+    /// 待合并分支。
+    pub branch: String,
+}
+
+/// Git 合并结果。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GitWorktreeMergeOutcome {
+    /// 是否实际创建了合并提交；已包含时为 false。
+    pub merged: bool,
+    /// 合并后的 HEAD。
+    pub commit: Option<String>,
+}
+
+/// Pull Request 提供者请求。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorktreePullRequest {
+    /// 仓库根目录。
+    pub repo_root: PathBuf,
+    /// 来源分支。
+    pub branch: String,
+    /// 目标分支。
+    pub base_branch: String,
+    /// 标题。
+    pub title: String,
+    /// 正文。
+    pub body: String,
+}
+
+/// Pull Request 提供者端口（默认适配 GitHub CLI）。
+pub trait WorktreePullRequestProvider: Send + Sync {
+    /// 创建 PR 并返回 URL。
+    fn create(
+        &self,
+        request: WorktreePullRequest,
+    ) -> WorktreeFuture<'_, Result<String, WorktreeError>>;
+}
+
 /// Git 底层适配器端口（真实实现调用 git CLI；测试可注入 Fake）。
 pub trait WorktreeGit: Send + Sync {
     /// 从给定目录发现 Git 仓库根目录。
@@ -79,6 +123,11 @@ pub trait WorktreeGit: Send + Sync {
         &self,
         request: GitWorktreeChangesRequest,
     ) -> WorktreeFuture<'_, Result<WorktreeChanges, WorktreeError>>;
+    /// 将指定分支合并到仓库当前分支；冲突时回滚合并状态。
+    fn merge_into_current(
+        &self,
+        request: GitWorktreeMerge,
+    ) -> WorktreeFuture<'_, Result<GitWorktreeMergeOutcome, WorktreeError>>;
 }
 
 /// Worktree 生命周期管理器端口。
@@ -100,4 +149,19 @@ pub trait WorktreeManager: Send + Sync {
     ) -> WorktreeFuture<'_, Result<WorktreeRecord, WorktreeError>>;
     /// 列出当前仓库根下的全部注册记录。
     fn list(&self, cwd: &Path) -> WorktreeFuture<'_, Result<Vec<WorktreeRecord>, WorktreeError>>;
+    /// 将 worktree 分支合并到当前仓库分支。
+    fn merge(
+        &self,
+        request: MergeWorktreeRequest,
+    ) -> WorktreeFuture<'_, Result<MergeWorktreeOutcome, WorktreeError>>;
+    /// 为 worktree 分支创建 Pull Request。
+    fn create_pr(
+        &self,
+        request: CreateWorktreePrRequest,
+    ) -> WorktreeFuture<'_, Result<WorktreePrOutcome, WorktreeError>>;
+    /// 清理无本地改动且未保留的 worktree。
+    fn cleanup(
+        &self,
+        request: CleanupWorktreesRequest,
+    ) -> WorktreeFuture<'_, Result<CleanupWorktreesOutcome, WorktreeError>>;
 }

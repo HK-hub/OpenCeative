@@ -9,8 +9,9 @@ use oc_core::harness::tasks::{
     TaskBindOutcome, TaskBindWorktreeRequest, TaskDraft, TaskItem, TaskStatus,
 };
 use oc_core::harness::worktree::{
-    CreateWorktreeRequest, DefaultWorktreeManager, GitWorktreeChangesRequest, GitWorktreeCreate,
-    GitWorktreeCreated, GitWorktreeRemove, WorktreeChanges, WorktreeError, WorktreeFuture,
+    CreateWorktreeRequest, DefaultWorktreeManager, GhCliPullRequestProvider,
+    GitWorktreeChangesRequest, GitWorktreeCreate, GitWorktreeCreated, GitWorktreeMerge,
+    GitWorktreeMergeOutcome, GitWorktreeRemove, WorktreeChanges, WorktreeError, WorktreeFuture,
     WorktreeGit, WorktreeManager, WorktreeRecord, WorktreeSaveOutcome, WorktreeStatus,
 };
 
@@ -136,6 +137,18 @@ impl WorktreeGit for FakeWorktreeGit {
             .changes;
         Box::pin(async move { Ok(changes) })
     }
+
+    fn merge_into_current(
+        &self,
+        request: GitWorktreeMerge,
+    ) -> WorktreeFuture<'_, Result<GitWorktreeMergeOutcome, WorktreeError>> {
+        Box::pin(async move {
+            Ok(GitWorktreeMergeOutcome {
+                merged: true,
+                commit: Some(format!("merged:{}", request.branch)),
+            })
+        })
+    }
 }
 
 /// 绑定真实 SQLite、FakeWorktreeGit 与 DefaultWorktreeManager 的场景。
@@ -161,6 +174,7 @@ pub async fn setup_worktree_case(prefix: &str) -> WorktreeCase {
         Arc::clone(&repositories.worktrees),
         Arc::clone(&repositories.tasks),
         git_port,
+        Arc::new(GhCliPullRequestProvider::new()),
         Arc::clone(&clock),
     ));
     WorktreeCase {

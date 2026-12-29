@@ -21,6 +21,7 @@ pub fn stdio_config(name: &str, handshake: McpHandshakeMode) -> McpServerConfig 
         },
         handshake,
         request_timeout_ms: TEST_TIMEOUT_MS,
+        client_capabilities: Default::default(),
     }
 }
 
@@ -40,9 +41,11 @@ pub fn http_config(
             credential_ref: credential_ref.map(str::to_owned),
             credential_header: None,
             credential_prefix: None,
+            oauth: None,
         },
         handshake,
         request_timeout_ms: TEST_TIMEOUT_MS,
+        client_capabilities: Default::default(),
     }
 }
 
@@ -57,6 +60,7 @@ pub fn session_options(handshake: McpHandshakeMode, client_name: &str) -> McpSes
         max_list_pages: defaults.max_list_pages,
         resource_max_bytes: defaults.resource_max_bytes,
         auto_refresh: defaults.auto_refresh,
+        client_capabilities: Default::default(),
     }
 }
 

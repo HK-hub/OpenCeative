@@ -37,14 +37,14 @@ async fn context_overflow_compacts_once_retries_and_records_cost_and_triggers() 
     assert_eq!(requests.len(), 3, "应依次为溢出请求、摘要请求、重试请求");
     assert!(requests[0].messages.iter().any(|message| {
         message
-            .content
+            .text()
             .as_deref()
             .is_some_and(|content| content.contains("旧问题"))
     }));
     assert!(requests[1].tools.is_empty(), "摘要请求不携带工具声明");
     assert!(requests[2].messages.iter().any(|message| {
         message
-            .content
+            .text()
             .as_deref()
             .is_some_and(|content| content.contains("历史摘要"))
     }));
@@ -52,11 +52,11 @@ async fn context_overflow_compacts_once_retries_and_records_cost_and_triggers() 
         requests[2]
             .messages
             .iter()
-            .any(|message| message.content.as_deref() == Some("保留问题"))
+            .any(|message| message.text().as_deref() == Some("保留问题"))
     );
     assert!(!requests[2].messages.iter().any(|message| {
         message
-            .content
+            .text()
             .as_deref()
             .is_some_and(|content| content.contains("旧问题"))
     }));

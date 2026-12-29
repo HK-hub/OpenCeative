@@ -9,7 +9,9 @@ use std::collections::BTreeMap;
 use super::catalog::{ModelCapabilities, default_capabilities};
 use super::error::ProviderError;
 use super::metering::TokenCount;
-use super::types::{ChatRequest, ChatResponse, ProviderEvent, ProviderFuture, ProviderStream};
+use super::types::{
+    ChatMessage, ChatRequest, ChatResponse, ProviderEvent, ProviderFuture, ProviderStream,
+};
 use crate::harness::execution::CancelToken;
 
 /// 领域层依赖的模型 Provider 端口。
@@ -38,6 +40,14 @@ pub trait ChatProvider: Send + Sync {
             {
                 return Err(ProviderError::InvalidRequest(format!(
                     "模型 {} 不支持 JSON Schema 结构化输出",
+                    request.model
+                )));
+            }
+            if !self.capabilities(&request.model).supports_vision
+                && request.messages.iter().any(ChatMessage::has_image)
+            {
+                return Err(ProviderError::InvalidRequest(format!(
+                    "模型 {} 不支持图片输入",
                     request.model
                 )));
             }

@@ -31,10 +31,10 @@ pub use settings::{
     MIN_CRON_POLL_INTERVAL_MS,
 };
 pub use types::{
-    CronCreateRequest, CronDraft, CronOutcome, CronRun, CronRunFinish, CronRunStart, CronRunStatus,
-    CronSchedule, CronScheduleTransition, CronStatus, CronTickReport, DEFAULT_CRON_NAME,
-    DEFAULT_CRON_NAME_CHARS, DEFAULT_CRON_TIMEZONE, LATE_AFTER_MS, MAX_CRON_ERROR_CHARS,
-    MAX_CRON_EXPRESSION_CHARS, MAX_CRON_NAME_CHARS, MAX_CRON_PROMPT_CHARS,
+    CronCreateRequest, CronDraft, CronOutcome, CronRun, CronRunFinish, CronRunNowOutcome,
+    CronRunStart, CronRunStatus, CronSchedule, CronScheduleTransition, CronStatus, CronTickReport,
+    DEFAULT_CRON_NAME, DEFAULT_CRON_NAME_CHARS, DEFAULT_CRON_TIMEZONE, LATE_AFTER_MS,
+    MAX_CRON_ERROR_CHARS, MAX_CRON_EXPRESSION_CHARS, MAX_CRON_NAME_CHARS, MAX_CRON_PROMPT_CHARS,
     MAX_CRON_PROMPT_PREVIEW_CHARS,
 };
 pub use worker::run_cron_worker;

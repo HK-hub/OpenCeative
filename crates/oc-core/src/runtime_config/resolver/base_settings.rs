@@ -12,13 +12,14 @@ use crate::config_system::{
     KEY_HARNESS_KEEP_RECENT_TOKENS, KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS,
     KEY_HARNESS_MAX_PARALLEL_TOOL_CALLS, KEY_HARNESS_PARALLEL_TOOL_CALLS,
     KEY_HARNESS_PROMPT_CACHE_ENABLED, KEY_HARNESS_PROMPT_TEMPLATE, KEY_HARNESS_RESERVE_TOKENS,
-    KEY_HARNESS_STOP_HOOK_BLOCK_CAP, KEY_MCP_AUTO_REFRESH, KEY_MCP_MAX_LIST_PAGES,
-    KEY_MCP_RESOURCE_MAX_BYTES, KEY_MEMORY_DECAY_HALF_LIFE_DAYS, KEY_MEMORY_ENABLED,
+    KEY_HARNESS_STOP_HOOK_BLOCK_CAP, KEY_HOOKS_COMMANDS, KEY_MCP_AUTO_REFRESH,
+    KEY_MCP_MAX_LIST_PAGES, KEY_MCP_RESOURCE_MAX_BYTES, KEY_MEMORY_AUTO_EXTRACT_ENABLED,
+    KEY_MEMORY_AUTO_EXTRACT_MAX_ITEMS, KEY_MEMORY_DECAY_HALF_LIFE_DAYS, KEY_MEMORY_ENABLED,
     KEY_MEMORY_MAX_CONTENT_CHARS, KEY_MEMORY_RECALL_MAX_TOKENS, KEY_MEMORY_RECALL_TOP_K,
     KEY_MEMORY_WRITE_ENABLED, KEY_OUTBOX_BATCH_SIZE, KEY_OUTBOX_ENABLED, KEY_OUTBOX_MAX_ATTEMPTS,
     KEY_OUTBOX_POLL_INTERVAL_MS, KEY_OUTBOX_RETRY_BASE_DELAY_MS, KEY_OUTBOX_RETRY_MAX_DELAY_MS,
-    KEY_PERMISSION_MODE, KEY_PERMISSION_RULES, KEY_RECOVERY_ENABLED,
-    KEY_RECOVERY_ESCALATED_MAX_OUTPUT_TOKENS, KEY_RECOVERY_FALLBACK_MODELS,
+    KEY_PERMISSION_APPROVAL_TTL_MS, KEY_PERMISSION_MODE, KEY_PERMISSION_RULES,
+    KEY_RECOVERY_ENABLED, KEY_RECOVERY_ESCALATED_MAX_OUTPUT_TOKENS, KEY_RECOVERY_FALLBACK_MODELS,
     KEY_RECOVERY_MAX_OUTPUT_CONTINUATIONS, KEY_RECOVERY_MAX_STREAM_RETRIES,
     KEY_RECOVERY_OVERLOAD_FALLBACK_THRESHOLD, KEY_RECOVERY_RETRY_BASE_DELAY_MS,
     KEY_RECOVERY_RETRY_MAX_DELAY_MS, KEY_RECOVERY_TOOL_FAILURE_THRESHOLD, KEY_SKILLS_ENABLED,
@@ -39,6 +40,7 @@ use crate::config_system::{
 };
 use crate::harness::background::BackgroundSettings;
 use crate::harness::cron::CronSettings;
+use crate::harness::hooks::HooksSettings;
 use crate::harness::mcp::McpSettings;
 use crate::harness::memory::MemorySettings;
 use crate::harness::outbox::OutboxSettings;
@@ -116,8 +118,26 @@ pub(super) async fn resolve_base_settings(
         skills: resolve_skills_settings(resolver, scope).await?,
         memory: resolve_memory_settings(resolver, scope).await?,
         permission: resolve_permission_settings(resolver, scope).await?,
+        hooks: resolve_hooks_settings(resolver, scope).await?,
         ..HarnessSettings::default()
     })
+}
+
+async fn resolve_hooks_settings(
+    resolver: &dyn ConfigResolver,
+    scope: &EffectiveScope,
+) -> Result<HooksSettings, RuntimeConfigError> {
+    let resolved = resolver
+        .resolve(KEY_HOOKS_COMMANDS, scope)
+        .await
+        .map_err(RuntimeConfigError::Config)?;
+    let settings: HooksSettings = serde_json::from_value(resolved.value).map_err(|error| {
+        invalid_value(KEY_HOOKS_COMMANDS, format!("解析 Hook 配置失败：{error}"))
+    })?;
+    settings
+        .validate()
+        .map_err(|error| invalid_value(KEY_HOOKS_COMMANDS, error))?;
+    Ok(settings)
 }
 
 async fn resolve_permission_settings(
@@ -136,7 +156,12 @@ async fn resolve_permission_settings(
         serde_json::from_value(resolved.value).map_err(|error| {
             invalid_value(KEY_PERMISSION_RULES, format!("解析权限规则失败：{error}"))
         })?;
-    let settings = PermissionSettings { mode, rules };
+    let approval_ttl_ms = u64_value(resolver, KEY_PERMISSION_APPROVAL_TTL_MS, scope).await?;
+    let settings = PermissionSettings {
+        mode,
+        rules,
+        approval_ttl_ms,
+    };
     settings
         .validate()
         .map_err(|error| invalid_value(KEY_PERMISSION_RULES, error.to_string()))?;
@@ -350,6 +375,9 @@ async fn resolve_memory_settings(
             u64_value(resolver, KEY_MEMORY_DECAY_HALF_LIFE_DAYS, scope).await?,
         )
         .map_err(|_| invalid_value(KEY_MEMORY_DECAY_HALF_LIFE_DAYS, "超出 u32 可表示范围"))?,
+        auto_extract_enabled: bool_value(resolver, KEY_MEMORY_AUTO_EXTRACT_ENABLED, scope).await?,
+        auto_extract_max_items: usize_value(resolver, KEY_MEMORY_AUTO_EXTRACT_MAX_ITEMS, scope)
+            .await?,
     })
 }
 

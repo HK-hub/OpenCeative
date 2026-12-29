@@ -4,7 +4,7 @@ use std::future::Future;
 use std::pin::Pin;
 
 use super::error::CronError;
-use super::types::{CronCreateRequest, CronSchedule, CronTickReport};
+use super::types::{CronCreateRequest, CronRunNowOutcome, CronSchedule, CronTickReport};
 
 /// Cron 调度异步结果类型。
 pub type CronFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -24,6 +24,13 @@ pub trait CronScheduler: Send + Sync {
         session_id: &str,
         schedule_id: &str,
     ) -> CronFuture<'_, Result<bool, CronError>>;
+
+    /// 立即在该任务绑定的会话中执行一次注入 turn（不改变计划时间）。
+    fn run_now(
+        &self,
+        session_id: &str,
+        schedule_id: &str,
+    ) -> CronFuture<'_, Result<CronRunNowOutcome, CronError>>;
 
     /// 将启动前残留的 `running` 运行记录标记为 `interrupted`，返回更新条数。
     fn recover_interrupted(&self) -> CronFuture<'_, Result<u64, CronError>>;

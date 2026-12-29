@@ -82,7 +82,7 @@ async fn subagent_fork_context_copies_parent_messages() {
     let joined = request
         .messages
         .iter()
-        .filter_map(|message| message.content.as_deref())
+        .filter_map(|message| message.text())
         .collect::<Vec<_>>()
         .join("\n");
     assert!(joined.contains("父会话关键事实：ALPHA-42"), "{joined}");

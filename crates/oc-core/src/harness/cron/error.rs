@@ -26,6 +26,9 @@ pub enum CronError {
     /// 绑定会话不存在。
     #[error("会话不存在：{0}")]
     SessionNotFound(String),
+    /// 定时任务不存在或不属于该会话。
+    #[error("定时任务不存在：{0}")]
+    NotFound(String),
     /// 存储层错误。
     #[error("存储错误：{0}")]
     Store(String),

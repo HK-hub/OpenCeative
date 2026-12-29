@@ -9,7 +9,10 @@ use crate::harness::policy::risk_label;
 use crate::harness::tool_executor::types::ToolExecutionRequest;
 
 use super::approve::ApprovalDraft;
-use super::constants::{APPROVAL_DECISION_ALLOW, APPROVAL_DECISION_DENY};
+use super::constants::{
+    APPROVAL_DECISION_ALLOW, APPROVAL_DECISION_ALLOW_ALWAYS, APPROVAL_DECISION_ALLOW_SESSION,
+    APPROVAL_DECISION_DENY,
+};
 use super::deps::ToolExecutorDeps;
 
 pub(super) async fn append_event(
@@ -109,6 +112,8 @@ pub(super) async fn record_approval_resolved(
 pub(super) fn approval_decision_label(decision: ApprovalDecision) -> &'static str {
     match decision {
         ApprovalDecision::Allow => APPROVAL_DECISION_ALLOW,
+        ApprovalDecision::AllowSession => APPROVAL_DECISION_ALLOW_SESSION,
+        ApprovalDecision::AllowAlways => APPROVAL_DECISION_ALLOW_ALWAYS,
         ApprovalDecision::Deny => APPROVAL_DECISION_DENY,
     }
 }

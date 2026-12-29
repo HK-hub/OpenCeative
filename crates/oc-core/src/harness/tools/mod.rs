@@ -65,5 +65,8 @@ pub use team::{
 };
 pub use todo::TodoWriteTool;
 pub use web::{WebFetchTool, WebSearchTool};
-pub use worktree::{CreateWorktreeTool, KeepWorktreeTool, RemoveWorktreeTool};
+pub use worktree::{
+    CleanupWorktreesTool, CreateWorktreePrTool, CreateWorktreeTool, KeepWorktreeTool,
+    MergeWorktreeTool, RemoveWorktreeTool,
+};
 pub use write::WriteFileTool;

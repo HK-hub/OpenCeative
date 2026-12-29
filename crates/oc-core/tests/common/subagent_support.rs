@@ -137,7 +137,7 @@ impl ChatProvider for RoutingProvider {
 pub fn message_text(messages: &[ChatMessage]) -> String {
     messages
         .iter()
-        .filter_map(|message| message.content.as_deref())
+        .filter_map(|message| message.text())
         .collect::<Vec<_>>()
         .join("\n")
 }

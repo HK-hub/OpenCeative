@@ -6,10 +6,11 @@
 use super::entry::{MemoryEntry, MemoryHit};
 use super::ports::{MemoryDecayPolicy, MemoryRanker};
 
-const WEIGHT_RELEVANCE: f32 = 0.55;
-const WEIGHT_IMPORTANCE: f32 = 0.15;
-const WEIGHT_RECENCY: f32 = 0.15;
-const WEIGHT_USAGE: f32 = 0.15;
+const WEIGHT_RELEVANCE: f32 = 0.45;
+const WEIGHT_SEMANTIC: f32 = 0.25;
+const WEIGHT_IMPORTANCE: f32 = 0.10;
+const WEIGHT_RECENCY: f32 = 0.10;
+const WEIGHT_USAGE: f32 = 0.10;
 const PINNED_BONUS: f32 = 1.0;
 const IMPORTANCE_MIN: f32 = 1.0;
 const IMPORTANCE_SPAN: f32 = 4.0;
@@ -79,7 +80,12 @@ impl<D: MemoryDecayPolicy> DefaultMemoryRanker<D> {
         let age_ms = now_ms.saturating_sub(entry.updated_at_ms);
         let recency = self.decay.factor(age_ms).clamp(0.0, 1.0);
         let usage = (entry.use_count as f32 + 1.0).ln() / (USAGE_SATURATION + 1.0).ln();
+        let semantic = entry
+            .semantic_score_permille
+            .map_or(0.0, |score| f32::from(score) / 1_000.0)
+            .clamp(0.0, 1.0);
         let base = WEIGHT_RELEVANCE * relevance
+            + WEIGHT_SEMANTIC * semantic
             + WEIGHT_IMPORTANCE * importance
             + WEIGHT_RECENCY * recency
             + WEIGHT_USAGE * usage.clamp(0.0, 1.0);

@@ -13,6 +13,7 @@ use crate::harness::skills::SkillCatalog;
 const SKILL_BODY_HEADER: &str = "技能指令（来自 SKILL.md）：\n";
 const SKILL_DIR_HINT: &str = "\n\n技能目录（需要附属脚本或资料时用 read_file/grep 读取）：";
 const SKILL_ALLOWED_TOOLS_HINT: &str = "\n\n推荐工具白名单（frontmatter allowed-tools）：";
+const SKILL_RESOURCES_HEADER: &str = "\n\n技能附带资源（相对技能目录，可用 read_file 读取）：";
 
 #[derive(Debug, Clone, Deserialize)]
 struct LoadSkillArgs {
@@ -67,11 +68,15 @@ impl Tool for LoadSkillTool {
             }
             let catalog = Arc::clone(&self.catalog);
             let project_dir = context.cwd.clone();
-            let loaded = tokio::task::spawn_blocking(move || catalog.load(&name, &project_dir))
-                .await
-                .map_err(|error| ToolError::Io(error.to_string()))?;
+            let loaded = tokio::task::spawn_blocking(move || {
+                let document = catalog.load(&name, &project_dir)?;
+                let resources = catalog.resources(&name, &project_dir)?;
+                Ok::<_, crate::harness::skills::SkillError>((document, resources))
+            })
+            .await
+            .map_err(|error| ToolError::Io(error.to_string()))?;
             match loaded {
-                Ok(document) => {
+                Ok((document, resources)) => {
                     let mut output = format!(
                         "{SKILL_BODY_HEADER}{}{SKILL_DIR_HINT}{}",
                         document.body,
@@ -87,10 +92,26 @@ impl Tool for LoadSkillTool {
                             output.push_str(&format!("\n- {key}: {value}"));
                         }
                     }
+                    append_resources(&mut output, &resources);
                     Ok(ToolOutput::success(output))
                 }
                 Err(error) => Ok(ToolOutput::error(format!("加载技能失败：{error}"))),
             }
         })
+    }
+}
+
+fn append_resources(output: &mut String, resources: &crate::harness::skills::SkillResources) {
+    if resources.references.is_empty() && resources.scripts.is_empty() {
+        return;
+    }
+    output.push_str(SKILL_RESOURCES_HEADER);
+    for reference in &resources.references {
+        output.push_str("\n- ");
+        output.push_str(reference);
+    }
+    for script in &resources.scripts {
+        output.push_str("\n- ");
+        output.push_str(script);
     }
 }

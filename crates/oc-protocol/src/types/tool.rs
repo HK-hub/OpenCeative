@@ -55,6 +55,10 @@ pub enum ApprovalRisk {
 pub enum ApprovalDecision {
     /// 允许这一精确调用继续执行。
     Allow,
+    /// 允许本会话内同名工具后续调用（写入会话级规则）。
+    AllowSession,
+    /// 始终允许同名工具（写入用户级规则）。
+    AllowAlways,
     /// 拒绝调用，模型将收到拒绝结果。
     Deny,
 }
@@ -74,6 +78,44 @@ pub struct ApprovalRequest {
     pub expires_at_ms: Option<u64>,
     /// 已处理时的决定；待处理时为 `None`。
     pub decision: Option<ApprovalDecision>,
+}
+
+/// `approval.list` 请求参数。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ApprovalListParams {
+    /// 目标会话标识。
+    pub session_id: String,
+}
+
+/// `approval.list` 返回结果。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ApprovalListResult {
+    /// 当前待审批与近期审批记录。
+    pub approvals: Vec<ApprovalRequest>,
+}
+
+/// `permission.explain` 请求参数。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PermissionExplainParams {
+    /// 会话标识，用于解析项目/模式/画像/会话作用域。
+    pub session_id: String,
+    /// 待解释的工具名称。
+    pub tool_name: String,
+    /// 待解释的工具参数 JSON。
+    pub arguments: serde_json::Value,
+}
+
+/// `permission.explain` 返回结果。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PermissionExplainResult {
+    /// 处置动作：allow/ask/deny。
+    pub action: String,
+    /// 人类可读原因。
+    pub reason: String,
+    /// 命中的规则标识。
+    pub matched_rule: Option<String>,
+    /// 工具默认风险等级。
+    pub risk: ApprovalRisk,
 }
 
 /// 只追加的上下文压缩记录。

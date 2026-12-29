@@ -55,7 +55,7 @@ fn has_system_message(request: &oc_core::harness::ChatRequest, needle: &str) -> 
     request.messages.iter().any(|message| {
         message.role == ChatRole::System
             && message
-                .content
+                .text()
                 .as_deref()
                 .is_some_and(|content| content.contains(needle))
     })
@@ -143,7 +143,7 @@ async fn user_prompt_submit_inject_applies_to_every_model_step() {
     assert!(requests[1].messages.iter().any(|message| {
         message.role == ChatRole::Tool
             && message
-                .content
+                .text()
                 .as_deref()
                 .is_some_and(|content| content.contains("已更新待办事项"))
     }));
@@ -181,7 +181,7 @@ async fn stop_hook_feedback_continues_turn_once_with_active_flag() {
     assert!(
         requests[1].messages.iter().any(|message| {
             message.role == ChatRole::User
-                && message.content.as_deref().is_some_and(|content| {
+                && message.text().as_deref().is_some_and(|content| {
                     content.contains("<stop-hook-feedback attempt=\"1\">")
                         && content.contains(STOP_FEEDBACK_REASON)
                 })

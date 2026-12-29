@@ -19,6 +19,7 @@ pub(super) struct PreparedSpawn {
     pub(super) profile: SubagentProfile,
     pub(super) can_delegate: bool,
     pub(super) permit: OwnedSemaphorePermit,
+    pub(super) hook_context: String,
 }
 
 pub(super) fn validate_request(request: &SubagentRequest) -> Result<(), SubagentError> {

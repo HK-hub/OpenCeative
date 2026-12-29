@@ -17,6 +17,14 @@ fn scope() -> HookScope {
 
 fn context(event: HookEvent) -> HookContext {
     match event {
+        HookEvent::SessionStart => HookContext::session_start(scope(), "start"),
+        HookEvent::SessionEnd => HookContext::session_end(scope(), "end"),
+        HookEvent::SubagentStart => {
+            HookContext::subagent_start(scope(), "child-1", Some("explore".to_owned()))
+        }
+        HookEvent::SubagentStop => {
+            HookContext::subagent_stop(scope(), "child-1", Some("explore".to_owned()), "completed")
+        }
         HookEvent::UserPromptSubmit => HookContext::user_prompt(scope(), "检查项目"),
         HookEvent::PreToolUse => {
             HookContext::tool_pre(scope(), "read_file", json!({"path": "a.txt"}))
@@ -66,6 +74,10 @@ fn hooks_observe_every_event_without_blocking() {
     let hook = Arc::new(RecordingHook::new("observer", None, ""));
     registry.register(hook.clone());
     for event in [
+        HookEvent::SessionStart,
+        HookEvent::SessionEnd,
+        HookEvent::SubagentStart,
+        HookEvent::SubagentStop,
         HookEvent::UserPromptSubmit,
         HookEvent::PreToolUse,
         HookEvent::PostToolUse,
@@ -78,6 +90,10 @@ fn hooks_observe_every_event_without_blocking() {
     assert_eq!(
         hook.events(),
         vec![
+            HookEvent::SessionStart,
+            HookEvent::SessionEnd,
+            HookEvent::SubagentStart,
+            HookEvent::SubagentStop,
             HookEvent::UserPromptSubmit,
             HookEvent::PreToolUse,
             HookEvent::PostToolUse,

@@ -61,7 +61,7 @@ async fn run_agent(
         .messages
         .iter()
         .filter(|message| matches!(message.role, oc_core::harness::ChatRole::System))
-        .map(|message| message.content.clone())
+        .map(|message| message.text())
         .collect();
     (tool_names, system_messages)
 }

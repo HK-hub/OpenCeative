@@ -3,8 +3,9 @@
 use std::borrow::Cow;
 
 use rmcp::model::{
-    CallToolResult, ClientCapabilities, ClientConfig, Implementation, ProtocolVersion,
-    Tool as RmcpTool,
+    CallToolResult, ClientCapabilities, ClientConfig, ElicitationCapability,
+    FormElicitationCapability, Implementation, ProtocolVersion, SamplingCapability,
+    TASKS_EXTENSION_ID, Tool as RmcpTool,
 };
 use rmcp::service::{
     ClientInitializeError, ClientLifecycleMode, RoleClient, RunningService, ServiceError,
@@ -22,8 +23,22 @@ pub(super) fn build_client_config(options: &McpSessionOptions) -> ClientConfig {
         McpHandshakeMode::Legacy => ProtocolVersion::LATEST_WITH_INITIALIZE,
         McpHandshakeMode::Auto | McpHandshakeMode::Modern => ProtocolVersion::V_2026_07_28,
     };
+    let mut capabilities = ClientCapabilities::default();
+    if options.client_capabilities.sampling {
+        capabilities.sampling = Some(SamplingCapability::default());
+    }
+    if options.client_capabilities.elicitation {
+        capabilities.elicitation =
+            Some(ElicitationCapability::new().with_form(FormElicitationCapability::new()));
+    }
+    if options.client_capabilities.tasks {
+        capabilities.extensions = Some(std::collections::BTreeMap::from([(
+            TASKS_EXTENSION_ID.to_owned(),
+            serde_json::Map::new(),
+        )]));
+    }
     ClientConfig::new(
-        ClientCapabilities::default(),
+        capabilities,
         Implementation::new(options.client_name.clone(), options.client_version.clone()),
     )
     .with_protocol_version(protocol_version)
