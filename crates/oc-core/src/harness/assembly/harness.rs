@@ -15,6 +15,7 @@ use crate::harness::context::{
 use crate::harness::cron::CronScheduler;
 use crate::harness::driver::TurnRegistry;
 use crate::harness::execution::ExecutionEnvironmentResolver;
+use crate::harness::hooks::HookRegistry;
 use crate::harness::policy::PolicyEvaluator;
 use crate::harness::provider::{ChatProvider, CostRecorder};
 use crate::harness::settings::{HarnessSettings, HarnessSettingsError};
@@ -82,6 +83,8 @@ pub struct Harness {
     pub worktree: Arc<dyn WorktreeManager>,
     /// 后台任务管理端口。
     pub background: Arc<dyn BackgroundTaskManager>,
+    /// 共享 Hook 注册表（普通 turn、注入 turn 与工具执行器共用）。
+    pub hooks: Arc<HookRegistry>,
 }
 
 impl Harness {
@@ -100,6 +103,7 @@ impl Harness {
         let policy = build_policy();
         let turns = build_turns(&repositories, &runtime.clock);
         let worktree = build_worktree_manager(&repositories, &runtime.clock);
+        let hooks = Arc::new(HookRegistry::builtin(Arc::clone(&runtime.telemetry)));
         let assembled = assemble_tools(ToolAssembly {
             repositories: &repositories,
             provider: &provider,
@@ -109,6 +113,7 @@ impl Harness {
             turns: &turns,
             clock: &runtime.clock,
             worktree: &worktree,
+            hooks: &hooks,
         });
         let executor = build_executor(ExecutorAssembly {
             repositories: &repositories,
@@ -118,6 +123,7 @@ impl Harness {
             settings: Arc::clone(&settings),
             runtime: &runtime,
             environment_resolver: Arc::clone(&environment_resolver),
+            hooks: Arc::clone(&hooks),
         });
         Ok(Self::from_assembled(HarnessAssembled {
             provider,
@@ -133,6 +139,7 @@ impl Harness {
             environment_resolver,
             runtime,
             worktree,
+            hooks,
         }))
     }
 
@@ -165,6 +172,7 @@ impl Harness {
             agents,
             worktree: parts.worktree,
             background: parts.background,
+            hooks: parts.hooks,
         }
     }
 }

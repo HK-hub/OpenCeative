@@ -283,6 +283,7 @@ async fn build_teammate_loop(ctx: &TeammateWorkerContext) -> Result<Arc<dyn Agen
         policy: Arc::clone(&ctx.runtime.policy),
         approvals: teammate_approvals(ctx),
         settings: Arc::new(prompt::teammate_settings(&ctx.runtime.settings)),
+        hooks: Arc::clone(&ctx.runtime.hooks),
     };
     Ok(ReActAgent::new(definition, context).build_loop())
 }

@@ -8,9 +8,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use common::harness_support::final_response;
 use common::{setup_session, temp_root};
 use oc_core::harness::{
-    AutoApprovalGateway, ChatProvider, ChatResponse, HarnessSettings, InMemoryToolRegistry,
-    ProviderToolCall, RulePolicyEvaluator, StateMachineAgentLoop, Tool, ToolContext, ToolError,
-    ToolFuture, ToolOutput, default_code_rules,
+    AgentLoopDeps, AutoApprovalGateway, ChatProvider, ChatResponse, HarnessSettings, HookRegistry,
+    InMemoryToolRegistry, ProviderToolCall, RulePolicyEvaluator, StateMachineAgentLoop, Tool,
+    ToolContext, ToolError, ToolFuture, ToolOutput, default_code_rules,
 };
 use oc_protocol::{ApprovalDecision, ApprovalRisk, TurnResultStatus};
 use serde_json::{Value, json};
@@ -123,14 +123,15 @@ async fn run_batch(
         final_response("完成"),
     ]));
     let provider_dyn: Arc<dyn ChatProvider> = provider_list.clone();
-    let driver = StateMachineAgentLoop::new(
-        case.repositories.clone(),
-        provider_dyn,
-        Arc::clone(&case.registry) as Arc<dyn oc_core::harness::ToolRegistry>,
-        Arc::new(RulePolicyEvaluator::new(default_code_rules())),
-        Arc::new(AutoApprovalGateway::new(ApprovalDecision::Allow)),
-        Arc::new(settings),
-    );
+    let driver = StateMachineAgentLoop::new(AgentLoopDeps {
+        repositories: case.repositories.clone(),
+        provider: provider_dyn,
+        tools: Arc::clone(&case.registry) as Arc<dyn oc_core::harness::ToolRegistry>,
+        policy: Arc::new(RulePolicyEvaluator::new(default_code_rules())),
+        approvals: Arc::new(AutoApprovalGateway::new(ApprovalDecision::Allow)),
+        settings: Arc::new(settings),
+        hooks: Arc::new(HookRegistry::empty()),
+    });
     let (_cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
     let result = driver
         .run_turn(&case.session_id, "并发探针".to_owned(), cancel_rx)

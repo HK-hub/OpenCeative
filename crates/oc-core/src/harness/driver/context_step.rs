@@ -1,11 +1,11 @@
-//! 模型步上下文编排：加载、阈值触发、溢出恢复与压缩计费。
+//! 模型步上下文编排：每步 Turn Packet 装配、阈值压缩、溢出恢复与压缩计费。
 //!
-//! 本模块只编排已有端口：Token 估算与投影由 `ContextAssembler` 完成，
-//! 切点与摘要由 `CompactionEngine` 完成；压缩产生的摘要调用必须计入
-//! 持久化账单与当前 run 预算，并受剩余墙钟时间约束。
+//! 每个模型步重新装配模型可见快照：基础系统提示词 + Hook 注入上下文、
+//! 记忆/技能片段、压缩摘要、对话消息（含后台/定时/团队注入通知）与动态工具池；
+//! 同一份快照用于 token 估算、压缩策略、精确计数与最终 Provider 请求。
 
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use oc_protocol::{Compaction, MessageNode};
 use tokio::sync::watch;
@@ -13,7 +13,7 @@ use tokio::sync::watch;
 use crate::domain::models::ModelCallKind;
 use crate::harness::budget::{BudgetExceeded, BudgetKind};
 use crate::harness::compaction::{
-    CompactionError, CompactionReason, CompactionRequest, CompactionSignal,
+    CompactionError, CompactionOutcome, CompactionReason, CompactionRequest, CompactionSignal,
 };
 use crate::harness::context::{ContextBudgetInput, ContextProjection, ContextRequest};
 use crate::harness::error::HarnessError;
@@ -44,29 +44,36 @@ struct ModelContext {
     skills: Vec<SkillMetadata>,
 }
 
+/// 单个模型步的 Turn Packet：系统提示词、上下文投影与动态工具池。
+pub(super) struct ModelTurnPacket {
+    pub(super) projection: ContextProjection,
+    pub(super) tools: Vec<ToolDefinition>,
+    pub(super) system_prompt: String,
+}
+
 impl StateMachineAgentLoop {
-    /// 准备模型上下文；达到阈值时按触发策略压缩一次。
+    /// 准备模型上下文；每个模型步重新渲染系统提示词并按触发策略压缩一次。
     pub(super) async fn prepare_model_context(
         &self,
         state: &LoopState<'_>,
         cancel: watch::Receiver<bool>,
-    ) -> Result<(ContextProjection, Vec<ToolDefinition>), HarnessError> {
+    ) -> Result<ModelTurnPacket, HarnessError> {
+        let system_prompt = state.system_prompt();
         let mut context = self.load_model_context(state).await?;
         let projection = self.context.assemble(&ContextRequest {
-            system_prompt: &state.system_prompt,
+            system_prompt: &system_prompt,
             messages: &context.messages,
             compaction: context.compaction.as_ref(),
             tools: &context.tools,
             memory: &context.memory,
             skills: &context.skills,
         });
-        let fallback_tokens = self.estimate_model_context(&context, &state.system_prompt);
         let estimated_tokens = self
             .exact_or_estimated_tokens(
                 state,
                 &projection,
                 &context.tools,
-                fallback_tokens,
+                &system_prompt,
                 cancel.clone(),
             )
             .await?;
@@ -82,10 +89,10 @@ impl StateMachineAgentLoop {
             input_limit_tokens: budget.input_limit_tokens,
         };
         if let Some(reason) = self.compaction_trigger.evaluate(signal) {
-            self.compact_context(state, &mut context, reason, cancel, AUTO_COMPACTION_METRIC)
+            self.compact_context(state, &mut context, reason, cancel, &system_prompt)
                 .await?;
         }
-        Ok(self.project_model_context(&context, &state.system_prompt))
+        Ok(self.project_model_context(&context, &system_prompt))
     }
 
     async fn exact_or_estimated_tokens(
@@ -93,13 +100,13 @@ impl StateMachineAgentLoop {
         state: &LoopState<'_>,
         projection: &ContextProjection,
         tools: &[ToolDefinition],
-        fallback_tokens: u64,
+        system_prompt: &str,
         cancel: watch::Receiver<bool>,
     ) -> Result<u64, HarnessError> {
         if !self.settings.exact_token_counting {
-            return Ok(fallback_tokens);
+            return Ok(projection.estimated_tokens);
         }
-        let request = self.chat_request(projection.clone(), tools.to_vec(), &state.system_prompt);
+        let request = self.chat_request(projection.clone(), tools.to_vec(), system_prompt);
         let remaining = self.remaining_wall_time(state.meta.run_id)?;
         match tokio::time::timeout(remaining, self.provider.count_tokens(request, cancel)).await {
             Ok(Ok(count)) => {
@@ -110,7 +117,7 @@ impl StateMachineAgentLoop {
             Ok(Err(error)) => {
                 tracing::warn!(error = %error, "精确 token 计数失败，回退估算");
                 self.telemetry.counter(TOKEN_COUNT_FALLBACK_METRIC, 1, &[]);
-                Ok(fallback_tokens)
+                Ok(projection.estimated_tokens)
             }
             Err(_) => {
                 let budget = self.budget.snapshot(state.meta.run_id, self.clock.now_ms());
@@ -132,29 +139,22 @@ impl StateMachineAgentLoop {
         &self,
         state: &LoopState<'_>,
         cancel: watch::Receiver<bool>,
-    ) -> Result<Option<(ContextProjection, Vec<ToolDefinition>)>, HarnessError> {
+    ) -> Result<Option<ModelTurnPacket>, HarnessError> {
         let Some(reason) = self
             .compaction_trigger
             .evaluate(CompactionSignal::ProviderOverflow)
         else {
             return Ok(None);
         };
+        let system_prompt = state.system_prompt();
         let mut context = self.load_model_context(state).await?;
         let compacted = self
-            .compact_context(
-                state,
-                &mut context,
-                reason,
-                cancel,
-                OVERFLOW_COMPACTION_METRIC,
-            )
+            .compact_context(state, &mut context, reason, cancel, &system_prompt)
             .await?;
         if !compacted {
             return Ok(None);
         }
-        Ok(Some(
-            self.project_model_context(&context, &state.system_prompt),
-        ))
+        Ok(Some(self.project_model_context(&context, &system_prompt)))
     }
 
     async fn load_model_context(
@@ -178,22 +178,11 @@ impl StateMachineAgentLoop {
         })
     }
 
-    fn estimate_model_context(&self, context: &ModelContext, system_prompt: &str) -> u64 {
-        self.context.estimate(&ContextRequest {
-            system_prompt,
-            messages: &context.messages,
-            compaction: context.compaction.as_ref(),
-            tools: &context.tools,
-            memory: &context.memory,
-            skills: &context.skills,
-        })
-    }
-
     fn project_model_context(
         &self,
         context: &ModelContext,
         system_prompt: &str,
-    ) -> (ContextProjection, Vec<ToolDefinition>) {
+    ) -> ModelTurnPacket {
         let projection = self.context.assemble(&ContextRequest {
             system_prompt,
             messages: &context.messages,
@@ -202,7 +191,11 @@ impl StateMachineAgentLoop {
             memory: &context.memory,
             skills: &context.skills,
         });
-        (projection, context.tools.clone())
+        ModelTurnPacket {
+            projection,
+            tools: context.tools.clone(),
+            system_prompt: system_prompt.to_owned(),
+        }
     }
 
     /// 按最后一条用户消息召回长期记忆；失败只降级为空，不影响 turn。
@@ -299,14 +292,14 @@ impl StateMachineAgentLoop {
         context: &mut ModelContext,
         reason: CompactionReason,
         cancel: watch::Receiver<bool>,
-        metric: &'static str,
+        system_prompt: &str,
     ) -> Result<bool, HarnessError> {
         self.budget
             .check_wall_time(state.meta.run_id, self.clock.now_ms())?;
         self.check_model_usage_budgets(state.meta.run_id)?;
         let remaining = self.remaining_wall_time(state.meta.run_id)?;
         let model = self.settings.default_model.clone();
-        let policy = self.compaction_policy(context.tools.clone(), &state.system_prompt);
+        let policy = self.compaction_policy(context.tools.clone(), system_prompt);
         let request = CompactionRequest {
             session_id: state.session.id.clone(),
             reason,
@@ -314,22 +307,12 @@ impl StateMachineAgentLoop {
             policy,
         };
         let started = Instant::now();
-        let outcome =
-            match tokio::time::timeout(remaining, self.compaction.compact(request, cancel)).await {
-                Ok(Ok(Some(outcome))) => outcome,
-                Ok(Ok(None)) => return Ok(false),
-                Ok(Err(CompactionError::Cancelled)) => return Err(HarnessError::Cancelled),
-                Ok(Err(error)) => return Err(HarnessError::Compaction(error)),
-                Err(_) => {
-                    let budget = self.budget.snapshot(state.meta.run_id, self.clock.now_ms());
-                    return Err(BudgetExceeded::new(
-                        BudgetKind::WallTimeMs,
-                        budget.usage.elapsed_ms,
-                        budget.limits.max_wall_time_ms,
-                    )
-                    .into());
-                }
-            };
+        let Some(outcome) = self
+            .run_compaction(state, request, remaining, cancel)
+            .await?
+        else {
+            return Ok(false);
+        };
         let estimate = self
             .record_model_cost(
                 state,
@@ -348,8 +331,41 @@ impl StateMachineAgentLoop {
             .latest_compaction(&state.session.id)
             .await?;
         context.messages = self.messages.list_messages(&state.session.id).await?;
-        self.telemetry
-            .counter(metric, 1, &[(COMPACTION_TRIGGER_ATTR, reason.as_str())]);
+        self.telemetry.counter(
+            compaction_metric(reason),
+            1,
+            &[(COMPACTION_TRIGGER_ATTR, reason.as_str())],
+        );
         Ok(true)
+    }
+
+    async fn run_compaction(
+        &self,
+        state: &LoopState<'_>,
+        request: CompactionRequest,
+        remaining: Duration,
+        cancel: watch::Receiver<bool>,
+    ) -> Result<Option<CompactionOutcome>, HarnessError> {
+        match tokio::time::timeout(remaining, self.compaction.compact(request, cancel)).await {
+            Ok(Ok(outcome)) => Ok(outcome),
+            Ok(Err(CompactionError::Cancelled)) => Err(HarnessError::Cancelled),
+            Ok(Err(error)) => Err(HarnessError::Compaction(error)),
+            Err(_) => {
+                let budget = self.budget.snapshot(state.meta.run_id, self.clock.now_ms());
+                Err(BudgetExceeded::new(
+                    BudgetKind::WallTimeMs,
+                    budget.usage.elapsed_ms,
+                    budget.limits.max_wall_time_ms,
+                )
+                .into())
+            }
+        }
+    }
+}
+
+fn compaction_metric(reason: CompactionReason) -> &'static str {
+    match reason {
+        CompactionReason::OverflowRecovery => OVERFLOW_COMPACTION_METRIC,
+        CompactionReason::AutoThreshold | CompactionReason::Manual => AUTO_COMPACTION_METRIC,
     }
 }

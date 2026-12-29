@@ -63,6 +63,7 @@ fn build_background_manager(
         approvals: Arc::clone(parts.approvals),
         turns: Arc::clone(parts.turns),
         settings: Arc::clone(parts.settings),
+        hooks: Arc::clone(parts.hooks),
     };
     let completion: Arc<dyn BackgroundCompletionSink> =
         Arc::new(DefaultBackgroundCompletionSink::new(runtime));
@@ -106,6 +107,7 @@ fn build_cron_scheduler(
             policy: Arc::clone(parts.policy),
             approvals: Arc::clone(parts.approvals),
             turns: Arc::clone(parts.turns),
+            hooks: Arc::clone(parts.hooks),
         },
         Arc::clone(parts.settings),
         Arc::clone(parts.clock),
@@ -125,6 +127,7 @@ fn build_team_manager(
         turns: Arc::clone(parts.turns),
         settings: Arc::clone(parts.settings),
         clock: Arc::clone(parts.clock),
+        hooks: Arc::clone(parts.hooks),
     }))
 }
 
@@ -177,6 +180,7 @@ fn register_subagent_tools(registry: &InMemoryToolRegistry, parts: &ToolAssembly
         policy: Arc::clone(parts.policy),
         approvals: Arc::clone(parts.approvals),
         turns: Arc::clone(parts.turns),
+        hooks: Arc::clone(parts.hooks),
     };
     let manager: Arc<dyn SubagentManager> = Arc::new(DefaultSubagentManager::new(
         runtime,

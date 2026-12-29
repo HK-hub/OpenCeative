@@ -142,6 +142,7 @@ pub(crate) fn build_child_loop(
         policy: Arc::clone(&runtime.policy),
         approvals: Arc::clone(&runtime.approvals),
         settings: Arc::new(settings),
+        hooks: Arc::clone(&runtime.hooks),
     };
     ReActAgent::new(definition, context).build_loop()
 }

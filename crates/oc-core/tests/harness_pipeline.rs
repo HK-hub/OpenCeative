@@ -9,11 +9,11 @@ use bytes::Bytes;
 use common::harness_support::{final_response, tool_response};
 use common::{TEST_AUTH_TOKEN, initialized_state, setup_session, temp_root};
 use oc_core::harness::{
-    AutoApprovalGateway, ByteStream, CancelToken, ChatMessage, ChatProvider, ChatRequest,
-    HarnessSettings, HttpTransport, InMemoryToolRegistry, MockProvider, OpenAiChatConfig,
-    OpenAiChatProvider, PolicyAction, PolicyRule, ProviderFuture, RulePolicyEvaluator,
-    StateMachineAgentLoop, TransportError, TransportRequest, TransportResponse, collect_response,
-    default_code_rules,
+    AgentLoopDeps, AutoApprovalGateway, ByteStream, CancelToken, ChatMessage, ChatProvider,
+    ChatRequest, HarnessSettings, HookRegistry, HttpTransport, InMemoryToolRegistry, MockProvider,
+    OpenAiChatConfig, OpenAiChatProvider, PolicyAction, PolicyRule, ProviderFuture,
+    RulePolicyEvaluator, StateMachineAgentLoop, TransportError, TransportRequest,
+    TransportResponse, collect_response, default_code_rules,
 };
 use oc_core::{
     ConfigScopeType, ConfigService, ConfigWrite, CoreService, DefaultConfigValidator,
@@ -86,14 +86,15 @@ async fn sandboxed_config_fails_closed_for_tool_execution() {
         ),
         final_response("已处理"),
     ]));
-    let driver = StateMachineAgentLoop::new(
-        repositories.clone(),
-        provider as Arc<dyn ChatProvider>,
-        Arc::new(InMemoryToolRegistry::builtin_code()),
-        Arc::new(allow_command_policy()),
-        Arc::new(AutoApprovalGateway::new(ApprovalDecision::Allow)),
-        Arc::new(HarnessSettings::default()),
-    );
+    let driver = StateMachineAgentLoop::new(AgentLoopDeps {
+        repositories: repositories.clone(),
+        provider: provider as Arc<dyn ChatProvider>,
+        tools: Arc::new(InMemoryToolRegistry::builtin_code()),
+        policy: Arc::new(allow_command_policy()),
+        approvals: Arc::new(AutoApprovalGateway::new(ApprovalDecision::Allow)),
+        settings: Arc::new(HarnessSettings::default()),
+        hooks: Arc::new(HookRegistry::empty()),
+    });
     let (_cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
     let result = driver
         .run_turn(&session_id, "运行 rustc".to_owned(), cancel_rx)
@@ -198,14 +199,15 @@ async fn policy_deny_and_schema_validation_block_execution() {
         )
         .with_priority(10),
     );
-    let driver = StateMachineAgentLoop::new(
-        repositories.clone(),
-        provider as Arc<dyn ChatProvider>,
-        Arc::new(InMemoryToolRegistry::builtin_code()),
-        Arc::new(deny_policy),
-        Arc::new(AutoApprovalGateway::new(ApprovalDecision::Allow)),
-        Arc::new(HarnessSettings::default()),
-    );
+    let driver = StateMachineAgentLoop::new(AgentLoopDeps {
+        repositories: repositories.clone(),
+        provider: provider as Arc<dyn ChatProvider>,
+        tools: Arc::new(InMemoryToolRegistry::builtin_code()),
+        policy: Arc::new(deny_policy),
+        approvals: Arc::new(AutoApprovalGateway::new(ApprovalDecision::Allow)),
+        settings: Arc::new(HarnessSettings::default()),
+        hooks: Arc::new(HookRegistry::empty()),
+    });
     let (_cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
     driver
         .run_turn(&session_id, "读取文件".to_owned(), cancel_rx)
@@ -243,14 +245,15 @@ async fn policy_deny_and_schema_validation_block_execution() {
         ),
         final_response("参数错误"),
     ]));
-    let driver = StateMachineAgentLoop::new(
-        repositories.clone(),
-        provider as Arc<dyn ChatProvider>,
-        Arc::new(InMemoryToolRegistry::builtin_code()),
-        Arc::new(RulePolicyEvaluator::new(default_code_rules())),
-        Arc::new(AutoApprovalGateway::new(ApprovalDecision::Allow)),
-        Arc::new(HarnessSettings::default()),
-    );
+    let driver = StateMachineAgentLoop::new(AgentLoopDeps {
+        repositories: repositories.clone(),
+        provider: provider as Arc<dyn ChatProvider>,
+        tools: Arc::new(InMemoryToolRegistry::builtin_code()),
+        policy: Arc::new(RulePolicyEvaluator::new(default_code_rules())),
+        approvals: Arc::new(AutoApprovalGateway::new(ApprovalDecision::Allow)),
+        settings: Arc::new(HarnessSettings::default()),
+        hooks: Arc::new(HookRegistry::empty()),
+    });
     let (_cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
     driver
         .run_turn(&session_id, "读取文件".to_owned(), cancel_rx)

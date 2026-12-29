@@ -8,8 +8,8 @@ use common::harness_support::final_response;
 use common::{setup_session, temp_root};
 use oc_core::harness::{
     Agent, AgentBuildContext, AgentDefinition, AgentKind, AgentRegistry, AutoApprovalGateway,
-    ChatProvider, HarnessSettings, InMemoryToolRegistry, MockProvider, ReActAgentBuilder,
-    RulePolicyEvaluator, default_code_rules,
+    ChatProvider, HarnessSettings, HookRegistry, InMemoryToolRegistry, MockProvider,
+    ReActAgentBuilder, RulePolicyEvaluator, default_code_rules,
 };
 use oc_protocol::ApprovalDecision;
 
@@ -30,6 +30,7 @@ async fn run_agent(
         policy: Arc::new(RulePolicyEvaluator::new(default_code_rules())),
         approvals: Arc::new(AutoApprovalGateway::new(ApprovalDecision::Allow)),
         settings: Arc::new(HarnessSettings::default()),
+        hooks: Arc::new(HookRegistry::empty()),
     };
     let agent = registry
         .build_agent(AgentKind::ReAct, context)
@@ -138,6 +139,7 @@ fn react_agent_builder_composes_definition_without_registry() {
         policy: Arc::new(RulePolicyEvaluator::new(default_code_rules())),
         approvals: Arc::new(AutoApprovalGateway::new(ApprovalDecision::Allow)),
         settings: Arc::new(HarnessSettings::default()),
+        hooks: Arc::new(HookRegistry::empty()),
     };
     let builder = ReActAgentBuilder::new(context)
         .name("审查专员")

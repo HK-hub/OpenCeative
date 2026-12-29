@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use crate::harness::driver::{AgentLoop, StateMachineAgentLoop};
+use crate::harness::driver::{AgentLoop, AgentLoopDeps, StateMachineAgentLoop};
 use crate::harness::settings::HarnessSettings;
 
 use super::ports::AgentBuildContext;
@@ -48,13 +48,14 @@ impl ReActCore {
             Arc::clone(&self.context.tools),
             self.definition.allowed_tools.clone(),
         ));
-        Arc::new(StateMachineAgentLoop::new(
-            self.context.repositories.clone(),
-            Arc::clone(&self.context.provider),
+        Arc::new(StateMachineAgentLoop::new(AgentLoopDeps {
+            repositories: self.context.repositories.clone(),
+            provider: Arc::clone(&self.context.provider),
             tools,
-            Arc::clone(&self.context.policy),
-            Arc::clone(&self.context.approvals),
-            Arc::new(self.effective_settings()),
-        ))
+            policy: Arc::clone(&self.context.policy),
+            approvals: Arc::clone(&self.context.approvals),
+            settings: Arc::new(self.effective_settings()),
+            hooks: Arc::clone(&self.context.hooks),
+        }))
     }
 }

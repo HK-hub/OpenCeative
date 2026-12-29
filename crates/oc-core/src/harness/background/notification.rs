@@ -7,8 +7,9 @@ use oc_protocol::MessageRole;
 use crate::domain::models::MessageDraft;
 use crate::domain::repositories::Repositories;
 use crate::harness::approval::ApprovalGateway;
-use crate::harness::driver::{StateMachineAgentLoop, TurnRegistry};
+use crate::harness::driver::{AgentLoopDeps, StateMachineAgentLoop, TurnRegistry};
 use crate::harness::error::HarnessError;
+use crate::harness::hooks::HookRegistry;
 use crate::harness::policy::PolicyEvaluator;
 use crate::harness::provider::ChatProvider;
 use crate::harness::settings::HarnessSettings;
@@ -38,6 +39,8 @@ pub struct BackgroundRuntime {
     pub turns: Arc<TurnRegistry>,
     /// Harness 设置（通知截断上限等）。
     pub settings: Arc<HarnessSettings>,
+    /// 共享 Hook 注册表（注入 turn 与普通 turn 共用）。
+    pub hooks: Arc<HookRegistry>,
 }
 
 /// 默认完成回灌实现：写入会话消息并在空闲时唤醒 turn。
@@ -109,14 +112,15 @@ async fn deliver(runtime: &BackgroundRuntime, completion: &BackgroundCompletion)
             return;
         }
     };
-    let loop_impl = StateMachineAgentLoop::new(
-        runtime.repositories.clone(),
-        Arc::clone(&runtime.provider),
-        Arc::clone(&runtime.tools),
-        Arc::clone(&runtime.policy),
-        Arc::clone(&runtime.approvals),
-        Arc::clone(&runtime.settings),
-    );
+    let loop_impl = StateMachineAgentLoop::new(AgentLoopDeps {
+        repositories: runtime.repositories.clone(),
+        provider: Arc::clone(&runtime.provider),
+        tools: Arc::clone(&runtime.tools),
+        policy: Arc::clone(&runtime.policy),
+        approvals: Arc::clone(&runtime.approvals),
+        settings: Arc::clone(&runtime.settings),
+        hooks: Arc::clone(&runtime.hooks),
+    });
     if let Err(error) = loop_impl.run_injected_turn(&session_id, cancel_rx).await {
         tracing::warn!(error = %error, session_id = %session_id, "后台任务通知唤醒会话失败");
     }

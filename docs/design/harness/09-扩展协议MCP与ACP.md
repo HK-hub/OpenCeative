@@ -17,7 +17,7 @@
 | Pi | `packages/mcp`（client/config/transport/oauth/result-schema/output-limit） | 配置驱动、OAuth、输出限制 | MCP 需要认证/输出限额/结果 schema 校验 |
 | OpenCode | MCP 命令/客户端、MCP apps | 多客户端 server + MCP | MCP 是工具来源之一，不绕过权限 |
 | DeepSeek Harness | `mcp`、`acp`、`sdk` 独立包；`sdk` 为 JSON-RPC | 能力族与协议适配分层 | 把 SDK/ACP/MCP 分别做成独立边界 |
-| Claude Code | 插件、hooks、skills、MCP | 声明式扩展与事件钩子 | Skills 声明式注入上下文；Hooks 受控扩展点（后续） |
+| Claude Code | 插件、hooks、skills、MCP | 声明式扩展与事件钩子 | Skills 声明式注入上下文；进程内四阶段 Hooks（UserPromptSubmit/PreToolUse/PostToolUse/Stop）已落地（ADR-0013），命令/shell Hook 作为受控扩展点后续接入执行环境 |
 
 ## 3. 规范与依据
 

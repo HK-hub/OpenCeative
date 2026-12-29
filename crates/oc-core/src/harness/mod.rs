@@ -88,8 +88,8 @@ pub use cron::{
     MIN_CRON_POLL_INTERVAL_MS, run_cron_worker,
 };
 pub use driver::{
-    AgentLoop, AgentLoopFuture, LoopRequest, RecoveredRun, RecoveryAction, RecoveryReport,
-    StateMachineAgentLoop, TurnCoordinator, TurnError, TurnGuard, TurnRegistry,
+    AgentLoop, AgentLoopDeps, AgentLoopFuture, LoopRequest, RecoveredRun, RecoveryAction,
+    RecoveryReport, StateMachineAgentLoop, TurnCoordinator, TurnError, TurnGuard, TurnRegistry,
 };
 pub use error::HarnessError;
 pub use execution::sandbox::{
@@ -108,7 +108,8 @@ pub use execution::{
     TerminalSize,
 };
 pub use hooks::{
-    AuditHook, Hook, HookContext, HookDecision, HookEvent, HookRegistry, RecordingHook,
+    AuditHook, Hook, HookContext, HookDecision, HookEvent, HookPayload, HookRegistry, HookScope,
+    RecordingHook, StopOutcome,
 };
 pub use mcp::{
     DefaultMcpClientManager, McpCatalogChangeSink, McpCatalogKind, McpClientManager,

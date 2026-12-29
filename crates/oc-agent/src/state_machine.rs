@@ -121,6 +121,23 @@ impl AgentRun {
         Ok(())
     }
 
+    /// Stop Hook 要求续跑：把已停在 `Completed` 的运行重新打开为 `Ready`。
+    ///
+    /// 仅允许在 `Completed` 阶段调用；保留 `model_calls` 计数，因此续跑仍受
+    /// 模型调用次数预算约束。driver 在 `Done` 交付之后、对外返回结果之前评估
+    /// Stop Hook，因此已交付 `Done` 的已完成运行也允许重新打开。
+    pub fn continue_after_stop_hook(&mut self) -> Result<(), AgentRunError> {
+        if !matches!(self.phase, RunPhase::Completed) {
+            return Err(AgentRunError::InvalidTransition {
+                phase: self.phase.name(),
+            });
+        }
+        self.final_response = None;
+        self.done_emitted = false;
+        self.phase = RunPhase::Ready;
+        Ok(())
+    }
+
     /// 取消尚未完成的运行；对已取消状态幂等。
     pub fn cancel(&mut self) -> Result<(), AgentRunError> {
         match self.phase {

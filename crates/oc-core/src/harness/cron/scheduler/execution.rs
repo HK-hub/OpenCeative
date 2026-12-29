@@ -6,7 +6,7 @@ use oc_protocol::{MessageRole, TurnResultStatus, TurnStartResult};
 use tokio::sync::watch;
 
 use crate::domain::models::MessageDraft;
-use crate::harness::driver::StateMachineAgentLoop;
+use crate::harness::driver::{AgentLoopDeps, StateMachineAgentLoop};
 use crate::harness::error::HarnessError;
 
 use super::super::error::CronError;
@@ -57,14 +57,15 @@ impl DefaultCronScheduler {
             .messages
             .append_message(MessageDraft::text(session_id, MessageRole::User, injected))
             .await?;
-        let loop_impl = StateMachineAgentLoop::new(
-            self.runtime.repositories.clone(),
-            Arc::clone(&self.runtime.provider),
-            Arc::clone(&self.runtime.tools),
-            Arc::clone(&self.runtime.policy),
-            Arc::clone(&self.runtime.approvals),
-            Arc::clone(&self.settings),
-        );
+        let loop_impl = StateMachineAgentLoop::new(AgentLoopDeps {
+            repositories: self.runtime.repositories.clone(),
+            provider: Arc::clone(&self.runtime.provider),
+            tools: Arc::clone(&self.runtime.tools),
+            policy: Arc::clone(&self.runtime.policy),
+            approvals: Arc::clone(&self.runtime.approvals),
+            settings: Arc::clone(&self.settings),
+            hooks: Arc::clone(&self.runtime.hooks),
+        });
         loop_impl.run_injected_turn(session_id, cancel_rx).await
     }
 

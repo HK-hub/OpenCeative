@@ -25,9 +25,10 @@ use super::constants::{
     DEFAULT_COMMAND_TIMEOUT_MS, DEFAULT_CONTEXT_WINDOW_TOKENS, DEFAULT_KEEP_RECENT_TOKENS,
     DEFAULT_MAX_COMPACTION_INPUT_CHARS, DEFAULT_MAX_FILE_READ_BYTES, DEFAULT_MAX_LIST_ENTRIES,
     DEFAULT_MAX_PARALLEL_TOOL_CALLS, DEFAULT_MAX_TOOL_OUTPUT_CHARS, DEFAULT_MODEL_ID,
-    DEFAULT_RESERVE_TOKENS, DEFAULT_WEB_FETCH_MAX_BYTES, DEFAULT_WEB_FETCH_MAX_CHARS,
-    DEFAULT_WEB_FETCH_MAX_REDIRECTS, DEFAULT_WEB_FETCH_TIMEOUT_MS, DEFAULT_WEB_FETCH_USER_AGENT,
-    MAX_PARALLEL_TOOL_CALLS, MAX_WEB_FETCH_REDIRECTS, MAX_WEB_FETCH_USER_AGENT_LENGTH,
+    DEFAULT_RESERVE_TOKENS, DEFAULT_STOP_HOOK_BLOCK_CAP, DEFAULT_WEB_FETCH_MAX_BYTES,
+    DEFAULT_WEB_FETCH_MAX_CHARS, DEFAULT_WEB_FETCH_MAX_REDIRECTS, DEFAULT_WEB_FETCH_TIMEOUT_MS,
+    DEFAULT_WEB_FETCH_USER_AGENT, MAX_PARALLEL_TOOL_CALLS, MAX_STOP_HOOK_BLOCK_CAP,
+    MAX_WEB_FETCH_REDIRECTS, MAX_WEB_FETCH_USER_AGENT_LENGTH,
 };
 use super::error::HarnessSettingsError;
 
@@ -80,6 +81,8 @@ pub struct HarnessSettings {
     pub parallel_tool_calls: bool,
     /// 单批工具调用并发上限（1..=16）。
     pub max_parallel_tool_calls: usize,
+    /// Stop Hook 连续阻断续跑上限（1..=100）。
+    pub stop_hook_block_cap: usize,
     /// 后台任务输出环与并发上限。
     pub background: BackgroundSettings,
     /// 子代理开关、嵌套深度、并发、模型调用预算与等待上限。
@@ -136,6 +139,7 @@ impl Default for HarnessSettings {
             exact_token_counting: false,
             parallel_tool_calls: true,
             max_parallel_tool_calls: DEFAULT_MAX_PARALLEL_TOOL_CALLS,
+            stop_hook_block_cap: DEFAULT_STOP_HOOK_BLOCK_CAP,
             background: BackgroundSettings::default(),
             subagent: SubagentSettings::default(),
             cron: CronSettings::default(),
@@ -174,6 +178,9 @@ impl HarnessSettings {
             || self.max_parallel_tool_calls > MAX_PARALLEL_TOOL_CALLS
         {
             return Err(HarnessSettingsError::InvalidParallelToolCalls);
+        }
+        if self.stop_hook_block_cap == 0 || self.stop_hook_block_cap > MAX_STOP_HOOK_BLOCK_CAP {
+            return Err(HarnessSettingsError::InvalidStopHookBlockCap);
         }
         self.skills
             .validate()

@@ -165,3 +165,47 @@ fn default_agent_settings_supply_a_validated_budget() {
     };
     assert!(AgentRunConfig::from_settings("run-3", "session-3", "turn-3", &invalid).is_err());
 }
+
+#[test]
+fn stop_hook_feedback_reopens_completed_run_without_resetting_budget() {
+    let mut run = AgentRun::new(config(2));
+    run.next_step().expect("initial model step");
+    run.record_model_response(Vec::new(), Some("第一版".to_owned()))
+        .expect("first completion");
+    assert_eq!(
+        run.next_step().expect("first done"),
+        AgentRunStep::Done {
+            final_response: "第一版".to_owned()
+        }
+    );
+
+    run.continue_after_stop_hook()
+        .expect("reopen after stop hook");
+    assert_eq!(run.phase(), &RunPhase::Ready);
+    assert_eq!(run.model_calls(), 1);
+    assert_eq!(
+        run.next_step().expect("second model step"),
+        AgentRunStep::CallModel { step: 2 }
+    );
+    run.record_model_response(Vec::new(), Some("第二版".to_owned()))
+        .expect("second completion");
+    assert_eq!(
+        run.next_step().expect("second done"),
+        AgentRunStep::Done {
+            final_response: "第二版".to_owned()
+        }
+    );
+
+    let mut fresh = AgentRun::new(config(2));
+    assert!(matches!(
+        fresh.continue_after_stop_hook(),
+        Err(AgentRunError::InvalidTransition { .. })
+    ));
+
+    run.continue_after_stop_hook().expect("reopen again");
+    assert_eq!(
+        run.next_step(),
+        Err(AgentRunError::StepBudgetExhausted { max_model_calls: 2 })
+    );
+    assert!(matches!(run.phase(), RunPhase::Failed { .. }));
+}

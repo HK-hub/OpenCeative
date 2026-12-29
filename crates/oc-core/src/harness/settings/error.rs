@@ -8,7 +8,7 @@ use crate::harness::execution::{
 use crate::harness::terminal::MAX_TERMINAL_SHELL_PATH_CHARS;
 use crate::harness::web::WebSearchSettingsError;
 
-use super::constants::MAX_PARALLEL_TOOL_CALLS;
+use super::constants::{MAX_PARALLEL_TOOL_CALLS, MAX_STOP_HOOK_BLOCK_CAP};
 
 /// HarnessSettings 校验失败的原因。
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -68,6 +68,9 @@ pub enum HarnessSettingsError {
     /// 工具并发上限无效。
     #[error("max_parallel_tool_calls 必须在 1..={MAX_PARALLEL_TOOL_CALLS} 范围内")]
     InvalidParallelToolCalls,
+    /// Stop Hook 续跑上限无效。
+    #[error("stop_hook_block_cap 必须在 1..={MAX_STOP_HOOK_BLOCK_CAP} 范围内")]
+    InvalidStopHookBlockCap,
     /// 技能配置无效。
     #[error("技能配置无效：{0}")]
     Skills(String),

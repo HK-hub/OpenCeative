@@ -3,7 +3,7 @@
 - 日期：2026-12-29
 - 关联需求/设计：`docs/design/harness/05-工具与执行系统.md`（后台任务后续）、`docs/design/harness/03-AgentLoop与运行时.md`（turn 注入/唤醒）、`docs/design/harness/14-配置中心与执行环境.md`（配置中心）、`docs/design/harness/08-事件持久化与恢复.md`；`docs/research/20261228-background-tasks.md`（s13 首批：内存实现、4 工具、3 配置）
 - 关联规则：`AGENTS.md` 第 7、9、10、11 节；`.agents/skills/technical-selection-research/SKILL.md`
-- 状态：**已实施并通过门禁，待用户验收；选项工具在 Default 模式不可用，已记录原因并采用推荐方案 A（见 §8）**
+- 状态：**已实施并通过门禁，用户已验收（2026-12-29）；选项工具在 Default 模式不可用，已记录原因并采用推荐方案 A（见 §8）**
 - 调研结论（推荐方案 A）：
   1. **SQLite 持久化（SeaORM DDD）**：新增 `background_tasks` 表（`id` PK、`session_id` FK→sessions 级联、`command`、`status`、`exit_code`、`started_at_ms`、`finished_at_ms`、`total_bytes`、`output_truncated`、`output BLOB` 终态尾部字节）。启动时插入 `running` 行；进入终态时同一条记录写入状态/退出码/结束时间/输出计数/尾部输出字节快照；进程启动时把遗留 `running` 行标为新增状态 `interrupted`（不跨重启重附着进程，不补投完成通知）。
   2. **端口与实现**：`BackgroundStatus` 增加 `Interrupted`；`BackgroundTaskManager` 的 `list`/`output` 改为异步（可回退查询持久化记录），新增 `recover_interrupted()`；将 `InMemoryBackgroundTaskManager` 重命名为 `DefaultBackgroundTaskManager`（持有 `BackgroundTaskRepository`、`BackgroundSettings`、`Clock`、可选 `BackgroundCompletionSink`），删除旧名不做兼容。`BackgroundTaskRepository` 端口 + `SqliteBackgroundTaskRepository`。

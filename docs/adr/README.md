@@ -22,4 +22,5 @@
 | 0009 | 自治任务认领（owner、revision CAS 与 teammate 空闲自动认领） | 提议（待用户验收） |
 | 0010 | 任务级 Git worktree 隔离与 AgentLoop cwd 覆盖 | 已接受 |
 | 0011 | MCP 动态目录（订阅/自动刷新）与资源/提示词适配 | 已接受 |
-| 0012 | 后台任务 SQLite 持久化与完成自动回灌 | 提议（待用户验收） |
+| 0012 | 后台任务 SQLite 持久化与完成自动回灌 | 已接受 |
+| 0013 | s20 综合 Agent Turn（四阶段 Hook、Turn Packet 与 Stop 有界续跑） | 已接受 |

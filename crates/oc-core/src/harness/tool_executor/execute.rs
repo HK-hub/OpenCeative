@@ -2,7 +2,7 @@
 
 use crate::harness::error::HarnessError;
 use crate::harness::execution::{CancelToken, ExecutionEnvironment, ExecutionEnvironmentKind};
-use crate::harness::hooks::{HookContext, HookDecision, HookEvent};
+use crate::harness::hooks::{HookContext, HookDecision, HookScope};
 use crate::harness::policy::PolicyDecision;
 use crate::harness::tools::{ToolContext, ToolError, ToolOutput};
 use oc_protocol::EventKind;
@@ -52,29 +52,27 @@ impl DefaultToolExecutor {
         .map_err(|error| HarnessError::ToolSetup(error.to_string()))?
         .with_session_id(request.session_id.clone())
         .with_shell_resolver(Arc::clone(&self.deps.shell_resolver));
-        let pre = HookContext {
-            event: HookEvent::PreToolUse,
-            session_id: request.session_id.clone(),
-            tool_name: prepared.tool.name().to_owned(),
-            arguments: prepared.arguments.clone(),
-            output: None,
-        };
+        let PreparedCall {
+            tool, arguments, ..
+        } = prepared;
+        let scope = HookScope::with_cwd(
+            &request.session_id,
+            &request.run_id,
+            &request.turn_id,
+            &request.cwd,
+        );
+        let tool_name = tool.name().to_owned();
+        let pre = HookContext::tool_pre(scope.clone(), tool_name.clone(), arguments.clone());
         let output = match self.deps.hooks.evaluate(&pre) {
             HookDecision::Block { reason } => {
                 ToolOutput::error(format!("工具被 Hook 阻断：{reason}"))
             }
-            HookDecision::Continue => {
-                self.run_tool(request, &prepared.tool, prepared.arguments, &context)
+            HookDecision::Continue | HookDecision::Inject { .. } => {
+                self.run_tool(request, &tool, arguments.clone(), &context)
                     .await?
             }
         };
-        let post = HookContext {
-            event: HookEvent::PostToolUse,
-            session_id: request.session_id.clone(),
-            tool_name: prepared.tool.name().to_owned(),
-            arguments: serde_json::Value::Null,
-            output: Some(output.content.clone()),
-        };
+        let post = HookContext::tool_post(scope, tool_name, arguments, output.content.clone());
         // PostToolUse 仅用于观察：返回 Block 也不会回滚已发生的副作用。
         let _ = self.deps.hooks.evaluate(&post);
         let status = if output.is_error {

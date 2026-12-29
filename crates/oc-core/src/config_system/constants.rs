@@ -42,6 +42,8 @@ pub const KEY_HARNESS_EXACT_TOKEN_COUNTING: &str = "harness.exact_token_counting
 pub const KEY_HARNESS_PARALLEL_TOOL_CALLS: &str = "harness.parallel_tool_calls";
 /// 配置键：单批工具调用并发上限。
 pub const KEY_HARNESS_MAX_PARALLEL_TOOL_CALLS: &str = "harness.max_parallel_tool_calls";
+/// 配置键：Stop Hook 连续阻断续跑上限。
+pub const KEY_HARNESS_STOP_HOOK_BLOCK_CAP: &str = "harness.stop_hook_block_cap";
 /// 配置键：是否启用 Skill 技能注入。
 pub const KEY_SKILLS_ENABLED: &str = "skills.enabled";
 /// 配置键：单次注入技能片段的 token 预算。

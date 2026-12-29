@@ -12,14 +12,14 @@ use crate::config_system::{
     KEY_HARNESS_IDENTITY_PROMPT, KEY_HARNESS_KEEP_RECENT_TOKENS,
     KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS, KEY_HARNESS_MAX_PARALLEL_TOOL_CALLS,
     KEY_HARNESS_PARALLEL_TOOL_CALLS, KEY_HARNESS_PROMPT_CACHE_ENABLED, KEY_HARNESS_PROMPT_TEMPLATE,
-    KEY_HARNESS_RESERVE_TOKENS,
+    KEY_HARNESS_RESERVE_TOKENS, KEY_HARNESS_STOP_HOOK_BLOCK_CAP,
 };
 
 pub(super) fn seeds() -> Vec<SeedConfig> {
     SEEDS.to_vec()
 }
 
-const SEEDS: [SeedConfig; 26] = [
+const SEEDS: [SeedConfig; 27] = [
     SeedConfig {
         key: KEY_EXECUTION_ENVIRONMENT,
         category: "execution",
@@ -278,6 +278,16 @@ const SEEDS: [SeedConfig; 26] = [
         default_value_json: "4",
         description: "单批工具调用并发上限（1..=16）",
         constraints_json: r#"{"min":1,"max":16}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_HARNESS_STOP_HOOK_BLOCK_CAP,
+        category: "harness",
+        tags_json: r#"["hooks","turn","limit"]"#,
+        value_type: "integer",
+        default_value_json: "8",
+        description: "Stop Hook 连续阻断并触发续跑的最大次数（1..=100），达到后按当前答复结束 turn",
+        constraints_json: r#"{"min":1,"max":100}"#,
         is_secret_ref: false,
     },
 ];

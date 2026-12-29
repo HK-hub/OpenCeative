@@ -5,6 +5,7 @@ use std::sync::Arc;
 use crate::domain::repositories::Repositories;
 use crate::harness::approval::ApprovalGateway;
 use crate::harness::driver::TurnRegistry;
+use crate::harness::hooks::HookRegistry;
 use crate::harness::policy::PolicyEvaluator;
 use crate::harness::provider::ChatProvider;
 use crate::harness::tools::ToolRegistry;
@@ -24,4 +25,6 @@ pub struct SubagentRuntime {
     pub approvals: Arc<dyn ApprovalGateway>,
     /// 每会话单活 turn 注册表（后台完成通知唤醒父会话时使用）。
     pub turns: Arc<TurnRegistry>,
+    /// 共享 Hook 注册表（子代理与父会话注入 turn 共用）。
+    pub hooks: Arc<HookRegistry>,
 }

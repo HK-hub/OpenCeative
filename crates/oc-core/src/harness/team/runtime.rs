@@ -6,6 +6,7 @@ use crate::domain::repositories::Repositories;
 use crate::harness::approval::ApprovalGateway;
 use crate::harness::clock::Clock;
 use crate::harness::driver::TurnRegistry;
+use crate::harness::hooks::HookRegistry;
 use crate::harness::policy::PolicyEvaluator;
 use crate::harness::provider::ChatProvider;
 use crate::harness::settings::HarnessSettings;
@@ -30,4 +31,6 @@ pub struct TeamRuntime {
     pub settings: Arc<HarnessSettings>,
     /// 时钟端口。
     pub clock: Arc<dyn Clock>,
+    /// 共享 Hook 注册表（teammate 与 lead 注入 turn 共用）。
+    pub hooks: Arc<HookRegistry>,
 }

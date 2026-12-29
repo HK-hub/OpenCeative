@@ -8,9 +8,9 @@ use oc_core::config_system::{
     KEY_CRON_CATCH_UP, KEY_CRON_ENABLED, KEY_CRON_MAX_AGE_DAYS, KEY_CRON_MAX_CONCURRENT,
     KEY_CRON_MAX_SCHEDULES, KEY_CRON_POLL_INTERVAL_MS, KEY_HARNESS_AUTO_COMPACT,
     KEY_HARNESS_DEFAULT_MODEL, KEY_HARNESS_EXACT_TOKEN_COUNTING, KEY_HARNESS_PROMPT_CACHE_ENABLED,
-    KEY_MCP_AUTO_REFRESH, KEY_MCP_MAX_LIST_PAGES, KEY_MCP_RESOURCE_MAX_BYTES,
-    KEY_PROVIDER_ANTHROPIC_API_KEY, KEY_PROVIDER_CIRCUIT_BREAKER_ENABLED,
-    KEY_PROVIDER_CIRCUIT_BREAKER_FAILURE_THRESHOLD,
+    KEY_HARNESS_STOP_HOOK_BLOCK_CAP, KEY_MCP_AUTO_REFRESH, KEY_MCP_MAX_LIST_PAGES,
+    KEY_MCP_RESOURCE_MAX_BYTES, KEY_PROVIDER_ANTHROPIC_API_KEY,
+    KEY_PROVIDER_CIRCUIT_BREAKER_ENABLED, KEY_PROVIDER_CIRCUIT_BREAKER_FAILURE_THRESHOLD,
     KEY_PROVIDER_CIRCUIT_BREAKER_HALF_OPEN_MAX_CALLS,
     KEY_PROVIDER_CIRCUIT_BREAKER_HALF_OPEN_SUCCESS_THRESHOLD,
     KEY_PROVIDER_CIRCUIT_BREAKER_OPEN_DURATION_MS, KEY_PROVIDER_OPENAI_API_KEY,
@@ -48,6 +48,7 @@ async fn runtime_config_resolves_seeded_defaults_and_overrides() {
         .await
         .expect("默认配置可解析");
     assert_eq!(defaults.settings, HarnessSettings::default());
+    assert_eq!(defaults.settings.stop_hook_block_cap, 8);
     assert_eq!(defaults.provider_protocol, ProviderProtocol::OpenAiChat);
     assert_eq!(defaults.openai_credential_ref, None);
     assert!(defaults.mcp_servers.is_empty());
@@ -92,6 +93,18 @@ async fn runtime_config_resolves_seeded_defaults_and_overrides() {
         })
         .await
         .expect("写入 Prompt Cache 覆盖");
+    config
+        .set(ConfigWrite {
+            config_key: KEY_HARNESS_STOP_HOOK_BLOCK_CAP.to_owned(),
+            scope_type: ConfigScopeType::User,
+            scope_id: String::new(),
+            value: json!(3),
+            expected_version: None,
+            actor: "test".to_owned(),
+            reason: None,
+        })
+        .await
+        .expect("写入 Stop Hook 上限覆盖");
     let overridden = RuntimeConfig::resolve(&config, &EffectiveScope::default())
         .await
         .expect("覆盖后可解析");
@@ -102,6 +115,7 @@ async fn runtime_config_resolves_seeded_defaults_and_overrides() {
     );
     assert!(overridden.settings.auto_compact);
     assert!(!overridden.settings.prompt_cache_enabled);
+    assert_eq!(overridden.settings.stop_hook_block_cap, 3);
     assert_eq!(
         overridden.settings.context_window_tokens,
         HarnessSettings::default().context_window_tokens

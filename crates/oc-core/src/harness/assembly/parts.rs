@@ -9,6 +9,7 @@ use crate::harness::clock::Clock;
 use crate::harness::cron::CronScheduler;
 use crate::harness::driver::TurnRegistry;
 use crate::harness::execution::ExecutionEnvironmentResolver;
+use crate::harness::hooks::HookRegistry;
 use crate::harness::policy::PolicyEvaluator;
 use crate::harness::provider::ChatProvider;
 use crate::harness::settings::HarnessSettings;
@@ -29,6 +30,7 @@ pub(super) struct ToolAssembly<'a> {
     pub(super) turns: &'a Arc<TurnRegistry>,
     pub(super) clock: &'a Arc<dyn Clock>,
     pub(super) worktree: &'a Arc<dyn WorktreeManager>,
+    pub(super) hooks: &'a Arc<HookRegistry>,
 }
 
 /// 工具执行器装配所需依赖。
@@ -40,6 +42,7 @@ pub(super) struct ExecutorAssembly<'a> {
     pub(super) settings: Arc<HarnessSettings>,
     pub(super) runtime: &'a RuntimeDefaults,
     pub(super) environment_resolver: Arc<ExecutionEnvironmentResolver>,
+    pub(super) hooks: Arc<HookRegistry>,
 }
 
 /// 已完成装配、等待组合为 `Harness` 的组件集合。
@@ -57,4 +60,5 @@ pub(super) struct HarnessAssembled {
     pub(super) runtime: RuntimeDefaults,
     pub(super) worktree: Arc<dyn WorktreeManager>,
     pub(super) background: Arc<dyn BackgroundTaskManager>,
+    pub(super) hooks: Arc<HookRegistry>,
 }

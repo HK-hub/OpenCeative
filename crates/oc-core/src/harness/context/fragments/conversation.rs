@@ -1,8 +1,12 @@
 //! 对话历史片段提供者：按压缩切点投影消息与工具调用。
 
+use std::collections::BTreeSet;
+
 use oc_protocol::{MessageNode, MessageReasoningBlock, MessageReasoningKind, MessageRole};
 
-use crate::harness::provider::{ChatMessage, ProviderToolCall, ReasoningBlock, ReasoningKind};
+use crate::harness::provider::{
+    ChatMessage, ChatRole, ProviderToolCall, ReasoningBlock, ReasoningKind,
+};
 
 use super::super::index::compaction_start_index;
 use super::super::ports::ContextFragmentProvider;
@@ -25,11 +29,70 @@ impl ContextFragmentProvider for ConversationFragment {
 
     fn provide(&self, request: &ContextRequest<'_>) -> Vec<ChatMessage> {
         let start = compaction_start_index(request.messages, request.compaction);
-        request.messages[start..]
+        let projected = request.messages[start..]
             .iter()
             .filter_map(project_message)
-            .collect()
+            .collect();
+        stabilize_tool_pairing(projected)
     }
+}
+
+/// 保持模型请求中 assistant tool_calls 与对应 tool 结果相邻。
+///
+/// 后台/定时/团队通知可能在工具执行期间追加到 transcript（append-only 顺序），
+/// 从而插在 assistant tool_call 与 tool 结果之间。Anthropic 要求 tool_result 紧随
+/// tool_use，OpenAI 也要求 tool 消息紧随发起调用的 assistant；投影时把夹在中间
+/// 的注入消息推迟到全部对应工具结果之后，transcript 原顺序保持不变。
+fn stabilize_tool_pairing(messages: Vec<ChatMessage>) -> Vec<ChatMessage> {
+    let mut output = Vec::with_capacity(messages.len());
+    let mut index = 0;
+    while index < messages.len() {
+        let message = &messages[index];
+        if message.role != ChatRole::Assistant || message.tool_calls.is_empty() {
+            output.push(message.clone());
+            index += 1;
+            continue;
+        }
+        let expected: BTreeSet<&str> = message
+            .tool_calls
+            .iter()
+            .map(|call| call.id.as_str())
+            .collect();
+        let mut tool_results = Vec::new();
+        let mut deferred = Vec::new();
+        let mut cursor = index + 1;
+        while cursor < messages.len() && tool_results.len() < expected.len() {
+            let candidate = &messages[cursor];
+            match candidate.role {
+                ChatRole::Tool => {
+                    let matches_expected = candidate
+                        .tool_call_id
+                        .as_deref()
+                        .is_some_and(|id| expected.contains(id));
+                    let duplicate = tool_results.iter().any(|existing: &ChatMessage| {
+                        existing.tool_call_id == candidate.tool_call_id
+                    });
+                    if !matches_expected || duplicate {
+                        break;
+                    }
+                    tool_results.push(candidate.clone());
+                }
+                ChatRole::Assistant => break,
+                ChatRole::User | ChatRole::System => deferred.push(candidate.clone()),
+            }
+            cursor += 1;
+        }
+        if tool_results.len() == expected.len() && !deferred.is_empty() {
+            output.push(message.clone());
+            output.extend(tool_results);
+            output.extend(deferred);
+            index = cursor;
+        } else {
+            output.push(message.clone());
+            index += 1;
+        }
+    }
+    output
 }
 
 fn project_message(node: &MessageNode) -> Option<ChatMessage> {

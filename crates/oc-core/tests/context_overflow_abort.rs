@@ -13,9 +13,9 @@ use common::overflow_support::{
 use common::{setup_session, temp_root};
 use oc_agent::AgentSettings;
 use oc_core::harness::{
-    AutoApprovalGateway, CancelToken, ChatProvider, ChatRequest, InMemoryToolRegistry,
-    ProviderError, ProviderFuture, ProviderStream, RulePolicyEvaluator, StateMachineAgentLoop,
-    default_code_rules,
+    AgentLoopDeps, AutoApprovalGateway, CancelToken, ChatProvider, ChatRequest, HookRegistry,
+    InMemoryToolRegistry, ProviderError, ProviderFuture, ProviderStream, RulePolicyEvaluator,
+    StateMachineAgentLoop, default_code_rules,
 };
 use oc_protocol::{ApprovalDecision, JsonRpcErrorCode, TurnResultStatus};
 use tokio::sync::Notify;
@@ -124,14 +124,15 @@ async fn cancelled_summary_marks_turn_cancelled_without_compaction() {
     let (repositories, session_id) = setup_session(&root).await;
     seed_old_history(&repositories, &session_id).await;
     let provider = Arc::new(CancelOnSummaryProvider::new());
-    let driver = StateMachineAgentLoop::new(
-        repositories.clone(),
-        Arc::clone(&provider) as Arc<dyn ChatProvider>,
-        Arc::new(InMemoryToolRegistry::builtin_code()),
-        Arc::new(RulePolicyEvaluator::new(default_code_rules())),
-        Arc::new(AutoApprovalGateway::new(ApprovalDecision::Allow)),
-        Arc::new(recovery_settings(true)),
-    );
+    let driver = StateMachineAgentLoop::new(AgentLoopDeps {
+        repositories: repositories.clone(),
+        provider: Arc::clone(&provider) as Arc<dyn ChatProvider>,
+        tools: Arc::new(InMemoryToolRegistry::builtin_code()),
+        policy: Arc::new(RulePolicyEvaluator::new(default_code_rules())),
+        approvals: Arc::new(AutoApprovalGateway::new(ApprovalDecision::Allow)),
+        settings: Arc::new(recovery_settings(true)),
+        hooks: Arc::new(HookRegistry::empty()),
+    });
     let (cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
     let session_id_for_run = session_id.clone();
     let run = tokio::spawn(async move {

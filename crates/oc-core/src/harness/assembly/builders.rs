@@ -7,7 +7,6 @@ use crate::domain::repositories::Repositories;
 use crate::harness::clock::Clock;
 use crate::harness::driver::TurnRegistry;
 use crate::harness::execution::{ExecutionEnvironmentRegistry, ExecutionEnvironmentResolver};
-use crate::harness::hooks::HookRegistry;
 use crate::harness::policy::{
     PolicyEvaluator, PolicyPipeline, RulePolicyEvaluator, default_code_rules,
 };
@@ -86,6 +85,6 @@ pub(super) fn build_executor(parts: ExecutorAssembly<'_>) -> Arc<dyn ToolExecuto
         ids: Arc::clone(&parts.runtime.ids),
         telemetry: Arc::clone(&parts.runtime.telemetry),
         shell_resolver: Arc::new(SystemShellResolver::default()),
-        hooks: Arc::new(HookRegistry::builtin(Arc::clone(&parts.runtime.telemetry))),
+        hooks: parts.hooks,
     }))
 }

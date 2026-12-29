@@ -3,11 +3,11 @@
 use std::sync::Arc;
 
 use oc_core::harness::context::{
-    ContextAssembler, ContextFragmentProvider, ContextRequest, DefaultContextAssembler,
-    TiktokenTokenEstimator,
+    ContextAssembler, ContextFragmentProvider, ContextRequest, ConversationFragment,
+    DefaultContextAssembler, TiktokenTokenEstimator,
 };
-use oc_core::harness::provider::ChatMessage;
-use oc_protocol::{Compaction, MessageNode, MessageRole};
+use oc_core::harness::provider::{ChatMessage, ChatRole};
+use oc_protocol::{Compaction, MessageNode, MessageRole, ToolCallSpec};
 
 fn message(id: &str, role: MessageRole, content: &str) -> MessageNode {
     MessageNode {
@@ -79,4 +79,40 @@ fn assembler_orders_fragments_and_projects_compaction() {
     assert_eq!(projection.messages[3].content.as_deref(), Some("尾片段"));
     assert!(projection.estimated_tokens > 0);
     assert_eq!(projection.estimated_tokens, assembler.estimate(&request));
+}
+
+#[test]
+fn conversation_projection_defers_injected_notice_until_after_tool_results() {
+    let mut assistant = message("m1", MessageRole::Assistant, "");
+    assistant.tool_calls = vec![ToolCallSpec {
+        id: "call-1".to_owned(),
+        name: "read_file".to_owned(),
+        arguments: "{}".to_owned(),
+    }];
+    let mut tool = message("m3", MessageRole::Tool, "工具结果");
+    tool.tool_call_id = Some("call-1".to_owned());
+    let messages = vec![
+        assistant,
+        message("m2", MessageRole::User, "[harness] 后台任务完成通知"),
+        tool,
+    ];
+    let tools = Vec::new();
+    let request = ContextRequest {
+        system_prompt: "",
+        messages: &messages,
+        compaction: None,
+        tools: &tools,
+        memory: &[],
+        skills: &[],
+    };
+    let projected = ConversationFragment.provide(&request);
+    assert_eq!(projected.len(), 3);
+    assert_eq!(projected[0].role, ChatRole::Assistant);
+    assert_eq!(projected[1].role, ChatRole::Tool);
+    assert_eq!(projected[1].content.as_deref(), Some("工具结果"));
+    assert_eq!(projected[2].role, ChatRole::User);
+    assert_eq!(
+        projected[2].content.as_deref(),
+        Some("[harness] 后台任务完成通知")
+    );
 }

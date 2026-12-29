@@ -13,12 +13,14 @@ mod model_step;
 mod ports;
 mod recovery;
 mod state_machine;
+mod stop_hooks;
 mod support;
 mod tool_step;
 mod turn_lifecycle;
 mod turn_registry;
 mod types;
 
+pub use assembly::AgentLoopDeps;
 pub use error::TurnError;
 pub use ports::{AgentLoop, TurnCoordinator};
 pub use state_machine::StateMachineAgentLoop;

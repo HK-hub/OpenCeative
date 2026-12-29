@@ -10,9 +10,9 @@ use common::harness_support::final_response;
 use common::{setup_session, temp_root};
 use oc_core::config_system::ConfigFilter;
 use oc_core::harness::{
-    AutoApprovalGateway, BuiltinToolDeps, ChatProvider, FileSkillCatalog, HarnessSettings,
-    InMemoryToolRegistry, MockProvider, NativeExecutionEnvironment, RulePolicyEvaluator,
-    StateMachineAgentLoop, ToolContext, ToolRegistry, default_code_rules,
+    AgentLoopDeps, AutoApprovalGateway, BuiltinToolDeps, ChatProvider, FileSkillCatalog,
+    HarnessSettings, HookRegistry, InMemoryToolRegistry, MockProvider, NativeExecutionEnvironment,
+    RulePolicyEvaluator, StateMachineAgentLoop, ToolContext, ToolRegistry, default_code_rules,
 };
 use oc_protocol::{ApprovalDecision, TurnResultStatus, tools};
 
@@ -38,14 +38,15 @@ async fn run_turn(
 ) -> Vec<oc_core::harness::ChatMessage> {
     let provider = Arc::new(MockProvider::new(vec![final_response("完成")]));
     let provider_dyn: Arc<dyn ChatProvider> = provider.clone();
-    let driver = StateMachineAgentLoop::new(
-        repositories.clone(),
-        provider_dyn,
-        Arc::new(InMemoryToolRegistry::builtin_code()),
-        Arc::new(RulePolicyEvaluator::new(default_code_rules())),
-        Arc::new(AutoApprovalGateway::new(ApprovalDecision::Allow)),
-        Arc::new(HarnessSettings::default()),
-    );
+    let driver = StateMachineAgentLoop::new(AgentLoopDeps {
+        repositories: repositories.clone(),
+        provider: provider_dyn,
+        tools: Arc::new(InMemoryToolRegistry::builtin_code()),
+        policy: Arc::new(RulePolicyEvaluator::new(default_code_rules())),
+        approvals: Arc::new(AutoApprovalGateway::new(ApprovalDecision::Allow)),
+        settings: Arc::new(HarnessSettings::default()),
+        hooks: Arc::new(HookRegistry::empty()),
+    });
     let (_cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
     let result = driver
         .run_turn(session_id, prompt.to_owned(), cancel_rx)

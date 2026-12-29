@@ -1,16 +1,17 @@
 //! Hook 注册表与内置审计钩子。
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 use crate::harness::telemetry::TelemetrySink;
 
 use super::ports::Hook;
-use super::types::{HookContext, HookDecision, HookEvent};
+use super::types::{HookContext, HookDecision, HookEvent, HookPayload};
 
-/// Hook 注册表：按注册顺序求值，首个 `Block` 生效。
+/// Hook 注册表：共享、可运行期追加；按注册顺序求值，首个 `Block` 短路，
+/// 其余 `Inject` 上下文按注册顺序合并。
 #[derive(Clone, Default)]
 pub struct HookRegistry {
-    hooks: Vec<Arc<dyn Hook>>,
+    hooks: Arc<RwLock<Vec<Arc<dyn Hook>>>>,
 }
 
 impl HookRegistry {
@@ -19,37 +20,65 @@ impl HookRegistry {
         Self::default()
     }
 
-    /// 内置注册表：仅包含审计钩子（记录 pre/post 计数）。
+    /// 内置注册表：仅包含审计钩子（记录四类事件计数）。
     pub fn builtin(telemetry: Arc<dyn TelemetrySink>) -> Self {
-        let mut registry = Self::empty();
+        let registry = Self::empty();
         registry.register(Arc::new(AuditHook { telemetry }));
         registry
     }
 
-    /// 追加钩子。
-    pub fn register(&mut self, hook: Arc<dyn Hook>) {
-        self.hooks.push(hook);
+    /// 追加钩子；克隆出的注册表共享同一份列表。
+    pub fn register(&self, hook: Arc<dyn Hook>) {
+        self.hooks
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(hook);
     }
 
     /// 是否没有任何钩子。
     pub fn is_empty(&self) -> bool {
-        self.hooks.is_empty()
+        self.hooks
+            .read()
+            .map(|hooks| hooks.is_empty())
+            .unwrap_or(true)
     }
 
-    /// 依次求值，返回首个阻断决策或放行。
+    /// 依次求值：首个 `Block` 生效并带 `[hook名]` 前缀；否则合并全部 `Inject` 上下文。
     pub fn evaluate(&self, context: &HookContext) -> HookDecision {
-        for hook in &self.hooks {
-            if let HookDecision::Block { reason } = hook.on_event(context) {
-                return HookDecision::Block {
-                    reason: format!("[{}] {reason}", hook.name()),
-                };
+        // 先克隆列表再调用钩子：不持锁执行用户代码，允许钩子运行期注册且避免重入死锁。
+        let hooks: Vec<Arc<dyn Hook>> = self
+            .hooks
+            .read()
+            .map(|hooks| hooks.clone())
+            .unwrap_or_default();
+        let mut contexts = Vec::new();
+        for hook in hooks {
+            match hook.on_event(context) {
+                HookDecision::Continue => {}
+                HookDecision::Block { reason } => {
+                    return HookDecision::Block {
+                        reason: format!("[{}] {reason}", hook.name()),
+                    };
+                }
+                HookDecision::Inject { context } => {
+                    let text = context.trim();
+                    if !text.is_empty() {
+                        contexts.push(format!("[{}]\n{text}", hook.name()));
+                    }
+                }
             }
         }
-        HookDecision::Continue
+        if contexts.is_empty() {
+            HookDecision::Continue
+        } else {
+            HookDecision::Inject {
+                context: contexts.join("\n\n"),
+            }
+        }
     }
 }
 
-/// 内置审计钩子：记录 pre/post 工具事件计数，不改变执行。
+/// 内置审计钩子：记录四类 Hook 事件计数与低敏属性，不改变执行。
 pub struct AuditHook {
     telemetry: Arc<dyn TelemetrySink>,
 }
@@ -60,22 +89,43 @@ impl Hook for AuditHook {
     }
 
     fn on_event(&self, context: &HookContext) -> HookDecision {
-        let metric = match context.event {
-            HookEvent::PreToolUse => "hook.tool.pre",
-            HookEvent::PostToolUse => "hook.tool.post",
-        };
-        self.telemetry
-            .counter(metric, 1, &[("tool", context.tool_name.as_str())]);
+        match context.event() {
+            HookEvent::UserPromptSubmit => {
+                self.telemetry.counter("hook.prompt.submit", 1, &[]);
+            }
+            HookEvent::PreToolUse => {
+                self.telemetry.counter(
+                    "hook.tool.pre",
+                    1,
+                    &[("tool", context.tool_name().unwrap_or(""))],
+                );
+            }
+            HookEvent::PostToolUse => {
+                self.telemetry.counter(
+                    "hook.tool.post",
+                    1,
+                    &[("tool", context.tool_name().unwrap_or(""))],
+                );
+            }
+            HookEvent::Stop => {
+                if let HookPayload::Stop { outcome, .. } = context.payload() {
+                    self.telemetry
+                        .counter("hook.stop", 1, &[("outcome", outcome.as_str())]);
+                }
+            }
+        }
         HookDecision::Continue
     }
 }
 
-/// 记录被阻断次数的测试/观测辅助钩子。
+/// 记录事件序列并可配置阻断/上下文注入的测试与观测辅助钩子。
 pub struct RecordingHook {
     name: &'static str,
     events: Mutex<Vec<HookEvent>>,
     block_on: Option<HookEvent>,
     reason: String,
+    inject_on: Option<HookEvent>,
+    injected: String,
 }
 
 impl RecordingHook {
@@ -86,7 +136,16 @@ impl RecordingHook {
             events: Mutex::new(Vec::new()),
             block_on,
             reason: reason.into(),
+            inject_on: None,
+            injected: String::new(),
         }
+    }
+
+    /// 配置在指定事件上返回 `Inject` 上下文。
+    pub fn with_injection(mut self, event: HookEvent, context: impl Into<String>) -> Self {
+        self.inject_on = Some(event);
+        self.injected = context.into();
+        self
     }
 
     /// 已观察到的事件序列。
@@ -105,11 +164,15 @@ impl Hook for RecordingHook {
 
     fn on_event(&self, context: &HookContext) -> HookDecision {
         if let Ok(mut events) = self.events.lock() {
-            events.push(context.event);
+            events.push(context.event());
         }
-        if self.block_on == Some(context.event) {
+        if self.block_on == Some(context.event()) {
             HookDecision::Block {
                 reason: self.reason.clone(),
+            }
+        } else if self.inject_on == Some(context.event()) {
+            HookDecision::Inject {
+                context: self.injected.clone(),
             }
         } else {
             HookDecision::Continue

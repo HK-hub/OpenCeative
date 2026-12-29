@@ -6,7 +6,7 @@ use oc_protocol::MessageRole;
 use tokio::sync::watch;
 
 use crate::domain::models::MessageDraft;
-use crate::harness::driver::{StateMachineAgentLoop, TurnGuard};
+use crate::harness::driver::{AgentLoopDeps, StateMachineAgentLoop, TurnGuard};
 use crate::harness::error::HarnessError;
 
 use super::message;
@@ -32,14 +32,15 @@ pub(crate) fn spawn_lead_delivery(runtime: TeamRuntime, lead_session_id: String)
 }
 
 async fn deliver_lead_messages(runtime: TeamRuntime, lead_session_id: String) {
-    let loop_impl = Arc::new(StateMachineAgentLoop::new(
-        runtime.repositories.clone(),
-        Arc::clone(&runtime.provider),
-        Arc::clone(&runtime.tools),
-        Arc::clone(&runtime.policy),
-        Arc::clone(&runtime.approvals),
-        Arc::clone(&runtime.settings),
-    ));
+    let loop_impl = Arc::new(StateMachineAgentLoop::new(AgentLoopDeps {
+        repositories: runtime.repositories.clone(),
+        provider: Arc::clone(&runtime.provider),
+        tools: Arc::clone(&runtime.tools),
+        policy: Arc::clone(&runtime.policy),
+        approvals: Arc::clone(&runtime.approvals),
+        settings: Arc::clone(&runtime.settings),
+        hooks: Arc::clone(&runtime.hooks),
+    }));
     loop {
         match deliver_next(&runtime, &lead_session_id, &loop_impl).await {
             DeliveryStep::Continue => {}

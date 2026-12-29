@@ -5,7 +5,7 @@ use std::sync::Arc;
 use oc_core::Repositories;
 use oc_core::harness::{
     AutoApprovalGateway, ChatProvider, ChatResponse, Clock, CronCreateRequest, CronRuntime,
-    CronSchedule, CronScheduler, CronSettings, DefaultCronScheduler, HarnessSettings,
+    CronSchedule, CronScheduler, CronSettings, DefaultCronScheduler, HarnessSettings, HookRegistry,
     InMemoryToolRegistry, ManualClock, MockProvider, RulePolicyEvaluator, TurnRegistry,
     default_code_rules,
 };
@@ -128,6 +128,7 @@ fn build_scheduler(
         policy: Arc::new(RulePolicyEvaluator::new(default_code_rules())),
         approvals: Arc::new(AutoApprovalGateway::new(ApprovalDecision::Allow)),
         turns: Arc::clone(&turns),
+        hooks: Arc::new(HookRegistry::empty()),
     };
     let scheduler: Arc<dyn CronScheduler> = Arc::new(DefaultCronScheduler::new(
         runtime,

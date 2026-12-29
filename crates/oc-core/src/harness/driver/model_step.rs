@@ -19,6 +19,7 @@ use crate::harness::provider::{
 use crate::harness::telemetry::{SpanSpec, SpanStatus};
 use crate::harness::tool_executor::arguments_digest;
 
+use super::context_step::ModelTurnPacket;
 use super::loop_runner::LoopState;
 use super::state_machine::StateMachineAgentLoop;
 use super::support::{elapsed_ms, usage_update};
@@ -38,16 +39,23 @@ impl StateMachineAgentLoop {
         run: &mut AgentRun,
         cancel: watch::Receiver<bool>,
     ) -> Result<(), HarnessError> {
-        let (projection, tools) = self.prepare_model_context(state, cancel.clone()).await?;
-        let system_prompt = state.system_prompt.clone();
+        let ModelTurnPacket {
+            projection,
+            tools,
+            system_prompt,
+        } = self.prepare_model_context(state, cancel.clone()).await?;
         let request = self.chat_request(projection, tools, &system_prompt);
         let response = match self.complete_model(state, request, cancel.clone()).await {
             Ok(response) => response,
             Err(HarnessError::Provider(ProviderError::ContextOverflow(message))) => {
                 let overflow = ProviderError::ContextOverflow(message);
                 match self.recover_context_overflow(state, cancel.clone()).await? {
-                    Some((projection, tools)) => {
-                        let retry = self.chat_request(projection, tools, &system_prompt);
+                    Some(packet) => {
+                        let retry = self.chat_request(
+                            packet.projection,
+                            packet.tools,
+                            &packet.system_prompt,
+                        );
                         self.complete_model(state, retry, cancel).await?
                     }
                     None => return Err(HarnessError::Provider(overflow)),

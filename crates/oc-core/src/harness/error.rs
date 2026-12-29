@@ -63,6 +63,14 @@ pub enum HarnessError {
     /// 当前 turn 已收到取消信号。
     #[error("turn 已取消")]
     Cancelled,
+    /// Hook 在 turn 开始前阻断了用户输入。
+    #[error("Hook 阻断 {event}：{reason}")]
+    HookBlocked {
+        /// 触发阻断的 Hook 事件名。
+        event: &'static str,
+        /// 阻断原因（由 Hook 提供）。
+        reason: String,
+    },
     /// 内部不变量或映射失败。
     #[error("内部错误：{0}")]
     Internal(String),
@@ -109,6 +117,7 @@ impl HarnessError {
             Self::EmptyModelResponse => "empty_model_response",
             Self::ActiveTurnExists => "active_turn_exists",
             Self::Cancelled => "cancelled",
+            Self::HookBlocked { .. } => "hook_blocked",
             Self::Internal(_) => "internal_error",
         }
     }

@@ -15,6 +15,7 @@ use super::state_machine::StateMachineAgentLoop;
 use super::types::TurnMeta;
 
 const TURN_COMPLETED_METRIC: &str = "turn.completed";
+const HOOK_CONTEXT_HEADER: &str = "\n\n# Harness Hook Context\n";
 
 /// 单次 turn 循环内的共享可变状态。
 pub(super) struct LoopState<'a> {
@@ -25,10 +26,24 @@ pub(super) struct LoopState<'a> {
     pub(super) pending_tool_calls: Vec<ProviderToolCall>,
     /// 本步已完成的调用 id；快照据此过滤未完成项。
     pub(super) completed_tool_calls: Vec<String>,
-    /// 本 turn 生效的系统提示词（按模板 + 身份 + 工作区渲染）。
-    pub(super) system_prompt: String,
+    /// 本 turn 的基础系统提示词（按模板 + 身份 + 工作区渲染）。
+    pub(super) base_system_prompt: String,
+    /// UserPromptSubmit Hook 注入的附加上下文。
+    pub(super) hook_context: Vec<String>,
     /// 本 turn 生效的工作目录（会话 cwd 或 worktree cwd 覆盖）。
     pub(super) cwd: PathBuf,
+}
+
+impl LoopState<'_> {
+    /// 组装本模型步生效的系统提示词：基础提示词 + Hook 注入上下文。
+    pub(super) fn system_prompt(&self) -> String {
+        let mut prompt = self.base_system_prompt.clone();
+        for context in &self.hook_context {
+            prompt.push_str(HOOK_CONTEXT_HEADER);
+            prompt.push_str(context);
+        }
+        prompt
+    }
 }
 
 impl StateMachineAgentLoop {
@@ -39,6 +54,7 @@ impl StateMachineAgentLoop {
         cwd: &Path,
         run: &mut AgentRun,
         cancel: watch::Receiver<bool>,
+        hook_context: Vec<String>,
     ) -> Result<TurnStartResult, HarnessError> {
         let workspace = cwd.to_string_lossy().into_owned();
         let mut state = LoopState {
@@ -46,9 +62,12 @@ impl StateMachineAgentLoop {
             meta,
             pending_tool_calls: Vec::new(),
             completed_tool_calls: Vec::new(),
-            system_prompt: self.settings.render_system_prompt(&workspace),
+            base_system_prompt: self.settings.render_system_prompt(&workspace),
+            hook_context,
             cwd: cwd.to_path_buf(),
         };
+        let mut stop_hook_active = false;
+        let mut stop_continuations = 0_u32;
         loop {
             if *cancel.borrow() {
                 return Err(HarnessError::Cancelled);
@@ -64,6 +83,21 @@ impl StateMachineAgentLoop {
                         .await?;
                 }
                 AgentRunStep::Done { final_response } => {
+                    if let Some(feedback) = self.stop_hook_feedback(
+                        &state,
+                        &final_response,
+                        stop_hook_active,
+                        stop_continuations,
+                    ) {
+                        stop_continuations = stop_continuations.saturating_add(1);
+                        self.deliver_stop_feedback(&state, stop_continuations, &feedback)
+                            .await?;
+                        run.continue_after_stop_hook()?;
+                        stop_hook_active = true;
+                        let snapshot = self.build_snapshot(state.meta, run, Vec::new());
+                        self.save_snapshot(snapshot).await?;
+                        continue;
+                    }
                     return self.complete_turn(&state, run, final_response).await;
                 }
             }

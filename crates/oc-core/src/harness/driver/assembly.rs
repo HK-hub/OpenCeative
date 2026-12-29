@@ -32,6 +32,27 @@ use crate::harness::tools::ToolRegistry;
 
 use super::state_machine::StateMachineAgentLoop;
 
+/// 构造 [`StateMachineAgentLoop`] 的显式依赖集合。
+///
+/// 把仓储、Provider、工具、策略、审批、设置与共享 Hook 注册表集中注入，
+/// 避免组合根绕过端口或每个循环各自创建 Hook 注册表。
+pub struct AgentLoopDeps {
+    /// 仓储集合。
+    pub repositories: Repositories,
+    /// 模型 Provider。
+    pub provider: Arc<dyn ChatProvider>,
+    /// 工具注册表。
+    pub tools: Arc<dyn ToolRegistry>,
+    /// 策略评估器。
+    pub policy: Arc<dyn PolicyEvaluator>,
+    /// 审批网关。
+    pub approvals: Arc<dyn ApprovalGateway>,
+    /// Harness 设置。
+    pub settings: Arc<HarnessSettings>,
+    /// 共享 Hook 注册表（与 ToolExecutor 及所有注入 turn 使用同一实例）。
+    pub hooks: Arc<HookRegistry>,
+}
+
 struct ExecutorParts<'a> {
     repositories: &'a Repositories,
     tools: Arc<dyn ToolRegistry>,
@@ -41,6 +62,7 @@ struct ExecutorParts<'a> {
     clock: Arc<dyn Clock>,
     ids: Arc<dyn IdGenerator>,
     telemetry: Arc<dyn TelemetrySink>,
+    hooks: Arc<HookRegistry>,
 }
 
 struct DriverRuntime {
@@ -113,15 +135,17 @@ impl DriverRuntime {
 }
 
 impl StateMachineAgentLoop {
-    /// 使用仓储集合与显式端口构造 Loop（测试与嵌入调用）。
-    pub fn new(
-        repositories: Repositories,
-        provider: Arc<dyn ChatProvider>,
-        tools: Arc<dyn ToolRegistry>,
-        policy: Arc<dyn PolicyEvaluator>,
-        approvals: Arc<dyn ApprovalGateway>,
-        settings: Arc<HarnessSettings>,
-    ) -> Self {
+    /// 使用显式依赖集合构造 Loop（测试、嵌入调用与注入 turn）。
+    pub fn new(deps: AgentLoopDeps) -> Self {
+        let AgentLoopDeps {
+            repositories,
+            provider,
+            tools,
+            policy,
+            approvals,
+            settings,
+            hooks,
+        } = deps;
         let runtime = DriverRuntime::build(&provider, &repositories, settings.as_ref());
         let policy: Arc<dyn PolicyEvaluator> = Arc::new(PolicyPipeline::builtin(policy));
         let executor = assemble_executor(ExecutorParts {
@@ -133,6 +157,7 @@ impl StateMachineAgentLoop {
             clock: Arc::clone(&runtime.clock),
             ids: Arc::clone(&runtime.ids),
             telemetry: Arc::clone(&runtime.telemetry),
+            hooks: Arc::clone(&hooks),
         });
         Self {
             sessions: repositories.sessions.clone(),
@@ -160,6 +185,7 @@ impl StateMachineAgentLoop {
             telemetry: runtime.telemetry,
             cost_recorder: runtime.cost_recorder,
             budget: runtime.budget,
+            hooks,
         }
     }
 
@@ -196,6 +222,7 @@ impl StateMachineAgentLoop {
             telemetry: Arc::clone(&harness.telemetry),
             cost_recorder: Arc::clone(&harness.cost_recorder),
             budget: Arc::clone(&harness.budget),
+            hooks: Arc::clone(&harness.hooks),
         }
     }
 }
@@ -227,7 +254,7 @@ fn assemble_executor(parts: ExecutorParts<'_>) -> Arc<dyn ToolExecutor> {
         ids: parts.ids,
         telemetry: Arc::clone(&parts.telemetry),
         shell_resolver: Arc::new(crate::harness::terminal::SystemShellResolver::default()),
-        hooks: Arc::new(HookRegistry::builtin(Arc::clone(&parts.telemetry))),
+        hooks: parts.hooks,
     }));
     executor
 }

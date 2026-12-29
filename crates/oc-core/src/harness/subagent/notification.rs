@@ -5,7 +5,7 @@ use std::sync::Arc;
 use oc_protocol::MessageRole;
 
 use crate::domain::models::MessageDraft;
-use crate::harness::driver::StateMachineAgentLoop;
+use crate::harness::driver::{AgentLoopDeps, StateMachineAgentLoop};
 use crate::harness::error::HarnessError;
 use crate::harness::settings::HarnessSettings;
 
@@ -76,14 +76,15 @@ pub(crate) async fn deliver(
             return;
         }
     };
-    let loop_impl = StateMachineAgentLoop::new(
-        runtime.repositories.clone(),
-        Arc::clone(&runtime.provider),
-        Arc::clone(&runtime.tools),
-        Arc::clone(&runtime.policy),
-        Arc::clone(&runtime.approvals),
-        Arc::clone(settings),
-    );
+    let loop_impl = StateMachineAgentLoop::new(AgentLoopDeps {
+        repositories: runtime.repositories.clone(),
+        provider: Arc::clone(&runtime.provider),
+        tools: Arc::clone(&runtime.tools),
+        policy: Arc::clone(&runtime.policy),
+        approvals: Arc::clone(&runtime.approvals),
+        settings: Arc::clone(settings),
+        hooks: Arc::clone(&runtime.hooks),
+    });
     if let Err(error) = loop_impl
         .run_injected_turn(&parent_session_id, cancel_rx)
         .await

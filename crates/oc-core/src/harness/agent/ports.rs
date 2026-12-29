@@ -5,6 +5,7 @@ use std::sync::Arc;
 use crate::domain::repositories::Repositories;
 use crate::harness::approval::ApprovalGateway;
 use crate::harness::driver::AgentLoop;
+use crate::harness::hooks::HookRegistry;
 use crate::harness::policy::PolicyEvaluator;
 use crate::harness::provider::ChatProvider;
 use crate::harness::settings::HarnessSettings;
@@ -27,6 +28,8 @@ pub struct AgentBuildContext {
     pub approvals: Arc<dyn ApprovalGateway>,
     /// 基础运行设置。
     pub settings: Arc<HarnessSettings>,
+    /// 共享 Hook 注册表（与主循环、执行器使用同一实例）。
+    pub hooks: Arc<HookRegistry>,
 }
 
 /// Agent 端口：同一份定义可以反复构建新的 `AgentLoop`。

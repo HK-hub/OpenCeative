@@ -1,6 +1,6 @@
 //! Turn 生命周期：启动、执行、完成、取消与失败收尾。
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use oc_agent::{AgentRun, AgentRunConfig};
@@ -13,6 +13,7 @@ use crate::domain::error::StoreError;
 use crate::domain::models::MessageDraft;
 use crate::harness::budget::BudgetLimits;
 use crate::harness::error::HarnessError;
+use crate::harness::hooks::{HookContext, HookDecision, HookEvent, HookScope, StopOutcome};
 use crate::harness::telemetry::{SpanHandle, SpanSpec, SpanStatus};
 
 use super::state_machine::StateMachineAgentLoop;
@@ -26,6 +27,7 @@ const TURN_LATENCY_METRIC: &str = "turn.latency_ms";
 const TURN_STARTED_METRIC: &str = "turn.started";
 const TURN_CANCELLED_METRIC: &str = "turn.cancelled";
 const TURN_FAILED_METRIC: &str = "turn.failed";
+const TURN_BLOCKED_METRIC: &str = "turn.blocked";
 
 impl StateMachineAgentLoop {
     /// 执行一轮对话：用户输入 → 模型 → 工具/审批 → 模型 → 最终答复。
@@ -91,18 +93,30 @@ impl StateMachineAgentLoop {
             .telemetry
             .span(SpanSpec::new(TURN_SPAN).with_attribute(TURN_SESSION_ATTR, session_id));
         let started = Instant::now();
-        self.start_turn(meta, prompt, &run).await?;
         let limits = BudgetLimits::from_agent_settings(&self.settings.agent);
         self.budget.begin_run(&run_id, limits, self.clock.now_ms());
-        let result = self
-            .run_loop(&session, meta, &effective_cwd, &mut run, cancel)
-            .await;
+        let result = match self.start_turn(meta, prompt, &effective_cwd, &run).await {
+            Ok(hook_context) => {
+                self.run_loop(
+                    &session,
+                    meta,
+                    &effective_cwd,
+                    &mut run,
+                    cancel,
+                    hook_context,
+                )
+                .await
+            }
+            Err(error) => Err(error),
+        };
         self.telemetry.histogram_ms(
             TURN_LATENCY_METRIC,
             started.elapsed().as_secs_f64() * 1_000.0,
             &[],
         );
-        let outcome = self.finish_turn(meta, &mut run, result, span).await;
+        let outcome = self
+            .finish_turn(meta, &mut run, result, &effective_cwd, span)
+            .await;
         self.budget.clear(&run_id);
         outcome
     }
@@ -111,9 +125,23 @@ impl StateMachineAgentLoop {
         &self,
         meta: TurnMeta<'_>,
         prompt: Option<String>,
+        cwd: &Path,
         run: &AgentRun,
-    ) -> Result<(), HarnessError> {
+    ) -> Result<Vec<String>, HarnessError> {
+        let mut hook_context = Vec::new();
         if let Some(prompt) = prompt {
+            let scope = HookScope::with_cwd(meta.session_id, meta.run_id, meta.turn_id, cwd);
+            let context = HookContext::user_prompt(scope, prompt.clone());
+            match self.hooks.evaluate(&context) {
+                HookDecision::Block { reason } => {
+                    return Err(HarnessError::HookBlocked {
+                        event: HookEvent::UserPromptSubmit.as_str(),
+                        reason,
+                    });
+                }
+                HookDecision::Inject { context } => hook_context.push(context),
+                HookDecision::Continue => {}
+            }
             self.messages
                 .append_message(MessageDraft::text(
                     meta.session_id,
@@ -141,7 +169,7 @@ impl StateMachineAgentLoop {
         .with_model_calls(run.model_calls(), Vec::new());
         self.save_snapshot(snapshot).await?;
         self.telemetry.counter(TURN_STARTED_METRIC, 1, &[]);
-        Ok(())
+        Ok(hook_context)
     }
 
     async fn finish_turn(
@@ -149,6 +177,7 @@ impl StateMachineAgentLoop {
         meta: TurnMeta<'_>,
         run: &mut AgentRun,
         result: Result<TurnStartResult, HarnessError>,
+        cwd: &Path,
         span: Box<dyn SpanHandle>,
     ) -> Result<TurnStartResult, HarnessError> {
         match result {
@@ -156,8 +185,14 @@ impl StateMachineAgentLoop {
                 span.finish(SpanStatus::Ok);
                 Ok(outcome)
             }
-            Err(HarnessError::Cancelled) => self.finish_cancelled(meta, run, span).await,
-            Err(error) => self.finish_failed(meta, run, error, span).await,
+            Err(HarnessError::Cancelled) => self.finish_cancelled(meta, run, cwd, span).await,
+            Err(error @ HarnessError::HookBlocked { .. }) => {
+                let failure_code = error.failure_code();
+                self.telemetry.counter(TURN_BLOCKED_METRIC, 1, &[]);
+                span.finish(SpanStatus::Error(failure_code.to_owned()));
+                Err(error)
+            }
+            Err(error) => self.finish_failed(meta, run, error, cwd, span).await,
         }
     }
 
@@ -165,6 +200,7 @@ impl StateMachineAgentLoop {
         &self,
         meta: TurnMeta<'_>,
         run: &mut AgentRun,
+        cwd: &Path,
         span: Box<dyn SpanHandle>,
     ) -> Result<TurnStartResult, HarnessError> {
         let _ = run.cancel();
@@ -183,6 +219,7 @@ impl StateMachineAgentLoop {
             .finish(Some(CANCEL_SIGNAL.to_owned()), self.clock.now_ms());
         let _ = self.save_snapshot(snapshot).await;
         self.telemetry.counter(TURN_CANCELLED_METRIC, 1, &[]);
+        self.observe_stop_hooks(meta, cwd, StopOutcome::Cancelled, None);
         span.finish(SpanStatus::Error(CANCEL_SIGNAL.to_owned()));
         Ok(TurnStartResult {
             run_id: meta.run_id.to_owned(),
@@ -198,6 +235,7 @@ impl StateMachineAgentLoop {
         meta: TurnMeta<'_>,
         run: &mut AgentRun,
         error: HarnessError,
+        cwd: &Path,
         span: Box<dyn SpanHandle>,
     ) -> Result<TurnStartResult, HarnessError> {
         let failure_code = error.failure_code();
@@ -219,6 +257,7 @@ impl StateMachineAgentLoop {
         let _ = self.save_snapshot(snapshot).await;
         self.telemetry
             .counter(TURN_FAILED_METRIC, 1, &[("reason", failure_code)]);
+        self.observe_stop_hooks(meta, cwd, StopOutcome::Failed, None);
         span.finish(SpanStatus::Error(failure_code.to_owned()));
         Err(error)
     }
