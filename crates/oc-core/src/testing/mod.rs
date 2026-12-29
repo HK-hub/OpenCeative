@@ -7,6 +7,7 @@ mod context_budget;
 mod cron;
 mod eval;
 mod hooks;
+mod ipc_backpressure;
 mod mcp;
 mod memory;
 mod outbox;

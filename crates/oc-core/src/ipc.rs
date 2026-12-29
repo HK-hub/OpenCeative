@@ -69,7 +69,10 @@ pub async fn serve(
     Err(IpcError::UnsupportedPlatform)
 }
 
-async fn handle_connection<S>(stream: S, service: Arc<CoreService>) -> Result<(), IpcError>
+pub(crate) async fn handle_connection<S>(
+    stream: S,
+    service: Arc<CoreService>,
+) -> Result<(), IpcError>
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {

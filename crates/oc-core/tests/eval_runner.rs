@@ -15,8 +15,9 @@ use common::temp_root;
 use oc_core::InMemoryEvalStoreFactory;
 use oc_core::harness::{
     CassetteEvalProviderFactory, CassetteId, CassetteStore, DefaultEvalRunner, EvalAssertions,
-    EvalError, EvalRunner, EvalRunnerOptions, EvalScenario, EvalSettingsOverride, EvalSuite,
-    FileCassetteStore, FileScenarioLoader, InMemoryCassetteStore, ScenarioLoader, render_markdown,
+    EvalError, EvalRunner, EvalRunnerOptions, EvalScenario, EvalSettingsOverride,
+    EvalSloThresholds, EvalSuite, FileCassetteStore, FileScenarioLoader, InMemoryCassetteStore,
+    ScenarioLoader, render_markdown,
 };
 use serde_json::json;
 
@@ -402,6 +403,25 @@ async fn builtin_evals_suite_passes_offline_from_cassettes() {
         render_markdown(&report).contains("# 评测报告：opencreative-harness"),
         "Markdown 报告应包含套件标题"
     );
+}
+
+#[tokio::test]
+async fn builtin_evals_suite_meets_checked_in_slo() {
+    let root = repo_root();
+    let suite = FileScenarioLoader
+        .load(&root.join("evals"))
+        .await
+        .expect("加载内置评测套件");
+    let slo_text =
+        fs::read_to_string(root.join("evals").join("slo.json")).expect("读取 evals/slo.json");
+    let thresholds = EvalSloThresholds::from_json(&slo_text).expect("解析 SLO 阈值");
+    let store: Arc<dyn CassetteStore> =
+        Arc::new(FileCassetteStore::new(root.join("evals").join("cassettes")));
+    let runner = runner(store, EvalRunnerOptions::default());
+    let (_tx, cancel) = tokio::sync::watch::channel(false);
+    let report = runner.run(suite, cancel).await.expect("运行内置套件");
+    let violations = thresholds.evaluate(&report);
+    assert!(violations.is_empty(), "内置套件未满足 SLO：{violations:?}");
 }
 
 #[tokio::test]

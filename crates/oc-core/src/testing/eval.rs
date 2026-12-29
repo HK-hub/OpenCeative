@@ -9,8 +9,8 @@ use crate::constants::event_payload;
 use crate::domain::models::{ModelCallKind, ModelCallRecord};
 use crate::harness::eval::{
     AssertionInput, EvalAssertions, EvalError, EvalScenario, EvalScenarioResult,
-    EvalSettingsOverride, ExpectedFile, evaluate_assertions, percentile_ms, summarize,
-    validate_scenario_id, validate_workspace_relative_path,
+    EvalSettingsOverride, EvalSloThresholds, ExpectedFile, evaluate_assertions, percentile_ms,
+    summarize, validate_scenario_id, validate_workspace_relative_path,
 };
 use crate::harness::provider::{
     CassetteRequestCanonicalizer, ChatMessage, ChatRequest, CostSource, IdentityCanonicalizer,
@@ -278,4 +278,64 @@ fn assertions_report_missing_and_forbidden_observations() {
         !joined.contains("缺少必需事件"),
         "已出现 context_compacted 时不应报缺少事件"
     );
+}
+
+#[test]
+fn slo_thresholds_validate_parse_and_report_violations() {
+    let thresholds = EvalSloThresholds::from_json(
+        r#"{
+            "min_success_rate": 1.0,
+            "max_cost_micros": 100,
+            "max_latency_p95_ms": 50,
+            "max_model_calls": 3,
+            "max_tool_calls": 4
+        }"#,
+    )
+    .expect("合法阈值");
+    let report = summarize(
+        "suite",
+        vec![
+            scenario_result("a", true, 10, 100),
+            scenario_result("b", false, 30, 50),
+        ],
+    );
+    let violations = thresholds.evaluate(&report);
+    assert_eq!(violations.len(), 1, "仅成功率违反：{violations:?}");
+    assert!(violations[0].contains("成功率"));
+
+    let strict = EvalSloThresholds::from_json(
+        r#"{
+            "min_success_rate": 1.0,
+            "max_cost_micros": 10,
+            "max_latency_p95_ms": 20,
+            "max_model_calls": 1,
+            "max_tool_calls": 1
+        }"#,
+    )
+    .expect("合法阈值");
+    let violations = strict.evaluate(&report);
+    assert_eq!(violations.len(), 5, "全部指标应违反：{violations:?}");
+    let joined = violations.join("\n");
+    assert!(joined.contains("成功率"));
+    assert!(joined.contains("成本"));
+    assert!(joined.contains("延迟 p95"));
+    assert!(joined.contains("模型调用"));
+    assert!(joined.contains("工具调用"));
+
+    assert!(matches!(
+        EvalSloThresholds::from_json(
+            r#"{"min_success_rate": 1.5, "max_cost_micros": 1, "max_latency_p95_ms": 1, "max_model_calls": 1, "max_tool_calls": 1}"#
+        ),
+        Err(EvalError::Slo(_))
+    ));
+    assert!(matches!(
+        EvalSloThresholds::from_json(
+            r#"{"min_success_rate": 1.0, "max_cost_micros": 1, "max_latency_p95_ms": 1, "max_model_calls": 1, "max_tool_calls": 1, "unknown": 1}"#
+        ),
+        Err(EvalError::Slo(_))
+    ));
+    assert!(matches!(
+        EvalSloThresholds::from_json("not json"),
+        Err(EvalError::Slo(_))
+    ));
 }

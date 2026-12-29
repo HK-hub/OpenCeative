@@ -300,6 +300,9 @@ pub enum EvalError {
     /// 评测被取消。
     #[error("评测已取消")]
     Cancelled,
+    /// SLO 阈值配置无效或报告未满足 SLO。
+    #[error("评测 SLO 错误：{0}")]
+    Slo(String),
 }
 
 /// 校验场景标识：非空、不超过上限且仅含 `[A-Za-z0-9_-]`。

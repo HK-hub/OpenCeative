@@ -101,8 +101,8 @@ pub use error::HarnessError;
 pub use eval::{
     AssertionInput, CassetteEvalProviderFactory, DefaultEvalRunner, EvalAssertions, EvalError,
     EvalFuture, EvalProviderFactory, EvalProviderHandle, EvalReport, EvalRunner, EvalRunnerOptions,
-    EvalScenario, EvalScenarioResult, EvalSettingsOverride, EvalStoreFactory, EvalSuite,
-    EvalSummary, ExpectedFile, FileScenarioLoader, ScenarioLoader, evaluate_assertions,
+    EvalScenario, EvalScenarioResult, EvalSettingsOverride, EvalSloThresholds, EvalStoreFactory,
+    EvalSuite, EvalSummary, ExpectedFile, FileScenarioLoader, ScenarioLoader, evaluate_assertions,
     percentile_ms, render_markdown, summarize, validate_scenario_id,
     validate_workspace_relative_path,
 };

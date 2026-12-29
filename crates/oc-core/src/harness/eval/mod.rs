@@ -11,6 +11,7 @@ mod metrics;
 mod ports;
 mod runner;
 mod scenario_support;
+mod slo;
 mod types;
 
 pub use assertions::{AssertionInput, evaluate_assertions};
@@ -21,6 +22,7 @@ pub use ports::{
     ScenarioLoader,
 };
 pub use runner::{CassetteEvalProviderFactory, DefaultEvalRunner, EvalRunnerOptions};
+pub use slo::EvalSloThresholds;
 pub use types::{
     EvalAssertions, EvalError, EvalReport, EvalScenario, EvalScenarioResult, EvalSettingsOverride,
     EvalSuite, EvalSummary, ExpectedFile, validate_scenario_id, validate_workspace_relative_path,

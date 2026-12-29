@@ -1,0 +1,7 @@
+{
+  "min_success_rate": 1.0,
+  "max_cost_micros": 200,
+  "max_latency_p95_ms": 10000,
+  "max_model_calls": 20,
+  "max_tool_calls": 12
+}

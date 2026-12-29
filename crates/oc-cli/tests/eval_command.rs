@@ -29,6 +29,8 @@ fn eval_command_reports_builtin_suite_as_json() {
         .arg(root.join("evals"))
         .arg("--cassettes")
         .arg(root.join("evals").join("cassettes"))
+        .arg("--slo")
+        .arg(root.join("evals").join("slo.json"))
         .arg("--json")
         .output()
         .expect("运行 eval 命令");
@@ -74,4 +76,40 @@ fn eval_command_returns_non_zero_when_scenario_fails() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("失败场景"), "stderr 应说明失败：{stderr}");
     let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn eval_command_returns_non_zero_when_slo_violated() {
+    let root = repo_root();
+    let slo_dir = temp_dir("oc-cli-eval-slo");
+    let slo_path = slo_dir.join("slo.json");
+    let strict = serde_json::json!({
+        "min_success_rate": 1.0,
+        "max_cost_micros": 0,
+        "max_latency_p95_ms": 10000,
+        "max_model_calls": 20,
+        "max_tool_calls": 12
+    });
+    let bytes = serde_json::to_vec(&strict).expect("序列化 SLO");
+    fs::write(&slo_path, bytes).expect("写入 SLO");
+
+    let output = Command::new(BIN)
+        .arg("eval")
+        .arg("--suite")
+        .arg(root.join("evals"))
+        .arg("--cassettes")
+        .arg(root.join("evals").join("cassettes"))
+        .arg("--slo")
+        .arg(&slo_path)
+        .output()
+        .expect("运行 eval 命令");
+    assert!(!output.status.success(), "违反 SLO 必须返回非零退出码");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("评测报告"), "仍应输出报告：{stdout}");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("未满足 SLO"),
+        "stderr 应说明 SLO 违反：{stderr}"
+    );
+    let _ = fs::remove_dir_all(&slo_dir);
 }
