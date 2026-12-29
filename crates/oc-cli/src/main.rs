@@ -242,6 +242,7 @@ async fn run_server(
     } else {
         None
     };
+    let shutdown_service = Arc::clone(&service);
     let server_task = tokio::spawn(async move { serve(endpoint, service, shutdown_rx).await });
     eprintln!("{SERVER_STARTED_MESSAGE}");
     let server_result = server_task.await;
@@ -249,6 +250,7 @@ async fn run_server(
     if let Some(worker) = cron_worker {
         let _ = worker.await;
     }
+    shutdown_service.shutdown_mcp().await;
     server_result??;
     Ok(())
 }

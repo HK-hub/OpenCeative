@@ -10,8 +10,20 @@ pub const LEGACY_PROTOCOL_VERSION: &str = "2025-11-25";
 pub const STATELESS_PROTOCOL_VERSION: &str = "2026-07-28";
 /// 默认 MCP 请求超时（毫秒）。
 pub const DEFAULT_MCP_REQUEST_TIMEOUT_MS: u64 = 30_000;
-/// 工具发现最大页数。
-pub const MAX_MCP_TOOL_PAGES: usize = 50;
+/// 工具/资源/模板/提示词列表默认分页上限。
+pub const DEFAULT_MCP_MAX_LIST_PAGES: usize = 50;
+/// 列表分页上限的最大允许值。
+pub const MAX_MCP_LIST_PAGES: usize = 500;
+/// 单个文本资源默认读取上限（字节）。
+pub const DEFAULT_MCP_RESOURCE_MAX_BYTES: usize = 1_048_576;
+/// 资源读取上限最小值（字节）。
+pub const MIN_MCP_RESOURCE_MAX_BYTES: usize = 1_024;
+/// 资源读取上限最大值（字节）。
+pub const MAX_MCP_RESOURCE_MAX_BYTES: usize = 16 * 1024 * 1024;
+/// 订阅流重连的最小退避（毫秒）。
+pub(crate) const MCP_SUBSCRIPTION_RETRY_MIN_MS: u64 = 1_000;
+/// 订阅流重连的最大退避（毫秒）。
+pub(crate) const MCP_SUBSCRIPTION_RETRY_MAX_MS: u64 = 30_000;
 /// 单条 MCP 消息最大字节数（由 rmcp 传输层执行）。
 pub const MCP_MAX_MESSAGE_BYTES: usize = 16 * 1024 * 1024;
 /// 默认凭据注入头名称。

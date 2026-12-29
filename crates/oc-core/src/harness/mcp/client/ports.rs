@@ -1,5 +1,6 @@
 //! MCP 客户端端口：会话、会话工厂与客户端管理器。
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -7,7 +8,11 @@ use serde_json::Value;
 use crate::harness::execution::CancelToken;
 use crate::harness::mcp::{McpError, McpFuture, McpServerConfig};
 
-use super::types::{McpConnectionInfo, McpToolCallResult, McpToolDescriptor};
+use super::types::{
+    McpCatalogChangeSink, McpConnectionInfo, McpPromptDescriptor, McpPromptResult,
+    McpResourceDescriptor, McpResourceReadResult, McpResourceTemplateDescriptor, McpToolCallResult,
+    McpToolDescriptor,
+};
 
 /// 已建立的 MCP 会话端口（隐藏 rmcp 具体类型，便于测试替换）。
 pub trait McpSession: Send + Sync {
@@ -22,6 +27,34 @@ pub trait McpSession: Send + Sync {
         arguments: Value,
         cancel: CancelToken,
     ) -> McpFuture<'_, Result<McpToolCallResult, McpError>>;
+    /// 列出服务器提供的静态资源。
+    fn list_resources(
+        &self,
+        cancel: CancelToken,
+    ) -> McpFuture<'_, Result<Vec<McpResourceDescriptor>, McpError>>;
+    /// 列出资源 URI 模板。
+    fn list_resource_templates(
+        &self,
+        cancel: CancelToken,
+    ) -> McpFuture<'_, Result<Vec<McpResourceTemplateDescriptor>, McpError>>;
+    /// 按 URI 读取资源内容。
+    fn read_resource(
+        &self,
+        uri: String,
+        cancel: CancelToken,
+    ) -> McpFuture<'_, Result<McpResourceReadResult, McpError>>;
+    /// 列出服务器提供的提示词模板。
+    fn list_prompts(
+        &self,
+        cancel: CancelToken,
+    ) -> McpFuture<'_, Result<Vec<McpPromptDescriptor>, McpError>>;
+    /// 获取提示词渲染后的消息。
+    fn get_prompt(
+        &self,
+        name: String,
+        arguments: BTreeMap<String, String>,
+        cancel: CancelToken,
+    ) -> McpFuture<'_, Result<McpPromptResult, McpError>>;
     /// 关闭会话并释放子进程/HTTP 连接。
     fn close(&self) -> McpFuture<'_, Result<(), McpError>>;
 }
@@ -32,6 +65,7 @@ pub trait McpSessionFactory: Send + Sync {
     fn connect(
         &self,
         config: &McpServerConfig,
+        changes: Arc<dyn McpCatalogChangeSink>,
     ) -> McpFuture<'_, Result<Arc<dyn McpSession>, McpError>>;
 }
 
@@ -54,4 +88,45 @@ pub trait McpClientManager: Send + Sync {
         &self,
         server: &str,
     ) -> McpFuture<'_, Result<Vec<McpToolDescriptor>, McpError>>;
+    /// 返回已配置启用的服务器名称（排序）。
+    fn server_names(&self) -> Vec<String>;
+    /// 列出服务器资源（带缓存与失效）。
+    fn list_resources(
+        &self,
+        server: &str,
+        cancel: CancelToken,
+    ) -> McpFuture<'_, Result<Vec<McpResourceDescriptor>, McpError>>;
+    /// 列出服务器资源模板（带缓存与失效）。
+    fn list_resource_templates(
+        &self,
+        server: &str,
+        cancel: CancelToken,
+    ) -> McpFuture<'_, Result<Vec<McpResourceTemplateDescriptor>, McpError>>;
+    /// 读取服务器资源。
+    fn read_resource(
+        &self,
+        server: &str,
+        uri: String,
+        cancel: CancelToken,
+    ) -> McpFuture<'_, Result<McpResourceReadResult, McpError>>;
+    /// 列出服务器提示词（带缓存与失效）。
+    fn list_prompts(
+        &self,
+        server: &str,
+        cancel: CancelToken,
+    ) -> McpFuture<'_, Result<Vec<McpPromptDescriptor>, McpError>>;
+    /// 获取服务器提示词。
+    fn get_prompt(
+        &self,
+        server: &str,
+        name: String,
+        arguments: BTreeMap<String, String>,
+        cancel: CancelToken,
+    ) -> McpFuture<'_, Result<McpPromptResult, McpError>>;
+    /// 返回指定服务器的工具目录 revision（通知或重连时递增）。
+    fn tool_list_revision(&self, server: &str) -> u64;
+    /// 返回全局目录变化 revision（任一服务器工具目录变化时递增）。
+    fn catalog_change_revision(&self) -> u64;
+    /// 等待全局目录变化 revision 大于 `since`。
+    fn wait_catalog_change(&self, since: u64) -> McpFuture<'_, Result<u64, McpError>>;
 }

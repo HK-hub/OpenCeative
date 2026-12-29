@@ -4,12 +4,16 @@
 //! 输入等均由 `rmcp` 提供；本模块只负责配置映射、会话缓存与重连、错误分类与
 //! 工具适配。
 
+mod catalog_mapping;
 mod factory;
+mod handler;
 mod manager;
 mod mapping;
 mod ports;
 mod registration;
 mod session;
+mod subscription;
+mod sync;
 mod types;
 
 pub use factory::RmcpSessionFactory;
@@ -17,6 +21,10 @@ pub use manager::DefaultMcpClientManager;
 pub use ports::{McpClientManager, McpSession, McpSessionFactory};
 pub use registration::register_mcp_tools;
 pub use session::RmcpSession;
+pub use sync::{McpToolSyncHandle, McpToolSyncService};
 pub use types::{
-    McpConnectionInfo, McpProtocolEra, McpSessionOptions, McpToolCallResult, McpToolDescriptor,
+    McpCatalogChangeSink, McpCatalogKind, McpConnectionInfo, McpPromptArgument,
+    McpPromptDescriptor, McpPromptMessage, McpPromptResult, McpProtocolEra, McpResourceContent,
+    McpResourceDescriptor, McpResourceReadResult, McpResourceTemplateDescriptor,
+    McpServerCapabilities, McpSessionOptions, McpToolCallResult, McpToolDescriptor,
 };

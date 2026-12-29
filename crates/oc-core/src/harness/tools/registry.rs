@@ -106,40 +106,14 @@ impl InMemoryToolRegistry {
             tasks,
             background,
         } = deps;
-        let mut tools: Vec<Arc<dyn Tool>> = vec![
-            Arc::new(ReadFileTool::new(Arc::clone(&fs))),
-            Arc::new(WriteFileTool::new(Arc::clone(&fs))),
-            Arc::new(EditFileTool::new(Arc::clone(&fs))),
-            Arc::new(DeleteFileTool::new(Arc::clone(&fs))),
-            Arc::new(MoveFileTool::new(Arc::clone(&fs))),
-            Arc::new(ListDirTool::new(Arc::clone(&fs))),
-            Arc::new(GlobTool::new(Arc::clone(&search))),
-            Arc::new(GrepTool::new(search)),
-            Arc::new(RunCommandTool),
-            Arc::new(TodoWriteTool),
-            Arc::new(WebFetchTool::new(web_fetcher)),
-            Arc::new(WebSearchTool::new(web_search)),
-        ];
-        if let Some(store) = memory {
-            tools.push(Arc::new(RememberTool::new(Arc::clone(&store))));
-            tools.push(Arc::new(ForgetTool::new(store)));
-        }
-        if let Some(catalog) = skills {
-            tools.push(Arc::new(LoadSkillTool::new(catalog)));
-        }
-        if let Some(repository) = tasks {
-            tools.push(Arc::new(TaskCreateTool::new(Arc::clone(&repository))));
-            tools.push(Arc::new(TaskGetTool::new(Arc::clone(&repository))));
-            tools.push(Arc::new(TaskUpdateTool::new(Arc::clone(&repository))));
-            tools.push(Arc::new(TaskClaimTool::new(Arc::clone(&repository))));
-            tools.push(Arc::new(TaskListTool::new(repository)));
-        }
-        if let Some(manager) = background {
-            tools.push(Arc::new(BackgroundStartTool::new(Arc::clone(&manager))));
-            tools.push(Arc::new(BackgroundListTool::new(Arc::clone(&manager))));
-            tools.push(Arc::new(BackgroundOutputTool::new(Arc::clone(&manager))));
-            tools.push(Arc::new(BackgroundKillTool::new(manager)));
-        }
+        let tools = base_tools(fs, search, web_fetcher, web_search)
+            .into_iter()
+            .chain(feature_tools(FeatureToolDeps {
+                memory,
+                skills,
+                tasks,
+                background,
+            }));
         for tool in tools {
             ToolRegistry::register(&registry, tool);
         }
@@ -153,12 +127,74 @@ impl InMemoryToolRegistry {
     }
 }
 
+struct FeatureToolDeps {
+    memory: Option<Arc<dyn MemoryStore>>,
+    skills: Option<Arc<dyn SkillCatalog>>,
+    tasks: Option<Arc<dyn crate::domain::repositories::TaskRepository>>,
+    background: Option<Arc<dyn BackgroundTaskManager>>,
+}
+
+fn base_tools(
+    fs: Arc<dyn WorkspaceFs>,
+    search: Arc<dyn SearchBackend>,
+    web_fetcher: Arc<dyn WebFetcher>,
+    web_search: Arc<dyn WebSearchBackend>,
+) -> Vec<Arc<dyn Tool>> {
+    vec![
+        Arc::new(ReadFileTool::new(Arc::clone(&fs))),
+        Arc::new(WriteFileTool::new(Arc::clone(&fs))),
+        Arc::new(EditFileTool::new(Arc::clone(&fs))),
+        Arc::new(DeleteFileTool::new(Arc::clone(&fs))),
+        Arc::new(MoveFileTool::new(Arc::clone(&fs))),
+        Arc::new(ListDirTool::new(Arc::clone(&fs))),
+        Arc::new(GlobTool::new(Arc::clone(&search))),
+        Arc::new(GrepTool::new(search)),
+        Arc::new(RunCommandTool),
+        Arc::new(TodoWriteTool),
+        Arc::new(WebFetchTool::new(web_fetcher)),
+        Arc::new(WebSearchTool::new(web_search)),
+    ]
+}
+
+fn feature_tools(deps: FeatureToolDeps) -> Vec<Arc<dyn Tool>> {
+    let mut tools: Vec<Arc<dyn Tool>> = Vec::new();
+    if let Some(store) = deps.memory {
+        tools.push(Arc::new(RememberTool::new(Arc::clone(&store))));
+        tools.push(Arc::new(ForgetTool::new(store)));
+    }
+    if let Some(catalog) = deps.skills {
+        tools.push(Arc::new(LoadSkillTool::new(catalog)));
+    }
+    if let Some(repository) = deps.tasks {
+        tools.push(Arc::new(TaskCreateTool::new(Arc::clone(&repository))));
+        tools.push(Arc::new(TaskGetTool::new(Arc::clone(&repository))));
+        tools.push(Arc::new(TaskUpdateTool::new(Arc::clone(&repository))));
+        tools.push(Arc::new(TaskClaimTool::new(Arc::clone(&repository))));
+        tools.push(Arc::new(TaskListTool::new(repository)));
+    }
+    if let Some(manager) = deps.background {
+        tools.push(Arc::new(BackgroundStartTool::new(Arc::clone(&manager))));
+        tools.push(Arc::new(BackgroundListTool::new(Arc::clone(&manager))));
+        tools.push(Arc::new(BackgroundOutputTool::new(Arc::clone(&manager))));
+        tools.push(Arc::new(BackgroundKillTool::new(manager)));
+    }
+    tools
+}
+
 impl ToolRegistry for InMemoryToolRegistry {
     fn register(&self, tool: Arc<dyn Tool>) {
         self.tools
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .insert(tool.name().to_owned(), tool);
+    }
+
+    fn unregister(&self, name: &str) -> bool {
+        self.tools
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(name)
+            .is_some()
     }
 
     fn get(&self, name: &str) -> Option<Arc<dyn Tool>> {

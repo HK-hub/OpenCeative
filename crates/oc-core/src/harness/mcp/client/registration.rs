@@ -3,13 +3,12 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use crate::harness::mcp::{McpError, mcp_tool_name};
+use crate::harness::mcp::{McpError, McpToolAdapter, mcp_tool_name};
 use crate::harness::tools::ToolRegistry;
 
 use super::ports::McpClientManager;
-use crate::harness::mcp::McpToolAdapter;
 
-/// 发现指定服务器工具并注册到统一工具注册表。
+/// 发现指定服务器工具并注册到统一工具注册表（严格冲突检查）。
 pub async fn register_mcp_tools(
     registry: &dyn ToolRegistry,
     manager: Arc<dyn McpClientManager>,

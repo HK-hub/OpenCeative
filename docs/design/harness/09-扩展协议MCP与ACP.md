@@ -81,7 +81,7 @@ pub trait ExtensionRegistry: Send + Sync {
 
 ## 6. 当前差距与验收
 
-`oc-plugin-api` 基础接口已定义但 Core 尚未消费动态插件；MCP 客户端（双代协议、stdio/Streamable HTTP、工具适配）已落地；ACP、Skills、Sidecar 以及 MCP 资源/提示词、工具变更订阅仍待实现。
+`oc-plugin-api` 基础接口已定义但 Core 尚未消费动态插件；MCP 客户端（双代协议、stdio/Streamable HTTP、工具适配、目录变化订阅与自动刷新、资源/提示词适配）已落地；ACP、Sidecar、OAuth/企业认证、Tasks 扩展与 sampling/elicitation 仍待实现。
 
 验收：
 - MCP mock server（stdio/HTTP）完成发现、调用、错误、超时、断连、重启、工具变更测试；
@@ -104,4 +104,5 @@ pub trait ExtensionRegistry: Send + Sync {
   - 集成测试（`crates/oc-core/tests/mcp_client.rs` + `tests/common/mcp.rs`）覆盖 Legacy/Stateless 双代协议、Auto 回退、stdio 双工与 Streamable HTTP、MRTR、分页与缓存、错误映射、凭据注入/失败、会话清理，以及 MCP 工具在 turn 内走审批管线的端到端流程。
 - 选型与兼容性研究记录见 `docs/research/20261225-mcp-dual-era.md`。
 - 2026-12-28 完成 Skill 技能体系（声明式、无宿主代码执行）：复用 Agent Skills 开放标准的 Rust 实现 `agent-skills 0.4.0` 解析/校验 `SKILL.md`；目录与业界一致（`~/.opencreative/skills/<name>/SKILL.md` 用户级、`<project>/.opencreative/skills/<name>/SKILL.md` 项目级覆盖）；渐进式披露三层——`SkillIndexFragment`（priority 15）只注入名称与描述、`load_skill` 工具按需加载正文并回传技能目录、模型再用 `read_file`/`grep` 读取 `scripts/`、`references/` 等附属资料；配置 `skills.enabled`、`skills.max_tokens`（共 82 条定义）；研究记录见 `docs/research/20261228-agent-abstraction-and-skills.md`；
-- 待补：工具变化监听（Legacy `tools/list_changed` / 2026-07-28 `subscriptions/listen`）与自动刷新、资源/提示词适配、OAuth/企业认证、Tasks 扩展轮询、恶意输出/超大结果专项测试、stdio 退避重启与进程组清理；ACP 与 Sidecar 尚未实现。
+- 2026-12-29 完成 s19 MCP 动态目录与资源/提示词补全：`McpConnectionInfo` 增加类型化能力（`tools/resources/prompts` 与各自 `listChanged`）；新增 `McpCatalogKind`/`McpCatalogChangeSink` 端口，`RmcpSession` 以自定义 `ClientHandler` 转发 Legacy 三类 `list_changed` 回调，2026-07-28 连接按服务器能力打开 `subscriptions/listen` 后台监听（指数退避重开 + 重开失效补偿，协议拒绝不重试，`close`/`Drop` 收尾）；`DefaultMcpClientManager` 使用 generation 目录缓存与全局 watch（连接/断开会话与通知均失效缓存），资源/模板/提示词支持分页、能力预检、取消与超时，文本按 `mcp.resource_max_bytes` 截断、二进制仅返回元数据；新增 `McpToolSyncService` 自动刷新 `ToolRegistry`（`ToolRegistry::unregister` + 冲突预检 fail-closed + 刷新失败保留旧工具），`CoreService` 管理同步任务生命周期并提供 `shutdown_mcp`；新增 5 个工具 `list_mcp_resources`/`list_mcp_resource_templates`/`read_mcp_resource`/`list_mcp_prompts`/`get_mcp_prompt`（列表元数据 Low→Allow、内容读取 Medium→Ask、统一不可信提示）；新增 `mcp.auto_refresh`/`mcp.max_list_pages`/`mcp.resource_max_bytes` 3 条配置（配置总数 107 → 110，内置工具 42 → 47）；研究记录见 `docs/research/20261229-mcp-dynamic-catalog.md`、ADR-0011；
+- 待补：OAuth/企业认证、Tasks 扩展轮询、sampling/elicitation、`resources/subscribe` 单资源更新、二进制资源落盘、`resource_link`/`embedded resource` 自动抓取、恶意输出与超大结果专项红队测试、stdio 退避重启与进程组清理；ACP 与 Sidecar 尚未实现。

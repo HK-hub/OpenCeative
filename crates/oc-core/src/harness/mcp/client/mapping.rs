@@ -43,7 +43,7 @@ pub(super) fn lifecycle_mode(mode: McpHandshakeMode) -> ClientLifecycleMode {
 }
 
 pub(super) fn connection_info_from_service(
-    service: &RunningService<RoleClient, ClientConfig>,
+    service: &RunningService<RoleClient, impl rmcp::handler::client::ClientHandler>,
     mode: McpHandshakeMode,
 ) -> McpConnectionInfo {
     let peer_info = service.peer_info();
@@ -63,6 +63,7 @@ pub(super) fn connection_info_from_service(
         .as_ref()
         .and_then(|info| serde_json::to_value(&info.capabilities).ok())
         .unwrap_or(Value::Null);
+    let capabilities = crate::harness::mcp::McpServerCapabilities::from_value(&server_capabilities);
     let server_info = peer_info
         .as_ref()
         .and_then(|info| serde_json::to_value(&info.server_info).ok())
@@ -74,6 +75,7 @@ pub(super) fn connection_info_from_service(
         era,
         protocol_version: protocol_version.as_str().to_owned(),
         server_capabilities,
+        capabilities,
         server_info,
         instructions,
     }

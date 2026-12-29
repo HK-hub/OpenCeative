@@ -6,16 +6,26 @@
 
 #![allow(unused_imports)]
 
+mod catalog_mock;
 mod config;
 mod constants;
+mod controllable;
 mod factories;
 mod http;
 mod mock_session;
 
+pub use catalog_mock::{
+    CatalogMockControl, LEGACY_VERSION as CATALOG_LEGACY_VERSION,
+    MODERN_VERSION as CATALOG_MODERN_VERSION, MockCatalog, MockMode, SUBSCRIPTION_ACK_METHOD,
+    spawn_catalog_mock,
+};
 pub use config::{cancel_channel, http_config, session_options, stdio_config};
 pub use constants::{
     RPC_INVALID_PARAMS, RPC_METHOD_NOT_FOUND, TEST_CLIENT_VERSION, TEST_TIMEOUT_MS,
 };
-pub use factories::{StaticSessionFactory, UnreachableSessionFactory};
+pub use controllable::{
+    ControllableFactory, ControllableSession, RecordingSink, full_capabilities, tool_descriptor,
+};
+pub use factories::{NoopChangeSink, StaticSessionFactory, UnreachableSessionFactory, noop_sink};
 pub use http::{HttpMockServer, HttpRequestRecord, MockHttpResponse};
 pub use mock_session::{MockLog, MockReply, spawn_stdio_mock};

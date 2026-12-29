@@ -67,9 +67,17 @@ const TEAM_MANAGEMENT_TOOLS: [&str; 6] = [
 const WORKTREE_MUTATION_TOOLS: [&str; 2] = [tools::CREATE_WORKTREE, tools::REMOVE_WORKTREE];
 /// Worktree 保留工具：仅更新注册表状态，默认放行。
 const WORKTREE_MANAGEMENT_TOOLS: [&str; 1] = [tools::KEEP_WORKTREE];
+/// MCP 列表元数据工具：只读取目录元数据，默认放行。
+const MCP_METADATA_TOOLS: [&str; 3] = [
+    tools::LIST_MCP_RESOURCES,
+    tools::LIST_MCP_RESOURCE_TEMPLATES,
+    tools::LIST_MCP_PROMPTS,
+];
+/// MCP 外部内容读取工具：读取资源/提示词内容，默认进入审批。
+const MCP_CONTENT_TOOLS: [&str; 2] = [tools::READ_MCP_RESOURCE, tools::GET_MCP_PROMPT];
 
 /// 默认规则分组：工具集合、处置动作与中文说明；数组顺序即规则生成顺序。
-const DEFAULT_RULE_GROUPS: [(&[&str], PolicyAction, &str); 14] = [
+const DEFAULT_RULE_GROUPS: [(&[&str], PolicyAction, &str); 16] = [
     (&READ_ONLY_TOOLS, PolicyAction::Allow, "只读工具"),
     (&MUTATING_TOOLS, PolicyAction::Ask, "变更型工具"),
     (&MEMORY_TOOLS, PolicyAction::Allow, "本地记忆工具"),
@@ -108,6 +116,12 @@ const DEFAULT_RULE_GROUPS: [(&[&str], PolicyAction, &str); 14] = [
         PolicyAction::Allow,
         "工作区保留工具",
     ),
+    (
+        &MCP_METADATA_TOOLS,
+        PolicyAction::Allow,
+        "MCP 列表元数据工具",
+    ),
+    (&MCP_CONTENT_TOOLS, PolicyAction::Ask, "MCP 内容读取工具"),
 ];
 
 /// 构造 code 模式默认声明式规则集合。

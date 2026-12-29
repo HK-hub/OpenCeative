@@ -37,6 +37,7 @@ async fn legacy_stdio_manager_discovers_calls_and_registers_tools() {
         reader,
         writer,
         session_options(McpHandshakeMode::Legacy, "opencreative-legacy-test"),
+        common::mcp::noop_sink(),
     )
     .await
     .expect("legacy stdio 会话应建立");
@@ -203,6 +204,7 @@ async fn auto_mode_falls_back_to_legacy_when_discover_is_rejected() {
         reader,
         writer,
         session_options(McpHandshakeMode::Auto, "opencreative-auto-test"),
+        common::mcp::noop_sink(),
     )
     .await
     .expect("Auto 模式应回退到 legacy 握手");
@@ -239,6 +241,7 @@ async fn auto_mode_negotiates_stateless_protocol_and_drives_mrtr() {
         reader,
         writer,
         session_options(McpHandshakeMode::Auto, "opencreative-modern-test"),
+        common::mcp::noop_sink(),
     )
     .await
     .expect("现代协议握手应成功");
@@ -332,6 +335,7 @@ async fn mcp_tool_runs_through_shared_approval_pipeline() {
         reader,
         writer,
         session_options(McpHandshakeMode::Legacy, "opencreative-e2e-test"),
+        common::mcp::noop_sink(),
     )
     .await
     .expect("legacy mock 会话应建立");

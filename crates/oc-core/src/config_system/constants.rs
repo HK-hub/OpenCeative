@@ -178,6 +178,12 @@ pub const KEY_PROVIDER_ANTHROPIC_API_KEY: &str = "provider.anthropic.api_key";
 pub const KEY_PROVIDER_ANTHROPIC_BASE_URL: &str = "provider.anthropic.base_url";
 /// 配置键：MCP 服务器配置列表。
 pub const KEY_MCP_SERVERS: &str = "mcp.servers";
+/// 配置键：是否订阅 MCP 目录变化并自动刷新工具注册表。
+pub const KEY_MCP_AUTO_REFRESH: &str = "mcp.auto_refresh";
+/// 配置键：MCP 工具/资源/提示词列表分页上限。
+pub const KEY_MCP_MAX_LIST_PAGES: &str = "mcp.max_list_pages";
+/// 配置键：MCP 文本资源读取上限（字节）。
+pub const KEY_MCP_RESOURCE_MAX_BYTES: &str = "mcp.resource_max_bytes";
 /// 配置键：Provider 初始请求后的最大重试次数。
 pub const KEY_PROVIDER_RETRY_MAX_ATTEMPTS: &str = "provider.retry.max_attempts";
 /// 配置键：Provider 指数退避基础延迟毫秒数。

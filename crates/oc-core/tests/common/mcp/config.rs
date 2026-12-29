@@ -2,7 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use oc_core::harness::{McpHandshakeMode, McpServerConfig, McpSessionOptions, McpTransportConfig};
+use oc_core::harness::{
+    McpHandshakeMode, McpServerConfig, McpSessionOptions, McpSettings, McpTransportConfig,
+};
 
 use super::constants::{TEST_CLIENT_VERSION, TEST_TIMEOUT_MS};
 
@@ -46,11 +48,15 @@ pub fn http_config(
 
 /// 构造测试用会话参数。
 pub fn session_options(handshake: McpHandshakeMode, client_name: &str) -> McpSessionOptions {
+    let defaults = McpSettings::default();
     McpSessionOptions {
         handshake,
         client_name: client_name.to_owned(),
         client_version: TEST_CLIENT_VERSION.to_owned(),
         timeout_ms: TEST_TIMEOUT_MS,
+        max_list_pages: defaults.max_list_pages,
+        resource_max_bytes: defaults.resource_max_bytes,
+        auto_refresh: defaults.auto_refresh,
     }
 }
 

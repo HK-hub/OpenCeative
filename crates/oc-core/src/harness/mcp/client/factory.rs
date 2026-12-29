@@ -16,7 +16,9 @@ use crate::harness::credentials::{CompositeCredentialProvider, CredentialProvide
 use crate::harness::mcp::constants::{
     DEFAULT_CREDENTIAL_HEADER, DEFAULT_CREDENTIAL_PREFIX, MCP_MAX_MESSAGE_BYTES,
 };
-use crate::harness::mcp::{McpError, McpFuture, McpServerConfig, McpTransportConfig};
+use crate::harness::mcp::{
+    McpCatalogChangeSink, McpError, McpFuture, McpServerConfig, McpSettings, McpTransportConfig,
+};
 
 use super::ports::McpSession;
 use super::ports::McpSessionFactory;
@@ -28,6 +30,7 @@ pub struct RmcpSessionFactory {
     credentials: Arc<dyn CredentialProvider>,
     client_name: String,
     client_version: String,
+    settings: McpSettings,
 }
 
 impl RmcpSessionFactory {
@@ -41,7 +44,14 @@ impl RmcpSessionFactory {
             credentials,
             client_name: client_name.into(),
             client_version: client_version.into(),
+            settings: McpSettings::default(),
         }
+    }
+
+    /// 设置 MCP 目录刷新、分页与资源读取配置。
+    pub fn with_settings(mut self, settings: McpSettings) -> Self {
+        self.settings = settings;
+        self
     }
 
     /// 使用内置 env/file 凭据提供者创建工厂。
@@ -59,6 +69,9 @@ impl RmcpSessionFactory {
             client_name: self.client_name.clone(),
             client_version: self.client_version.clone(),
             timeout_ms: config.request_timeout_ms,
+            max_list_pages: self.settings.max_list_pages,
+            resource_max_bytes: self.settings.resource_max_bytes,
+            auto_refresh: self.settings.auto_refresh,
         }
     }
 
@@ -69,6 +82,7 @@ impl RmcpSessionFactory {
         env: &BTreeMap<String, String>,
         cwd: Option<&str>,
         options: McpSessionOptions,
+        changes: Arc<dyn McpCatalogChangeSink>,
     ) -> Result<Arc<dyn McpSession>, McpError> {
         let mut process = Command::new(command);
         process.args(args);
@@ -85,30 +99,27 @@ impl RmcpSessionFactory {
                 McpError::Transport(format!("启动 MCP 服务器 {command} 失败：{error}"))
             })?;
         spawn_stderr_logger(stderr);
-        let session = RmcpSession::connect_transport(transport, options).await?;
+        let session = RmcpSession::connect_transport(transport, options, changes).await?;
         Ok(Arc::new(session))
     }
 
     async fn connect_streamable_http(
         &self,
-        url: &str,
-        headers: &BTreeMap<String, String>,
-        credential_ref: Option<&str>,
-        credential_header: Option<&str>,
-        credential_prefix: Option<&str>,
+        target: StreamableHttpTarget<'_>,
         options: McpSessionOptions,
+        changes: Arc<dyn McpCatalogChangeSink>,
     ) -> Result<Arc<dyn McpSession>, McpError> {
-        let custom_headers = build_custom_headers(headers)?;
+        let custom_headers = build_custom_headers(target.headers)?;
         let transport_config = http_transport_config(
-            url,
+            target.url,
             custom_headers,
             self.credentials.as_ref(),
-            credential_ref,
-            credential_header,
-            credential_prefix,
+            target.credential_ref,
+            target.credential_header,
+            target.credential_prefix,
         )?;
         let transport = StreamableHttpClientTransport::from_config(transport_config);
-        let session = RmcpSession::connect_transport(transport, options).await?;
+        let session = RmcpSession::connect_transport(transport, options, changes).await?;
         Ok(Arc::new(session))
     }
 }
@@ -117,6 +128,7 @@ impl McpSessionFactory for RmcpSessionFactory {
     fn connect(
         &self,
         config: &McpServerConfig,
+        changes: Arc<dyn McpCatalogChangeSink>,
     ) -> McpFuture<'_, Result<Arc<dyn McpSession>, McpError>> {
         let config = config.clone();
         Box::pin(async move {
@@ -129,7 +141,7 @@ impl McpSessionFactory for RmcpSessionFactory {
                     env,
                     cwd,
                 } => {
-                    self.connect_stdio(command, args, env, cwd.as_deref(), options)
+                    self.connect_stdio(command, args, env, cwd.as_deref(), options, changes)
                         .await
                 }
                 McpTransportConfig::StreamableHttp {
@@ -140,18 +152,29 @@ impl McpSessionFactory for RmcpSessionFactory {
                     credential_prefix,
                 } => {
                     self.connect_streamable_http(
-                        url,
-                        headers,
-                        credential_ref.as_deref(),
-                        credential_header.as_deref(),
-                        credential_prefix.as_deref(),
+                        StreamableHttpTarget {
+                            url,
+                            headers,
+                            credential_ref: credential_ref.as_deref(),
+                            credential_header: credential_header.as_deref(),
+                            credential_prefix: credential_prefix.as_deref(),
+                        },
                         options,
+                        changes,
                     )
                     .await
                 }
             }
         })
     }
+}
+
+struct StreamableHttpTarget<'a> {
+    url: &'a str,
+    headers: &'a BTreeMap<String, String>,
+    credential_ref: Option<&'a str>,
+    credential_header: Option<&'a str>,
+    credential_prefix: Option<&'a str>,
 }
 
 fn spawn_stderr_logger(stderr: Option<tokio::process::ChildStderr>) {

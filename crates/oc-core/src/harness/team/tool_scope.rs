@@ -74,6 +74,14 @@ impl ToolRegistry for TeamToolRegistry {
         self.inner.register(tool);
     }
 
+    fn unregister(&self, name: &str) -> bool {
+        if self.allows(name) {
+            self.inner.unregister(name)
+        } else {
+            false
+        }
+    }
+
     fn get(&self, name: &str) -> Option<Arc<dyn Tool>> {
         if !self.allows(name) {
             return None;

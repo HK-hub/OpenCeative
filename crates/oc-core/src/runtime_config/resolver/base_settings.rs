@@ -11,7 +11,8 @@ use crate::config_system::{
     KEY_HARNESS_EXACT_TOKEN_COUNTING, KEY_HARNESS_IDENTITY_PROMPT, KEY_HARNESS_KEEP_RECENT_TOKENS,
     KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS, KEY_HARNESS_MAX_PARALLEL_TOOL_CALLS,
     KEY_HARNESS_PARALLEL_TOOL_CALLS, KEY_HARNESS_PROMPT_CACHE_ENABLED, KEY_HARNESS_PROMPT_TEMPLATE,
-    KEY_HARNESS_RESERVE_TOKENS, KEY_MEMORY_DECAY_HALF_LIFE_DAYS, KEY_MEMORY_ENABLED,
+    KEY_HARNESS_RESERVE_TOKENS, KEY_MCP_AUTO_REFRESH, KEY_MCP_MAX_LIST_PAGES,
+    KEY_MCP_RESOURCE_MAX_BYTES, KEY_MEMORY_DECAY_HALF_LIFE_DAYS, KEY_MEMORY_ENABLED,
     KEY_MEMORY_MAX_CONTENT_CHARS, KEY_MEMORY_RECALL_MAX_TOKENS, KEY_MEMORY_RECALL_TOP_K,
     KEY_MEMORY_WRITE_ENABLED, KEY_SKILLS_ENABLED, KEY_SKILLS_MAX_TOKENS, KEY_SUBAGENT_ENABLED,
     KEY_SUBAGENT_MAX_CONCURRENT, KEY_SUBAGENT_MAX_DEPTH, KEY_SUBAGENT_MAX_MODEL_CALLS,
@@ -26,6 +27,7 @@ use crate::config_system::{
 };
 use crate::harness::background::BackgroundSettings;
 use crate::harness::cron::CronSettings;
+use crate::harness::mcp::McpSettings;
 use crate::harness::memory::MemorySettings;
 use crate::harness::settings::HarnessSettings;
 use crate::harness::skills::SkillSettings;
@@ -88,6 +90,7 @@ pub(super) async fn resolve_base_settings(
         cron: resolve_cron_settings(resolver, scope).await?,
         team: resolve_team_settings(resolver, scope).await?,
         worktree: resolve_worktree_settings(resolver, scope).await?,
+        mcp: resolve_mcp_settings(resolver, scope).await?,
         skills: resolve_skills_settings(resolver, scope).await?,
         memory: resolve_memory_settings(resolver, scope).await?,
         ..HarnessSettings::default()
@@ -203,6 +206,17 @@ async fn resolve_worktree_settings(
 ) -> Result<WorktreeSettings, RuntimeConfigError> {
     Ok(WorktreeSettings {
         enabled: bool_value(resolver, KEY_WORKTREE_ENABLED, scope).await?,
+    })
+}
+
+async fn resolve_mcp_settings(
+    resolver: &dyn ConfigResolver,
+    scope: &EffectiveScope,
+) -> Result<McpSettings, RuntimeConfigError> {
+    Ok(McpSettings {
+        auto_refresh: bool_value(resolver, KEY_MCP_AUTO_REFRESH, scope).await?,
+        max_list_pages: usize_value(resolver, KEY_MCP_MAX_LIST_PAGES, scope).await?,
+        resource_max_bytes: usize_value(resolver, KEY_MCP_RESOURCE_MAX_BYTES, scope).await?,
     })
 }
 

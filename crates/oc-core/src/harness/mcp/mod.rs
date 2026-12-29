@@ -17,21 +17,27 @@ mod config;
 mod constants;
 mod error;
 mod naming;
+mod settings;
 mod tool;
 
 pub use client::{
-    DefaultMcpClientManager, McpClientManager, McpConnectionInfo, McpProtocolEra, McpSession,
-    McpSessionFactory, McpSessionOptions, McpToolCallResult, McpToolDescriptor, RmcpSession,
-    RmcpSessionFactory, register_mcp_tools,
+    DefaultMcpClientManager, McpCatalogChangeSink, McpCatalogKind, McpClientManager,
+    McpConnectionInfo, McpPromptArgument, McpPromptDescriptor, McpPromptMessage, McpPromptResult,
+    McpProtocolEra, McpResourceContent, McpResourceDescriptor, McpResourceReadResult,
+    McpResourceTemplateDescriptor, McpServerCapabilities, McpSession, McpSessionFactory,
+    McpSessionOptions, McpToolCallResult, McpToolDescriptor, McpToolSyncHandle, McpToolSyncService,
+    RmcpSession, RmcpSessionFactory, register_mcp_tools,
 };
 pub use config::{McpHandshakeMode, McpServerConfig, McpTransportConfig};
 pub use constants::{
-    DEFAULT_CREDENTIAL_HEADER, DEFAULT_CREDENTIAL_PREFIX, DEFAULT_MCP_REQUEST_TIMEOUT_MS,
-    LEGACY_PROTOCOL_VERSION, MAX_MCP_TOOL_PAGES, MCP_MAX_MESSAGE_BYTES, MCP_TOOL_NAME_SEPARATOR,
-    MCP_TOOL_PREFIX, STATELESS_PROTOCOL_VERSION,
+    DEFAULT_CREDENTIAL_HEADER, DEFAULT_CREDENTIAL_PREFIX, DEFAULT_MCP_MAX_LIST_PAGES,
+    DEFAULT_MCP_REQUEST_TIMEOUT_MS, DEFAULT_MCP_RESOURCE_MAX_BYTES, LEGACY_PROTOCOL_VERSION,
+    MAX_MCP_LIST_PAGES, MAX_MCP_RESOURCE_MAX_BYTES, MCP_MAX_MESSAGE_BYTES, MCP_TOOL_NAME_SEPARATOR,
+    MCP_TOOL_PREFIX, MIN_MCP_RESOURCE_MAX_BYTES, STATELESS_PROTOCOL_VERSION,
 };
 pub use error::McpError;
 pub use naming::mcp_tool_name;
+pub use settings::McpSettings;
 pub use tool::McpToolAdapter;
 
 /// MCP 异步操作返回类型。

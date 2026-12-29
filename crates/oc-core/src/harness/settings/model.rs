@@ -9,6 +9,7 @@ use crate::harness::execution::{
     DEFAULT_PTY_CAPTURE_BYTES, DEFAULT_TERMINAL_COLS, DEFAULT_TERMINAL_ROWS, MAX_PTY_CAPTURE_BYTES,
     MAX_TERMINAL_DIMENSION, MIN_PTY_CAPTURE_BYTES,
 };
+use crate::harness::mcp::McpSettings;
 use crate::harness::memory::MemorySettings;
 use crate::harness::prompts::{
     DEFAULT_PROMPT_TEMPLATE, PromptVariables, builtin_registry, compose,
@@ -89,6 +90,8 @@ pub struct HarnessSettings {
     pub team: TeamSettings,
     /// 任务级 Git worktree 管理开关。
     pub worktree: WorktreeSettings,
+    /// MCP 客户端目录刷新、分页与资源读取设置。
+    pub mcp: McpSettings,
     /// Skill 技能开关与注入预算。
     pub skills: SkillSettings,
     /// 长期记忆开关、召回预算与写入约束。
@@ -138,6 +141,7 @@ impl Default for HarnessSettings {
             cron: CronSettings::default(),
             team: TeamSettings::default(),
             worktree: WorktreeSettings::default(),
+            mcp: McpSettings::default(),
             skills: SkillSettings::default(),
             memory: MemorySettings::default(),
             web_fetch_timeout_ms: DEFAULT_WEB_FETCH_TIMEOUT_MS,
@@ -182,6 +186,7 @@ impl HarnessSettings {
             .map_err(HarnessSettingsError::Subagent)?;
         self.cron.validate().map_err(HarnessSettingsError::Cron)?;
         self.team.validate().map_err(HarnessSettingsError::Team)?;
+        self.mcp.validate().map_err(HarnessSettingsError::Mcp)?;
         Ok(())
     }
 

@@ -33,6 +33,14 @@ impl ToolRegistry for ScopedToolRegistry {
         self.inner.register(tool);
     }
 
+    fn unregister(&self, name: &str) -> bool {
+        if self.allows(name) {
+            self.inner.unregister(name)
+        } else {
+            false
+        }
+    }
+
     fn get(&self, name: &str) -> Option<Arc<dyn Tool>> {
         self.allows(name).then(|| self.inner.get(name)).flatten()
     }

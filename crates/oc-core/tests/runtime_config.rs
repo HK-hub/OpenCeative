@@ -8,6 +8,7 @@ use oc_core::config_system::{
     KEY_CRON_CATCH_UP, KEY_CRON_ENABLED, KEY_CRON_MAX_AGE_DAYS, KEY_CRON_MAX_CONCURRENT,
     KEY_CRON_MAX_SCHEDULES, KEY_CRON_POLL_INTERVAL_MS, KEY_HARNESS_AUTO_COMPACT,
     KEY_HARNESS_DEFAULT_MODEL, KEY_HARNESS_EXACT_TOKEN_COUNTING, KEY_HARNESS_PROMPT_CACHE_ENABLED,
+    KEY_MCP_AUTO_REFRESH, KEY_MCP_MAX_LIST_PAGES, KEY_MCP_RESOURCE_MAX_BYTES,
     KEY_PROVIDER_ANTHROPIC_API_KEY, KEY_PROVIDER_CIRCUIT_BREAKER_ENABLED,
     KEY_PROVIDER_CIRCUIT_BREAKER_FAILURE_THRESHOLD,
     KEY_PROVIDER_CIRCUIT_BREAKER_HALF_OPEN_MAX_CALLS,
@@ -278,6 +279,62 @@ async fn runtime_config_resolves_worktree_enabled() {
         .await
         .expect("覆盖后配置");
     assert!(!overridden.settings.worktree.enabled);
+}
+
+#[tokio::test]
+async fn runtime_config_resolves_mcp_settings_and_overrides() {
+    let repositories = SqliteDatabase::open_in_memory()
+        .await
+        .expect("内存库")
+        .repositories();
+    let config = service(&repositories);
+    let definitions = config
+        .list_definitions(ConfigFilter::default())
+        .await
+        .expect("列出定义");
+    for key in [
+        KEY_MCP_AUTO_REFRESH,
+        KEY_MCP_MAX_LIST_PAGES,
+        KEY_MCP_RESOURCE_MAX_BYTES,
+    ] {
+        assert!(
+            definitions
+                .iter()
+                .any(|definition| definition.config_key == key),
+            "缺少 MCP 配置定义：{key}"
+        );
+    }
+    let defaults = RuntimeConfig::resolve(&config, &EffectiveScope::default())
+        .await
+        .expect("默认配置");
+    assert!(defaults.settings.mcp.auto_refresh);
+    assert_eq!(defaults.settings.mcp.max_list_pages, 50);
+    assert_eq!(defaults.settings.mcp.resource_max_bytes, 1_048_576);
+
+    for (key, value) in [
+        (KEY_MCP_AUTO_REFRESH, json!(false)),
+        (KEY_MCP_MAX_LIST_PAGES, json!(10)),
+        (KEY_MCP_RESOURCE_MAX_BYTES, json!(4_096)),
+    ] {
+        config
+            .set(ConfigWrite {
+                config_key: key.to_owned(),
+                scope_type: ConfigScopeType::User,
+                scope_id: String::new(),
+                value,
+                expected_version: None,
+                actor: "test".to_owned(),
+                reason: None,
+            })
+            .await
+            .expect("写入 MCP 覆盖");
+    }
+    let overridden = RuntimeConfig::resolve(&config, &EffectiveScope::default())
+        .await
+        .expect("覆盖后配置");
+    assert!(!overridden.settings.mcp.auto_refresh);
+    assert_eq!(overridden.settings.mcp.max_list_pages, 10);
+    assert_eq!(overridden.settings.mcp.resource_max_bytes, 4_096);
 }
 
 #[tokio::test]

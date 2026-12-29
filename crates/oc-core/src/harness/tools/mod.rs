@@ -17,6 +17,7 @@ mod glob;
 mod grep;
 mod list;
 mod load_skill;
+mod mcp;
 mod memory;
 mod move_file;
 mod read;
@@ -45,6 +46,10 @@ pub use glob::GlobTool;
 pub use grep::GrepTool;
 pub use list::ListDirTool;
 pub use load_skill::LoadSkillTool;
+pub use mcp::{
+    GetMcpPromptTool, ListMcpPromptsTool, ListMcpResourceTemplatesTool, ListMcpResourcesTool,
+    ReadMcpResourceTool, register_mcp_resource_tools,
+};
 pub use memory::{ForgetTool, RememberTool};
 pub use move_file::MoveFileTool;
 pub use read::ReadFileTool;

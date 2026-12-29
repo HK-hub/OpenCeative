@@ -3,7 +3,10 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use oc_core::harness::{McpError, McpFuture, McpServerConfig, McpSession, McpSessionFactory};
+use oc_core::harness::{
+    McpCatalogChangeSink, McpCatalogKind, McpError, McpFuture, McpServerConfig, McpSession,
+    McpSessionFactory,
+};
 
 /// 固定返回同一个已建立会话的工厂，用于驱动双工 mock 会话。
 pub struct StaticSessionFactory {
@@ -30,6 +33,7 @@ impl McpSessionFactory for StaticSessionFactory {
     fn connect(
         &self,
         _config: &McpServerConfig,
+        _changes: Arc<dyn McpCatalogChangeSink>,
     ) -> McpFuture<'_, Result<Arc<dyn McpSession>, McpError>> {
         self.connects.fetch_add(1, Ordering::SeqCst);
         let session = Arc::clone(&self.session);
@@ -44,8 +48,22 @@ impl McpSessionFactory for UnreachableSessionFactory {
     fn connect(
         &self,
         config: &McpServerConfig,
+        _changes: Arc<dyn McpCatalogChangeSink>,
     ) -> McpFuture<'_, Result<Arc<dyn McpSession>, McpError>> {
         let name = config.name.clone();
         Box::pin(async move { Err(McpError::NotConnected(name)) })
     }
+}
+
+/// 忽略目录变化通知的测试 sink。
+#[derive(Default)]
+pub struct NoopChangeSink;
+
+impl McpCatalogChangeSink for NoopChangeSink {
+    fn catalog_changed(&self, _kind: McpCatalogKind) {}
+}
+
+/// 构造忽略通知的测试 sink。
+pub fn noop_sink() -> Arc<dyn McpCatalogChangeSink> {
+    Arc::new(NoopChangeSink)
 }

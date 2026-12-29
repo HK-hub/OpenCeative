@@ -108,6 +108,16 @@ pub mod tools {
     pub const REMOVE_WORKTREE: &str = "remove_worktree";
     /// 保留任务级 Git worktree（标记 kept）。
     pub const KEEP_WORKTREE: &str = "keep_worktree";
+    /// 列出 MCP 服务器提供的资源（可按 server 过滤）。
+    pub const LIST_MCP_RESOURCES: &str = "list_mcp_resources";
+    /// 列出 MCP 服务器的资源 URI 模板（可按 server 过滤）。
+    pub const LIST_MCP_RESOURCE_TEMPLATES: &str = "list_mcp_resource_templates";
+    /// 按 URI 读取 MCP 资源内容。
+    pub const READ_MCP_RESOURCE: &str = "read_mcp_resource";
+    /// 列出 MCP 服务器提供的提示词模板（可按 server 过滤）。
+    pub const LIST_MCP_PROMPTS: &str = "list_mcp_prompts";
+    /// 获取 MCP 提示词渲染后的消息。
+    pub const GET_MCP_PROMPT: &str = "get_mcp_prompt";
     /// 读取单条任务详情。
     pub const TASK_GET: &str = "task_get";
     /// 启动一个后台任务（长耗时命令）。

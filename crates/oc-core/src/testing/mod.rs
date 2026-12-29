@@ -6,6 +6,7 @@ mod compaction_trigger;
 mod context_budget;
 mod cron;
 mod hooks;
+mod mcp;
 mod memory;
 mod prompt_cache;
 mod prompts;

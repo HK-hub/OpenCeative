@@ -220,6 +220,8 @@ pub trait Tool: Send + Sync {
 pub trait ToolRegistry: Send + Sync {
     /// 注册或替换工具。
     fn register(&self, tool: Arc<dyn Tool>);
+    /// 按名称移除工具；返回是否存在并被移除。
+    fn unregister(&self, name: &str) -> bool;
     /// 按名称解析工具。
     fn get(&self, name: &str) -> Option<Arc<dyn Tool>>;
     /// 返回按名称排序的工具声明。

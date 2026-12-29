@@ -83,4 +83,7 @@ pub enum HarnessSettingsError {
     /// Agent Teams 配置无效。
     #[error("Agent Teams 配置无效：{0}")]
     Team(String),
+    /// MCP 配置无效。
+    #[error("MCP 配置无效：{0}")]
+    Mcp(String),
 }

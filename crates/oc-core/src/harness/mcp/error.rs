@@ -60,6 +60,9 @@ pub enum McpError {
     /// 工具名称冲突。
     #[error("MCP 工具名称冲突：{0}")]
     ToolConflict(String),
+    /// 服务器未声明或不支持所请求的能力。
+    #[error("MCP 服务器不支持该能力：{0}")]
+    Unsupported(String),
 }
 
 impl McpError {

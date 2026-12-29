@@ -110,10 +110,13 @@ pub use hooks::{
     AuditHook, Hook, HookContext, HookDecision, HookEvent, HookRegistry, RecordingHook,
 };
 pub use mcp::{
-    DefaultMcpClientManager, McpClientManager, McpConnectionInfo, McpError, McpFuture,
-    McpHandshakeMode, McpProtocolEra, McpServerConfig, McpSession, McpSessionFactory,
-    McpSessionOptions, McpToolAdapter, McpToolCallResult, McpToolDescriptor, McpTransportConfig,
-    RmcpSession, RmcpSessionFactory, register_mcp_tools,
+    DefaultMcpClientManager, McpCatalogChangeSink, McpCatalogKind, McpClientManager,
+    McpConnectionInfo, McpError, McpFuture, McpHandshakeMode, McpPromptArgument,
+    McpPromptDescriptor, McpPromptMessage, McpPromptResult, McpProtocolEra, McpResourceContent,
+    McpResourceDescriptor, McpResourceReadResult, McpResourceTemplateDescriptor,
+    McpServerCapabilities, McpServerConfig, McpSession, McpSessionFactory, McpSessionOptions,
+    McpSettings, McpToolAdapter, McpToolCallResult, McpToolDescriptor, McpToolSyncHandle,
+    McpToolSyncService, McpTransportConfig, RmcpSession, RmcpSessionFactory, register_mcp_tools,
 };
 pub use policy::{
     DangerousCommandGuardrail, Guardrail, PathEscapeGuardrail, PolicyAction, PolicyDecision,
@@ -203,7 +206,7 @@ pub use tool_schema::{JsonSchemaValidator, ToolSchemaValidator};
 pub use tools::{
     BuiltinToolDeps, DirEntryInfo, InMemoryToolRegistry, PathKind, StdWorkspaceFs, Tool,
     ToolCapabilities, ToolContext, ToolError, ToolFuture, ToolOutput, ToolRegistry, ToolSpec,
-    WorkspaceFs,
+    WorkspaceFs, register_mcp_resource_tools,
 };
 pub use web::{
     BraveSearchProvider, CompositeWebSearchBackend, DuckDuckGoSearchProvider, ExaSearchProvider,
