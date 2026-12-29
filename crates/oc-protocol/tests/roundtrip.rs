@@ -107,3 +107,10 @@ fn success_and_error_responses_use_json_rpc_envelopes() {
     assert_eq!(encoded_error["error"]["code"], -32700);
     assert_eq!(encoded_error["id"], serde_json::Value::Null);
 }
+
+#[test]
+fn protocol_version_is_pinned_to_0_1_0_during_0_x_development() {
+    // 0.x 开发期尚未进行任何生产发布：协议版本固定为 0.1.0，不随破坏性
+    // 变更递增；首次正式发布并冻结协议后再启用版本演进规则。
+    assert_eq!(PROTOCOL_VERSION, "0.1.0");
+}

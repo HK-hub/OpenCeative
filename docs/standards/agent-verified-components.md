@@ -6,6 +6,8 @@
 
 证据快照（2026-12-28）：Codex `c38deaa`、Rig `96958b7`、Grok Build `2bdd1d6`、MiniMax Code `83d6ef8`、OpenCode `b12e47f1`。
 
+> 协议版本约定（2026-12-29 起）：0.x 开发期 `PROTOCOL_VERSION` 固定为 `0.1.0`，破坏性协议变更不递增版本号；表内历史行中出现的日期型协议版本号均为旧记录，以 `0.1.0` 为唯一现行值。
+
 | 能力 | 参考 Agent 证据 | 已验证组件/版本 | 本项目采用 | 备注 |
 |---|---|---|---|---|
 | 异步运行时 | Codex `codex-rs/Cargo.toml`；Rig `Cargo.toml`；Grok Build `Cargo.toml:290` | `tokio 1` | `tokio =1.54.1` | Core 与本地传输统一 |

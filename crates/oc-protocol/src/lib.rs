@@ -32,7 +32,11 @@ pub use types::{
 };
 
 /// 在 `initialize` 握手阶段协商的协议版本标识。
-pub const PROTOCOL_VERSION: &str = "2026-12-29.2";
+///
+/// 0.x 开发期尚未进行任何生产发布，版本固定为 `0.1.0`：破坏性协议变更直接
+/// 更新 schema、生成物与全部调用方并删除旧实现，不递增本常量；首次正式发布
+/// 并冻结协议后再按版本演进规则递增。
+pub const PROTOCOL_VERSION: &str = "0.1.0";
 
 /// 本地 IPC 单帧（换行分隔 JSON-RPC）最大字节数。
 ///

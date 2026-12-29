@@ -10,6 +10,8 @@
 
 ## 实施快照（2026-12-28）
 
+> 协议版本约定（2026-12-29 起）：0.x 开发期尚未进行任何生产发布，`PROTOCOL_VERSION` 固定为 `0.1.0`，破坏性协议变更直接更新 schema/生成物并删除旧实现，不递增版本号；下文历史进度行中出现的日期型协议版本均为旧记录，以 `0.1.0` 为唯一现行值。
+
 - **持久化**：全面迁移 SeaORM 2 + DDD（`domain::repositories` → `infrastructure::persistence::{entities,mappers,repositories,migrations}`），见 ADR-0003；配置/历史/Outbox、压缩/事件、会话/事件均事务原子写入；新增运行快照、Spill、审批持久化；`Store` 兼容门面与旧 `settings`/`provider_configs` 表已删除，组合根直接依赖 `Repositories`。
 - **Provider**：统一 `ProviderEvent` 流；`openai_chat`、`openai_responses`、`anthropic_messages` 三适配器；`HttpTransport`（`reqwest`）+ SSE 解码（复用 `sse-stream`）；`ProviderRegistry/Factory`、`ModelCatalog`、`RetryPolicy`/`RetryingProvider`；`harness/provider/resilience/` 提供 `RateLimiter`（`governor` GCRA keyed 限流）、`CircuitBreaker`（`atomic-circuit-breaker` 连续失败与半开探测）、`CostCalculator`/`CostLedger`（持久化 `model_calls` 账本）/`CostRecorder` 与 `tokens.cost_micros` 指标；Retry-After 使用 Codex/Rig 已验证的 `httpdate` 并支持 `x-ms-retry-after-ms`/HTTP-date；三协议结构化输出与 reasoning 透传（含签名、redacted/encrypted 内容）、Provider 级 Cassette 录制/回放、真实厂商 `#[ignore]` 契约测试已落地；CLI 已按限流 → 熔断 → 重试装配，13 条弹性配置经单一 baseline 配置中心解析；研究记录见 `docs/research/20261225-provider-resilience-cost.md`、`docs/research/20261225-provider-structured-reasoning-cassette.md`。
 - **工具与执行环境**：`ToolRegistry` 端口 + 12 个内置工具（`glob`/`grep` 通过 `SearchBackend` 端口复用 ripgrep 引擎 `ignore` + `grep-searcher` + `grep-regex`，支持正则/字面、上下文、忽略规则与隐藏文件开关；`edit_file` 多处命中歧义保护）；`ToolExecutor` 管线（JSON Schema（`jsonschema`）→ 策略/护栏 → 审批 → 执行环境 → 结果治理）；所有工具经 `ExecutionEnvironmentResolver` 解析，`sandboxed` 不可用时 fail closed；工具输出溢出写入 Spill；研究记录见 `docs/research/20261225-ripgrep-search-tools.md`。
