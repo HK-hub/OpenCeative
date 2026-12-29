@@ -1,10 +1,11 @@
 //! SQLite 工具输出溢出仓储实现。
 
-use sea_orm::{ActiveModelTrait, ActiveValue, DatabaseConnection, EntityTrait};
+use sea_orm::{ActiveModelTrait, ActiveValue, EntityTrait};
 
 use crate::domain::error::StoreError;
 use crate::domain::models::SpillRef;
 use crate::domain::repositories::{RepoFuture, SpillRepository};
+use crate::infrastructure::persistence::connection::SqliteConn;
 use crate::infrastructure::persistence::entities;
 use crate::infrastructure::persistence::mappers;
 
@@ -13,12 +14,12 @@ use super::helpers::{new_id, now_ms};
 /// SQLite 溢出内容仓储实现。
 #[derive(Clone)]
 pub struct SqliteSpillRepository {
-    db: DatabaseConnection,
+    db: SqliteConn,
 }
 
 impl SqliteSpillRepository {
     /// 使用共享数据库连接创建仓储。
-    pub fn new(db: DatabaseConnection) -> Self {
+    pub(crate) fn new(db: SqliteConn) -> Self {
         Self { db }
     }
 }

@@ -7,7 +7,7 @@ use tokio::sync::watch;
 
 use crate::domain::repositories::{
     CompactionRepository, EventRepository, MessageRepository, RunSnapshotRepository,
-    SessionRepository,
+    SessionRepository, UnitOfWorkFactory,
 };
 use crate::harness::budget::BudgetManager;
 use crate::harness::compaction::{CompactionEngine, CompactionTrigger};
@@ -29,6 +29,7 @@ use super::types::{AgentLoopFuture, LoopRequest};
 #[derive(Clone)]
 pub struct StateMachineAgentLoop {
     pub(super) sessions: Arc<dyn SessionRepository>,
+    pub(super) unit_of_work: Arc<dyn UnitOfWorkFactory>,
     pub(super) messages: Arc<dyn MessageRepository>,
     pub(super) events: Arc<dyn EventRepository>,
     pub(super) compactions: Arc<dyn CompactionRepository>,

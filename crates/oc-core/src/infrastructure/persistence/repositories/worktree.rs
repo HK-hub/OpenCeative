@@ -1,13 +1,14 @@
 //! SQLite Worktree 注册表仓储：保存/重新激活、按仓库或任务查询与状态更新。
 
 use sea_orm::{
-    ActiveModelTrait, ActiveValue, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter,
-    QueryOrder, TransactionTrait,
+    ActiveModelTrait, ActiveValue, ColumnTrait, EntityTrait, QueryFilter, QueryOrder,
+    TransactionTrait,
 };
 
 use crate::domain::error::StoreError;
 use crate::domain::repositories::{RepoFuture, WorktreeRepository};
 use crate::harness::worktree::{WorktreeRecord, WorktreeSaveOutcome, WorktreeStatus};
+use crate::infrastructure::persistence::connection::SqliteConn;
 use crate::infrastructure::persistence::entities;
 use crate::infrastructure::persistence::mappers;
 
@@ -16,12 +17,12 @@ use super::helpers::{now_ms, rowid};
 /// SQLite Worktree 注册表仓储实现。
 #[derive(Clone)]
 pub struct SqliteWorktreeRepository {
-    db: DatabaseConnection,
+    db: SqliteConn,
 }
 
 impl SqliteWorktreeRepository {
     /// 使用共享数据库连接创建仓储。
-    pub fn new(db: DatabaseConnection) -> Self {
+    pub(crate) fn new(db: SqliteConn) -> Self {
         Self { db }
     }
 }

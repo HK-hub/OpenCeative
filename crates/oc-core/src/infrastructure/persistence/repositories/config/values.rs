@@ -1,12 +1,13 @@
 //! 配置作用域值查询与配置变更 Outbox 写入。
 
 use sea_orm::{
-    ActiveModelTrait, ActiveValue, ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait,
-    QueryFilter, QueryOrder,
+    ActiveModelTrait, ActiveValue, ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter,
+    QueryOrder,
 };
 use serde_json::Value;
 
 use crate::config_system::{ConfigError, ConfigScopeType, ConfigValue};
+use crate::infrastructure::persistence::connection::SqliteConn;
 use crate::infrastructure::persistence::entities;
 use crate::infrastructure::persistence::mappers;
 
@@ -14,7 +15,7 @@ use super::super::constants::OUTBOX_TOPIC_CONFIG_CHANGED;
 use super::common::{config_db_err, config_json_err};
 
 pub(super) async fn get_value(
-    db: &DatabaseConnection,
+    db: &SqliteConn,
     config_key: &str,
     scope_type: ConfigScopeType,
     scope_id: &str,
@@ -24,7 +25,7 @@ pub(super) async fn get_value(
 }
 
 pub(super) async fn list_values(
-    db: &DatabaseConnection,
+    db: &SqliteConn,
     config_key: &str,
 ) -> Result<Vec<ConfigValue>, ConfigError> {
     let models = entities::config_value::Entity::find()

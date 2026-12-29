@@ -5,7 +5,6 @@
 
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
 
 use oc_protocol::{
     Compaction, ControllerClaimResult, ControllerMutationResult, CreateSessionParams, Event,
@@ -25,16 +24,21 @@ use crate::domain::models::{
 use crate::harness::cron::{
     CronDraft, CronRun, CronRunFinish, CronRunStart, CronSchedule, CronScheduleTransition,
 };
-use crate::harness::memory::{MemoryRetriever, MemoryStore};
 use crate::harness::provider::CostSummary;
 mod background;
+mod projection;
+mod registry;
 mod task;
 mod team;
+mod unit_of_work;
 mod worktree;
 
 pub use background::BackgroundTaskRepository;
+pub use projection::{Projection, SessionSummaryRepository};
+pub use registry::Repositories;
 pub use task::TaskRepository;
 pub use team::{TeamRepository, TeamRequestRepository};
+pub use unit_of_work::{CommitReceipt, UnitOfWork, UnitOfWorkFactory, with_unit_of_work};
 pub use worktree::WorktreeRepository;
 
 /// 仓储端口异步结果类型。
@@ -332,49 +336,4 @@ pub trait CronRepository: Send + Sync {
         schedule_id: &str,
         limit: u32,
     ) -> RepoFuture<'_, Result<Vec<CronRun>, StoreError>>;
-}
-
-/// 仓储集合：由组合根装配，应用层按需注入单个接口或整体使用。
-#[derive(Clone)]
-pub struct Repositories {
-    /// 项目仓储。
-    pub projects: Arc<dyn ProjectRepository>,
-    /// 会话仓储。
-    pub sessions: Arc<dyn SessionRepository>,
-    /// Controller 租约仓储。
-    pub controllers: Arc<dyn ControllerLeaseRepository>,
-    /// 消息仓储。
-    pub messages: Arc<dyn MessageRepository>,
-    /// 事件仓储。
-    pub events: Arc<dyn EventRepository>,
-    /// 压缩仓储。
-    pub compactions: Arc<dyn CompactionRepository>,
-    /// 配置中心仓储。
-    pub configs: Arc<dyn ConfigRepository>,
-    /// 运行快照仓储。
-    pub run_snapshots: Arc<dyn RunSnapshotRepository>,
-    /// 溢出内容仓储。
-    pub spills: Arc<dyn SpillRepository>,
-    /// Outbox 仓储。
-    pub outbox: Arc<dyn OutboxRepository>,
-    /// 审批记录仓储。
-    pub approvals: Arc<dyn ApprovalRepository>,
-    /// 会话任务仓储（s12 任务板）。
-    pub tasks: Arc<dyn TaskRepository>,
-    /// 后台任务持久化仓储（s13 补全）。
-    pub background_tasks: Arc<dyn BackgroundTaskRepository>,
-    /// Worktree 注册表仓储（s18 任务级隔离）。
-    pub worktrees: Arc<dyn WorktreeRepository>,
-    /// 定时任务仓储（s14 Cron Scheduler）。
-    pub cron: Arc<dyn CronRepository>,
-    /// Agent Teams 仓储（s15 团队、成员与邮箱）。
-    pub team: Arc<dyn TeamRepository>,
-    /// Agent Teams 协议请求仓储（s16 shutdown/plan approval）。
-    pub team_requests: Arc<dyn TeamRequestRepository>,
-    /// 模型调用账单仓储。
-    pub model_calls: Arc<dyn ModelCallRepository>,
-    /// 长期记忆写入仓储。
-    pub memories: Arc<dyn MemoryStore>,
-    /// 长期记忆检索端口。
-    pub memory_retriever: Arc<dyn MemoryRetriever>,
 }

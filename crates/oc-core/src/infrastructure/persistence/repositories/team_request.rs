@@ -2,8 +2,8 @@
 
 use sea_orm::sea_query::Expr;
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, DatabaseConnection, DatabaseTransaction, EntityTrait,
-    QueryFilter, QueryOrder, QuerySelect, TransactionTrait,
+    ActiveModelTrait, ColumnTrait, DatabaseTransaction, EntityTrait, QueryFilter, QueryOrder,
+    QuerySelect, TransactionTrait,
 };
 
 use crate::domain::error::StoreError;
@@ -11,6 +11,7 @@ use crate::domain::repositories::{RepoFuture, TeamRequestRepository};
 use crate::harness::team::{
     TeamRequest, TeamRequestDraft, TeamRequestInsert, TeamRequestResolution, TeamRequestStatus,
 };
+use crate::infrastructure::persistence::connection::SqliteConn;
 use crate::infrastructure::persistence::entities;
 use crate::infrastructure::persistence::mappers;
 
@@ -19,12 +20,12 @@ use super::helpers::{new_id, rowid};
 /// SQLite 团队协议请求仓储实现。
 #[derive(Clone)]
 pub struct SqliteTeamRequestRepository {
-    db: DatabaseConnection,
+    db: SqliteConn,
 }
 
 impl SqliteTeamRequestRepository {
     /// 使用共享数据库连接创建仓储。
-    pub fn new(db: DatabaseConnection) -> Self {
+    pub(crate) fn new(db: SqliteConn) -> Self {
         Self { db }
     }
 }

@@ -1,14 +1,14 @@
-//! CoreService 装配、公共能力与 JSON-RPC 请求总分发。
+//! CoreService 装配与公共能力。
 
 use std::sync::Arc;
 
-use super::response::{rpc_error, store_error_response};
-use super::state::{ConnectionState, CoreInitError};
+use super::state::CoreInitError;
 use crate::config::CoreConfig;
 use crate::config_system::{ConfigResolver, ConfigService, DefaultConfigValidator};
-use crate::constants::error_message;
+use crate::domain::error::StoreError;
 use crate::domain::models::{CostQuery, OutboxEvent};
-use crate::domain::repositories::Repositories;
+use crate::domain::projection::session_summary::ProjectionRebuildReport;
+use crate::domain::repositories::{Projection, Repositories};
 use crate::harness::background::BackgroundError;
 use crate::harness::cron::CronScheduler;
 use crate::harness::driver::{TurnCoordinator, TurnError};
@@ -30,9 +30,7 @@ use crate::runtime_config::reload::{ConfigReloadHandler, ReloaderDeps, RuntimeSe
 use crate::runtime_config::{
     RuntimeConfig, SettingsReloadReport, SettingsReloadStatus, SettingsReloader,
 };
-use oc_protocol::{
-    JSON_RPC_VERSION, JsonRpcErrorCode, RequestId, RpcRequest, RpcResponse, methods,
-};
+use oc_protocol::SessionSummary;
 
 /// Core 的 RPC 服务；可在多个 IPC 连接间克隆共享。
 #[derive(Clone)]
@@ -264,6 +262,45 @@ impl CoreService {
         self.harness.cost_recorder.summary(query).await
     }
 
+    /// 读取会话摘要投影；检查点缺失或版本过期时从事件日志重建。
+    pub async fn session_summary(
+        &self,
+        session_id: &str,
+    ) -> Result<Option<SessionSummary>, StoreError> {
+        let projection = &self.repositories.session_summary_projection;
+        let current_version = projection.schema_version();
+        match self.repositories.session_summaries.get(session_id).await? {
+            Some(record) if record.schema_version == current_version => Ok(Some(record.summary)),
+            _ => projection.rebuild_session(session_id).await,
+        }
+    }
+
+    /// 从事件日志重建单个会话的摘要投影。
+    pub async fn rebuild_session_summary(
+        &self,
+        session_id: &str,
+    ) -> Result<Option<SessionSummary>, StoreError> {
+        self.repositories
+            .session_summary_projection
+            .rebuild_session(session_id)
+            .await
+    }
+
+    /// 从事件日志重建全部会话的摘要投影并返回统计。
+    pub async fn rebuild_all_session_summaries(
+        &self,
+    ) -> Result<ProjectionRebuildReport, StoreError> {
+        self.repositories
+            .session_summary_projection
+            .rebuild_all()
+            .await
+    }
+
+    /// 返回会话摘要投影端口句柄（扩展与测试注入使用）。
+    pub fn projection(&self) -> Arc<dyn Projection> {
+        Arc::clone(&self.repositories.session_summary_projection)
+    }
+
     /// 将给定 MCP 管理器发现的工具注册到统一工具注册表，并注册资源/提示词工具。
     ///
     /// `mcp.auto_refresh=true` 时启动目录变化同步任务，返回注册的 MCP 工具全名。
@@ -335,84 +372,5 @@ impl CoreService {
             .with_settings(settings),
         );
         self.attach_mcp_tools(manager, &names).await
-    }
-
-    /// 处理一条 JSON-RPC 请求并返回响应。
-    pub async fn handle(&self, state: &mut ConnectionState, request: RpcRequest) -> RpcResponse {
-        let id = request.id.clone();
-        if request.jsonrpc != JSON_RPC_VERSION {
-            return rpc_error(
-                id,
-                JsonRpcErrorCode::INVALID_REQUEST,
-                error_message::INVALID_JSON_RPC_VERSION,
-            );
-        }
-        if request.method != methods::INITIALIZE && !state.initialized {
-            return rpc_error(
-                id,
-                JsonRpcErrorCode::UNAUTHORIZED,
-                error_message::NOT_INITIALIZED,
-            );
-        }
-        self.dispatch(state, request).await
-    }
-
-    async fn dispatch(&self, state: &mut ConnectionState, request: RpcRequest) -> RpcResponse {
-        let RpcRequest {
-            id, method, params, ..
-        } = request;
-        match method.as_str() {
-            methods::INITIALIZE => self.handle_initialize(state, id, params).await,
-            methods::RUNTIME_HEALTH => self.handle_health(id).await,
-            methods::PROJECT_ADD => self.handle_project_add(id, params).await,
-            methods::PROJECT_LIST => self.handle_project_list(id).await,
-            methods::SESSION_CREATE => self.handle_session_create(id, params).await,
-            methods::SESSION_GET => self.handle_session_get(id, params).await,
-            methods::SESSION_LIST => self.handle_session_list(id).await,
-            methods::SESSION_CONTROLLER_CLAIM => self.handle_controller_claim(id, params).await,
-            methods::SESSION_CONTROLLER_RELEASE => self.handle_controller_release(id, params).await,
-            methods::SESSION_CONTROLLER_TRANSFER => {
-                self.handle_controller_transfer(id, params).await
-            }
-            methods::EVENT_LIST => self.handle_event_list(id, params).await,
-            methods::TURN_START => self.handle_turn_start(id, params).await,
-            methods::TURN_CANCEL => self.handle_turn_cancel(id, params).await,
-            methods::APPROVAL_RESPOND => self.handle_approval_respond(id, params).await,
-            methods::SESSION_COMPACT => self.handle_session_compact(id, params).await,
-            methods::CONFIG_LIST => self.handle_config_list(id, params).await,
-            methods::CONFIG_GET => self.handle_config_get(id, params).await,
-            methods::CONFIG_SET => self.handle_config_set(id, params).await,
-            methods::CONFIG_UNSET => self.handle_config_unset(id, params).await,
-            methods::CONFIG_HISTORY => self.handle_config_history(id, params).await,
-            methods::RUNTIME_COST => self.handle_cost(id, params).await,
-            _ => rpc_error(
-                id,
-                JsonRpcErrorCode::METHOD_NOT_FOUND,
-                error_message::UNKNOWN_METHOD,
-            ),
-        }
-    }
-
-    pub(super) async fn require_controller(
-        &self,
-        id: RequestId,
-        session_id: &str,
-        client_id: &str,
-        lease_epoch: u64,
-    ) -> Result<(), Box<RpcResponse>> {
-        match self
-            .repositories
-            .controllers
-            .validate_controller(session_id, client_id, lease_epoch)
-            .await
-        {
-            Ok(true) => Ok(()),
-            Ok(false) => Err(Box::new(rpc_error(
-                id,
-                JsonRpcErrorCode::UNAUTHORIZED,
-                error_message::CONTROLLER_REQUIRED,
-            ))),
-            Err(error) => Err(Box::new(store_error_response(id, error))),
-        }
     }
 }

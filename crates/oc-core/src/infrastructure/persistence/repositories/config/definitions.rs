@@ -1,15 +1,16 @@
 //! 配置定义查询与过滤。
 
-use sea_orm::{DatabaseConnection, EntityTrait, QueryOrder};
+use sea_orm::{EntityTrait, QueryOrder};
 
 use crate::config_system::{ConfigDefinition, ConfigError, ConfigFilter};
+use crate::infrastructure::persistence::connection::SqliteConn;
 use crate::infrastructure::persistence::entities;
 use crate::infrastructure::persistence::mappers;
 
 use super::common::config_db_err;
 
 pub(super) async fn get_definition(
-    db: &DatabaseConnection,
+    db: &SqliteConn,
     config_key: &str,
 ) -> Result<Option<ConfigDefinition>, ConfigError> {
     let model = entities::config_definition::Entity::find_by_id(config_key)
@@ -20,7 +21,7 @@ pub(super) async fn get_definition(
 }
 
 pub(super) async fn list_definitions(
-    db: &DatabaseConnection,
+    db: &SqliteConn,
     filter: ConfigFilter,
 ) -> Result<Vec<ConfigDefinition>, ConfigError> {
     let models = entities::config_definition::Entity::find()

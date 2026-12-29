@@ -8,6 +8,7 @@ use tokio::sync::watch;
 
 use crate::constants::event_payload;
 use crate::domain::models::MessageDraft;
+use crate::domain::repositories::with_unit_of_work;
 use crate::harness::error::HarnessError;
 use crate::harness::provider::{ChatResponse, ProviderError};
 use crate::harness::recovery::{FailureKind, RecoveryAction, RecoveryDecision, RecoveryInput};
@@ -118,22 +119,28 @@ impl StateMachineAgentLoop {
         if content.trim().is_empty() && response.reasoning.is_empty() {
             return Ok(());
         }
-        self.messages
-            .append_message(MessageDraft::assistant(
-                state.session.id.clone(),
-                content.clone(),
-                to_message_reasoning(&response.reasoning),
-                Vec::new(),
-            ))
-            .await?;
-        self.append_event(
-            &state.session.id,
-            EventKind::AssistantMessage,
-            json!({
-                event_payload::RUN_ID: state.meta.run_id,
-                event_payload::TURN_ID: state.meta.turn_id,
-                event_payload::CONTENT: content,
-            }),
+        let draft = MessageDraft::assistant(
+            state.session.id.clone(),
+            content.clone(),
+            to_message_reasoning(&response.reasoning),
+            Vec::new(),
+        );
+        let payload = json!({
+            event_payload::RUN_ID: state.meta.run_id,
+            event_payload::TURN_ID: state.meta.turn_id,
+            event_payload::CONTENT: content,
+        });
+        let session_id = state.session.id.as_str();
+        with_unit_of_work(
+            &*self.unit_of_work,
+            async |repos| -> Result<(), HarnessError> {
+                repos.messages.append_message(draft).await?;
+                repos
+                    .events
+                    .append_event(session_id, EventKind::AssistantMessage, payload)
+                    .await?;
+                Ok(())
+            },
         )
         .await
     }

@@ -1,27 +1,26 @@
 //! SQLite 后台任务仓储：运行中插入、终态写回、查询与中断恢复。
 
 use sea_orm::sea_query::Expr;
-use sea_orm::{
-    ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, QueryOrder,
-};
+use sea_orm::{ActiveModelTrait, ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
 
 use crate::domain::error::StoreError;
 use crate::domain::repositories::{BackgroundTaskRepository, RepoFuture};
 use crate::harness::background::{
     BackgroundStatus, BackgroundTaskFinish, BackgroundTaskRecord, BackgroundTaskSnapshot,
 };
+use crate::infrastructure::persistence::connection::SqliteConn;
 use crate::infrastructure::persistence::entities;
 use crate::infrastructure::persistence::mappers;
 
 /// SQLite 后台任务仓储实现。
 #[derive(Clone)]
 pub struct SqliteBackgroundTaskRepository {
-    db: DatabaseConnection,
+    db: SqliteConn,
 }
 
 impl SqliteBackgroundTaskRepository {
     /// 使用共享数据库连接创建仓储。
-    pub fn new(db: DatabaseConnection) -> Self {
+    pub(crate) fn new(db: SqliteConn) -> Self {
         Self { db }
     }
 }

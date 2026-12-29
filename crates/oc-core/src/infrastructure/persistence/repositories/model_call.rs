@@ -1,13 +1,12 @@
 //! SQLite 模型调用账单仓储实现。
 
-use sea_orm::{
-    ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, QueryOrder,
-};
+use sea_orm::{ActiveModelTrait, ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
 
 use crate::domain::error::StoreError;
 use crate::domain::models::{CostQuery, ModelCallRecord};
 use crate::domain::repositories::{ModelCallRepository, RepoFuture};
 use crate::harness::provider::{CostSummary, aggregate_records};
+use crate::infrastructure::persistence::connection::SqliteConn;
 use crate::infrastructure::persistence::entities;
 use crate::infrastructure::persistence::mappers;
 
@@ -16,12 +15,12 @@ use super::helpers::{ensure_session_exists, rowid};
 /// SQLite 模型账单仓储实现。
 #[derive(Clone)]
 pub struct SqliteModelCallRepository {
-    db: DatabaseConnection,
+    db: SqliteConn,
 }
 
 impl SqliteModelCallRepository {
     /// 使用共享数据库连接创建仓储。
-    pub fn new(db: DatabaseConnection) -> Self {
+    pub(crate) fn new(db: SqliteConn) -> Self {
         Self { db }
     }
 }

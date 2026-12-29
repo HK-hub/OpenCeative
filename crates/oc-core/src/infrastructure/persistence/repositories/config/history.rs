@@ -1,11 +1,11 @@
 //! 配置变更历史写入与查询。
 
 use sea_orm::{
-    ActiveModelTrait, ActiveValue, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter,
-    QueryOrder, QuerySelect,
+    ActiveModelTrait, ActiveValue, ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect,
 };
 
 use crate::config_system::{ConfigError, ConfigHistoryEntry, ConfigScopeType, clamp_history_limit};
+use crate::infrastructure::persistence::connection::SqliteConn;
 use crate::infrastructure::persistence::entities;
 use crate::infrastructure::persistence::mappers;
 
@@ -46,7 +46,7 @@ pub(super) async fn insert_config_history(
 }
 
 pub(super) async fn history(
-    db: &DatabaseConnection,
+    db: &SqliteConn,
     config_key: &str,
     limit: u32,
 ) -> Result<Vec<ConfigHistoryEntry>, ConfigError> {

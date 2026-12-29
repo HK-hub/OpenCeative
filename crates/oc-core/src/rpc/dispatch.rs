@@ -1,0 +1,92 @@
+//! JSON-RPC 请求校验与总分发。
+
+use oc_protocol::{
+    JSON_RPC_VERSION, JsonRpcErrorCode, RequestId, RpcRequest, RpcResponse, methods,
+};
+
+use super::response::{rpc_error, store_error_response};
+use super::service::CoreService;
+use super::state::ConnectionState;
+use crate::constants::error_message;
+
+impl CoreService {
+    /// 处理一条 JSON-RPC 请求并返回响应。
+    pub async fn handle(&self, state: &mut ConnectionState, request: RpcRequest) -> RpcResponse {
+        let id = request.id.clone();
+        if request.jsonrpc != JSON_RPC_VERSION {
+            return rpc_error(
+                id,
+                JsonRpcErrorCode::INVALID_REQUEST,
+                error_message::INVALID_JSON_RPC_VERSION,
+            );
+        }
+        if request.method != methods::INITIALIZE && !state.initialized {
+            return rpc_error(
+                id,
+                JsonRpcErrorCode::UNAUTHORIZED,
+                error_message::NOT_INITIALIZED,
+            );
+        }
+        self.dispatch(state, request).await
+    }
+
+    async fn dispatch(&self, state: &mut ConnectionState, request: RpcRequest) -> RpcResponse {
+        let RpcRequest {
+            id, method, params, ..
+        } = request;
+        match method.as_str() {
+            methods::INITIALIZE => self.handle_initialize(state, id, params).await,
+            methods::RUNTIME_HEALTH => self.handle_health(id).await,
+            methods::PROJECT_ADD => self.handle_project_add(id, params).await,
+            methods::PROJECT_LIST => self.handle_project_list(id).await,
+            methods::SESSION_CREATE => self.handle_session_create(id, params).await,
+            methods::SESSION_GET => self.handle_session_get(id, params).await,
+            methods::SESSION_LIST => self.handle_session_list(id).await,
+            methods::SESSION_SUMMARY => self.handle_session_summary(id, params).await,
+            methods::SESSION_CONTROLLER_CLAIM => self.handle_controller_claim(id, params).await,
+            methods::SESSION_CONTROLLER_RELEASE => self.handle_controller_release(id, params).await,
+            methods::SESSION_CONTROLLER_TRANSFER => {
+                self.handle_controller_transfer(id, params).await
+            }
+            methods::EVENT_LIST => self.handle_event_list(id, params).await,
+            methods::TURN_START => self.handle_turn_start(id, params).await,
+            methods::TURN_CANCEL => self.handle_turn_cancel(id, params).await,
+            methods::APPROVAL_RESPOND => self.handle_approval_respond(id, params).await,
+            methods::SESSION_COMPACT => self.handle_session_compact(id, params).await,
+            methods::CONFIG_LIST => self.handle_config_list(id, params).await,
+            methods::CONFIG_GET => self.handle_config_get(id, params).await,
+            methods::CONFIG_SET => self.handle_config_set(id, params).await,
+            methods::CONFIG_UNSET => self.handle_config_unset(id, params).await,
+            methods::CONFIG_HISTORY => self.handle_config_history(id, params).await,
+            methods::RUNTIME_COST => self.handle_cost(id, params).await,
+            _ => rpc_error(
+                id,
+                JsonRpcErrorCode::METHOD_NOT_FOUND,
+                error_message::UNKNOWN_METHOD,
+            ),
+        }
+    }
+
+    pub(super) async fn require_controller(
+        &self,
+        id: RequestId,
+        session_id: &str,
+        client_id: &str,
+        lease_epoch: u64,
+    ) -> Result<(), Box<RpcResponse>> {
+        match self
+            .repositories
+            .controllers
+            .validate_controller(session_id, client_id, lease_epoch)
+            .await
+        {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(Box::new(rpc_error(
+                id,
+                JsonRpcErrorCode::UNAUTHORIZED,
+                error_message::CONTROLLER_REQUIRED,
+            ))),
+            Err(error) => Err(Box::new(store_error_response(id, error))),
+        }
+    }
+}

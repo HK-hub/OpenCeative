@@ -11,6 +11,7 @@ use tokio::sync::watch;
 use crate::constants::event_payload;
 use crate::domain::error::StoreError;
 use crate::domain::models::MessageDraft;
+use crate::domain::repositories::with_unit_of_work;
 use crate::harness::budget::BudgetLimits;
 use crate::harness::error::HarnessError;
 use crate::harness::hooks::{HookContext, HookDecision, HookEvent, HookScope, StopOutcome};
@@ -136,36 +137,14 @@ impl StateMachineAgentLoop {
         run: &AgentRun,
     ) -> Result<Vec<String>, HarnessError> {
         let mut hook_context = Vec::new();
-        if let Some(prompt) = prompt {
-            let scope = HookScope::with_cwd(meta.session_id, meta.run_id, meta.turn_id, cwd);
-            let context = HookContext::user_prompt(scope, prompt.clone());
-            match self.hooks.evaluate(&context) {
-                HookDecision::Block { reason } => {
-                    return Err(HarnessError::HookBlocked {
-                        event: HookEvent::UserPromptSubmit.as_str(),
-                        reason,
-                    });
-                }
-                HookDecision::Inject { context } => hook_context.push(context),
-                HookDecision::Continue => {}
-            }
-            self.messages
-                .append_message(MessageDraft::text(
-                    meta.session_id,
-                    MessageRole::User,
-                    prompt,
-                ))
-                .await?;
-        }
-        self.append_event(
-            meta.session_id,
-            EventKind::TurnStarted,
-            json!({
-                event_payload::RUN_ID: meta.run_id,
-                event_payload::TURN_ID: meta.turn_id,
-            }),
-        )
-        .await?;
+        let user_message = match prompt {
+            Some(prompt) => self.submit_user_prompt(meta, prompt, cwd, &mut hook_context)?,
+            None => None,
+        };
+        let payload = json!({
+            event_payload::RUN_ID: meta.run_id,
+            event_payload::TURN_ID: meta.turn_id,
+        });
         let snapshot = crate::domain::models::RunSnapshot::new(
             meta.run_id,
             meta.session_id,
@@ -174,9 +153,64 @@ impl StateMachineAgentLoop {
             self.clock.now_ms(),
         )
         .with_model_calls(run.model_calls(), Vec::new());
-        self.save_snapshot(snapshot).await?;
+        self.persist_turn_start(meta.session_id, user_message, payload, snapshot)
+            .await?;
         self.telemetry.counter(TURN_STARTED_METRIC, 1, &[]);
         Ok(hook_context)
+    }
+
+    fn submit_user_prompt(
+        &self,
+        meta: TurnMeta<'_>,
+        prompt: String,
+        cwd: &Path,
+        hook_context: &mut Vec<String>,
+    ) -> Result<Option<MessageDraft>, HarnessError> {
+        let scope = HookScope::with_cwd(meta.session_id, meta.run_id, meta.turn_id, cwd);
+        let context = HookContext::user_prompt(scope, prompt.clone());
+        match self.hooks.evaluate(&context) {
+            HookDecision::Block { reason } => Err(HarnessError::HookBlocked {
+                event: HookEvent::UserPromptSubmit.as_str(),
+                reason,
+            }),
+            HookDecision::Inject { context } => {
+                hook_context.push(context);
+                Ok(Some(MessageDraft::text(
+                    meta.session_id,
+                    MessageRole::User,
+                    prompt,
+                )))
+            }
+            HookDecision::Continue => Ok(Some(MessageDraft::text(
+                meta.session_id,
+                MessageRole::User,
+                prompt,
+            ))),
+        }
+    }
+
+    async fn persist_turn_start(
+        &self,
+        session_id: &str,
+        user_message: Option<MessageDraft>,
+        payload: serde_json::Value,
+        snapshot: crate::domain::models::RunSnapshot,
+    ) -> Result<(), HarnessError> {
+        with_unit_of_work(
+            &*self.unit_of_work,
+            async |repos| -> Result<(), HarnessError> {
+                if let Some(draft) = user_message {
+                    repos.messages.append_message(draft).await?;
+                }
+                repos
+                    .events
+                    .append_event(session_id, EventKind::TurnStarted, payload)
+                    .await?;
+                repos.run_snapshots.save(snapshot).await?;
+                Ok(())
+            },
+        )
+        .await
     }
 
     async fn finish_turn(
@@ -211,20 +245,27 @@ impl StateMachineAgentLoop {
         span: Box<dyn SpanHandle>,
     ) -> Result<TurnStartResult, HarnessError> {
         let _ = run.cancel();
-        self.append_event(
-            meta.session_id,
-            EventKind::TurnCancelled,
-            json!({
-                event_payload::RUN_ID: meta.run_id,
-                event_payload::TURN_ID: meta.turn_id,
-                event_payload::MODEL_CALLS: run.model_calls(),
-            }),
-        )
-        .await?;
+        let payload = json!({
+            event_payload::RUN_ID: meta.run_id,
+            event_payload::TURN_ID: meta.turn_id,
+            event_payload::MODEL_CALLS: run.model_calls(),
+        });
         let snapshot = self
             .build_snapshot(meta, run, Vec::new())
             .finish(Some(CANCEL_SIGNAL.to_owned()), self.clock.now_ms());
-        let _ = self.save_snapshot(snapshot).await;
+        let session_id = meta.session_id;
+        with_unit_of_work(
+            &*self.unit_of_work,
+            async |repos| -> Result<(), HarnessError> {
+                repos
+                    .events
+                    .append_event(session_id, EventKind::TurnCancelled, payload)
+                    .await?;
+                repos.run_snapshots.save(snapshot).await?;
+                Ok(())
+            },
+        )
+        .await?;
         self.telemetry.counter(TURN_CANCELLED_METRIC, 1, &[]);
         self.observe_stop_hooks(meta, cwd, StopOutcome::Cancelled, None);
         span.finish(SpanStatus::Error(CANCEL_SIGNAL.to_owned()));
@@ -246,22 +287,31 @@ impl StateMachineAgentLoop {
         span: Box<dyn SpanHandle>,
     ) -> Result<TurnStartResult, HarnessError> {
         let failure_code = error.failure_code();
-        let _ = self
-            .append_event(
-                meta.session_id,
-                EventKind::TurnFailed,
-                json!({
-                    event_payload::RUN_ID: meta.run_id,
-                    event_payload::TURN_ID: meta.turn_id,
-                    event_payload::REASON: failure_code,
-                    event_payload::MODEL_CALLS: run.model_calls(),
-                }),
-            )
-            .await;
+        let payload = json!({
+            event_payload::RUN_ID: meta.run_id,
+            event_payload::TURN_ID: meta.turn_id,
+            event_payload::REASON: failure_code,
+            event_payload::MODEL_CALLS: run.model_calls(),
+        });
         let snapshot = self
             .build_snapshot(meta, run, Vec::new())
             .finish(Some(failure_code.to_owned()), self.clock.now_ms());
-        let _ = self.save_snapshot(snapshot).await;
+        let session_id = meta.session_id;
+        let recorded = with_unit_of_work(
+            &*self.unit_of_work,
+            async |repos| -> Result<(), HarnessError> {
+                repos
+                    .events
+                    .append_event(session_id, EventKind::TurnFailed, payload)
+                    .await?;
+                repos.run_snapshots.save(snapshot).await?;
+                Ok(())
+            },
+        )
+        .await;
+        if let Err(record_error) = recorded {
+            tracing::warn!(error = %record_error, "记录失败 turn 事件与快照失败");
+        }
         self.telemetry
             .counter(TURN_FAILED_METRIC, 1, &[("reason", failure_code)]);
         self.observe_stop_hooks(meta, cwd, StopOutcome::Failed, None);

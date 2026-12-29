@@ -9,6 +9,7 @@ mod hooks;
 mod mcp;
 mod memory;
 mod outbox;
+mod projection;
 mod prompt_cache;
 mod prompts;
 mod provider_resilience;

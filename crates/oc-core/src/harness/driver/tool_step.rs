@@ -10,7 +10,8 @@ use oc_protocol::{Session, ToolTicket};
 use tokio::sync::watch;
 
 use crate::config_system::EffectiveScope;
-use crate::domain::models::MessageDraft;
+use crate::domain::models::{MessageDraft, RunSnapshot};
+use crate::domain::repositories::with_unit_of_work;
 use crate::harness::error::HarnessError;
 use crate::harness::policy::PolicyScope;
 use crate::harness::provider::ProviderToolCall;
@@ -147,47 +148,74 @@ impl StateMachineAgentLoop {
         call: ProviderToolCall,
         record: ToolExecutionRecord,
     ) -> Result<(), HarnessError> {
-        self.messages
-            .append_message(MessageDraft::tool(
-                state.session.id.clone(),
-                record.output.content.clone(),
-                call.id.clone(),
-            ))
-            .await?;
         let is_error = record.output.is_error;
         let fingerprint = format!("{}:{}", call.name, arguments_digest(&call.arguments));
         run.record_tool_result(ToolResult {
             ticket_id: ticket.id,
-            output: record.output.content,
-            is_error: record.output.is_error,
+            output: record.output.content.clone(),
+            is_error,
         })?;
-        if is_error {
-            let attempts = state.recovery.record_tool_failure(fingerprint);
-            let threshold = state.settings.recovery.tool_failure_threshold;
-            if attempts >= threshold {
-                let decision = RecoveryDecision {
-                    failure: FailureKind::ToolFailureLoop,
-                    reason: RecoveryReason::ToolFailureLoop,
-                    action: RecoveryAction::Fail,
-                };
-                self.emit_recovery(state, &decision).await;
-                return Err(HarnessError::ToolFailureLoop {
-                    tool: call.name,
-                    attempts,
-                });
-            }
-        } else {
-            state.recovery.clear_tool_failure(&fingerprint);
+        let failure_attempts = self.note_tool_outcome(state, &fingerprint, is_error);
+        if failure_attempts.is_none() {
+            state.completed_tool_calls.push(call.id.clone());
         }
-        state.completed_tool_calls.push(call.id);
-        let pending: Vec<ProviderToolCall> = state
-            .pending_tool_calls
-            .iter()
-            .filter(|pending| !state.completed_tool_calls.contains(&pending.id))
-            .cloned()
-            .collect();
+        let pending = pending_tool_calls(state);
         let snapshot = self.build_snapshot(state.meta, run, pending);
-        self.save_snapshot(snapshot).await?;
+        let draft = MessageDraft::tool(state.session.id.clone(), record.output.content, call.id);
+        self.persist_tool_result(draft, snapshot).await?;
+        self.finish_tool_outcome(state, &call.name, failure_attempts)
+            .await
+    }
+
+    fn note_tool_outcome(
+        &self,
+        state: &mut LoopState<'_>,
+        fingerprint: &str,
+        is_error: bool,
+    ) -> Option<u32> {
+        if !is_error {
+            state.recovery.clear_tool_failure(fingerprint);
+            return None;
+        }
+        let attempts = state.recovery.record_tool_failure(fingerprint.to_owned());
+        let threshold = state.settings.recovery.tool_failure_threshold;
+        (attempts >= threshold).then_some(attempts)
+    }
+
+    async fn persist_tool_result(
+        &self,
+        draft: MessageDraft,
+        snapshot: RunSnapshot,
+    ) -> Result<(), HarnessError> {
+        with_unit_of_work(
+            &*self.unit_of_work,
+            async |repos| -> Result<(), HarnessError> {
+                repos.messages.append_message(draft).await?;
+                repos.run_snapshots.save(snapshot).await?;
+                Ok(())
+            },
+        )
+        .await
+    }
+
+    async fn finish_tool_outcome(
+        &self,
+        state: &LoopState<'_>,
+        tool: &str,
+        failure_attempts: Option<u32>,
+    ) -> Result<(), HarnessError> {
+        if let Some(attempts) = failure_attempts {
+            let decision = RecoveryDecision {
+                failure: FailureKind::ToolFailureLoop,
+                reason: RecoveryReason::ToolFailureLoop,
+                action: RecoveryAction::Fail,
+            };
+            self.emit_recovery(state, &decision).await;
+            return Err(HarnessError::ToolFailureLoop {
+                tool: tool.to_owned(),
+                attempts,
+            });
+        }
         self.budget
             .check_wall_time(state.meta.run_id, self.clock.now_ms())?;
         Ok(())
@@ -228,4 +256,13 @@ impl StateMachineAgentLoop {
                 .map(|controller| controller.lease_epoch),
         }
     }
+}
+
+fn pending_tool_calls(state: &LoopState<'_>) -> Vec<ProviderToolCall> {
+    state
+        .pending_tool_calls
+        .iter()
+        .filter(|pending| !state.completed_tool_calls.contains(&pending.id))
+        .cloned()
+        .collect()
 }

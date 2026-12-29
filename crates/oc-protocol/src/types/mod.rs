@@ -8,6 +8,7 @@ mod config;
 mod cost;
 mod event;
 mod session;
+mod session_summary;
 mod system;
 mod tool;
 mod turn;
@@ -28,6 +29,7 @@ pub use session::{
     ControllerReleaseParams, ControllerTransferParams, CreateSessionParams, Session,
     SessionController, SessionCreateResult, SessionIdParams, SessionListResult, WorktreeRef,
 };
+pub use session_summary::{SessionSummary, SessionSummaryResult};
 pub use system::{
     ClientInfo, HealthResult, InitializeParams, InitializeResult, Project, ProjectAddParams,
     ProjectListResult, RuntimeStatus,

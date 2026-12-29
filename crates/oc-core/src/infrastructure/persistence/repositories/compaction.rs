@@ -2,14 +2,14 @@
 
 use oc_protocol::{Compaction, EventKind};
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, QueryOrder,
-    TransactionTrait,
+    ActiveModelTrait, ColumnTrait, EntityTrait, QueryFilter, QueryOrder, TransactionTrait,
 };
 use serde_json::json;
 
 use crate::constants::event_payload;
 use crate::domain::error::StoreError;
 use crate::domain::repositories::{CompactionRepository, RepoFuture};
+use crate::infrastructure::persistence::connection::SqliteConn;
 use crate::infrastructure::persistence::entities;
 use crate::infrastructure::persistence::mappers;
 
@@ -18,12 +18,12 @@ use super::helpers::{append_event_in_connection, ensure_session_exists, new_id, 
 /// SQLite 压缩仓储实现。
 #[derive(Clone)]
 pub struct SqliteCompactionRepository {
-    db: DatabaseConnection,
+    db: SqliteConn,
 }
 
 impl SqliteCompactionRepository {
     /// 使用共享数据库连接创建仓储。
-    pub fn new(db: DatabaseConnection) -> Self {
+    pub(crate) fn new(db: SqliteConn) -> Self {
         Self { db }
     }
 }

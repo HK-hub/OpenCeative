@@ -1,6 +1,6 @@
 //! 工具执行管线的状态文本、错误消息与遥测键。
 
-pub(super) const STATUS_OK: &str = "ok";
+pub(super) const STATUS_OK: &str = crate::constants::event_status::OK;
 pub(super) const STATUS_ERROR: &str = "error";
 pub(super) const STATUS_DENIED: &str = "denied";
 pub(super) const STATUS_REJECTED: &str = "rejected";

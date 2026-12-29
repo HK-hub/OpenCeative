@@ -44,4 +44,18 @@ pub enum StoreError {
     /// 校验失败（例如枚举字段非法）。
     #[error("存储数据无效：{0}")]
     InvalidData(String),
+    /// 事务单元已结束（提交或回滚），禁止继续使用事务作用域仓储。
+    #[error("事务单元已结束，禁止继续使用事务作用域仓储")]
+    TransactionClosed,
+    /// 事务作用域内禁止再次开启新的事务单元。
+    #[error("不支持嵌套事务单元：事务作用域内禁止再次 begin")]
+    NestedUnitOfWork,
+    /// 事件投影收到跳号事件，必须从事件日志重建。
+    #[error("投影事件序号不连续：期望 {expected}，实际 {found}")]
+    ProjectionSequence {
+        /// 期望的下一个事件序号。
+        expected: u64,
+        /// 实际收到的事件序号。
+        found: u64,
+    },
 }

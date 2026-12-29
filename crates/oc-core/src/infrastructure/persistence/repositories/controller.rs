@@ -1,14 +1,13 @@
 //! SQLite controller 租约仓储实现。
 
 use oc_protocol::{ControllerClaimResult, ControllerMutationResult, EventKind, SessionController};
-use sea_orm::{
-    ActiveModelTrait, ActiveValue, DatabaseConnection, IntoActiveModel, TransactionTrait,
-};
+use sea_orm::{ActiveModelTrait, ActiveValue, IntoActiveModel, TransactionTrait};
 use serde_json::{Value, json};
 
 use crate::constants::event_payload;
 use crate::domain::error::StoreError;
 use crate::domain::repositories::{ControllerLeaseRepository, RepoFuture};
+use crate::infrastructure::persistence::connection::SqliteConn;
 use crate::infrastructure::persistence::entities;
 use crate::infrastructure::persistence::mappers;
 
@@ -17,12 +16,12 @@ use super::helpers::{append_event_in_connection, load_session, now_ms};
 /// SQLite controller 租约仓储实现。
 #[derive(Clone)]
 pub struct SqliteControllerLeaseRepository {
-    db: DatabaseConnection,
+    db: SqliteConn,
 }
 
 impl SqliteControllerLeaseRepository {
     /// 使用共享数据库连接创建仓储。
-    pub fn new(db: DatabaseConnection) -> Self {
+    pub(crate) fn new(db: SqliteConn) -> Self {
         Self { db }
     }
 }

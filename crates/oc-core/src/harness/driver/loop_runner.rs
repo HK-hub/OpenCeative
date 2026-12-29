@@ -9,6 +9,7 @@ use serde_json::json;
 use tokio::sync::watch;
 
 use crate::constants::event_payload;
+use crate::domain::repositories::with_unit_of_work;
 use crate::harness::error::HarnessError;
 use crate::harness::provider::ProviderToolCall;
 use crate::harness::recovery::RecoveryState;
@@ -103,21 +104,28 @@ impl StateMachineAgentLoop {
         run: &AgentRun,
         final_response: String,
     ) -> Result<TurnStartResult, HarnessError> {
-        self.append_event(
-            &state.session.id,
-            EventKind::TurnCompleted,
-            json!({
-                event_payload::RUN_ID: state.meta.run_id,
-                event_payload::TURN_ID: state.meta.turn_id,
-                event_payload::CONTENT: final_response.as_str(),
-                event_payload::MODEL_CALLS: run.model_calls(),
-            }),
-        )
-        .await?;
+        let payload = json!({
+            event_payload::RUN_ID: state.meta.run_id,
+            event_payload::TURN_ID: state.meta.turn_id,
+            event_payload::CONTENT: final_response.as_str(),
+            event_payload::MODEL_CALLS: run.model_calls(),
+        });
         let snapshot = self
             .build_snapshot(state.meta, run, Vec::new())
             .finish(None, self.clock.now_ms());
-        self.save_snapshot(snapshot).await?;
+        let session_id = state.session.id.as_str();
+        with_unit_of_work(
+            &*self.unit_of_work,
+            async |repos| -> Result<(), HarnessError> {
+                repos
+                    .events
+                    .append_event(session_id, EventKind::TurnCompleted, payload)
+                    .await?;
+                repos.run_snapshots.save(snapshot).await?;
+                Ok(())
+            },
+        )
+        .await?;
         self.telemetry.counter(TURN_COMPLETED_METRIC, 1, &[]);
         Ok(TurnStartResult {
             run_id: state.meta.run_id.to_owned(),

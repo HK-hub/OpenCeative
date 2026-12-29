@@ -1,11 +1,10 @@
 //! 配置值删除：历史与 Outbox 原子提交。
 
-use sea_orm::{
-    ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait, QueryFilter, TransactionTrait,
-};
+use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, TransactionTrait};
 use serde_json::json;
 
 use crate::config_system::{ConfigError, ConfigScopeType};
+use crate::infrastructure::persistence::connection::SqliteConn;
 use crate::infrastructure::persistence::entities;
 use crate::infrastructure::persistence::mappers;
 
@@ -19,7 +18,7 @@ use super::history::{AuditWrite, insert_config_history};
 use super::values::{find_config_value, insert_config_outbox};
 
 pub(super) async fn delete_value(
-    db: &DatabaseConnection,
+    db: &SqliteConn,
     config_key: &str,
     scope_type: ConfigScopeType,
     scope_id: &str,

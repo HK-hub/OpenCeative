@@ -1,13 +1,14 @@
 //! SQLite Outbox 仓储实现：到期查询、成功标记、重试退避与死信。
 
 use sea_orm::{
-    ActiveModelTrait, ActiveValue, ColumnTrait, DatabaseConnection, EntityTrait, IntoActiveModel,
-    QueryFilter, QueryOrder, QuerySelect,
+    ActiveModelTrait, ActiveValue, ColumnTrait, EntityTrait, IntoActiveModel, QueryFilter,
+    QueryOrder, QuerySelect,
 };
 
 use crate::domain::error::StoreError;
 use crate::domain::models::OutboxEvent;
 use crate::domain::repositories::{OutboxRepository, RepoFuture};
+use crate::infrastructure::persistence::connection::SqliteConn;
 use crate::infrastructure::persistence::entities;
 use crate::infrastructure::persistence::mappers;
 
@@ -16,12 +17,12 @@ use super::constants::{OUTBOX_DEFAULT_PAGE_LIMIT, OUTBOX_MAX_PAGE_LIMIT};
 /// SQLite Outbox 仓储实现。
 #[derive(Clone)]
 pub struct SqliteOutboxRepository {
-    db: DatabaseConnection,
+    db: SqliteConn,
 }
 
 impl SqliteOutboxRepository {
     /// 使用共享数据库连接创建仓储。
-    pub fn new(db: DatabaseConnection) -> Self {
+    pub(crate) fn new(db: SqliteConn) -> Self {
         Self { db }
     }
 }
@@ -114,7 +115,7 @@ impl OutboxRepository for SqliteOutboxRepository {
 }
 
 async fn load_for_update(
-    db: &DatabaseConnection,
+    db: &SqliteConn,
     id: i64,
 ) -> Result<entities::outbox_event::ActiveModel, StoreError> {
     entities::outbox_event::Entity::find_by_id(id)

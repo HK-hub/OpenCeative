@@ -1864,6 +1864,182 @@
       ],
       "type": "object"
     },
+    "SessionSummary": {
+      "description": "由会话事件日志投影得到的会话摘要读模型。\n\n所有计数字段均由 `EventKind` 事件确定性折叠得到，\n可通过事件日志完整重建；`last_event_seq` 是投影对应的最后事件水位。",
+      "properties": {
+        "approvals_requested": {
+          "description": "审批请求事件数。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "approvals_resolved": {
+          "description": "审批已决事件数。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "assistant_messages": {
+          "description": "助手消息事件数。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "compactions": {
+          "description": "上下文压缩事件数。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "controller_client_id": {
+          "description": "最近一次 controller 租约持有者。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "controller_lease_epoch": {
+          "description": "最近一次 controller 租约 epoch。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "created_at_ms": {
+          "description": "会话摘要首次折叠时间，UTC Unix 毫秒。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cwd": {
+          "description": "会话工作目录。",
+          "type": "string"
+        },
+        "last_event_seq": {
+          "description": "已折叠的最后一条事件序号（投影水位）。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "parent_session_id": {
+          "description": "父会话标识；顶层会话为 `None`。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "recovery_attempts": {
+          "description": "错误恢复尝试事件数。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "session_id": {
+          "description": "会话标识。",
+          "type": "string"
+        },
+        "subagents_completed": {
+          "description": "已结束子代理数。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "subagents_started": {
+          "description": "已启动子代理数。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "title": {
+          "description": "会话标题（来自 `SessionCreated` 事件）。",
+          "type": "string"
+        },
+        "tool_calls_completed": {
+          "description": "工具调用完成事件数。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tool_calls_failed": {
+          "description": "工具调用失败数（完成状态不是 `ok`）。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tool_calls_started": {
+          "description": "工具调用开始事件数。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "turns_cancelled": {
+          "description": "已取消 turn 数。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "turns_completed": {
+          "description": "已完成 turn 数。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "turns_failed": {
+          "description": "已失败 turn 数。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "turns_started": {
+          "description": "已启动 turn 数。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "updated_at_ms": {
+          "description": "最近一次折叠事件的时间，UTC Unix 毫秒。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "session_id",
+        "title",
+        "cwd",
+        "controller_lease_epoch",
+        "last_event_seq",
+        "turns_started",
+        "turns_completed",
+        "turns_failed",
+        "turns_cancelled",
+        "assistant_messages",
+        "tool_calls_started",
+        "tool_calls_completed",
+        "tool_calls_failed",
+        "approvals_requested",
+        "approvals_resolved",
+        "compactions",
+        "recovery_attempts",
+        "subagents_started",
+        "subagents_completed",
+        "created_at_ms",
+        "updated_at_ms"
+      ],
+      "type": "object"
+    },
+    "SessionSummaryResult": {
+      "description": "`session.summary` 返回结果。",
+      "properties": {
+        "summary": {
+          "$ref": "#/$defs/SessionSummary",
+          "description": "会话摘要投影。"
+        }
+      },
+      "required": [
+        "summary"
+      ],
+      "type": "object"
+    },
     "ToolCall": {
       "description": "已记录的模型工具调用请求。",
       "properties": {
@@ -2331,6 +2507,14 @@
       "$ref": "#/$defs/SessionListResult",
       "description": "`session.list` 返回结果。"
     },
+    "session_summary": {
+      "$ref": "#/$defs/SessionSummary",
+      "description": "由会话事件投影得到的会话摘要。"
+    },
+    "session_summary_result": {
+      "$ref": "#/$defs/SessionSummaryResult",
+      "description": "`session.summary` 返回结果。"
+    },
     "tool_call": {
       "$ref": "#/$defs/ToolCall",
       "description": "已记录的工具调用。"
@@ -2371,6 +2555,8 @@
     "session_create_result",
     "session_id_params",
     "session_list_result",
+    "session_summary",
+    "session_summary_result",
     "controller_claim_params",
     "controller_claim_result",
     "controller_release_params",

@@ -26,13 +26,13 @@ pub use types::{
     ModeCapabilityPack, ModelCostSummaryDto, PluginDescriptor, Project, ProjectAddParams,
     ProjectListResult, RuntimeCostParams, RuntimeCostResult, RuntimeStatus, Session,
     SessionCompactParams, SessionCompactResult, SessionController, SessionCreateResult,
-    SessionIdParams, SessionListResult, ToolCall, ToolCallSpec, ToolStatus, ToolTicket,
-    TurnCancelParams, TurnCancelResult, TurnResultStatus, TurnStartParams, TurnStartResult,
-    WorktreeRef,
+    SessionIdParams, SessionListResult, SessionSummary, SessionSummaryResult, ToolCall,
+    ToolCallSpec, ToolStatus, ToolTicket, TurnCancelParams, TurnCancelResult, TurnResultStatus,
+    TurnStartParams, TurnStartResult, WorktreeRef,
 };
 
 /// 在 `initialize` 握手阶段协商的协议版本标识。
-pub const PROTOCOL_VERSION: &str = "2026-12-29.1";
+pub const PROTOCOL_VERSION: &str = "2026-12-29.2";
 
 /// 本地 IPC 单帧（换行分隔 JSON-RPC）最大字节数。
 ///
@@ -176,6 +176,8 @@ pub mod methods {
     pub const SESSION_GET: &str = "session.get";
     /// 列出全部本地会话。
     pub const SESSION_LIST: &str = "session.list";
+    /// 读取由会话事件投影得到的会话摘要。
+    pub const SESSION_SUMMARY: &str = "session.summary";
     /// 申请会话唯一的 active controller 租约。
     pub const SESSION_CONTROLLER_CLAIM: &str = "session.controller.claim";
     /// 释放调用方持有的 controller 租约。

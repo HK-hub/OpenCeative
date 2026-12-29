@@ -1,13 +1,14 @@
 //! SQLite 审批记录仓储实现。
 
 use sea_orm::{
-    ActiveModelTrait, ActiveValue, ColumnTrait, DatabaseConnection, EntityTrait, IntoActiveModel,
-    QueryFilter, QueryOrder, TransactionTrait,
+    ActiveModelTrait, ActiveValue, ColumnTrait, EntityTrait, IntoActiveModel, QueryFilter,
+    QueryOrder, TransactionTrait,
 };
 
 use crate::domain::error::StoreError;
 use crate::domain::models::{ApprovalRecord, ApprovalResolution};
 use crate::domain::repositories::{ApprovalRepository, RepoFuture};
+use crate::infrastructure::persistence::connection::SqliteConn;
 use crate::infrastructure::persistence::entities;
 use crate::infrastructure::persistence::mappers;
 
@@ -16,12 +17,12 @@ use super::constants::EXPIRED_DECISION;
 /// SQLite 审批仓储实现。
 #[derive(Clone)]
 pub struct SqliteApprovalRepository {
-    db: DatabaseConnection,
+    db: SqliteConn,
 }
 
 impl SqliteApprovalRepository {
     /// 使用共享数据库连接创建仓储。
-    pub fn new(db: DatabaseConnection) -> Self {
+    pub(crate) fn new(db: SqliteConn) -> Self {
         Self { db }
     }
 }

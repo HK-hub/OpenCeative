@@ -1,20 +1,18 @@
 //! 任务与 worktree 绑定事务实现：仅 pending 可绑定，绑定/清除不改任务状态。
 
 use sea_orm::sea_query::Expr;
-use sea_orm::{
-    ColumnTrait, DatabaseConnection, DatabaseTransaction, EntityTrait, QueryFilter,
-    TransactionTrait,
-};
+use sea_orm::{ColumnTrait, DatabaseTransaction, EntityTrait, QueryFilter, TransactionTrait};
 
 use crate::domain::error::StoreError;
 use crate::harness::tasks::{TaskBindOutcome, TaskBindWorktreeRequest, TaskItem, TaskStatus};
+use crate::infrastructure::persistence::connection::SqliteConn;
 use crate::infrastructure::persistence::{entities, mappers};
 
 use super::super::helpers::now_ms;
 use super::{load_board, reload_task};
 
 pub(super) async fn bind_worktree(
-    db: &DatabaseConnection,
+    db: &SqliteConn,
     request: &TaskBindWorktreeRequest,
 ) -> Result<TaskBindOutcome, StoreError> {
     let tx = db.begin().await?;
@@ -87,7 +85,7 @@ async fn apply_bind(
 }
 
 pub(super) async fn clear_worktree_if_pending(
-    db: &DatabaseConnection,
+    db: &SqliteConn,
     board_session_id: &str,
     task_id: &str,
     worktree_name: &str,

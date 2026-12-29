@@ -2,8 +2,8 @@
 
 use sea_orm::sea_query::Expr;
 use sea_orm::{
-    ActiveModelTrait, ActiveValue, ColumnTrait, DatabaseConnection, EntityTrait, PaginatorTrait,
-    QueryFilter, QueryOrder, QuerySelect, TransactionTrait,
+    ActiveModelTrait, ActiveValue, ColumnTrait, EntityTrait, PaginatorTrait, QueryFilter,
+    QueryOrder, QuerySelect, TransactionTrait,
 };
 
 use crate::domain::error::StoreError;
@@ -12,6 +12,7 @@ use crate::harness::cron::{
     CronDraft, CronOutcome, CronRun, CronRunFinish, CronRunStart, CronRunStatus, CronSchedule,
     CronScheduleTransition, CronStatus,
 };
+use crate::infrastructure::persistence::connection::SqliteConn;
 use crate::infrastructure::persistence::entities;
 use crate::infrastructure::persistence::mappers;
 
@@ -20,12 +21,12 @@ use super::helpers::{new_id, rowid};
 /// SQLite 定时任务仓储实现。
 #[derive(Clone)]
 pub struct SqliteCronRepository {
-    db: DatabaseConnection,
+    db: SqliteConn,
 }
 
 impl SqliteCronRepository {
     /// 使用共享数据库连接创建仓储。
-    pub fn new(db: DatabaseConnection) -> Self {
+    pub(crate) fn new(db: SqliteConn) -> Self {
         Self { db }
     }
 }

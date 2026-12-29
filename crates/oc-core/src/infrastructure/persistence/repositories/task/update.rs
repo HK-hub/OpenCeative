@@ -1,16 +1,14 @@
 //! 任务状态流转与 owner 释放的事务内实现（revision CAS + 权限/依赖校验）。
 
 use sea_orm::sea_query::Expr;
-use sea_orm::{
-    ColumnTrait, DatabaseConnection, DatabaseTransaction, EntityTrait, QueryFilter,
-    TransactionTrait,
-};
+use sea_orm::{ColumnTrait, DatabaseTransaction, EntityTrait, QueryFilter, TransactionTrait};
 
 use crate::domain::error::StoreError;
 use crate::harness::tasks::{
     TaskItem, TaskStatus, TaskStatusOutcome, TaskTransition, TaskUpdateRequest,
     TransitionRejection, plan_transition,
 };
+use crate::infrastructure::persistence::connection::SqliteConn;
 use crate::infrastructure::persistence::{entities, mappers};
 
 use super::super::helpers::now_ms;
@@ -108,7 +106,7 @@ async fn apply_transition_update(
 }
 
 pub(super) async fn release_owned(
-    db: &DatabaseConnection,
+    db: &SqliteConn,
     board_session_id: &str,
     owner_session_id: &str,
 ) -> Result<u64, StoreError> {

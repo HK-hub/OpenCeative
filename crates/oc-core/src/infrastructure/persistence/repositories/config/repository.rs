@@ -1,24 +1,23 @@
 //! ConfigRepository 端口到 SeaORM 适配器。
 
-use sea_orm::DatabaseConnection;
-
 use crate::config_system::{
     ConfigDefinition, ConfigError, ConfigFilter, ConfigHistoryEntry, ConfigScopeType, ConfigValue,
     ConfigWrite,
 };
 use crate::domain::repositories::{ConfigRepository, RepoFuture};
+use crate::infrastructure::persistence::connection::SqliteConn;
 
 use super::{definitions, delete, history, set, values};
 
 /// SQLite 配置中心仓储实现。
 #[derive(Clone)]
 pub struct SqliteConfigRepository {
-    db: DatabaseConnection,
+    db: SqliteConn,
 }
 
 impl SqliteConfigRepository {
     /// 使用共享数据库连接创建仓储。
-    pub fn new(db: DatabaseConnection) -> Self {
+    pub(crate) fn new(db: SqliteConn) -> Self {
         Self { db }
     }
 }

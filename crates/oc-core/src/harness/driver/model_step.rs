@@ -9,6 +9,7 @@ use tokio::sync::watch;
 
 use crate::constants::event_payload;
 use crate::domain::models::{MessageDraft, ModelCallKind};
+use crate::domain::repositories::with_unit_of_work;
 use crate::harness::budget::{BudgetExceeded, BudgetKind};
 use crate::harness::context::{ContextProjection, PromptCacheRequest};
 use crate::harness::error::HarnessError;
@@ -228,27 +229,33 @@ impl StateMachineAgentLoop {
         if content.trim().is_empty() {
             return Err(HarnessError::EmptyModelResponse);
         }
-        self.messages
-            .append_message(MessageDraft::assistant(
-                state.session.id.clone(),
-                content.clone(),
-                reasoning,
-                Vec::new(),
-            ))
-            .await?;
-        self.append_event(
-            &state.session.id,
-            EventKind::AssistantMessage,
-            json!({
-                event_payload::RUN_ID: state.meta.run_id,
-                event_payload::TURN_ID: state.meta.turn_id,
-                event_payload::CONTENT: content.as_str(),
-            }),
-        )
-        .await?;
+        let draft = MessageDraft::assistant(
+            state.session.id.clone(),
+            content.clone(),
+            reasoning,
+            Vec::new(),
+        );
+        let payload = json!({
+            event_payload::RUN_ID: state.meta.run_id,
+            event_payload::TURN_ID: state.meta.turn_id,
+            event_payload::CONTENT: content.as_str(),
+        });
         run.record_model_response(Vec::new(), Some(content))?;
         let snapshot = self.build_snapshot(state.meta, run, Vec::new());
-        self.save_snapshot(snapshot).await
+        let session_id = state.session.id.as_str();
+        with_unit_of_work(
+            &*self.unit_of_work,
+            async |repos| -> Result<(), HarnessError> {
+                repos.messages.append_message(draft).await?;
+                repos
+                    .events
+                    .append_event(session_id, EventKind::AssistantMessage, payload)
+                    .await?;
+                repos.run_snapshots.save(snapshot).await?;
+                Ok(())
+            },
+        )
+        .await
     }
 
     async fn finish_tool_response(

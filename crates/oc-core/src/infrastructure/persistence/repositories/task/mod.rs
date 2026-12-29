@@ -5,8 +5,8 @@ mod claim;
 mod update;
 
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, DatabaseConnection, DatabaseTransaction, EntityTrait,
-    QueryFilter, QueryOrder, TransactionTrait,
+    ActiveModelTrait, ColumnTrait, DatabaseTransaction, EntityTrait, QueryFilter, QueryOrder,
+    TransactionTrait,
 };
 
 use crate::domain::error::StoreError;
@@ -15,6 +15,7 @@ use crate::harness::tasks::{
     INITIAL_TASK_REVISION, TaskBindOutcome, TaskBindWorktreeRequest, TaskClaimOutcome,
     TaskClaimRequest, TaskDraft, TaskItem, TaskStatus, TaskStatusOutcome, TaskUpdateRequest,
 };
+use crate::infrastructure::persistence::connection::SqliteConn;
 use crate::infrastructure::persistence::entities;
 use crate::infrastructure::persistence::mappers;
 
@@ -23,12 +24,12 @@ use super::helpers::{ensure_session_exists, new_id, now_ms, rowid};
 /// SQLite 任务仓储实现。
 #[derive(Clone)]
 pub struct SqliteTaskRepository {
-    db: DatabaseConnection,
+    db: SqliteConn,
 }
 
 impl SqliteTaskRepository {
     /// 使用共享数据库连接创建仓储。
-    pub fn new(db: DatabaseConnection) -> Self {
+    pub(crate) fn new(db: SqliteConn) -> Self {
         Self { db }
     }
 }

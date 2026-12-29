@@ -1,14 +1,14 @@
 //! 配置值事务写入：版本 CAS、历史与 Outbox 原子提交。
 
 use sea_orm::{
-    ActiveModelTrait, ActiveValue, ConnectionTrait, DatabaseConnection, EntityTrait,
-    IntoActiveModel, TransactionTrait,
+    ActiveModelTrait, ActiveValue, ConnectionTrait, EntityTrait, IntoActiveModel, TransactionTrait,
 };
 use serde_json::{Value, json};
 
 use crate::config_system::{
     ConfigDefinition, ConfigError, ConfigScopeType, ConfigValue, ConfigWrite,
 };
+use crate::infrastructure::persistence::connection::SqliteConn;
 use crate::infrastructure::persistence::entities;
 use crate::infrastructure::persistence::mappers;
 
@@ -31,7 +31,7 @@ struct ValueUpsert<'a> {
 }
 
 pub(super) async fn set_value(
-    db: &DatabaseConnection,
+    db: &SqliteConn,
     write: ConfigWrite,
 ) -> Result<ConfigValue, ConfigError> {
     let tx = db.begin().await.map_err(config_db_err)?;

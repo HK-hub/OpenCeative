@@ -1,6 +1,6 @@
 //! 仓储共享辅助：时间、ID、会话存在性检查与同事务事件追加。
 
-use oc_protocol::EventKind;
+use oc_protocol::{Event, EventKind};
 use sea_orm::sea_query::Expr;
 use sea_orm::{
     ActiveModelTrait, ActiveValue, ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter,
@@ -43,7 +43,7 @@ pub(super) async fn ensure_session_exists<C: ConnectionTrait>(
     load_session(connection, session_id).await.map(|_| ())
 }
 
-/// 在给定连接/事务内追加事件，返回分配到的会话内序号。
+/// 在给定连接/事务内追加事件、同事务折叠会话摘要投影，并返回分配到的序号。
 pub(crate) async fn append_event_in_connection<C: ConnectionTrait>(
     connection: &C,
     session_id: &str,
@@ -67,5 +67,13 @@ pub(crate) async fn append_event_in_connection<C: ConnectionTrait>(
     }
     .insert(connection)
     .await?;
+    let event = Event {
+        seq: next_seq,
+        session_id: session_id.to_owned(),
+        kind,
+        payload,
+        created_at_ms,
+    };
+    super::session_summary::store::apply_event_in_connection(connection, &event).await?;
     Ok(next_seq)
 }

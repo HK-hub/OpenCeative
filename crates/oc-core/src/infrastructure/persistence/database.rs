@@ -12,18 +12,22 @@ use crate::domain::repositories::{
     ApprovalRepository, BackgroundTaskRepository, CompactionRepository, ConfigRepository,
     ControllerLeaseRepository, CronRepository, EventRepository, MessageRepository,
     ModelCallRepository, OutboxRepository, ProjectRepository, Repositories, RunSnapshotRepository,
-    SessionRepository, SpillRepository, TeamRepository, TeamRequestRepository, WorktreeRepository,
+    SessionRepository, SessionSummaryRepository, SpillRepository, TeamRepository,
+    TeamRequestRepository, UnitOfWorkFactory, WorktreeRepository,
 };
 
+use super::connection::SqliteConn;
+use super::projections::SqliteSessionSummaryProjection;
 use super::repositories::{
     SqliteApprovalRepository, SqliteBackgroundTaskRepository, SqliteCompactionRepository,
     SqliteConfigRepository, SqliteControllerLeaseRepository, SqliteCronRepository,
     SqliteEventRepository, SqliteMemoryRetriever, SqliteMemoryStore, SqliteMessageRepository,
     SqliteModelCallRepository, SqliteOutboxRepository, SqliteProjectRepository,
-    SqliteRunSnapshotRepository, SqliteSessionRepository, SqliteSpillRepository,
-    SqliteTaskRepository, SqliteTeamRepository, SqliteTeamRequestRepository,
+    SqliteRunSnapshotRepository, SqliteSessionRepository, SqliteSessionSummaryRepository,
+    SqliteSpillRepository, SqliteTaskRepository, SqliteTeamRepository, SqliteTeamRequestRepository,
     SqliteWorktreeRepository,
 };
+use super::unit_of_work::SqliteUnitOfWorkFactory;
 
 const SQLITE_MEMORY_URL: &str = "sqlite::memory:";
 const SQLITE_FILE_URL_PLACEHOLDER: &str = "sqlite://opencreative";
@@ -88,47 +92,54 @@ impl SqliteDatabase {
 
     /// 构造一组绑定到本数据库的仓储实现。
     pub fn repositories(&self) -> Repositories {
-        build_repositories(self.connection.clone())
+        let conn = SqliteConn::pool(self.connection.clone());
+        let unit_of_work: Arc<dyn UnitOfWorkFactory> =
+            Arc::new(SqliteUnitOfWorkFactory::new(self.connection.clone()));
+        build_repositories(conn, unit_of_work)
     }
 }
 
-fn build_repositories(connection: DatabaseConnection) -> Repositories {
-    let model_call_connection = connection.clone();
+/// 使用指定连接句柄装配仓储集合（池模式或事务单元模式）。
+pub(crate) fn build_repositories(
+    conn: SqliteConn,
+    unit_of_work: Arc<dyn UnitOfWorkFactory>,
+) -> Repositories {
     Repositories {
-        projects: Arc::new(SqliteProjectRepository::new(connection.clone()))
+        projects: Arc::new(SqliteProjectRepository::new(conn.clone()))
             as Arc<dyn ProjectRepository>,
-        sessions: Arc::new(SqliteSessionRepository::new(connection.clone()))
+        sessions: Arc::new(SqliteSessionRepository::new(conn.clone()))
             as Arc<dyn SessionRepository>,
-        controllers: Arc::new(SqliteControllerLeaseRepository::new(connection.clone()))
+        controllers: Arc::new(SqliteControllerLeaseRepository::new(conn.clone()))
             as Arc<dyn ControllerLeaseRepository>,
-        messages: Arc::new(SqliteMessageRepository::new(connection.clone()))
+        messages: Arc::new(SqliteMessageRepository::new(conn.clone()))
             as Arc<dyn MessageRepository>,
-        events: Arc::new(SqliteEventRepository::new(connection.clone()))
-            as Arc<dyn EventRepository>,
-        compactions: Arc::new(SqliteCompactionRepository::new(connection.clone()))
+        events: Arc::new(SqliteEventRepository::new(conn.clone())) as Arc<dyn EventRepository>,
+        compactions: Arc::new(SqliteCompactionRepository::new(conn.clone()))
             as Arc<dyn CompactionRepository>,
-        configs: Arc::new(SqliteConfigRepository::new(connection.clone()))
-            as Arc<dyn ConfigRepository>,
-        run_snapshots: Arc::new(SqliteRunSnapshotRepository::new(connection.clone()))
+        configs: Arc::new(SqliteConfigRepository::new(conn.clone())) as Arc<dyn ConfigRepository>,
+        run_snapshots: Arc::new(SqliteRunSnapshotRepository::new(conn.clone()))
             as Arc<dyn RunSnapshotRepository>,
-        spills: Arc::new(SqliteSpillRepository::new(connection.clone()))
-            as Arc<dyn SpillRepository>,
-        outbox: Arc::new(SqliteOutboxRepository::new(connection.clone()))
-            as Arc<dyn OutboxRepository>,
-        memories: Arc::new(SqliteMemoryStore::new(connection.clone())),
-        memory_retriever: Arc::new(SqliteMemoryRetriever::new(connection.clone())),
-        tasks: Arc::new(SqliteTaskRepository::new(connection.clone())),
-        background_tasks: Arc::new(SqliteBackgroundTaskRepository::new(connection.clone()))
+        spills: Arc::new(SqliteSpillRepository::new(conn.clone())) as Arc<dyn SpillRepository>,
+        outbox: Arc::new(SqliteOutboxRepository::new(conn.clone())) as Arc<dyn OutboxRepository>,
+        memories: Arc::new(SqliteMemoryStore::new(conn.clone())),
+        memory_retriever: Arc::new(SqliteMemoryRetriever::new(conn.clone())),
+        tasks: Arc::new(SqliteTaskRepository::new(conn.clone())),
+        background_tasks: Arc::new(SqliteBackgroundTaskRepository::new(conn.clone()))
             as Arc<dyn BackgroundTaskRepository>,
-        cron: Arc::new(SqliteCronRepository::new(connection.clone())) as Arc<dyn CronRepository>,
-        team: Arc::new(SqliteTeamRepository::new(connection.clone())) as Arc<dyn TeamRepository>,
-        team_requests: Arc::new(SqliteTeamRequestRepository::new(connection.clone()))
+        cron: Arc::new(SqliteCronRepository::new(conn.clone())) as Arc<dyn CronRepository>,
+        team: Arc::new(SqliteTeamRepository::new(conn.clone())) as Arc<dyn TeamRepository>,
+        team_requests: Arc::new(SqliteTeamRequestRepository::new(conn.clone()))
             as Arc<dyn TeamRequestRepository>,
-        worktrees: Arc::new(SqliteWorktreeRepository::new(connection.clone()))
+        worktrees: Arc::new(SqliteWorktreeRepository::new(conn.clone()))
             as Arc<dyn WorktreeRepository>,
-        approvals: Arc::new(SqliteApprovalRepository::new(connection))
+        approvals: Arc::new(SqliteApprovalRepository::new(conn.clone()))
             as Arc<dyn ApprovalRepository>,
-        model_calls: Arc::new(SqliteModelCallRepository::new(model_call_connection))
+        model_calls: Arc::new(SqliteModelCallRepository::new(conn.clone()))
             as Arc<dyn ModelCallRepository>,
+        unit_of_work,
+        session_summaries: Arc::new(SqliteSessionSummaryRepository::new(conn.clone()))
+            as Arc<dyn SessionSummaryRepository>,
+        session_summary_projection: Arc::new(SqliteSessionSummaryProjection::new(conn))
+            as Arc<dyn crate::domain::repositories::Projection>,
     }
 }

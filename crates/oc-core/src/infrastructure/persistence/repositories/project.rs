@@ -1,13 +1,11 @@
 //! SQLite 项目仓储实现。
 
 use oc_protocol::Project;
-use sea_orm::{
-    ActiveModelTrait, ActiveValue, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter,
-    QueryOrder,
-};
+use sea_orm::{ActiveModelTrait, ActiveValue, ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
 
 use crate::domain::error::StoreError;
 use crate::domain::repositories::{ProjectRepository, RepoFuture};
+use crate::infrastructure::persistence::connection::SqliteConn;
 use crate::infrastructure::persistence::entities;
 use crate::infrastructure::persistence::mappers;
 
@@ -16,12 +14,12 @@ use super::helpers::{new_id, now_ms};
 /// SQLite 项目仓储实现。
 #[derive(Clone)]
 pub struct SqliteProjectRepository {
-    db: DatabaseConnection,
+    db: SqliteConn,
 }
 
 impl SqliteProjectRepository {
     /// 使用共享数据库连接创建仓储。
-    pub fn new(db: DatabaseConnection) -> Self {
+    pub(crate) fn new(db: SqliteConn) -> Self {
         Self { db }
     }
 }

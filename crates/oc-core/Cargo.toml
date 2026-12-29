@@ -44,6 +44,7 @@ httpdate.workspace = true
 tiktoken-rs.workspace = true
 lru.workspace = true
 arc-swap.workspace = true
+async-trait.workspace = true
 regex.workspace = true
 agent-skills.workspace = true
 croner.workspace = true

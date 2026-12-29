@@ -4,14 +4,14 @@ use std::collections::HashMap;
 
 use oc_protocol::{CreateSessionParams, EventKind, Session, SessionController, WorktreeRef};
 use sea_orm::{
-    ActiveModelTrait, ActiveValue, DatabaseConnection, EntityTrait, PaginatorTrait, QueryOrder,
-    TransactionTrait,
+    ActiveModelTrait, ActiveValue, EntityTrait, PaginatorTrait, QueryOrder, TransactionTrait,
 };
 use serde_json::json;
 
 use crate::constants::event_payload;
 use crate::domain::error::StoreError;
 use crate::domain::repositories::{RepoFuture, SessionRepository};
+use crate::infrastructure::persistence::connection::SqliteConn;
 use crate::infrastructure::persistence::entities;
 use crate::infrastructure::persistence::mappers;
 
@@ -20,12 +20,12 @@ use super::helpers::{append_event_in_connection, new_id, now_ms};
 /// SQLite 会话仓储实现。
 #[derive(Clone)]
 pub struct SqliteSessionRepository {
-    db: DatabaseConnection,
+    db: SqliteConn,
 }
 
 impl SqliteSessionRepository {
     /// 使用共享数据库连接创建仓储。
-    pub fn new(db: DatabaseConnection) -> Self {
+    pub(crate) fn new(db: SqliteConn) -> Self {
         Self { db }
     }
 }

@@ -92,6 +92,11 @@ pub(crate) mod message_role {
     pub(crate) const TOOL: &str = "tool";
 }
 
+pub(crate) mod event_status {
+    /// 工具调用成功的稳定状态文本；`ToolCallCompleted` 事件与投影共同引用。
+    pub(crate) const OK: &str = "ok";
+}
+
 pub(crate) mod error_message {
     pub(crate) const INVALID_JSON_RPC_VERSION: &str = "只支持 JSON-RPC 2.0";
     pub(crate) const NOT_INITIALIZED: &str = "连接尚未完成 initialize 握手";

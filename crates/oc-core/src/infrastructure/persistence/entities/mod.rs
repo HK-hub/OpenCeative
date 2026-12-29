@@ -19,6 +19,7 @@ pub mod project;
 pub mod run_snapshot;
 pub mod schema_migration;
 pub mod session;
+pub mod session_summary;
 pub mod spill;
 pub mod task;
 pub mod team;

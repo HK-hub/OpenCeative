@@ -1,13 +1,11 @@
 //! SQLite 运行快照仓储实现。
 
-use sea_orm::{
-    ActiveModelTrait, ActiveValue, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter,
-    QueryOrder,
-};
+use sea_orm::{ActiveModelTrait, ActiveValue, ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
 
 use crate::domain::error::StoreError;
 use crate::domain::models::{RUN_SNAPSHOT_VERSION, RunSnapshot};
 use crate::domain::repositories::{RepoFuture, RunSnapshotRepository};
+use crate::infrastructure::persistence::connection::SqliteConn;
 use crate::infrastructure::persistence::entities;
 use crate::infrastructure::persistence::mappers;
 
@@ -16,12 +14,12 @@ use super::helpers::rowid;
 /// SQLite 运行快照仓储实现。
 #[derive(Clone)]
 pub struct SqliteRunSnapshotRepository {
-    db: DatabaseConnection,
+    db: SqliteConn,
 }
 
 impl SqliteRunSnapshotRepository {
     /// 使用共享数据库连接创建仓储。
-    pub fn new(db: DatabaseConnection) -> Self {
+    pub(crate) fn new(db: SqliteConn) -> Self {
         Self { db }
     }
 }

@@ -17,6 +17,7 @@ mod outbox;
 mod project;
 mod run_snapshot;
 mod session;
+mod session_summary;
 mod task;
 mod team;
 mod worktree;
@@ -39,6 +40,7 @@ pub(crate) use outbox::outbox_event_to_domain;
 pub(crate) use project::project_to_domain;
 pub(crate) use run_snapshot::{run_snapshot_to_domain, run_snapshot_to_model};
 pub(crate) use session::session_to_domain;
+pub(crate) use session_summary::{session_summary_to_active_model, session_summary_to_record};
 pub(crate) use task::{task_to_domain, task_to_model};
 pub(crate) use team::{
     team_member_to_domain, team_member_to_model, team_message_to_domain, team_message_to_model,

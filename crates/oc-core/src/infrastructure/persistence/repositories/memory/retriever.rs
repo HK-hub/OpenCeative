@@ -1,10 +1,9 @@
 //! SQLite 记忆检索仓储：用作用域 + 词面子串做候选过滤，排序交回领域层。
 
-use sea_orm::{
-    ColumnTrait, Condition, DatabaseConnection, EntityTrait, QueryFilter, QueryOrder, QuerySelect,
-};
+use sea_orm::{ColumnTrait, Condition, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
 
 use crate::harness::memory::{MemoryEntry, MemoryError, MemoryQuery, MemoryRetriever};
+use crate::infrastructure::persistence::connection::SqliteConn;
 use crate::infrastructure::persistence::entities;
 use crate::infrastructure::persistence::mappers;
 
@@ -16,12 +15,12 @@ const CANDIDATE_OVERSAMPLE: u64 = 6;
 /// SQLite 记忆检索实现。
 #[derive(Clone)]
 pub struct SqliteMemoryRetriever {
-    db: DatabaseConnection,
+    db: SqliteConn,
 }
 
 impl SqliteMemoryRetriever {
     /// 使用共享数据库连接创建检索器。
-    pub fn new(db: DatabaseConnection) -> Self {
+    pub(crate) fn new(db: SqliteConn) -> Self {
         Self { db }
     }
 }

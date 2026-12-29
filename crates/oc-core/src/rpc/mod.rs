@@ -5,6 +5,7 @@
 //! 不直接触碰 SQL 或具体存储实现。
 
 mod constants;
+mod dispatch;
 mod handlers;
 mod response;
 mod service;

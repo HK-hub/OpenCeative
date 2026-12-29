@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use crate::config_system::{ConfigResolver, ConfigService, DefaultConfigValidator};
-use crate::domain::repositories::Repositories;
+use crate::domain::repositories::{Repositories, UnitOfWorkFactory};
 use crate::harness::Harness;
 use crate::harness::approval::ApprovalGateway;
 use crate::harness::budget::{BudgetManager, InMemoryBudgetManager};
@@ -145,6 +145,7 @@ impl StateMachineAgentLoop {
         });
         Self {
             sessions: repositories.sessions.clone(),
+            unit_of_work: repositories.unit_of_work.clone() as Arc<dyn UnitOfWorkFactory>,
             messages: repositories.messages.clone(),
             events: repositories.events.clone(),
             compactions: repositories.compactions.clone(),
@@ -177,6 +178,7 @@ impl StateMachineAgentLoop {
     pub fn from_harness(harness: &Harness) -> Self {
         Self {
             sessions: harness.repositories.sessions.clone(),
+            unit_of_work: harness.repositories.unit_of_work.clone() as Arc<dyn UnitOfWorkFactory>,
             messages: harness.repositories.messages.clone(),
             events: harness.repositories.events.clone(),
             compactions: harness.repositories.compactions.clone(),

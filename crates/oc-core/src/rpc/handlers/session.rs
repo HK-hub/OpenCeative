@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use oc_protocol::{
     CreateSessionParams, RequestId, RpcResponse, SessionCompactParams, SessionCompactResult,
-    SessionCreateResult, SessionIdParams, SessionListResult,
+    SessionCreateResult, SessionIdParams, SessionListResult, SessionSummaryResult,
 };
 use serde_json::Value;
 
@@ -64,6 +64,26 @@ impl CoreService {
     pub(in crate::rpc) async fn handle_session_list(&self, id: RequestId) -> RpcResponse {
         match self.repositories.sessions.list_sessions().await {
             Ok(sessions) => rpc_success(id, &SessionListResult { sessions }),
+            Err(error) => store_error_response(id, error),
+        }
+    }
+
+    pub(in crate::rpc) async fn handle_session_summary(
+        &self,
+        id: RequestId,
+        params: Option<Value>,
+    ) -> RpcResponse {
+        let params: SessionIdParams = match parse_params(id.clone(), params) {
+            Ok(params) => params,
+            Err(response) => return *response,
+        };
+        match self.session_summary(&params.session_id).await {
+            Ok(Some(summary)) => rpc_success(id, &SessionSummaryResult { summary }),
+            Ok(None) => super::super::response::rpc_error(
+                id,
+                oc_protocol::JsonRpcErrorCode::NOT_FOUND,
+                crate::constants::error_message::NOT_FOUND,
+            ),
             Err(error) => store_error_response(id, error),
         }
     }

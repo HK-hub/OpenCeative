@@ -1,14 +1,12 @@
 //! SQLite 事件仓储实现。
 
 use oc_protocol::{Event, EventKind, ListEventsResult};
-use sea_orm::{
-    ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, QueryOrder, QuerySelect,
-    TransactionTrait,
-};
+use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect, TransactionTrait};
 use serde_json::Value;
 
 use crate::domain::error::StoreError;
 use crate::domain::repositories::{EventRepository, RepoFuture};
+use crate::infrastructure::persistence::connection::SqliteConn;
 use crate::infrastructure::persistence::entities;
 use crate::infrastructure::persistence::mappers;
 
@@ -17,12 +15,12 @@ use super::helpers::{append_event_in_connection, ensure_session_exists, now_ms};
 /// SQLite 事件仓储实现。
 #[derive(Clone)]
 pub struct SqliteEventRepository {
-    db: DatabaseConnection,
+    db: SqliteConn,
 }
 
 impl SqliteEventRepository {
     /// 使用共享数据库连接创建仓储。
-    pub fn new(db: DatabaseConnection) -> Self {
+    pub(crate) fn new(db: SqliteConn) -> Self {
         Self { db }
     }
 }

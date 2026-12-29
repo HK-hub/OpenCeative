@@ -1,13 +1,14 @@
 //! SQLite 记忆写入仓储：按作用域去重后插入或更新，并支持删除与召回计数。
 
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, Condition, DatabaseConnection, EntityTrait, ExprTrait,
-    QueryFilter, QueryOrder, QuerySelect,
+    ActiveModelTrait, ColumnTrait, Condition, EntityTrait, ExprTrait, QueryFilter, QueryOrder,
+    QuerySelect,
 };
 
 use crate::harness::memory::{
     MemoryDraft, MemoryEntry, MemoryError, MemoryFilter, MemoryScope, MemoryStore,
 };
+use crate::infrastructure::persistence::connection::SqliteConn;
 use crate::infrastructure::persistence::entities;
 use crate::infrastructure::persistence::mappers;
 
@@ -17,12 +18,12 @@ use crate::infrastructure::persistence::repositories::helpers::{new_id, now_ms};
 /// SQLite 记忆仓储实现。
 #[derive(Clone)]
 pub struct SqliteMemoryStore {
-    db: DatabaseConnection,
+    db: SqliteConn,
 }
 
 impl SqliteMemoryStore {
     /// 使用共享数据库连接创建仓储。
-    pub fn new(db: DatabaseConnection) -> Self {
+    pub(crate) fn new(db: SqliteConn) -> Self {
         Self { db }
     }
 }
@@ -165,7 +166,7 @@ impl MemoryStore for SqliteMemoryStore {
 }
 
 async fn update_existing(
-    db: &DatabaseConnection,
+    db: &SqliteConn,
     model: entities::memory_entry::Model,
     draft: MemoryDraft,
     now: u64,

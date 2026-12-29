@@ -14,8 +14,8 @@ use crate::{
     ModelCostSummaryDto, PluginDescriptor, Project, ProjectAddParams, ProjectListResult,
     RpcNotification, RpcRequest, RpcResponse, RuntimeCostParams, RuntimeCostResult, Session,
     SessionCompactParams, SessionCompactResult, SessionCreateResult, SessionIdParams,
-    SessionListResult, ToolCall, ToolTicket, TurnCancelParams, TurnCancelResult, TurnStartParams,
-    TurnStartResult,
+    SessionListResult, SessionSummary, SessionSummaryResult, ToolCall, ToolTicket,
+    TurnCancelParams, TurnCancelResult, TurnStartParams, TurnStartResult,
 };
 
 /// 包含全部公开协议 DTO 的聚合 Schema 根。
@@ -52,6 +52,10 @@ pub struct ProtocolSchema {
     pub session_id_params: SessionIdParams,
     /// `session.list` 返回结果。
     pub session_list_result: SessionListResult,
+    /// 由会话事件投影得到的会话摘要。
+    pub session_summary: SessionSummary,
+    /// `session.summary` 返回结果。
+    pub session_summary_result: SessionSummaryResult,
     /// 申请 controller 租约的参数。
     pub controller_claim_params: ControllerClaimParams,
     /// 申请 controller 租约的结果。
