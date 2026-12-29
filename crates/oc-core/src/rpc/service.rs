@@ -30,6 +30,7 @@ use crate::runtime_config::reload::{ConfigReloadHandler, ReloaderDeps, RuntimeSe
 use crate::runtime_config::{
     RuntimeConfig, SettingsReloadReport, SettingsReloadStatus, SettingsReloader,
 };
+use oc_protocol::ListEventsResult;
 use oc_protocol::SessionSummary;
 
 /// Core 的 RPC 服务；可在多个 IPC 连接间克隆共享。
@@ -208,6 +209,19 @@ impl CoreService {
     /// 执行启动期崩溃恢复：安全终止未完成的 run 并返回报告。
     pub async fn recover_turns(&self) -> Result<RecoveryReport, TurnError> {
         self.harness.turns.recover_turns().await
+    }
+
+    /// 供 IPC 事件订阅泵读取游标之后的持久事件页。
+    pub(crate) async fn list_events_page(
+        &self,
+        session_id: &str,
+        after_seq: u64,
+        limit: u32,
+    ) -> Result<ListEventsResult, StoreError> {
+        self.repositories
+            .events
+            .list_events(session_id, after_seq, limit)
+            .await
     }
 
     /// 执行启动期后台任务恢复：把上次进程遗留的 `running` 记录标记为 `interrupted`。

@@ -231,14 +231,14 @@ impl StateMachineAgentLoop {
     ) -> ToolExecutionRequest {
         let policy_scope = PolicyScope {
             project_id: Some(session.project_id.clone()),
-            mode: None,
-            agent_profile: None,
+            mode: Some(session.mode.clone()),
+            agent_profile: session.agent_profile.clone(),
             session_id: Some(session.id.clone()),
         };
         let effective_scope = EffectiveScope {
             project_id: Some(session.project_id.clone()),
-            mode: None,
-            agent_profile: None,
+            mode: Some(session.mode.clone()),
+            agent_profile: session.agent_profile.clone(),
             session_id: Some(session.id.clone()),
         };
         ToolExecutionRequest {

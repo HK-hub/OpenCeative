@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use crate::domain::repositories::Repositories;
 use crate::harness::approval::ApprovalGateway;
+use crate::harness::driver::LoopRuntime;
 use crate::harness::driver::TurnRegistry;
 use crate::harness::hooks::HookRegistry;
 use crate::harness::policy::PolicyEvaluator;
@@ -27,4 +28,6 @@ pub struct SubagentRuntime {
     pub turns: Arc<TurnRegistry>,
     /// 共享 Hook 注册表（子代理与父会话注入 turn 共用）。
     pub hooks: Arc<HookRegistry>,
+    /// 统一 Loop 运行时（子代理循环与父会话共用端口）。
+    pub loop_runtime: Arc<LoopRuntime>,
 }

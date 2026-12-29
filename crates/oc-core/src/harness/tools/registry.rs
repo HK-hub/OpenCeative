@@ -8,6 +8,7 @@ use crate::harness::memory::MemoryStore;
 use crate::harness::provider::ToolDefinition;
 use crate::harness::search::{RipgrepSearch, SearchBackend};
 use crate::harness::skills::SkillCatalog;
+use crate::harness::todo::InMemorySessionTodoRepository;
 use crate::harness::web::{
     CompositeWebSearchBackend, ReqwestWebFetcher, WebFetcher, WebSearchBackend,
 };
@@ -49,6 +50,8 @@ pub struct BuiltinToolDeps {
     pub skills: Option<Arc<dyn SkillCatalog>>,
     /// 会话任务仓储；为空时不注册 task_* 工具。
     pub tasks: Option<Arc<dyn crate::domain::repositories::TaskRepository>>,
+    /// 会话待办仓储；独立装配时默认使用内存实现，Harness 注入 SQLite 实现。
+    pub todos: Arc<dyn crate::domain::repositories::SessionTodoRepository>,
     /// 后台任务管理端口；为空时不注册 background_* 工具。
     pub background: Option<Arc<dyn BackgroundTaskManager>>,
 }
@@ -63,6 +66,7 @@ impl Default for BuiltinToolDeps {
             memory: None,
             skills: None,
             tasks: None,
+            todos: Arc::new(InMemorySessionTodoRepository::new()),
             background: None,
         }
     }
@@ -110,9 +114,10 @@ impl InMemoryToolRegistry {
             memory,
             skills,
             tasks,
+            todos,
             background,
         } = deps;
-        let tools = base_tools(fs, search, web_fetcher, web_search)
+        let tools = base_tools(fs, search, web_fetcher, web_search, todos)
             .into_iter()
             .chain(feature_tools(FeatureToolDeps {
                 memory,
@@ -144,6 +149,7 @@ fn base_tools(
     search: Arc<dyn SearchBackend>,
     web_fetcher: Arc<dyn WebFetcher>,
     web_search: Arc<dyn WebSearchBackend>,
+    todos: Arc<dyn crate::domain::repositories::SessionTodoRepository>,
 ) -> Vec<Arc<dyn Tool>> {
     vec![
         Arc::new(ReadFileTool::new(Arc::clone(&fs))),
@@ -155,7 +161,7 @@ fn base_tools(
         Arc::new(GlobTool::new(Arc::clone(&search))),
         Arc::new(GrepTool::new(search)),
         Arc::new(RunCommandTool),
-        Arc::new(TodoWriteTool),
+        Arc::new(TodoWriteTool::new(todos)),
         Arc::new(WebFetchTool::new(web_fetcher)),
         Arc::new(WebSearchTool::new(web_search)),
     ]

@@ -5,6 +5,7 @@ use std::sync::Arc;
 use crate::domain::repositories::Repositories;
 use crate::harness::approval::ApprovalGateway;
 use crate::harness::driver::AgentLoop;
+use crate::harness::driver::LoopRuntime;
 use crate::harness::hooks::HookRegistry;
 use crate::harness::policy::PolicyEvaluator;
 use crate::harness::provider::ChatProvider;
@@ -30,6 +31,8 @@ pub struct AgentBuildContext {
     pub settings: Arc<dyn SettingsProvider>,
     /// 共享 Hook 注册表（与主循环、执行器使用同一实例）。
     pub hooks: Arc<HookRegistry>,
+    /// 统一 Loop 运行时（由组合根注入，Agent 实现不得自行构造）。
+    pub runtime: Arc<LoopRuntime>,
 }
 
 /// Agent 端口：同一份定义可以反复构建新的 `AgentLoop`。

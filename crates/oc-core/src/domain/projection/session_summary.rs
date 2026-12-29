@@ -111,6 +111,7 @@ fn apply_kind(summary: &mut SessionSummary, event: &Event) {
         EventKind::RecoveryAttempted => increment(&mut summary.recovery_attempts),
         EventKind::SubagentStarted => increment(&mut summary.subagents_started),
         EventKind::SubagentCompleted => increment(&mut summary.subagents_completed),
+        EventKind::TodoUpdated => {}
     }
 }
 

@@ -21,12 +21,14 @@ pub mod execution;
 pub mod hooks;
 pub mod mcp;
 pub mod memory;
+pub mod mode;
 pub mod outbox;
 pub mod policy;
 pub mod prompts;
 pub mod provider;
 pub mod recovery;
 pub mod search;
+pub mod session_scope;
 pub mod settings;
 pub mod skills;
 pub mod subagent;
@@ -34,6 +36,7 @@ pub mod tasks;
 pub mod team;
 pub mod telemetry;
 pub mod terminal;
+pub mod todo;
 pub mod tool_executor;
 pub mod tool_schema;
 pub mod tools;
@@ -71,9 +74,12 @@ pub use context::{
     CompactionSummaryFragment, ContextAssembler, ContextBudgetInput, ContextBudgetPlan,
     ContextBudgetPlanner, ContextFragmentProvider, ContextProjection, ContextRequest,
     ConversationFragment, DefaultContextAssembler, DefaultContextBudgetPlanner,
-    DefaultPromptCacheStrategy, DisabledPromptCacheStrategy, PromptCacheRequest,
-    PromptCacheStrategy, SystemPromptFragment, TiktokenTokenEstimator, TokenEstimator,
-    build_prompt_cache_strategy,
+    DefaultPromptCacheStrategy, DisabledPromptCacheStrategy, EnvironmentContext,
+    EnvironmentContextProvider, EnvironmentFragment, FileProjectInstructionsLoader,
+    InstructionDocument, ProjectInstructions, ProjectInstructionsFragment,
+    ProjectInstructionsLoader, PromptCacheRequest, PromptCacheStrategy,
+    SystemEnvironmentContextProvider, SystemPromptFragment, TiktokenTokenEstimator, TodoFragment,
+    TokenEstimator, build_prompt_cache_strategy,
 };
 pub use credentials::{
     CREDENTIAL_REF_SCHEME, CREDENTIAL_SCHEME_ENV, CREDENTIAL_SCHEME_FILE,
@@ -94,8 +100,9 @@ pub use cron::{
     MIN_CRON_POLL_INTERVAL_MS, run_cron_worker,
 };
 pub use driver::{
-    AgentLoop, AgentLoopDeps, AgentLoopFuture, CrashRecoveryAction, LoopRequest, RecoveredRun,
-    RecoveryReport, StateMachineAgentLoop, TurnCoordinator, TurnError, TurnGuard, TurnRegistry,
+    AgentLoop, AgentLoopDeps, AgentLoopFuture, CrashRecoveryAction, LoopRequest, LoopRuntime,
+    LoopRuntimeDeps, RecoveredRun, RecoveryReport, StateMachineAgentLoop, TurnCoordinator,
+    TurnError, TurnGuard, TurnRegistry,
 };
 pub use error::HarnessError;
 pub use eval::{
@@ -134,6 +141,7 @@ pub use mcp::{
     McpSettings, McpToolAdapter, McpToolCallResult, McpToolDescriptor, McpToolSyncHandle,
     McpToolSyncService, McpTransportConfig, RmcpSession, RmcpSessionFactory, register_mcp_tools,
 };
+pub use mode::{ModeCapability, ModeRegistry, builtin_modes};
 pub use outbox::{
     ConfigChangeNotifier, DEFAULT_OUTBOX_BATCH_SIZE, DEFAULT_OUTBOX_MAX_ATTEMPTS,
     DEFAULT_OUTBOX_POLL_INTERVAL_MS, DEFAULT_OUTBOX_RETRY_BASE_DELAY_MS,
@@ -187,6 +195,9 @@ pub use search::{
     GlobRequest, GlobResult, GrepLine, GrepRequest, GrepResult, RipgrepSearch, SearchBackend,
     SearchError, SearchFuture,
 };
+pub use session_scope::{
+    ConfigScopeResolver, PassthroughScopeResolver, ResolvedSessionScope, SessionSettingsResolver,
+};
 pub use settings::{
     HarnessSettings, HarnessSettingsError, LiveSettings, SettingsOverrides, SettingsProvider,
     TransformedSettings,
@@ -235,6 +246,9 @@ pub use telemetry::{
 pub use terminal::{
     HostPlatform, MAX_TERMINAL_SHELL_PATH_CHARS, ResolvedShell, ShellFlavor, ShellResolver,
     SystemShellResolver, TerminalShell, TerminalShellError,
+};
+pub use todo::{
+    InMemorySessionTodoRepository, MAX_TODO_CONTENT_CHARS, MAX_TODO_ITEMS, render_todo_list,
 };
 pub use tool_executor::{
     DefaultToolExecutor, DefaultToolResultPolicy, ToolExecutionFuture, ToolExecutionRecord,

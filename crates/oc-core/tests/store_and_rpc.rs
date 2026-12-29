@@ -48,6 +48,8 @@ async fn database_persists_sessions_controllers_and_event_cursors() {
         .create_session(CreateSessionParams {
             project_id: project.id.clone(),
             title: "first session".to_owned(),
+            mode: None,
+            agent_profile: None,
             cwd: None,
             worktree: None,
         })
@@ -60,6 +62,8 @@ async fn database_persists_sessions_controllers_and_event_cursors() {
         .create_session(CreateSessionParams {
             project_id: project.id,
             title: "feature work".to_owned(),
+            mode: None,
+            agent_profile: None,
             cwd: None,
             worktree: Some(WorktreeRef {
                 branch: "feat/protocol".to_owned(),
@@ -166,6 +170,8 @@ async fn database_reopens_with_sessions_and_controllers_intact() {
             .create_session(CreateSessionParams {
                 project_id: project.id.clone(),
                 title: "persisted".to_owned(),
+                mode: None,
+                agent_profile: None,
                 cwd: None,
                 worktree: None,
             })

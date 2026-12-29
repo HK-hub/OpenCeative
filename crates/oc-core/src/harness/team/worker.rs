@@ -8,14 +8,13 @@ use oc_protocol::{TurnResultStatus, TurnStartResult};
 use tokio::sync::{Notify, watch};
 
 use crate::harness::agent::{Agent, AgentBuildContext, AgentDefinition, AgentKind, ReActAgent};
-use crate::harness::approval::ApprovalGateway;
+use crate::harness::approval::{ApprovalGateway, SessionApprovalProxy};
 use crate::harness::driver::{AgentLoop, LoopRequest, TurnGuard};
 use crate::harness::error::HarnessError;
 use std::path::PathBuf;
 
 use crate::harness::tasks::TaskOwner;
 
-use super::approval::TeamApprovalGateway;
 use super::delivery;
 use super::error::TeamError;
 use super::message;
@@ -285,6 +284,7 @@ async fn build_teammate_loop(ctx: &TeammateWorkerContext) -> Result<Arc<dyn Agen
         approvals: teammate_approvals(ctx),
         settings: prompt::teammate_settings_provider(Arc::clone(&ctx.runtime.settings)),
         hooks: Arc::clone(&ctx.runtime.hooks),
+        runtime: Arc::clone(&ctx.runtime.loop_runtime),
     };
     Ok(ReActAgent::new(definition, context).build_loop())
 }
@@ -293,7 +293,7 @@ fn teammate_approvals(ctx: &TeammateWorkerContext) -> Arc<dyn ApprovalGateway> {
     if !ctx.runtime.team().permission_bubbling {
         return Arc::clone(&ctx.runtime.approvals);
     }
-    Arc::new(TeamApprovalGateway::new(
+    Arc::new(SessionApprovalProxy::new(
         Arc::clone(&ctx.runtime.approvals),
         ctx.runtime.repositories.clone(),
         ctx.team_id.clone(),

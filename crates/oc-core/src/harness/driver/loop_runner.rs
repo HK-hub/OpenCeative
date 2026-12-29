@@ -40,6 +40,8 @@ pub(super) struct LoopState<'a> {
     pub(super) settings: Arc<HarnessSettings>,
     /// 本 turn 的错误恢复状态。
     pub(super) recovery: RecoveryState,
+    /// 本 turn 生效的模式/画像工具白名单；`None` 表示不限制。
+    pub(super) allowed_tools: Option<Vec<String>>,
 }
 
 impl LoopState<'_> {

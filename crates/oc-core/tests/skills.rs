@@ -26,7 +26,9 @@ fn write_skill(project_dir: &Path) {
     fs::create_dir_all(&dir).expect("创建技能目录");
     fs::write(
         dir.join("SKILL.md"),
-        format!("---\nname: deploy\ndescription: 部署流程\n---\n\n{SKILL_BODY}\n"),
+        format!(
+            "---\nname: deploy\ndescription: 部署流程\nallowed-tools: read_file grep\nmetadata:\n  author: test\n---\n\n{SKILL_BODY}\n"
+        ),
     )
     .expect("写入 SKILL.md");
 }
@@ -120,6 +122,16 @@ async fn load_skill_tool_returns_body_and_directory_hint() {
     assert!(!output.is_error, "加载失败：{}", output.content);
     assert!(output.content.contains(SKILL_BODY), "应返回正文");
     assert!(output.content.contains("技能目录"), "应提示技能目录");
+    assert!(
+        output.content.contains("read_file grep"),
+        "应透传 allowed-tools：{}",
+        output.content
+    );
+    assert!(
+        output.content.contains("author: test"),
+        "应透传 metadata：{}",
+        output.content
+    );
 
     let missing = tool
         .execute(&context, serde_json::json!({"name": "missing"}))

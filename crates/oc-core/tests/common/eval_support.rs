@@ -95,6 +95,8 @@ pub async fn create_session(
         .create_session(CreateSessionParams {
             project_id: project.id,
             title: scenario.id.clone(),
+            mode: None,
+            agent_profile: None,
             cwd: None,
             worktree: None,
         })

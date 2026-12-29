@@ -39,6 +39,8 @@ async fn ready_repositories() -> (Repositories, String) {
         .create_session(CreateSessionParams {
             project_id: project.id,
             title: "ddd".to_owned(),
+            mode: None,
+            agent_profile: None,
             cwd: None,
             worktree: None,
         })

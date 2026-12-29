@@ -8,6 +8,8 @@ pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]
     pub id: String,
     pub project_id: String,
+    pub mode: String,
+    pub agent_profile: Option<String>,
     pub title: String,
     pub cwd: String,
     pub parent_session_id: Option<String>,

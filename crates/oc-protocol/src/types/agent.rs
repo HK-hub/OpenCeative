@@ -41,6 +41,37 @@ pub struct ModeCapabilityPack {
     pub ui_surface: Option<String>,
 }
 
+/// `mode.list` 返回的可用模式集合。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ModeListResult {
+    /// 按稳定顺序排列的模式能力包。
+    pub modes: Vec<ModeCapabilityPack>,
+}
+
+/// 可供会话选择的 Agent Profile 描述。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AgentProfileDescriptor {
+    /// 稳定画像标识。
+    pub id: String,
+    /// Agent 种类（当前为 `react`）。
+    pub kind: String,
+    /// 展示名称。
+    pub name: String,
+    /// 用途说明。
+    pub description: String,
+    /// 工具白名单；`None` 表示不限制。
+    pub allowed_tools: Option<Vec<String>>,
+    /// 是否携带独立系统提示词覆盖。
+    pub has_system_prompt: bool,
+}
+
+/// `agent.list` 返回的可用 Agent Profile 集合。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AgentListResult {
+    /// 按稳定标识排序的画像列表。
+    pub agents: Vec<AgentProfileDescriptor>,
+}
+
 /// 编译期插件的身份与版本元数据。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PluginDescriptor {

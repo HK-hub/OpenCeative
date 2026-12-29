@@ -30,6 +30,7 @@ mod projection;
 mod registry;
 mod task;
 mod team;
+mod todo;
 mod unit_of_work;
 mod worktree;
 
@@ -38,6 +39,7 @@ pub use projection::{Projection, SessionSummaryRepository};
 pub use registry::Repositories;
 pub use task::TaskRepository;
 pub use team::{TeamRepository, TeamRequestRepository};
+pub use todo::SessionTodoRepository;
 pub use unit_of_work::{CommitReceipt, UnitOfWork, UnitOfWorkFactory, with_unit_of_work};
 pub use worktree::WorktreeRepository;
 

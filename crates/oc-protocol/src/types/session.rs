@@ -30,6 +30,10 @@ pub struct Session {
     pub id: String,
     /// 会话所属项目。
     pub project_id: String,
+    /// 会话工作模式（`code` / `work` / `design` / `team`）。
+    pub mode: String,
+    /// 可选的 Agent Profile 标识；`None` 表示使用模式默认画像。
+    pub agent_profile: Option<String>,
     /// 会话展示标题。
     pub title: String,
     /// 会话内工具使用的固定工作目录。
@@ -55,6 +59,12 @@ pub struct CreateSessionParams {
     pub project_id: String,
     /// 会话展示标题。
     pub title: String,
+    /// 工作模式；省略时使用 `code`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<String>,
+    /// 可选 Agent Profile 标识；省略时使用模式默认画像。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_profile: Option<String>,
     /// 未提供 worktree 时可选覆盖的工作目录。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cwd: Option<String>,

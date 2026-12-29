@@ -95,6 +95,14 @@ impl RulePolicyEvaluator {
 
 impl PolicyEvaluator for RulePolicyEvaluator {
     fn evaluate(&self, input: &PolicyInput) -> PolicyDecision {
+        self.evaluate_matched(input)
+            .unwrap_or_else(|| default_risk_decision(input.risk))
+    }
+}
+
+impl RulePolicyEvaluator {
+    /// 仅返回显式命中规则的决策；未命中返回 `None`。
+    pub fn evaluate_matched(&self, input: &PolicyInput) -> Option<PolicyDecision> {
         let mut best: Option<(&PolicyRule, (i32, usize, usize))> = None;
         for rule in &self.rules {
             if !rule.scope.matches(&input.scope) || !rule.subject.matches(input) {
@@ -110,7 +118,6 @@ impl PolicyEvaluator for RulePolicyEvaluator {
             }
         }
         best.map(decision_from_rule)
-            .unwrap_or_else(|| default_risk_decision(input.risk))
     }
 }
 

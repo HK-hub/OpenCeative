@@ -6,20 +6,28 @@
 
 mod defaults;
 mod guardrails;
+mod permission;
 mod pipeline;
 mod ports;
 mod risk;
 mod rules;
 mod scope;
+mod settings;
 mod subject;
 mod types;
 
 pub use defaults::default_code_rules;
 pub use guardrails::{DangerousCommandGuardrail, PathEscapeGuardrail};
+pub use permission::PermissionPolicyEvaluator;
 pub use pipeline::PolicyPipeline;
 pub use ports::{Guardrail, PolicyEvaluator};
 pub use risk::risk_label;
 pub use rules::{PolicyRule, RulePolicyEvaluator, default_risk_decision};
 pub use scope::PolicyRuleScope;
+pub use settings::{
+    MAX_PERMISSION_REASON_CHARS, MAX_PERMISSION_RULE_PRIORITY, MAX_PERMISSION_RULES,
+    PermissionMode, PermissionRuleConfig, PermissionScopeConfig, PermissionSettings,
+    PermissionSettingsError, PermissionSubjectConfig,
+};
 pub use subject::PolicySubject;
 pub use types::{PolicyAction, PolicyDecision, PolicyInput, PolicyObligations, PolicyScope};

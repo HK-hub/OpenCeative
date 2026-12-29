@@ -7,6 +7,7 @@ use oc_protocol::{TurnResultStatus, tools as tool_names};
 use tokio::sync::watch;
 
 use crate::harness::agent::{Agent, AgentBuildContext, AgentDefinition, AgentKind, ReActAgent};
+use crate::harness::approval::ApprovalGateway;
 use crate::harness::driver::{AgentLoop, LoopRequest};
 use crate::harness::error::HarnessError;
 use crate::harness::prompts::{PromptCategory, PromptTemplate, PromptVariables, compose};
@@ -120,14 +121,26 @@ pub(crate) fn child_settings_provider(
     }))
 }
 
+/// 子代理循环装配参数。
+pub(crate) struct ChildLoopParts<'a> {
+    pub(crate) runtime: &'a SubagentRuntime,
+    pub(crate) profile: &'a SubagentProfile,
+    pub(crate) prompt: String,
+    pub(crate) allowed_tools: Option<Vec<String>>,
+    pub(crate) settings: Arc<dyn SettingsProvider>,
+    pub(crate) approvals: Arc<dyn ApprovalGateway>,
+}
+
 /// 构建子代理循环：复用 `ReActAgent` + `ScopedToolRegistry`，替换提示词与工具白名单。
-pub(crate) fn build_child_loop(
-    runtime: &SubagentRuntime,
-    profile: &SubagentProfile,
-    prompt: String,
-    allowed_tools: Option<Vec<String>>,
-    settings: Arc<dyn SettingsProvider>,
-) -> Arc<dyn AgentLoop> {
+pub(crate) fn build_child_loop(parts: ChildLoopParts<'_>) -> Arc<dyn AgentLoop> {
+    let ChildLoopParts {
+        runtime,
+        profile,
+        prompt,
+        allowed_tools,
+        settings,
+        approvals,
+    } = parts;
     let definition = AgentDefinition {
         id: format!("subagent:{}", profile.name),
         kind: AgentKind::ReAct,
@@ -142,9 +155,10 @@ pub(crate) fn build_child_loop(
         provider: Arc::clone(&runtime.provider),
         tools: Arc::clone(&runtime.tools),
         policy: Arc::clone(&runtime.policy),
-        approvals: Arc::clone(&runtime.approvals),
+        approvals,
         settings,
         hooks: Arc::clone(&runtime.hooks),
+        runtime: Arc::clone(&runtime.loop_runtime),
     };
     ReActAgent::new(definition, context).build_loop()
 }

@@ -43,6 +43,15 @@ pub struct TurnStartResult {
     pub model_calls: u32,
 }
 
+/// `turn.submit` 成功返回的异步 turn 句柄。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TurnSubmitResult {
+    /// 本次 Agent run 标识。
+    pub run_id: String,
+    /// 所属 turn 标识。
+    pub turn_id: String,
+}
+
 /// `turn.cancel` 请求参数。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TurnCancelParams {

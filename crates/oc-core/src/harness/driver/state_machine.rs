@@ -7,16 +7,18 @@ use tokio::sync::watch;
 
 use crate::domain::repositories::{
     CompactionRepository, EventRepository, MessageRepository, RunSnapshotRepository,
-    SessionRepository, UnitOfWorkFactory,
+    SessionRepository, SessionTodoRepository, UnitOfWorkFactory,
 };
 use crate::harness::budget::BudgetManager;
 use crate::harness::compaction::{CompactionEngine, CompactionTrigger};
 use crate::harness::context::{ContextAssembler, ContextBudgetPlanner, PromptCacheStrategy};
+use crate::harness::context::{EnvironmentContextProvider, ProjectInstructionsLoader};
 use crate::harness::error::HarnessError;
 use crate::harness::hooks::HookRegistry;
 use crate::harness::memory::{MemoryRetriever, MemoryStore};
 use crate::harness::provider::{ChatProvider, CostRecorder};
 use crate::harness::recovery::{FailureClassifier, RecoveryPolicy};
+use crate::harness::session_scope::SessionSettingsResolver;
 use crate::harness::settings::SettingsProvider;
 use crate::harness::telemetry::TelemetrySink;
 use crate::harness::tool_executor::ToolExecutor;
@@ -55,6 +57,10 @@ pub struct StateMachineAgentLoop {
     pub(super) hooks: Arc<HookRegistry>,
     pub(super) failure_classifier: Arc<dyn FailureClassifier>,
     pub(super) recovery_policy: Arc<dyn RecoveryPolicy>,
+    pub(super) scope_resolver: Arc<dyn SessionSettingsResolver>,
+    pub(super) instructions_loader: Arc<dyn ProjectInstructionsLoader>,
+    pub(super) environment_provider: Arc<dyn EnvironmentContextProvider>,
+    pub(super) todos: Arc<dyn SessionTodoRepository>,
 }
 
 impl StateMachineAgentLoop {

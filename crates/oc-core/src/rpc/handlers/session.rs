@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use oc_protocol::{
     CreateSessionParams, RequestId, RpcResponse, SessionCompactParams, SessionCompactResult,
-    SessionCreateResult, SessionIdParams, SessionListResult, SessionSummaryResult,
+    SessionCreateResult, SessionIdParams, SessionListResult, SessionSummaryResult, modes,
 };
 use serde_json::Value;
 
@@ -14,6 +14,7 @@ use crate::harness::compaction::{
     CompactionOutcome, CompactionPolicy, CompactionReason, CompactionRequest,
 };
 use crate::harness::provider::CostRecordRequest;
+use crate::harness::settings::HarnessSettings;
 
 use super::super::response::{
     harness_error_response, parse_params, rpc_success, store_error_response,
@@ -26,10 +27,37 @@ impl CoreService {
         id: RequestId,
         params: Option<Value>,
     ) -> RpcResponse {
-        let params: CreateSessionParams = match parse_params(id.clone(), params) {
+        let mut params: CreateSessionParams = match parse_params(id.clone(), params) {
             Ok(params) => params,
             Err(response) => return *response,
         };
+        let mode = params
+            .mode
+            .clone()
+            .unwrap_or_else(|| modes::DEFAULT.to_owned());
+        if !modes::is_valid(&mode) || self.harness.modes.get(&mode).is_none() {
+            return super::super::response::rpc_error(
+                id,
+                oc_protocol::JsonRpcErrorCode::INVALID_PARAMS,
+                format!(
+                    "{}：{mode}",
+                    crate::constants::error_message::UNSUPPORTED_MODE
+                ),
+            );
+        }
+        if let Some(profile) = params.agent_profile.as_deref()
+            && self.harness.agents.profile(profile).is_none()
+        {
+            return super::super::response::rpc_error(
+                id,
+                oc_protocol::JsonRpcErrorCode::INVALID_PARAMS,
+                format!(
+                    "{}：{profile}",
+                    crate::constants::error_message::UNSUPPORTED_AGENT_PROFILE
+                ),
+            );
+        }
+        params.mode = Some(mode);
         match self.repositories.sessions.create_session(params).await {
             Ok(session) => rpc_success(id, &SessionCreateResult { session }),
             Err(error) => store_error_response(id, error),
@@ -125,7 +153,26 @@ impl CoreService {
             }
             Err(error) => return store_error_response(id, error),
         };
-        let request = self.compaction_request(params.session_id, params.instructions);
+        let resolved = match self
+            .harness
+            .loop_runtime
+            .scope_resolver
+            .resolve(&session, self.harness.current_settings())
+            .await
+        {
+            Ok(resolved) => resolved,
+            Err(error) => return harness_error_response(id, error),
+        };
+        let mut tools = self.harness.tools.definitions();
+        if let Some(allowed) = &resolved.allowed_tools {
+            tools.retain(|definition| allowed.contains(&definition.name));
+        }
+        let request = self.compaction_request(
+            params.session_id,
+            params.instructions,
+            &resolved.settings,
+            tools,
+        );
         let started = Instant::now();
         match self.harness.compaction.compact(request, cancel_rx).await {
             Ok(Some(outcome)) => {
@@ -140,7 +187,7 @@ impl CoreService {
                         run_id: None,
                         turn_id: None,
                         kind: ModelCallKind::Compaction,
-                        model: self.harness.current_settings().default_model.clone(),
+                        model: resolved.settings.default_model.clone(),
                         usage: outcome.summary_usage,
                         latency_ms,
                         created_at_ms: self.harness.clock.now_ms(),
@@ -160,8 +207,9 @@ impl CoreService {
         &self,
         session_id: String,
         instructions: Option<String>,
+        settings: &HarnessSettings,
+        tools: Vec<crate::harness::provider::ToolDefinition>,
     ) -> CompactionRequest {
-        let settings = self.harness.current_settings();
         CompactionRequest {
             session_id,
             reason: CompactionReason::Manual,
@@ -171,7 +219,7 @@ impl CoreService {
                 model: settings.default_model.clone(),
                 keep_recent_tokens: settings.keep_recent_tokens,
                 max_input_chars: settings.max_compaction_input_chars,
-                tools: self.harness.tools.definitions(),
+                tools,
             },
         }
     }

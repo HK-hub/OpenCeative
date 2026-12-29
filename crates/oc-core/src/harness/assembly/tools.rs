@@ -7,7 +7,7 @@ use crate::harness::background::{
     DefaultBackgroundCompletionSink, DefaultBackgroundTaskManager,
 };
 use crate::harness::cron::{CronRuntime, CronScheduler, DefaultCronScheduler};
-use crate::harness::skills::{FileSkillCatalog, SkillCatalog};
+use crate::harness::skills::SkillCatalog;
 use crate::harness::subagent::{
     DefaultSubagentManager, SubagentManager, SubagentRegistry, SubagentRuntime,
 };
@@ -65,6 +65,7 @@ fn build_background_manager(
         turns: Arc::clone(parts.turns),
         settings: Arc::clone(parts.settings),
         hooks: Arc::clone(parts.hooks),
+        loop_runtime: Arc::clone(parts.loop_runtime),
     };
     let completion: Arc<dyn BackgroundCompletionSink> =
         Arc::new(DefaultBackgroundCompletionSink::new(runtime));
@@ -83,7 +84,7 @@ fn register_builtin_tools(
 ) {
     // 技能开关关闭时不注册 load_skill，模型也就无法按需加载正文。
     let skills: Option<Arc<dyn SkillCatalog>> = if parts.settings.snapshot().skills.enabled {
-        Some(Arc::new(FileSkillCatalog::user_default()))
+        Some(Arc::clone(parts.skills))
     } else {
         None
     };
@@ -92,6 +93,7 @@ fn register_builtin_tools(
         skills,
         tasks: Some(Arc::clone(&parts.repositories.tasks)),
         background: Some(Arc::clone(background)),
+        todos: Arc::clone(&parts.repositories.todos),
         ..BuiltinToolDeps::default()
     });
 }
@@ -109,6 +111,7 @@ fn build_cron_scheduler(
             approvals: Arc::clone(parts.approvals),
             turns: Arc::clone(parts.turns),
             hooks: Arc::clone(parts.hooks),
+            loop_runtime: Arc::clone(parts.loop_runtime),
         },
         Arc::clone(parts.settings),
         Arc::clone(parts.clock),
@@ -129,6 +132,7 @@ fn build_team_manager(
         settings: Arc::clone(parts.settings),
         clock: Arc::clone(parts.clock),
         hooks: Arc::clone(parts.hooks),
+        loop_runtime: Arc::clone(parts.loop_runtime),
     }))
 }
 
@@ -183,6 +187,7 @@ fn register_subagent_tools(registry: &InMemoryToolRegistry, parts: &ToolAssembly
         approvals: Arc::clone(parts.approvals),
         turns: Arc::clone(parts.turns),
         hooks: Arc::clone(parts.hooks),
+        loop_runtime: Arc::clone(parts.loop_runtime),
     };
     let manager: Arc<dyn SubagentManager> = Arc::new(DefaultSubagentManager::new(
         runtime,

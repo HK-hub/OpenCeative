@@ -27,6 +27,7 @@ pub(crate) fn event_kind_to_str(kind: EventKind) -> &'static str {
         EventKind::RecoveryAttempted => event_kind::RECOVERY_ATTEMPTED,
         EventKind::SubagentStarted => event_kind::SUBAGENT_STARTED,
         EventKind::SubagentCompleted => event_kind::SUBAGENT_COMPLETED,
+        EventKind::TodoUpdated => event_kind::TODO_UPDATED,
     }
 }
 
@@ -49,6 +50,7 @@ pub(crate) fn parse_event_kind(value: &str) -> Option<EventKind> {
         event_kind::RECOVERY_ATTEMPTED => Some(EventKind::RecoveryAttempted),
         event_kind::SUBAGENT_STARTED => Some(EventKind::SubagentStarted),
         event_kind::SUBAGENT_COMPLETED => Some(EventKind::SubagentCompleted),
+        event_kind::TODO_UPDATED => Some(EventKind::TodoUpdated),
         _ => None,
     }
 }

@@ -79,6 +79,8 @@ async fn create_sessions(count: usize, prefix: &str) -> (Repositories, Vec<Strin
             .create_session(CreateSessionParams {
                 project_id: project_id.clone(),
                 title: format!("session-{index}"),
+                mode: None,
+                agent_profile: None,
                 cwd: None,
                 worktree: None,
             })
@@ -316,6 +318,8 @@ async fn long_event_stream_paging_has_no_gaps_or_duplicates() {
         .create_session(CreateSessionParams {
             project_id,
             title: "event-paging".to_owned(),
+            mode: None,
+            agent_profile: None,
             cwd: None,
             worktree: None,
         })

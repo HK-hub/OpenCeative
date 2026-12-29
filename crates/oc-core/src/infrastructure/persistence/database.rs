@@ -12,8 +12,8 @@ use crate::domain::repositories::{
     ApprovalRepository, BackgroundTaskRepository, CompactionRepository, ConfigRepository,
     ControllerLeaseRepository, CronRepository, EventRepository, MessageRepository,
     ModelCallRepository, OutboxRepository, ProjectRepository, Repositories, RunSnapshotRepository,
-    SessionRepository, SessionSummaryRepository, SpillRepository, TeamRepository,
-    TeamRequestRepository, UnitOfWorkFactory, WorktreeRepository,
+    SessionRepository, SessionSummaryRepository, SessionTodoRepository, SpillRepository,
+    TeamRepository, TeamRequestRepository, UnitOfWorkFactory, WorktreeRepository,
 };
 
 use super::connection::SqliteConn;
@@ -24,8 +24,8 @@ use super::repositories::{
     SqliteEventRepository, SqliteMemoryRetriever, SqliteMemoryStore, SqliteMessageRepository,
     SqliteModelCallRepository, SqliteOutboxRepository, SqliteProjectRepository,
     SqliteRunSnapshotRepository, SqliteSessionRepository, SqliteSessionSummaryRepository,
-    SqliteSpillRepository, SqliteTaskRepository, SqliteTeamRepository, SqliteTeamRequestRepository,
-    SqliteWorktreeRepository,
+    SqliteSessionTodoRepository, SqliteSpillRepository, SqliteTaskRepository, SqliteTeamRepository,
+    SqliteTeamRequestRepository, SqliteWorktreeRepository,
 };
 use super::unit_of_work::SqliteUnitOfWorkFactory;
 
@@ -124,6 +124,8 @@ pub(crate) fn build_repositories(
         memories: Arc::new(SqliteMemoryStore::new(conn.clone())),
         memory_retriever: Arc::new(SqliteMemoryRetriever::new(conn.clone())),
         tasks: Arc::new(SqliteTaskRepository::new(conn.clone())),
+        todos: Arc::new(SqliteSessionTodoRepository::new(conn.clone()))
+            as Arc<dyn SessionTodoRepository>,
         background_tasks: Arc::new(SqliteBackgroundTaskRepository::new(conn.clone()))
             as Arc<dyn BackgroundTaskRepository>,
         cron: Arc::new(SqliteCronRepository::new(conn.clone())) as Arc<dyn CronRepository>,

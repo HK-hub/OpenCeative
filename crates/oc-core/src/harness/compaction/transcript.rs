@@ -2,7 +2,7 @@
 
 use oc_protocol::{Compaction, MessageNode, MessageRole};
 
-pub(super) const COMPACTION_PROMPT_VERSION: &str = "v1";
+pub(super) const COMPACTION_PROMPT_VERSION: &str = "v2";
 pub(super) const COMPACTION_PROMPT_HEADER: &str = "已有摘要（若为空表示首次压缩）：\n";
 const COMPACTION_TRANSCRIPT_HEADER: &str = "\n\n需要压缩的更早对话：\n";
 const EMPTY_PREVIOUS_SUMMARY: &str = "无";

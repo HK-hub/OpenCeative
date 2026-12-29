@@ -42,6 +42,8 @@ pub enum EventKind {
     SubagentStarted,
     /// 子代理会话已结束（成功、失败或取消）。
     SubagentCompleted,
+    /// 会话待办清单已整体更新。
+    TodoUpdated,
 }
 
 /// 会话事件流中的只追加事件。
@@ -80,5 +82,42 @@ pub struct ListEventsResult {
     /// 下次请求应传入的 `after_seq`。
     pub next_after_seq: u64,
     /// 为 true 时客户端必须重新拉取完整快照，而非继续增量回放。
+    pub requires_snapshot: bool,
+}
+
+/// `event.subscribe` 请求参数。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct EventSubscribeParams {
+    /// 订阅的事件流所属会话。
+    pub session_id: String,
+    /// 从该游标之后开始推送；`0` 表示从头开始。
+    #[serde(default)]
+    pub after_seq: u64,
+}
+
+/// `event.subscribe` 成功响应；后续事件通过 JSON-RPC 通知推送。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct EventSubscribeResult {
+    /// 是否已建立订阅。
+    pub subscribed: bool,
+    /// 当前游标；与请求的 `after_seq` 一致。
+    pub after_seq: u64,
+}
+
+/// 实时事件通知载荷。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct EventNotification {
+    /// 按序号推进的会话事件。
+    pub event: Event,
+}
+
+/// 慢消费者或游标失效时发送的重同步通知载荷。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct EventDesyncNotice {
+    /// 发生失步的会话。
+    pub session_id: String,
+    /// 订阅中断前最后推进到的序号。
+    pub after_seq: u64,
+    /// 恒为 `true`，提示客户端重新拉取快照或游标。
     pub requires_snapshot: bool,
 }

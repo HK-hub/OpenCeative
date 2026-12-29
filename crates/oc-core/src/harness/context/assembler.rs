@@ -6,10 +6,12 @@ use super::index::compaction_start_index;
 use super::ports::{ContextAssembler, ContextFragmentProvider, TokenEstimator};
 use super::types::{ContextProjection, ContextRequest};
 use crate::harness::context::fragments::{
-    CompactionSummaryFragment, ConversationFragment, SystemPromptFragment,
+    CompactionSummaryFragment, ConversationFragment, EnvironmentFragment,
+    ProjectInstructionsFragment, SystemPromptFragment, TodoFragment,
 };
 use crate::harness::memory::{MemoryFragment, render_memory};
 use crate::harness::skills::{SkillIndexFragment, render_skill_index};
+use crate::harness::todo::render_todo_list;
 
 const SUMMARY_OVERHEAD_TOKENS: u64 = 8;
 
@@ -25,9 +27,12 @@ impl DefaultContextAssembler {
         Self {
             providers: vec![
                 Arc::new(SystemPromptFragment),
+                Arc::new(ProjectInstructionsFragment),
+                Arc::new(EnvironmentFragment),
                 Arc::new(SkillIndexFragment),
                 Arc::new(CompactionSummaryFragment),
                 Arc::new(MemoryFragment),
+                Arc::new(TodoFragment),
                 Arc::new(ConversationFragment),
             ],
             estimator,
@@ -88,6 +93,21 @@ impl ContextAssembler for DefaultContextAssembler {
             tokens = tokens.saturating_add(
                 self.estimator
                     .estimate_text(&render_skill_index(request.skills)),
+            );
+        }
+        if let Some(instructions) = request.project_instructions {
+            let text = instructions.render();
+            if !text.is_empty() {
+                tokens = tokens.saturating_add(self.estimator.estimate_text(&text));
+            }
+        }
+        if let Some(environment) = request.environment {
+            tokens = tokens.saturating_add(self.estimator.estimate_text(&environment.render()));
+        }
+        if !request.todos.is_empty() {
+            tokens = tokens.saturating_add(
+                self.estimator
+                    .estimate_text(&render_todo_list(request.todos)),
             );
         }
         let start = compaction_start_index(request.messages, request.compaction);

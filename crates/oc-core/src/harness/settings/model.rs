@@ -12,6 +12,7 @@ use crate::harness::execution::{
 use crate::harness::mcp::McpSettings;
 use crate::harness::memory::MemorySettings;
 use crate::harness::outbox::OutboxSettings;
+use crate::harness::policy::PermissionSettings;
 use crate::harness::prompts::{
     DEFAULT_PROMPT_TEMPLATE, PromptVariables, builtin_registry, compose,
 };
@@ -120,6 +121,8 @@ pub struct HarnessSettings {
     pub web_fetch_user_agent: String,
     /// Web 搜索 provider 选择、预算与每 provider 端点/凭据配置。
     pub web_search: WebSearchSettings,
+    /// 权限模式与声明式规则。
+    pub permission: PermissionSettings,
 }
 
 impl Default for HarnessSettings {
@@ -166,6 +169,7 @@ impl Default for HarnessSettings {
             web_fetch_max_redirects: DEFAULT_WEB_FETCH_MAX_REDIRECTS,
             web_fetch_user_agent: DEFAULT_WEB_FETCH_USER_AGENT.to_owned(),
             web_search: WebSearchSettings::default(),
+            permission: PermissionSettings::default(),
         }
     }
 }
@@ -213,6 +217,9 @@ impl HarnessSettings {
             .validate()
             .map_err(HarnessSettingsError::Recovery)?;
         self.telemetry.validate()?;
+        self.permission
+            .validate()
+            .map_err(HarnessSettingsError::Permission)?;
         Ok(())
     }
 

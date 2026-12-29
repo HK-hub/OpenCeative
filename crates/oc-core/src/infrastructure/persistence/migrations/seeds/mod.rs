@@ -6,6 +6,7 @@ mod harness;
 mod mcp;
 mod memory;
 mod outbox;
+mod permission;
 mod provider;
 mod recovery;
 mod skills;
@@ -26,6 +27,7 @@ pub(crate) fn baseline_seeds() -> Vec<SeedConfig> {
     seeds.extend(mcp::seeds());
     seeds.extend(memory::seeds());
     seeds.extend(outbox::seeds());
+    seeds.extend(permission::seeds());
     seeds.extend(provider::seeds());
     seeds.extend(recovery::seeds());
     seeds.extend(skills::seeds());

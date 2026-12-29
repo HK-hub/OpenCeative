@@ -5,19 +5,26 @@
 
 use std::io;
 use std::sync::Arc;
+use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
 use oc_protocol::{
-    JsonRpcErrorCode, MAX_IPC_FRAME_BYTES, RequestId, RpcError, RpcRequest, RpcResponse,
+    EventDesyncNotice, EventNotification, EventSubscribeParams, JSON_RPC_VERSION, JsonRpcErrorCode,
+    MAX_IPC_FRAME_BYTES, RequestId, RpcError, RpcNotification, RpcRequest, RpcResponse, methods,
 };
 use tokio::io::{AsyncRead, AsyncWrite};
-use tokio::sync::watch;
+use tokio::sync::{mpsc, watch};
+use tokio::task::JoinSet;
 use tokio_util::codec::{Framed, LinesCodec, LinesCodecError};
 
 use crate::CoreService;
 use crate::rpc::ConnectionState;
 
 const FRAME_TOO_LARGE_MESSAGE: &str = "IPC 帧超过最大长度限制";
+const OUTBOUND_QUEUE_CAPACITY: usize = 256;
+const EVENT_POLL_INTERVAL: Duration = Duration::from_millis(50);
+const EVENT_PUMP_PAGE_SIZE: u32 = 200;
+const WRITER_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(1);
 
 #[cfg(unix)]
 const UNIX_SOCKET_PERMISSIONS: u32 = 0o600;
@@ -78,31 +85,98 @@ where
 {
     // 使用 LinesCodec 统一处理换行帧、CRLF 与最大长度限制，避免手工
     // read_line 在发现超长前已经无界分配内存。
-    let mut framed = Framed::new(stream, LinesCodec::new_with_max_length(MAX_IPC_FRAME_BYTES));
-    let mut state = ConnectionState::default();
+    let framed = Framed::new(stream, LinesCodec::new_with_max_length(MAX_IPC_FRAME_BYTES));
+    let (mut sink, mut stream) = framed.split();
+    let (outbound_tx, mut outbound_rx) = mpsc::channel::<String>(OUTBOUND_QUEUE_CAPACITY);
+    let mut writer = tokio::spawn(async move {
+        while let Some(line) = outbound_rx.recv().await {
+            sink.send(line).await.map_err(|error| match error {
+                LinesCodecError::Io(error) => IpcError::Io(error),
+                LinesCodecError::MaxLineLengthExceeded => {
+                    IpcError::Io(io::Error::other("IPC 写回帧超过最大长度限制"))
+                }
+            })?;
+        }
+        Ok::<(), IpcError>(())
+    });
+    let (cancel_tx, cancel_rx) = watch::channel(false);
+    let mut pumps = JoinSet::new();
+    let result = connection_loop(&mut stream, &outbound_tx, &service, &mut pumps, cancel_rx).await;
+    let _ = cancel_tx.send(true);
+    pumps.abort_all();
+    while pumps.join_next().await.is_some() {}
+    drop(outbound_tx);
+    let writer_result = match tokio::time::timeout(WRITER_SHUTDOWN_TIMEOUT, &mut writer).await {
+        Ok(Ok(writer_result)) => writer_result,
+        Ok(Err(error)) => Err(IpcError::Io(io::Error::other(error))),
+        Err(_) => {
+            writer.abort();
+            Err(IpcError::Io(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "IPC 写回任务关闭超时",
+            )))
+        }
+    };
+    match (result, writer_result) {
+        (Err(error), _) => Err(error),
+        (Ok(()), Err(error)) => Err(error),
+        (Ok(()), Ok(())) => Ok(()),
+    }
+}
 
+async fn connection_loop<S>(
+    stream: &mut futures_util::stream::SplitStream<Framed<S, LinesCodec>>,
+    outbound_tx: &mpsc::Sender<String>,
+    service: &Arc<CoreService>,
+    pumps: &mut JoinSet<()>,
+    cancel_rx: watch::Receiver<bool>,
+) -> Result<(), IpcError>
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
+    let mut state = ConnectionState::default();
     loop {
-        match framed.next().await {
+        match stream.next().await {
             None => break,
             Some(Ok(line)) => {
-                let response = match serde_json::from_str::<RpcRequest>(&line) {
-                    Ok(request) => service.handle(&mut state, request).await,
-                    Err(error) => RpcResponse::error(
-                        RequestId::Null,
-                        RpcError::new(
-                            JsonRpcErrorCode::PARSE_ERROR,
-                            format!("请求 JSON 无效：{error}"),
+                let (response, subscribe) = match serde_json::from_str::<RpcRequest>(&line) {
+                    Ok(request) => {
+                        let subscribe = subscribe_params(&request);
+                        (service.handle(&mut state, request).await, subscribe)
+                    }
+                    Err(error) => (
+                        RpcResponse::error(
+                            RequestId::Null,
+                            RpcError::new(
+                                JsonRpcErrorCode::PARSE_ERROR,
+                                format!("请求 JSON 无效：{error}"),
+                            ),
                         ),
+                        None,
                     ),
                 };
-                write_response(&mut framed, &response).await?;
+                let succeeded = response.error.is_none();
+                let serialized = serde_json::to_string(&response)?;
+                if outbound_tx.send(serialized).await.is_err() {
+                    break;
+                }
+                if succeeded && let Some(params) = subscribe {
+                    let service = Arc::clone(service);
+                    let tx = outbound_tx.clone();
+                    let cancel = cancel_rx.clone();
+                    pumps.spawn(async move {
+                        event_pump(service, params, tx, cancel).await;
+                    });
+                }
             }
             Some(Err(LinesCodecError::MaxLineLengthExceeded)) => {
                 let response = RpcResponse::error(
                     RequestId::Null,
                     RpcError::new(JsonRpcErrorCode::PARSE_ERROR, FRAME_TOO_LARGE_MESSAGE),
                 );
-                let _ = write_response(&mut framed, &response).await;
+                if let Ok(line) = serde_json::to_string(&response) {
+                    let _ = outbound_tx.send(line).await;
+                }
                 break;
             }
             Some(Err(LinesCodecError::Io(error))) => return Err(IpcError::Io(error)),
@@ -111,20 +185,95 @@ where
     Ok(())
 }
 
-async fn write_response<S>(
-    framed: &mut Framed<S, LinesCodec>,
-    response: &RpcResponse,
-) -> Result<(), IpcError>
-where
-    S: AsyncRead + AsyncWrite + Unpin,
-{
-    let line = serde_json::to_string(response)?;
-    framed.send(line).await.map_err(|error| match error {
-        LinesCodecError::Io(error) => IpcError::Io(error),
-        LinesCodecError::MaxLineLengthExceeded => {
-            IpcError::Io(io::Error::other(FRAME_TOO_LARGE_MESSAGE))
+fn subscribe_params(request: &RpcRequest) -> Option<EventSubscribeParams> {
+    if request.method != methods::EVENT_SUBSCRIBE {
+        return None;
+    }
+    request
+        .params
+        .clone()
+        .and_then(|params| serde_json::from_value(params).ok())
+}
+
+async fn event_pump(
+    service: Arc<CoreService>,
+    params: EventSubscribeParams,
+    tx: mpsc::Sender<String>,
+    mut cancel: watch::Receiver<bool>,
+) {
+    let mut cursor = params.after_seq;
+    let mut interval = tokio::time::interval(EVENT_POLL_INTERVAL);
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    loop {
+        if *cancel.borrow() {
+            return;
         }
-    })
+        loop {
+            let page = match service
+                .list_events_page(&params.session_id, cursor, EVENT_PUMP_PAGE_SIZE)
+                .await
+            {
+                Ok(page) => page,
+                Err(error) => {
+                    tracing::warn!(error = %error, "事件订阅读取失败，结束订阅");
+                    return;
+                }
+            };
+            if page.events.is_empty() {
+                break;
+            }
+            let full_page = page.events.len() >= EVENT_PUMP_PAGE_SIZE as usize;
+            for event in page.events {
+                cursor = event.seq;
+                let Some(line) = event_notification_line(event) else {
+                    return;
+                };
+                match tx.try_send(line) {
+                    Ok(()) => {}
+                    Err(mpsc::error::TrySendError::Full(_)) => {
+                        send_desync_notice(&tx, &params.session_id, cursor);
+                        return;
+                    }
+                    Err(mpsc::error::TrySendError::Closed(_)) => return,
+                }
+            }
+            if !full_page {
+                break;
+            }
+        }
+        tokio::select! {
+            _ = cancel.changed() => return,
+            _ = interval.tick() => {}
+        }
+    }
+}
+
+fn event_notification_line(event: oc_protocol::Event) -> Option<String> {
+    let params = serde_json::to_value(EventNotification { event }).ok()?;
+    let notification = RpcNotification {
+        jsonrpc: JSON_RPC_VERSION.to_owned(),
+        method: methods::EVENT_NOTIFICATION.to_owned(),
+        params: Some(params),
+    };
+    serde_json::to_string(&notification).ok()
+}
+
+fn send_desync_notice(tx: &mpsc::Sender<String>, session_id: &str, after_seq: u64) {
+    let Ok(params) = serde_json::to_value(EventDesyncNotice {
+        session_id: session_id.to_owned(),
+        after_seq,
+        requires_snapshot: true,
+    }) else {
+        return;
+    };
+    let notification = RpcNotification {
+        jsonrpc: JSON_RPC_VERSION.to_owned(),
+        method: methods::EVENT_DESYNC_NOTIFICATION.to_owned(),
+        params: Some(params),
+    };
+    if let Ok(line) = serde_json::to_string(&notification) {
+        let _ = tx.try_send(line);
+    }
 }
 
 fn spawn_connection<S>(stream: S, service: Arc<CoreService>)

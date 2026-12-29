@@ -10,12 +10,14 @@ mod event;
 mod session;
 mod session_summary;
 mod system;
+mod todo;
 mod tool;
 mod turn;
 
 pub use agent::{
-    AgentRunStep, MessageNode, MessageReasoningBlock, MessageReasoningKind, MessageRole,
-    ModeCapabilityPack, PluginDescriptor, ToolCallSpec,
+    AgentListResult, AgentProfileDescriptor, AgentRunStep, MessageNode, MessageReasoningBlock,
+    MessageReasoningKind, MessageRole, ModeCapabilityPack, ModeListResult, PluginDescriptor,
+    ToolCallSpec,
 };
 pub use config::{
     ConfigDefinitionDto, ConfigGetParams, ConfigHistoryEntryDto, ConfigHistoryParams,
@@ -23,7 +25,10 @@ pub use config::{
     ConfigUnsetParams, ConfigUnsetResult, ConfigValueDto, DEFAULT_CONFIG_ACTOR,
 };
 pub use cost::{ModelCostSummaryDto, RuntimeCostParams, RuntimeCostResult};
-pub use event::{Event, EventKind, ListEventsParams, ListEventsResult};
+pub use event::{
+    Event, EventDesyncNotice, EventKind, EventNotification, EventSubscribeParams,
+    EventSubscribeResult, ListEventsParams, ListEventsResult,
+};
 pub use session::{
     ControllerClaimParams, ControllerClaimResult, ControllerMutationResult,
     ControllerReleaseParams, ControllerTransferParams, CreateSessionParams, Session,
@@ -34,10 +39,12 @@ pub use system::{
     ClientInfo, HealthResult, InitializeParams, InitializeResult, Project, ProjectAddParams,
     ProjectListResult, RuntimeStatus,
 };
+pub use todo::{TodoItem, TodoListResult, TodoStatus};
 pub use tool::{
     ApprovalDecision, ApprovalRequest, ApprovalRisk, Compaction, ToolCall, ToolStatus, ToolTicket,
 };
 pub use turn::{
     ApprovalRespondParams, ApprovalRespondResult, SessionCompactParams, SessionCompactResult,
     TurnCancelParams, TurnCancelResult, TurnResultStatus, TurnStartParams, TurnStartResult,
+    TurnSubmitResult,
 };

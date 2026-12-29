@@ -46,6 +46,8 @@ pub async fn create_session(repositories: &Repositories, cwd: &Path) -> String {
         .create_session(CreateSessionParams {
             project_id: project.id,
             title: SESSION_TITLE.to_owned(),
+            mode: None,
+            agent_profile: None,
             cwd: None,
             worktree: None,
         })

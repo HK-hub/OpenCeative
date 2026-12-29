@@ -5,6 +5,7 @@ use oc_agent::AgentSettingsError;
 use crate::harness::execution::{
     MAX_PTY_CAPTURE_BYTES, MAX_TERMINAL_DIMENSION, MIN_PTY_CAPTURE_BYTES,
 };
+use crate::harness::policy::PermissionSettingsError;
 use crate::harness::recovery::RecoverySettingsError;
 use crate::harness::telemetry::OtelSettingsError;
 use crate::harness::terminal::MAX_TERMINAL_SHELL_PATH_CHARS;
@@ -103,4 +104,7 @@ pub enum HarnessSettingsError {
     /// OpenTelemetry 导出器初始化失败。
     #[error("OpenTelemetry 导出器初始化失败：{0}")]
     TelemetryInit(String),
+    /// 权限模式或规则配置无效。
+    #[error("权限配置无效：{0}")]
+    Permission(#[from] PermissionSettingsError),
 }

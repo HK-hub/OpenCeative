@@ -32,15 +32,18 @@ pub(crate) fn spawn_lead_delivery(runtime: TeamRuntime, lead_session_id: String)
 }
 
 async fn deliver_lead_messages(runtime: TeamRuntime, lead_session_id: String) {
-    let loop_impl = Arc::new(StateMachineAgentLoop::new(AgentLoopDeps {
-        repositories: runtime.repositories.clone(),
-        provider: Arc::clone(&runtime.provider),
-        tools: Arc::clone(&runtime.tools),
-        policy: Arc::clone(&runtime.policy),
-        approvals: Arc::clone(&runtime.approvals),
-        settings: Arc::clone(&runtime.settings),
-        hooks: Arc::clone(&runtime.hooks),
-    }));
+    let loop_impl = Arc::new(StateMachineAgentLoop::with_runtime(
+        AgentLoopDeps {
+            repositories: runtime.repositories.clone(),
+            provider: Arc::clone(&runtime.provider),
+            tools: Arc::clone(&runtime.tools),
+            policy: Arc::clone(&runtime.policy),
+            approvals: Arc::clone(&runtime.approvals),
+            settings: Arc::clone(&runtime.settings),
+            hooks: Arc::clone(&runtime.hooks),
+        },
+        Arc::clone(&runtime.loop_runtime),
+    ));
     loop {
         match deliver_next(&runtime, &lead_session_id, &loop_impl).await {
             DeliveryStep::Continue => {}

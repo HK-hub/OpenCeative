@@ -7,19 +7,19 @@ use crate::harness::approval::ApprovalGateway;
 use crate::harness::background::BackgroundTaskManager;
 use crate::harness::clock::Clock;
 use crate::harness::cron::CronScheduler;
+use crate::harness::driver::LoopRuntime;
 use crate::harness::driver::TurnRegistry;
 use crate::harness::execution::ExecutionEnvironmentResolver;
 use crate::harness::hooks::HookRegistry;
 use crate::harness::policy::PolicyEvaluator;
 use crate::harness::provider::ChatProvider;
 use crate::harness::settings::{LiveSettings, SettingsProvider};
+use crate::harness::skills::SkillCatalog;
 use crate::harness::team::TeamManager;
 use crate::harness::telemetry::OtelGuard;
 use crate::harness::tool_executor::ToolExecutor;
 use crate::harness::tools::ToolRegistry;
 use crate::harness::worktree::WorktreeManager;
-
-use super::runtime::RuntimeDefaults;
 
 /// 工具注册与运行时装配所需依赖。
 pub(super) struct ToolAssembly<'a> {
@@ -32,6 +32,8 @@ pub(super) struct ToolAssembly<'a> {
     pub(super) clock: &'a Arc<dyn Clock>,
     pub(super) worktree: &'a Arc<dyn WorktreeManager>,
     pub(super) hooks: &'a Arc<HookRegistry>,
+    pub(super) loop_runtime: &'a Arc<LoopRuntime>,
+    pub(super) skills: &'a Arc<dyn SkillCatalog>,
 }
 
 /// 工具执行器装配所需依赖。
@@ -41,7 +43,7 @@ pub(super) struct ExecutorAssembly<'a> {
     pub(super) policy: Arc<dyn PolicyEvaluator>,
     pub(super) approvals: Arc<dyn ApprovalGateway>,
     pub(super) settings: Arc<dyn SettingsProvider>,
-    pub(super) runtime: &'a RuntimeDefaults,
+    pub(super) runtime: &'a Arc<LoopRuntime>,
     pub(super) environment_resolver: Arc<ExecutionEnvironmentResolver>,
     pub(super) hooks: Arc<HookRegistry>,
 }
@@ -58,7 +60,7 @@ pub(super) struct HarnessAssembled {
     pub(super) turns: Arc<TurnRegistry>,
     pub(super) repositories: Repositories,
     pub(super) environment_resolver: Arc<ExecutionEnvironmentResolver>,
-    pub(super) runtime: RuntimeDefaults,
+    pub(super) loop_runtime: Arc<LoopRuntime>,
     pub(super) worktree: Arc<dyn WorktreeManager>,
     pub(super) background: Arc<dyn BackgroundTaskManager>,
     pub(super) hooks: Arc<HookRegistry>,

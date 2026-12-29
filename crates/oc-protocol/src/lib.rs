@@ -15,20 +15,22 @@ pub use jsonrpc::{
 };
 pub use schema::{ProtocolSchema, schema_bundle};
 pub use types::{
-    AgentRunStep, ApprovalDecision, ApprovalRequest, ApprovalRespondParams, ApprovalRespondResult,
-    ApprovalRisk, ClientInfo, Compaction, ConfigDefinitionDto, ConfigGetParams,
-    ConfigHistoryEntryDto, ConfigHistoryParams, ConfigHistoryResult, ConfigListParams,
-    ConfigListResult, ConfigResolvedDto, ConfigSetParams, ConfigUnsetParams, ConfigUnsetResult,
-    ConfigValueDto, ControllerClaimParams, ControllerClaimResult, ControllerMutationResult,
-    ControllerReleaseParams, ControllerTransferParams, CreateSessionParams, DEFAULT_CONFIG_ACTOR,
-    Event, EventKind, HealthResult, InitializeParams, InitializeResult, ListEventsParams,
-    ListEventsResult, MessageNode, MessageReasoningBlock, MessageReasoningKind, MessageRole,
-    ModeCapabilityPack, ModelCostSummaryDto, PluginDescriptor, Project, ProjectAddParams,
-    ProjectListResult, RuntimeCostParams, RuntimeCostResult, RuntimeStatus, Session,
-    SessionCompactParams, SessionCompactResult, SessionController, SessionCreateResult,
-    SessionIdParams, SessionListResult, SessionSummary, SessionSummaryResult, ToolCall,
-    ToolCallSpec, ToolStatus, ToolTicket, TurnCancelParams, TurnCancelResult, TurnResultStatus,
-    TurnStartParams, TurnStartResult, WorktreeRef,
+    AgentListResult, AgentProfileDescriptor, AgentRunStep, ApprovalDecision, ApprovalRequest,
+    ApprovalRespondParams, ApprovalRespondResult, ApprovalRisk, ClientInfo, Compaction,
+    ConfigDefinitionDto, ConfigGetParams, ConfigHistoryEntryDto, ConfigHistoryParams,
+    ConfigHistoryResult, ConfigListParams, ConfigListResult, ConfigResolvedDto, ConfigSetParams,
+    ConfigUnsetParams, ConfigUnsetResult, ConfigValueDto, ControllerClaimParams,
+    ControllerClaimResult, ControllerMutationResult, ControllerReleaseParams,
+    ControllerTransferParams, CreateSessionParams, DEFAULT_CONFIG_ACTOR, Event, EventDesyncNotice,
+    EventKind, EventNotification, EventSubscribeParams, EventSubscribeResult, HealthResult,
+    InitializeParams, InitializeResult, ListEventsParams, ListEventsResult, MessageNode,
+    MessageReasoningBlock, MessageReasoningKind, MessageRole, ModeCapabilityPack, ModeListResult,
+    ModelCostSummaryDto, PluginDescriptor, Project, ProjectAddParams, ProjectListResult,
+    RuntimeCostParams, RuntimeCostResult, RuntimeStatus, Session, SessionCompactParams,
+    SessionCompactResult, SessionController, SessionCreateResult, SessionIdParams,
+    SessionListResult, SessionSummary, SessionSummaryResult, TodoItem, TodoListResult, TodoStatus,
+    ToolCall, ToolCallSpec, ToolStatus, ToolTicket, TurnCancelParams, TurnCancelResult,
+    TurnResultStatus, TurnStartParams, TurnStartResult, TurnSubmitResult, WorktreeRef,
 };
 
 /// 在 `initialize` 握手阶段协商的协议版本标识。
@@ -43,6 +45,27 @@ pub const PROTOCOL_VERSION: &str = "0.1.0";
 /// 服务端与客户端共用同一上限：接收到超长帧时按协议错误处理，并在解码阶段
 /// 丢弃超限内容，避免恶意客户端用无换行长行耗尽内存。
 pub const MAX_IPC_FRAME_BYTES: usize = 4 * 1024 * 1024;
+
+/// 会话工作模式稳定标识与校验。
+pub mod modes {
+    /// 编码模式。
+    pub const CODE: &str = "code";
+    /// 办公/写作模式。
+    pub const WORK: &str = "work";
+    /// 设计模式。
+    pub const DESIGN: &str = "design";
+    /// 团队协作模式。
+    pub const TEAM: &str = "team";
+    /// 未显式指定模式时的默认值。
+    pub const DEFAULT: &str = CODE;
+    /// 全部内置模式（顺序稳定）。
+    pub const ALL: [&str; 4] = [CODE, WORK, DESIGN, TEAM];
+
+    /// 判断模式标识是否为内置有效值。
+    pub fn is_valid(mode: &str) -> bool {
+        ALL.contains(&mode)
+    }
+}
 
 /// Core 在握手时声明的能力标识，客户端与测试必须引用这些常量。
 pub mod capabilities {
@@ -190,8 +213,16 @@ pub mod methods {
     pub const SESSION_CONTROLLER_TRANSFER: &str = "session.controller.transfer";
     /// 读取游标之后的会话事件。
     pub const EVENT_LIST: &str = "event.list";
+    /// 建立带游标的实时事件订阅；后续事件通过 `event.notification` 推送。
+    pub const EVENT_SUBSCRIBE: &str = "event.subscribe";
+    /// 服务端推送的实时事件通知方法。
+    pub const EVENT_NOTIFICATION: &str = "event.notification";
+    /// 慢消费者失步时的重同步通知方法。
+    pub const EVENT_DESYNC_NOTIFICATION: &str = "event.desync";
     /// 启动一轮 Agent 执行并等待完成。
     pub const TURN_START: &str = "turn.start";
+    /// 异步提交一轮 Agent 执行并立即返回 turn 句柄。
+    pub const TURN_SUBMIT: &str = "turn.submit";
     /// 取消指定会话中正在执行的 turn。
     pub const TURN_CANCEL: &str = "turn.cancel";
     /// 响应待处理工具审批请求。
@@ -210,4 +241,10 @@ pub mod methods {
     pub const CONFIG_HISTORY: &str = "config.history";
     /// 查询持久化模型调用成本汇总。
     pub const RUNTIME_COST: &str = "runtime.cost";
+    /// 列出 Core 可用的工作模式能力包。
+    pub const MODE_LIST: &str = "mode.list";
+    /// 列出可选的 Agent Profile。
+    pub const AGENT_LIST: &str = "agent.list";
+    /// 读取会话当前待办清单。
+    pub const TODO_LIST: &str = "todo.list";
 }

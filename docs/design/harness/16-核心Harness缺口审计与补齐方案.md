@@ -1,6 +1,6 @@
 # 16 核心 Harness 缺口审计与补齐方案
 
-> 状态：待用户确认（2026-12-29）
+> 状态：已接受并实施 P0（2026-12-29，用户接受并要求一次完成全部批次；P1 见 §4）
 > 审计依据：`docs/research/20261229-harness-core-gap-audit.md`
 > 原则：先补齐运行时装配、作用域配置、上下文工程与事件流基础设施，再逐组件加深能力；每个工作包独立调研/ADR/验收。
 
@@ -94,3 +94,11 @@
 ## 6. 当前未提交事项说明
 
 `H6 性能/并发基准与 SLO`（criterion 微基准、并发/背压测试、Eval SLO 阈值）已完成并通过门禁，但尚未获得验收提交；本审计未修改任何生产代码。后续实施 P0 前需决定：先验收提交该 H6 改动，或回退/暂存后再开始 P0。
+
+## 7. 实施记录（2026-12-29）
+
+- **WP-1 已完成**：新增 `harness::driver::LoopRuntime` 与 `LoopRuntimeDeps`；`Harness`/`StateMachineAgentLoop::from_harness`/`AgentBuildContext`/Background/Cron/Team/Subagent 注入 turn 共享同一运行时；`DriverRuntime` 重复默认装配已删除；`FileSkillCatalog` 由组合根注入。
+- **WP-2 已完成**：`Session.mode`/`agent_profile` 协议与 baseline 列、`ModeRegistry`（code/work/design/team）、`AgentRegistry` 画像、`ConfigScopeResolver`（project→mode→profile→session）、工具过滤/越权拒绝、`mode.list`/`agent.list` RPC、`session.create` 校验、`session.compact` 作用域化。
+- **WP-3 已完成**：`ProjectInstructionsLoader`（override 优先级、预算截断、路径标注、元数据缓存失效）、`EnvironmentContextProvider`（平台/shell/日期/Git 分支与限时脏状态）、`TodoFragment`、上下文预算、Compaction 提示词 v2 与 cassette 重录；每模型步重建保证压缩后恢复。
+- **WP-4 部分完成**：新增 `turn.submit`、`event.subscribe`、`event.desync`、IPC 读写分离与有界 outbound 队列、`LocalClient` 多路复用与通知广播；单连接 submit→event→approval→completed 与 submit→cancel 测试通过。`turn.start` 保留同步便捷路径；模型/工具 token 级 delta 事件列入 P1。
+- **WP-5 部分完成**：`session_todos` 表 + `SessionTodoRepository` + `todo.updated` 事件 + `todo.list` RPC + `todo_write` 状态化与上下文注入；Skill frontmatter 扩展字段映射与披露；`permission.mode`/`permission.rules`（配置总数 136）与动态 `PermissionPolicyEvaluator`；子代理审批通过 `SessionApprovalProxy` 冒泡父会话。命令 Hook 配置、审批记忆/规则写入、Skill 工具强制约束列入 P1。

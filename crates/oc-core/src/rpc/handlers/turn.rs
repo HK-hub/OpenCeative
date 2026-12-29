@@ -2,14 +2,14 @@
 
 use oc_protocol::{
     ApprovalDecision, ApprovalRespondParams, ApprovalRespondResult, JsonRpcErrorCode, RequestId,
-    RpcResponse, TurnCancelParams, TurnCancelResult, TurnStartParams,
+    RpcResponse, TurnCancelParams, TurnCancelResult, TurnStartParams, TurnSubmitResult,
 };
 use serde_json::Value;
 
 use crate::constants::error_message;
 use crate::domain::models::ApprovalResolution;
 use crate::harness::HarnessError;
-use crate::harness::driver::StateMachineAgentLoop;
+use crate::harness::driver::{StateMachineAgentLoop, TurnIdentifiers};
 
 use super::super::constants::{APPROVAL_DECISION_ALLOW, APPROVAL_DECISION_DENY};
 use super::super::response::{
@@ -53,6 +53,60 @@ impl CoreService {
             Ok(result) => rpc_success(id, &result),
             Err(error) => harness_error_response(id, error),
         }
+    }
+
+    pub(in crate::rpc) async fn handle_turn_submit(
+        &self,
+        id: RequestId,
+        params: Option<Value>,
+    ) -> RpcResponse {
+        let params: TurnStartParams = match parse_params(id.clone(), params) {
+            Ok(params) => params,
+            Err(response) => return *response,
+        };
+        if let Err(response) = self
+            .require_controller(
+                id.clone(),
+                &params.session_id,
+                &params.client_id,
+                params.lease_epoch,
+            )
+            .await
+        {
+            return *response;
+        }
+        let (cancel_rx, guard) = match self.harness.turns.try_start(&params.session_id) {
+            Ok(started) => started,
+            Err(HarnessError::ActiveTurnExists) => {
+                return rpc_error(id, JsonRpcErrorCode::CONFLICT, error_message::TURN_CONFLICT);
+            }
+            Err(error) => return harness_error_response(id, error),
+        };
+        let identifiers = TurnIdentifiers {
+            run_id: self.harness.ids.new_id(),
+            turn_id: self.harness.ids.new_id(),
+        };
+        let result = TurnSubmitResult {
+            run_id: identifiers.run_id.clone(),
+            turn_id: identifiers.turn_id.clone(),
+        };
+        let harness = self.harness.clone();
+        let session_id = params.session_id;
+        drop(tokio::spawn(async move {
+            let driver = StateMachineAgentLoop::from_harness(&harness);
+            if let Err(error) = driver
+                .run_turn_with_ids(&session_id, params.prompt, cancel_rx, identifiers)
+                .await
+            {
+                tracing::debug!(
+                    session_id = %session_id,
+                    error = %error,
+                    "异步 turn 以错误结束"
+                );
+            }
+            drop(guard);
+        }));
+        rpc_success(id, &result)
     }
 
     pub(in crate::rpc) async fn handle_turn_cancel(

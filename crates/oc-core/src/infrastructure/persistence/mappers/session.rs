@@ -23,6 +23,8 @@ pub(crate) fn session_to_domain(
     Session {
         id: model.id,
         project_id: model.project_id,
+        mode: model.mode,
+        agent_profile: model.agent_profile,
         title: model.title,
         cwd: model.cwd,
         worktree,

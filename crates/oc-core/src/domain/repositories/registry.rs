@@ -6,8 +6,8 @@ use crate::domain::repositories::{
     ApprovalRepository, BackgroundTaskRepository, CompactionRepository, ConfigRepository,
     ControllerLeaseRepository, CronRepository, EventRepository, MessageRepository,
     ModelCallRepository, OutboxRepository, ProjectRepository, Projection, RunSnapshotRepository,
-    SessionRepository, SessionSummaryRepository, SpillRepository, TaskRepository, TeamRepository,
-    TeamRequestRepository, UnitOfWorkFactory, WorktreeRepository,
+    SessionRepository, SessionSummaryRepository, SessionTodoRepository, SpillRepository,
+    TaskRepository, TeamRepository, TeamRequestRepository, UnitOfWorkFactory, WorktreeRepository,
 };
 use crate::harness::memory::{MemoryRetriever, MemoryStore};
 
@@ -38,6 +38,8 @@ pub struct Repositories {
     pub approvals: Arc<dyn ApprovalRepository>,
     /// 会话任务仓储（s12 任务板）。
     pub tasks: Arc<dyn TaskRepository>,
+    /// 会话待办清单仓储。
+    pub todos: Arc<dyn SessionTodoRepository>,
     /// 后台任务持久化仓储（s13 补全）。
     pub background_tasks: Arc<dyn BackgroundTaskRepository>,
     /// Worktree 注册表仓储（s18 任务级隔离）。

@@ -12,9 +12,9 @@ use oc_core::harness::tools::{
 };
 use oc_core::harness::{
     ApprovalGateway, AutoApprovalGateway, BuiltinToolDeps, ChatProvider, ChatResponse, Clock,
-    DefaultTeamManager, HarnessSettings, HookRegistry, InMemoryToolRegistry, ManualClock,
-    PolicyEvaluator, RulePolicyEvaluator, TeamManager, TeamRuntime, TeamSettings, ToolRegistry,
-    TurnRegistry, default_code_rules,
+    DefaultTeamManager, HarnessSettings, HookRegistry, InMemoryToolRegistry, LoopRuntime,
+    ManualClock, PolicyEvaluator, RulePolicyEvaluator, TeamManager, TeamRuntime, TeamSettings,
+    ToolRegistry, TurnRegistry, default_code_rules,
 };
 use oc_protocol::ApprovalDecision;
 
@@ -70,6 +70,7 @@ pub async fn case_with_routes(
     });
     let base_tools: Arc<dyn ToolRegistry> = Arc::new(registry.clone());
     let settings = Arc::new(settings);
+    let loop_runtime = Arc::new(LoopRuntime::for_repositories(&provider, &repositories));
     let runtime = TeamRuntime {
         repositories: repositories.clone(),
         provider,
@@ -80,6 +81,7 @@ pub async fn case_with_routes(
         settings: Arc::clone(&settings) as Arc<dyn oc_core::harness::SettingsProvider>,
         clock: clock_dyn,
         hooks: Arc::new(HookRegistry::empty()),
+        loop_runtime,
     };
     let manager: Arc<dyn TeamManager> = Arc::new(DefaultTeamManager::new(runtime));
     registry.register(Arc::new(SpawnTeammateTool::new(&manager)));

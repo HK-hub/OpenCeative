@@ -17,6 +17,15 @@ pub struct LoopRequest {
     pub cwd_override: Option<PathBuf>,
 }
 
+/// 由调用方预分配的 turn 标识，用于异步提交立即返回句柄。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TurnIdentifiers {
+    /// 本次 run 标识。
+    pub run_id: String,
+    /// 所属 turn 标识。
+    pub turn_id: String,
+}
+
 /// 崩溃恢复动作。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CrashRecoveryAction {

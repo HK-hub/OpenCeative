@@ -6,8 +6,10 @@
 
 mod assembler;
 mod budget;
+mod environment;
 mod fragments;
 mod index;
+mod instructions;
 mod ports;
 mod prompt_cache;
 mod tiktoken;
@@ -17,8 +19,18 @@ pub use assembler::DefaultContextAssembler;
 pub use budget::{
     ContextBudgetInput, ContextBudgetPlan, ContextBudgetPlanner, DefaultContextBudgetPlanner,
 };
-pub use fragments::{CompactionSummaryFragment, ConversationFragment, SystemPromptFragment};
+pub use environment::{
+    EnvironmentContext, EnvironmentContextProvider, SystemEnvironmentContextProvider,
+};
+pub use fragments::{
+    CompactionSummaryFragment, ConversationFragment, EnvironmentFragment,
+    ProjectInstructionsFragment, SystemPromptFragment, TodoFragment,
+};
 pub(crate) use index::compaction_start_index;
+pub use instructions::{
+    FileProjectInstructionsLoader, InstructionDocument, ProjectInstructions,
+    ProjectInstructionsLoader,
+};
 pub use ports::{ContextAssembler, ContextFragmentProvider, TokenEstimator};
 pub use prompt_cache::{
     DefaultPromptCacheStrategy, DisabledPromptCacheStrategy, PromptCacheRequest,

@@ -6,7 +6,7 @@ use crate::domain::repositories::Repositories;
 use crate::harness::agent::AgentRegistry;
 use crate::harness::approval::ApprovalGateway;
 use crate::harness::background::BackgroundTaskManager;
-use crate::harness::budget::{BudgetManager, InMemoryBudgetManager};
+use crate::harness::budget::BudgetManager;
 use crate::harness::clock::{Clock, IdGenerator};
 use crate::harness::compaction::{CompactionEngine, CompactionTrigger};
 use crate::harness::context::{
@@ -14,13 +14,16 @@ use crate::harness::context::{
 };
 use crate::harness::cron::CronScheduler;
 use crate::harness::driver::TurnRegistry;
+use crate::harness::driver::{LoopRuntime, LoopRuntimeDeps};
 use crate::harness::execution::ExecutionEnvironmentResolver;
 use crate::harness::hooks::HookRegistry;
+use crate::harness::mode::ModeRegistry;
 use crate::harness::policy::PolicyEvaluator;
 use crate::harness::provider::{ChatProvider, CostRecorder};
 use crate::harness::settings::{
     HarnessSettings, HarnessSettingsError, LiveSettings, SettingsProvider,
 };
+use crate::harness::skills::{FileSkillCatalog, SkillCatalog};
 use crate::harness::team::TeamManager;
 use crate::harness::telemetry::{OtelGuard, TelemetrySink, build_telemetry};
 use crate::harness::tool_executor::ToolExecutor;
@@ -31,7 +34,6 @@ use super::builders::{
     build_environment_resolver, build_executor, build_policy, build_turns, build_worktree_manager,
 };
 use super::parts::{ExecutorAssembly, HarnessAssembled, ToolAssembly};
-use super::runtime::RuntimeDefaults;
 use super::tools::assemble_tools;
 
 /// Core 持有的 Harness 运行时依赖集合。
@@ -81,6 +83,10 @@ pub struct Harness {
     pub budget: Arc<dyn BudgetManager>,
     /// Agent 定义注册表（ReAct 等）。
     pub agents: Arc<AgentRegistry>,
+    /// 工作模式能力包注册表。
+    pub modes: Arc<ModeRegistry>,
+    /// 所有 AgentLoop 共享的统一运行时。
+    pub loop_runtime: Arc<LoopRuntime>,
     /// 任务级 Git worktree 管理器端口。
     pub worktree: Arc<dyn WorktreeManager>,
     /// 后台任务管理端口。
@@ -103,13 +109,22 @@ impl Harness {
         let provider_settings: Arc<dyn SettingsProvider> = settings.clone();
         let repositories = repositories.clone();
         let telemetry_setup = build_telemetry_setup(&settings)?;
-        let runtime =
-            RuntimeDefaults::build(&provider, &repositories, Arc::clone(&telemetry_setup.sink));
+        let skills: Arc<dyn SkillCatalog> = Arc::new(FileSkillCatalog::user_default());
+        let modes = Arc::new(ModeRegistry::builtin());
+        let agents = Arc::new(AgentRegistry::builtin());
+        let loop_runtime = Arc::new(LoopRuntime::assemble(LoopRuntimeDeps {
+            provider: &provider,
+            repositories: &repositories,
+            telemetry: Arc::clone(&telemetry_setup.sink),
+            skills: Arc::clone(&skills),
+            modes: Arc::clone(&modes),
+            agents,
+        }));
         let environment_resolver = build_environment_resolver(&repositories);
-        let policy = build_policy();
-        let turns = build_turns(&repositories, &runtime.clock);
-        let worktree = build_worktree_manager(&repositories, &runtime.clock);
-        let hooks = Arc::new(HookRegistry::builtin(Arc::clone(&runtime.telemetry)));
+        let policy = build_policy(Arc::clone(&provider_settings));
+        let turns = build_turns(&repositories, &loop_runtime.clock);
+        let worktree = build_worktree_manager(&repositories, &loop_runtime.clock);
+        let hooks = Arc::new(HookRegistry::builtin(Arc::clone(&loop_runtime.telemetry)));
         let assembled = assemble_tools(ToolAssembly {
             repositories: &repositories,
             provider: &provider,
@@ -117,9 +132,11 @@ impl Harness {
             policy: &policy,
             approvals: &approvals,
             turns: &turns,
-            clock: &runtime.clock,
+            clock: &loop_runtime.clock,
             worktree: &worktree,
             hooks: &hooks,
+            loop_runtime: &loop_runtime,
+            skills: &skills,
         });
         let executor = build_executor(ExecutorAssembly {
             repositories: &repositories,
@@ -127,7 +144,7 @@ impl Harness {
             policy: Arc::clone(&policy),
             approvals,
             settings: Arc::clone(&provider_settings),
-            runtime: &runtime,
+            runtime: &loop_runtime,
             environment_resolver: Arc::clone(&environment_resolver),
             hooks: Arc::clone(&hooks),
         });
@@ -143,7 +160,7 @@ impl Harness {
             turns,
             repositories,
             environment_resolver,
-            runtime,
+            loop_runtime,
             worktree,
             hooks,
             telemetry_guard: telemetry_setup.guard,
@@ -151,9 +168,7 @@ impl Harness {
     }
 
     fn from_assembled(parts: HarnessAssembled) -> Self {
-        let runtime = parts.runtime;
-        let budget: Arc<dyn BudgetManager> = Arc::new(InMemoryBudgetManager::default());
-        let agents = Arc::new(AgentRegistry::builtin());
+        let runtime = parts.loop_runtime;
         Self {
             provider: parts.provider,
             tools: parts.tools,
@@ -161,22 +176,24 @@ impl Harness {
             team: parts.team,
             policy: parts.policy,
             executor: parts.executor,
-            context: runtime.context,
-            estimator: runtime.estimator,
-            budget_planner: runtime.budget_planner,
-            prompt_cache: runtime.prompt_cache,
-            compaction: runtime.compaction,
-            compaction_trigger: runtime.compaction_trigger,
+            context: Arc::clone(&runtime.context),
+            estimator: Arc::clone(&runtime.estimator),
+            budget_planner: Arc::clone(&runtime.budget_planner),
+            prompt_cache: Arc::clone(&runtime.prompt_cache),
+            compaction: Arc::clone(&runtime.compaction),
+            compaction_trigger: Arc::clone(&runtime.compaction_trigger),
             settings: parts.settings,
             turns: parts.turns,
-            telemetry: runtime.telemetry,
-            clock: runtime.clock,
-            ids: runtime.ids,
+            telemetry: Arc::clone(&runtime.telemetry),
+            clock: Arc::clone(&runtime.clock),
+            ids: Arc::clone(&runtime.ids),
             repositories: parts.repositories,
             environment_resolver: parts.environment_resolver,
-            cost_recorder: runtime.cost_recorder,
-            budget,
-            agents,
+            cost_recorder: Arc::clone(&runtime.cost_recorder),
+            budget: Arc::clone(&runtime.budget),
+            agents: Arc::clone(&runtime.agents),
+            modes: Arc::clone(&runtime.modes),
+            loop_runtime: runtime,
             worktree: parts.worktree,
             background: parts.background,
             hooks: parts.hooks,

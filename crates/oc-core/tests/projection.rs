@@ -259,6 +259,8 @@ async fn rebuild_all_reports_sessions_and_events() {
         .create_session(oc_protocol::CreateSessionParams {
             project_id: project,
             title: "second".to_owned(),
+            mode: None,
+            agent_profile: None,
             cwd: None,
             worktree: None,
         })

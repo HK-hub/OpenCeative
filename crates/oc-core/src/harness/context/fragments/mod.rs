@@ -2,8 +2,14 @@
 
 mod compaction_summary;
 mod conversation;
+mod environment;
+mod project_instructions;
 mod system_prompt;
+mod todo;
 
 pub use compaction_summary::CompactionSummaryFragment;
 pub use conversation::ConversationFragment;
+pub use environment::EnvironmentFragment;
+pub use project_instructions::ProjectInstructionsFragment;
 pub use system_prompt::SystemPromptFragment;
+pub use todo::TodoFragment;

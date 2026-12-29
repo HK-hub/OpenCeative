@@ -5,6 +5,7 @@ use std::sync::Arc;
 use crate::domain::repositories::Repositories;
 use crate::harness::approval::ApprovalGateway;
 use crate::harness::clock::Clock;
+use crate::harness::driver::LoopRuntime;
 use crate::harness::driver::TurnRegistry;
 use crate::harness::hooks::HookRegistry;
 use crate::harness::policy::PolicyEvaluator;
@@ -35,6 +36,8 @@ pub struct TeamRuntime {
     pub clock: Arc<dyn Clock>,
     /// 共享 Hook 注册表（teammate 与 lead 注入 turn 共用）。
     pub hooks: Arc<HookRegistry>,
+    /// 统一 Loop 运行时（teammate 与 lead 注入 turn 共用端口）。
+    pub loop_runtime: Arc<LoopRuntime>,
 }
 
 impl TeamRuntime {

@@ -50,14 +50,17 @@ impl ReActCore {
             Arc::clone(&self.context.tools),
             self.definition.allowed_tools.clone(),
         ));
-        Arc::new(StateMachineAgentLoop::new(AgentLoopDeps {
-            repositories: self.context.repositories.clone(),
-            provider: Arc::clone(&self.context.provider),
-            tools,
-            policy: Arc::clone(&self.context.policy),
-            approvals: Arc::clone(&self.context.approvals),
-            settings: self.effective_settings(),
-            hooks: Arc::clone(&self.context.hooks),
-        }))
+        Arc::new(StateMachineAgentLoop::with_runtime(
+            AgentLoopDeps {
+                repositories: self.context.repositories.clone(),
+                provider: Arc::clone(&self.context.provider),
+                tools,
+                policy: Arc::clone(&self.context.policy),
+                approvals: Arc::clone(&self.context.approvals),
+                settings: self.effective_settings(),
+                hooks: Arc::clone(&self.context.hooks),
+            },
+            Arc::clone(&self.context.runtime),
+        ))
     }
 }

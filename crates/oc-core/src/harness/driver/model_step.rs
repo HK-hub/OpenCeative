@@ -266,6 +266,15 @@ impl StateMachineAgentLoop {
         run: &mut AgentRun,
         response: ChatResponse,
     ) -> Result<(), HarnessError> {
+        if let Some(allowed) = &state.allowed_tools {
+            for call in &response.tool_calls {
+                if !allowed.contains(&call.name) {
+                    return Err(HarnessError::ToolNotAllowed {
+                        tool: call.name.clone(),
+                    });
+                }
+            }
+        }
         let reasoning = to_message_reasoning(&response.reasoning);
         let content = response.content.unwrap_or_default();
         let tool_calls = response.tool_calls;

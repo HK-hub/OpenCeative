@@ -7,7 +7,7 @@ use crate::harness::provider::{ChatMessage, ChatProvider, ChatRequest, ProviderE
 
 use super::types::{CompactionError, CompactionFuture};
 
-const COMPACTION_SYSTEM_PROMPT: &str = "你是会话上下文压缩器。请将较早的对话与工具结果压缩为准确、可继续工作的中文摘要，保留用户目标、已确认决策、修改过的文件、关键命令结果、未解决问题与下一步。不要编造未发生的事实。";
+const COMPACTION_SYSTEM_PROMPT: &str = "你是会话上下文压缩器。仅基于用户/助手对话与工具结果生成准确、可继续工作的中文摘要，不要抄写或重复项目指令、环境信息、技能索引。请按以下结构保留事实：1) 目标与约束；2) 已确认决策；3) 读取或修改过的关键文件；4) 关键命令与结果；5) 未决问题；6) 下一步。不要编造未发生的事实。";
 const COMPACTION_INSTRUCTIONS_HEADER: &str = "\n\n额外压缩指引：\n";
 
 /// 摘要输入。

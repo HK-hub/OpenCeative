@@ -65,6 +65,8 @@ fn sessions_table() -> sea_orm::sea_query::TableCreateStatement {
     for column in [
         string_pk(entities::session::Column::Id),
         string_required(entities::session::Column::ProjectId),
+        string_required(entities::session::Column::Mode),
+        string_optional(entities::session::Column::AgentProfile),
         string_required(entities::session::Column::Title),
         string_required(entities::session::Column::Cwd),
         string_optional(entities::session::Column::ParentSessionId),

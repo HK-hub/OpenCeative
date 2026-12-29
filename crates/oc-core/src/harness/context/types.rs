@@ -5,6 +5,10 @@ use oc_protocol::{Compaction, MessageNode};
 use crate::harness::memory::MemorySnippet;
 use crate::harness::provider::{ChatMessage, ToolDefinition};
 use crate::harness::skills::SkillMetadata;
+use oc_protocol::TodoItem;
+
+use super::environment::EnvironmentContext;
+use super::instructions::ProjectInstructions;
 
 /// 一次上下文组装请求。
 pub struct ContextRequest<'a> {
@@ -20,6 +24,12 @@ pub struct ContextRequest<'a> {
     pub memory: &'a [MemorySnippet],
     /// 可用技能索引（渐进式披露第一层；正文需模型调用 `load_skill` 获取）。
     pub skills: &'a [SkillMetadata],
+    /// 项目指令（AGENTS.md 等）。
+    pub project_instructions: Option<&'a ProjectInstructions>,
+    /// 当前环境快照。
+    pub environment: Option<&'a EnvironmentContext>,
+    /// 当前会话待办清单。
+    pub todos: &'a [TodoItem],
 }
 
 /// 组装后的模型上下文投影。

@@ -45,6 +45,7 @@ pub(crate) mod event_kind {
     pub(crate) const RECOVERY_ATTEMPTED: &str = "recovery_attempted";
     pub(crate) const SUBAGENT_STARTED: &str = "subagent_started";
     pub(crate) const SUBAGENT_COMPLETED: &str = "subagent_completed";
+    pub(crate) const TODO_UPDATED: &str = "todo_updated";
 }
 
 pub(crate) mod event_payload {
@@ -83,6 +84,9 @@ pub(crate) mod event_payload {
     pub(crate) const SUBAGENT_TYPE: &str = "subagent_type";
     pub(crate) const DESCRIPTION: &str = "description";
     pub(crate) const BACKGROUND: &str = "background";
+    pub(crate) const MODE: &str = "mode";
+    pub(crate) const AGENT_PROFILE: &str = "agent_profile";
+    pub(crate) const ITEMS: &str = "items";
 }
 
 pub(crate) mod message_role {
@@ -112,4 +116,6 @@ pub(crate) mod error_message {
     pub(crate) const PROVIDER_FAILED: &str = "模型 Provider 调用失败";
     pub(crate) const TURN_CONFLICT: &str = "会话已有运行中的 turn";
     pub(crate) const TURN_FAILED: &str = "turn 执行失败";
+    pub(crate) const UNSUPPORTED_MODE: &str = "不支持的工作模式";
+    pub(crate) const UNSUPPORTED_AGENT_PROFILE: &str = "不支持的 Agent Profile";
 }

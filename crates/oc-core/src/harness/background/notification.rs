@@ -7,7 +7,7 @@ use oc_protocol::MessageRole;
 use crate::domain::models::MessageDraft;
 use crate::domain::repositories::Repositories;
 use crate::harness::approval::ApprovalGateway;
-use crate::harness::driver::{AgentLoopDeps, StateMachineAgentLoop, TurnRegistry};
+use crate::harness::driver::{AgentLoopDeps, LoopRuntime, StateMachineAgentLoop, TurnRegistry};
 use crate::harness::error::HarnessError;
 use crate::harness::hooks::HookRegistry;
 use crate::harness::policy::PolicyEvaluator;
@@ -41,6 +41,8 @@ pub struct BackgroundRuntime {
     pub settings: Arc<dyn SettingsProvider>,
     /// 共享 Hook 注册表（注入 turn 与普通 turn 共用）。
     pub hooks: Arc<HookRegistry>,
+    /// 统一 Loop 运行时（普通与注入 turn 共用端口）。
+    pub loop_runtime: Arc<LoopRuntime>,
 }
 
 /// 默认完成回灌实现：写入会话消息并在空闲时唤醒 turn。
@@ -115,15 +117,18 @@ async fn deliver(runtime: &BackgroundRuntime, completion: &BackgroundCompletion)
             return;
         }
     };
-    let loop_impl = StateMachineAgentLoop::new(AgentLoopDeps {
-        repositories: runtime.repositories.clone(),
-        provider: Arc::clone(&runtime.provider),
-        tools: Arc::clone(&runtime.tools),
-        policy: Arc::clone(&runtime.policy),
-        approvals: Arc::clone(&runtime.approvals),
-        settings: Arc::clone(&runtime.settings),
-        hooks: Arc::clone(&runtime.hooks),
-    });
+    let loop_impl = StateMachineAgentLoop::with_runtime(
+        AgentLoopDeps {
+            repositories: runtime.repositories.clone(),
+            provider: Arc::clone(&runtime.provider),
+            tools: Arc::clone(&runtime.tools),
+            policy: Arc::clone(&runtime.policy),
+            approvals: Arc::clone(&runtime.approvals),
+            settings: Arc::clone(&runtime.settings),
+            hooks: Arc::clone(&runtime.hooks),
+        },
+        Arc::clone(&runtime.loop_runtime),
+    );
     if let Err(error) = loop_impl.run_injected_turn(&session_id, cancel_rx).await {
         tracing::warn!(error = %error, session_id = %session_id, "后台任务通知唤醒会话失败");
     }

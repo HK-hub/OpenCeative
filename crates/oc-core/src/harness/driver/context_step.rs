@@ -4,10 +4,9 @@
 //! 记忆/技能片段、压缩摘要、对话消息（含后台/定时/团队注入通知）与动态工具池；
 //! 同一份快照用于 token 估算、压缩策略、精确计数与最终 Provider 请求。
 
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use oc_protocol::{Compaction, MessageNode};
+use oc_protocol::{Compaction, MessageNode, TodoItem};
 use tokio::sync::watch;
 
 use crate::domain::models::ModelCallKind;
@@ -15,14 +14,13 @@ use crate::harness::budget::{BudgetExceeded, BudgetKind};
 use crate::harness::compaction::{
     CompactionError, CompactionOutcome, CompactionReason, CompactionRequest, CompactionSignal,
 };
-use crate::harness::context::{ContextBudgetInput, ContextProjection, ContextRequest};
-use crate::harness::error::HarnessError;
-use crate::harness::memory::{
-    DefaultMemoryRanker, ExponentialMemoryDecay, MemoryQuery, MemoryRanker, MemorySnippet,
-    query_terms, recall_scopes, to_snippets, within_token_budget,
+use crate::harness::context::{
+    ContextBudgetInput, ContextProjection, ContextRequest, EnvironmentContext, ProjectInstructions,
 };
+use crate::harness::error::HarnessError;
+use crate::harness::memory::MemorySnippet;
 use crate::harness::provider::{ProviderError, ToolDefinition};
-use crate::harness::skills::{SkillMetadata, within_token_budget as skills_budget};
+use crate::harness::skills::SkillMetadata;
 
 use super::loop_runner::LoopState;
 use super::state_machine::StateMachineAgentLoop;
@@ -33,9 +31,6 @@ const OVERFLOW_COMPACTION_METRIC: &str = "compaction.overflow";
 const COMPACTION_TRIGGER_ATTR: &str = "trigger";
 const TOKEN_COUNT_EXACT_METRIC: &str = "token.count.exact";
 const TOKEN_COUNT_FALLBACK_METRIC: &str = "token.count.fallback";
-const MEMORY_RECALL_METRIC: &str = "memory.recall.hits";
-const MEMORY_RECALL_FAILED_METRIC: &str = "memory.recall.failed";
-const SKILLS_ACTIVE_METRIC: &str = "skills.active";
 
 struct ModelContext {
     messages: Vec<MessageNode>,
@@ -43,6 +38,9 @@ struct ModelContext {
     tools: Vec<ToolDefinition>,
     memory: Vec<MemorySnippet>,
     skills: Vec<SkillMetadata>,
+    instructions: ProjectInstructions,
+    environment: EnvironmentContext,
+    todos: Vec<TodoItem>,
 }
 
 /// 单个模型步的 Turn Packet：系统提示词、上下文投影与动态工具池。
@@ -68,6 +66,9 @@ impl StateMachineAgentLoop {
             tools: &context.tools,
             memory: &context.memory,
             skills: &context.skills,
+            project_instructions: Some(&context.instructions),
+            environment: Some(&context.environment),
+            todos: &context.todos,
         });
         let estimated_tokens = self
             .exact_or_estimated_tokens(
@@ -173,15 +174,24 @@ impl StateMachineAgentLoop {
             .compactions
             .latest_compaction(&state.session.id)
             .await?;
-        let tools = self.tools.definitions();
+        let mut tools = self.tools.definitions();
+        if let Some(allowed) = &state.allowed_tools {
+            tools.retain(|definition| allowed.contains(&definition.name));
+        }
         let memory = self.recall_memory(state, &messages).await;
         let skills = self.recall_skills(state, &messages).await;
+        let instructions = self.recall_instructions(state).await;
+        let environment = self.snapshot_environment(state).await;
+        let todos = self.todos.list(&state.session.id).await?;
         Ok(ModelContext {
             messages,
             compaction,
             tools,
             memory,
             skills,
+            instructions,
+            environment,
+            todos,
         })
     }
 
@@ -197,103 +207,15 @@ impl StateMachineAgentLoop {
             tools: &context.tools,
             memory: &context.memory,
             skills: &context.skills,
+            project_instructions: Some(&context.instructions),
+            environment: Some(&context.environment),
+            todos: &context.todos,
         });
         ModelTurnPacket {
             projection,
             tools: context.tools.clone(),
             system_prompt: system_prompt.to_owned(),
         }
-    }
-
-    /// 按最后一条用户消息召回长期记忆；失败只降级为空，不影响 turn。
-    async fn recall_memory(
-        &self,
-        state: &LoopState<'_>,
-        messages: &[MessageNode],
-    ) -> Vec<MemorySnippet> {
-        let settings = state.settings.memory;
-        if !settings.enabled {
-            return Vec::new();
-        }
-        let Some(query) = messages
-            .iter()
-            .rev()
-            .find(|message| message.role == oc_protocol::MessageRole::User)
-            .map(|message| message.content.as_str())
-        else {
-            return Vec::new();
-        };
-        let terms = query_terms(query);
-        let now_ms = self.clock.now_ms();
-        let request = MemoryQuery {
-            scopes: recall_scopes(&state.session.cwd, &state.session.id),
-            terms: terms.clone(),
-            limit: settings.recall_top_k,
-            include_pinned: true,
-            now_ms,
-        };
-        let candidates = match self.memory_retriever.retrieve(request).await {
-            Ok(candidates) => candidates,
-            Err(error) => {
-                tracing::warn!(error = %error, "记忆召回失败，本轮跳过记忆注入");
-                self.telemetry.counter(MEMORY_RECALL_FAILED_METRIC, 1, &[]);
-                return Vec::new();
-            }
-        };
-        let ranker = DefaultMemoryRanker::new(ExponentialMemoryDecay::new(
-            state.settings.memory.decay_half_life_days,
-        ));
-        let ranked = ranker.rank(candidates, &terms, now_ms);
-        let hits: Vec<_> = ranked.into_iter().take(settings.recall_top_k).collect();
-        let snippets =
-            within_token_budget(to_snippets(&hits), settings.recall_max_tokens, |text| {
-                self.estimator.estimate_text(text)
-            });
-        if snippets.is_empty() {
-            return Vec::new();
-        }
-        let ids: Vec<String> = snippets.iter().map(|snippet| snippet.id.clone()).collect();
-        if let Err(error) = self.memory_store.record_recall(&ids, now_ms).await {
-            tracing::warn!(error = %error, "记忆召回计数写入失败");
-        }
-        self.telemetry
-            .counter(MEMORY_RECALL_METRIC, ids.len() as u64, &[]);
-        snippets
-    }
-
-    /// 列出用户级 + 项目级技能索引；正文留给模型按需 `load_skill`（渐进式披露）。
-    async fn recall_skills(
-        &self,
-        state: &LoopState<'_>,
-        _messages: &[MessageNode],
-    ) -> Vec<SkillMetadata> {
-        let settings = state.settings.skills;
-        if !settings.enabled {
-            return Vec::new();
-        }
-        let catalog = Arc::clone(&self.skills);
-        let project_dir = std::path::PathBuf::from(&state.session.cwd);
-        // 目录扫描是阻塞 IO，放到阻塞线程池执行，避免占用 Tokio 工作线程。
-        let listed = tokio::task::spawn_blocking(move || catalog.list(&project_dir)).await;
-        let skills = match listed {
-            Ok(Ok(skills)) => skills,
-            Ok(Err(error)) => {
-                tracing::warn!(error = %error, "技能目录扫描失败，本轮跳过技能索引");
-                return Vec::new();
-            }
-            Err(error) => {
-                tracing::warn!(error = %error, "技能目录扫描任务失败");
-                return Vec::new();
-            }
-        };
-        let bounded = skills_budget(skills, settings.max_tokens, |text| {
-            self.estimator.estimate_text(text)
-        });
-        if !bounded.is_empty() {
-            self.telemetry
-                .counter(SKILLS_ACTIVE_METRIC, bounded.len() as u64, &[]);
-        }
-        bounded
     }
 
     async fn compact_context(

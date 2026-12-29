@@ -11,8 +11,10 @@ mod error;
 mod loop_runner;
 mod model_step;
 mod ports;
+mod recall;
 mod recovery;
 mod recovery_step;
+mod runtime;
 mod state_machine;
 mod stop_hooks;
 mod support;
@@ -24,8 +26,10 @@ mod types;
 pub use assembly::AgentLoopDeps;
 pub use error::TurnError;
 pub use ports::{AgentLoop, TurnCoordinator};
+pub use runtime::{LoopRuntime, LoopRuntimeDeps};
 pub use state_machine::StateMachineAgentLoop;
 pub use turn_registry::{TurnGuard, TurnRegistry};
 pub use types::{
-    AgentLoopFuture, CrashRecoveryAction, LoopRequest, RecoveredRun, RecoveryReport, TurnMeta,
+    AgentLoopFuture, CrashRecoveryAction, LoopRequest, RecoveredRun, RecoveryReport,
+    TurnIdentifiers, TurnMeta,
 };

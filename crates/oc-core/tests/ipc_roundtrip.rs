@@ -94,6 +94,8 @@ async fn client_runs_session_lifecycle_over_local_ipc() {
             &CreateSessionParams {
                 project_id: project.id,
                 title: "ipc-session".to_owned(),
+                mode: None,
+                agent_profile: None,
                 cwd: None,
                 worktree: None,
             },

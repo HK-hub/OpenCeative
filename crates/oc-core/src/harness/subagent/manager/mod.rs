@@ -1,34 +1,35 @@
 //! 默认子代理管理器：校验请求、创建子会话、装配子循环、后台登记与完成投递。
 
+mod background;
+mod support;
+
 use std::sync::{Arc, Mutex, PoisonError};
 
-use oc_protocol::{EventKind, Session};
+use oc_protocol::EventKind;
 use serde_json::{Value, json};
-use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
+use tokio::sync::{Semaphore, watch};
 
 use crate::constants::event_payload;
+use crate::harness::approval::{ApprovalGateway, SessionApprovalProxy};
 use crate::harness::clock::{Clock, SystemClock};
 use crate::harness::driver::AgentLoop;
 use crate::harness::settings::SettingsProvider;
 
 use super::child::{
-    ChildRunOutcome, build_child_loop, child_settings_provider, effective_allowed_tools,
+    ChildLoopParts, build_child_loop, child_settings_provider, effective_allowed_tools,
     render_prompt, run_child,
 };
-use super::notification;
 use super::ports::{SubagentFuture, SubagentManager};
 use super::registry::SubagentRegistry;
 use super::runtime::SubagentRuntime;
-use super::state::{BackgroundEntry, BackgroundState, wait_for_terminal};
+use super::state::{BackgroundState, wait_for_terminal};
 use super::types::{
-    MAX_SUBAGENT_DESCRIPTION_CHARS, SubagentError, SubagentLaunch, SubagentOutcome,
-    SubagentProfile, SubagentProfileInfo, SubagentRequest, SubagentSnapshot, SubagentStatus,
+    SubagentError, SubagentLaunch, SubagentOutcome, SubagentProfile, SubagentProfileInfo,
+    SubagentRequest, SubagentSnapshot,
 };
+use support::{PreparedSpawn, check_depth, completed_snapshot, validate_request};
 
 const CHILD_TITLE_PREFIX: &str = "子代理：";
-const EMPTY_DESCRIPTION: &str = "description 不能为空";
-const EMPTY_PROMPT: &str = "prompt 不能为空";
-const EMPTY_TYPE: &str = "subagent_type 不能为空";
 
 /// 默认子代理管理器：内存后台登记 + 复用 `ReActAgent` 子循环。
 #[derive(Clone)]
@@ -38,14 +39,6 @@ pub struct DefaultSubagentManager {
     profiles: Arc<SubagentRegistry>,
     slots: Arc<Semaphore>,
     state: Arc<Mutex<BackgroundState>>,
-}
-
-struct PreparedSpawn {
-    parent: Session,
-    child: Session,
-    profile: SubagentProfile,
-    can_delegate: bool,
-    permit: OwnedSemaphorePermit,
 }
 
 impl DefaultSubagentManager {
@@ -131,7 +124,25 @@ impl DefaultSubagentManager {
             prepared.can_delegate,
             &self.runtime.tools.names(),
         );
-        build_child_loop(&self.runtime, &prepared.profile, prompt, allowed, settings)
+        let approvals = self.child_approvals(prepared);
+        build_child_loop(ChildLoopParts {
+            runtime: &self.runtime,
+            profile: &prepared.profile,
+            prompt,
+            allowed_tools: allowed,
+            settings,
+            approvals,
+        })
+    }
+
+    fn child_approvals(&self, prepared: &PreparedSpawn) -> Arc<dyn ApprovalGateway> {
+        Arc::new(SessionApprovalProxy::new(
+            Arc::clone(&self.runtime.approvals),
+            self.runtime.repositories.clone(),
+            prepared.parent.id.clone(),
+            prepared.child.id.clone(),
+            format!("子代理：{}", prepared.profile.name),
+        ))
     }
 
     async fn emit_event(
@@ -240,73 +251,6 @@ impl DefaultSubagentManager {
             model_calls: outcome.model_calls,
         })
     }
-
-    async fn start_background(
-        &self,
-        request: SubagentRequest,
-    ) -> Result<SubagentSnapshot, SubagentError> {
-        let prepared = self.prepare(&request).await?;
-        self.emit_started(&prepared, &request.description, true)
-            .await?;
-        let (cancel_tx, cancel_rx) = watch::channel(false);
-        let initial = SubagentSnapshot {
-            parent_session_id: prepared.parent.id.clone(),
-            session_id: prepared.child.id.clone(),
-            subagent_type: prepared.profile.name.clone(),
-            description: request.description.clone(),
-            status: SubagentStatus::Running,
-            started_at_ms: SystemClock.now_ms(),
-            finished_at_ms: None,
-            model_calls: 0,
-            final_response: None,
-            error: None,
-        };
-        self.lock_state().insert(
-            initial.session_id.clone(),
-            BackgroundEntry {
-                snapshot: initial.clone(),
-                cancel_tx,
-                kill_requested: false,
-            },
-        );
-        let worker = self.clone();
-        tokio::spawn(async move {
-            worker
-                .run_background_worker(prepared, request, cancel_rx)
-                .await;
-        });
-        Ok(initial)
-    }
-
-    async fn run_background_worker(
-        self,
-        prepared: PreparedSpawn,
-        request: SubagentRequest,
-        cancel: watch::Receiver<bool>,
-    ) {
-        let loop_impl = self.build_loop_for(&prepared);
-        let outcome = run_child(&loop_impl, &prepared.child.id, request.prompt, cancel).await;
-        drop(prepared.permit);
-        let status = status_of(&outcome);
-        let snapshot = {
-            let mut state = self.lock_state();
-            state.update_terminal(
-                &prepared.child.id,
-                status,
-                outcome.model_calls,
-                outcome.final_response,
-                outcome.error,
-                SystemClock.now_ms(),
-            )
-        };
-        let Some(snapshot) = snapshot else {
-            return;
-        };
-        if let Err(error) = self.emit_completed(&snapshot, true).await {
-            tracing::warn!(error = %error, "后台子代理完成事件写入失败");
-        }
-        notification::deliver(&self.runtime, &self.settings, &snapshot).await;
-    }
 }
 
 impl SubagentManager for DefaultSubagentManager {
@@ -352,70 +296,5 @@ impl SubagentManager for DefaultSubagentManager {
     fn kill(&self, parent_session_id: &str, session_id: &str) -> bool {
         self.lock_state()
             .request_kill(parent_session_id, session_id)
-    }
-}
-
-fn validate_request(request: &SubagentRequest) -> Result<(), SubagentError> {
-    if request.description.trim().is_empty() {
-        return Err(SubagentError::InvalidRequest(EMPTY_DESCRIPTION.to_owned()));
-    }
-    if request.description.chars().count() > MAX_SUBAGENT_DESCRIPTION_CHARS {
-        return Err(SubagentError::InvalidRequest(format!(
-            "description 不能超过 {MAX_SUBAGENT_DESCRIPTION_CHARS} 个字符"
-        )));
-    }
-    if request.prompt.trim().is_empty() {
-        return Err(SubagentError::InvalidRequest(EMPTY_PROMPT.to_owned()));
-    }
-    if request.subagent_type.trim().is_empty() {
-        return Err(SubagentError::InvalidRequest(EMPTY_TYPE.to_owned()));
-    }
-    Ok(())
-}
-
-fn check_depth(parent_depth: u32, max_depth: u32) -> Result<u32, SubagentError> {
-    let depth = parent_depth
-        .checked_add(1)
-        .ok_or(SubagentError::DepthExceeded {
-            attempted: u32::MAX,
-            max: max_depth,
-        })?;
-    if depth > max_depth {
-        return Err(SubagentError::DepthExceeded {
-            attempted: depth,
-            max: max_depth,
-        });
-    }
-    Ok(depth)
-}
-
-fn status_of(outcome: &ChildRunOutcome) -> SubagentStatus {
-    if outcome.cancelled {
-        SubagentStatus::Cancelled
-    } else if outcome.error.is_some() {
-        SubagentStatus::Failed
-    } else {
-        SubagentStatus::Succeeded
-    }
-}
-
-fn completed_snapshot(
-    prepared: &PreparedSpawn,
-    description: &str,
-    outcome: &ChildRunOutcome,
-    started_at_ms: u64,
-    finished_at_ms: u64,
-) -> SubagentSnapshot {
-    SubagentSnapshot {
-        parent_session_id: prepared.parent.id.clone(),
-        session_id: prepared.child.id.clone(),
-        subagent_type: prepared.profile.name.clone(),
-        description: description.to_owned(),
-        status: status_of(outcome),
-        started_at_ms,
-        finished_at_ms: Some(finished_at_ms),
-        model_calls: outcome.model_calls,
-        final_response: outcome.final_response.clone(),
-        error: outcome.error.clone(),
     }
 }

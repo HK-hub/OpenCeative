@@ -46,6 +46,8 @@ async fn create_project_session(repos: &Repositories, name: &str) -> (String, St
         .create_session(CreateSessionParams {
             project_id: project.id.clone(),
             title: format!("session-{name}"),
+            mode: None,
+            agent_profile: None,
             cwd: None,
             worktree: None,
         })

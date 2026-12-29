@@ -49,7 +49,9 @@ impl CoreService {
                 self.handle_controller_transfer(id, params).await
             }
             methods::EVENT_LIST => self.handle_event_list(id, params).await,
+            methods::EVENT_SUBSCRIBE => self.handle_event_subscribe(id, params).await,
             methods::TURN_START => self.handle_turn_start(id, params).await,
+            methods::TURN_SUBMIT => self.handle_turn_submit(id, params).await,
             methods::TURN_CANCEL => self.handle_turn_cancel(id, params).await,
             methods::APPROVAL_RESPOND => self.handle_approval_respond(id, params).await,
             methods::SESSION_COMPACT => self.handle_session_compact(id, params).await,
@@ -59,6 +61,9 @@ impl CoreService {
             methods::CONFIG_UNSET => self.handle_config_unset(id, params).await,
             methods::CONFIG_HISTORY => self.handle_config_history(id, params).await,
             methods::RUNTIME_COST => self.handle_cost(id, params).await,
+            methods::MODE_LIST => self.handle_mode_list(id).await,
+            methods::AGENT_LIST => self.handle_agent_list(id).await,
+            methods::TODO_LIST => self.handle_todo_list(id, params).await,
             _ => rpc_error(
                 id,
                 JsonRpcErrorCode::METHOD_NOT_FOUND,

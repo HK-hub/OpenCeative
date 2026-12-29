@@ -44,6 +44,10 @@ pub const KEY_HARNESS_PARALLEL_TOOL_CALLS: &str = "harness.parallel_tool_calls";
 pub const KEY_HARNESS_MAX_PARALLEL_TOOL_CALLS: &str = "harness.max_parallel_tool_calls";
 /// 配置键：Stop Hook 连续阻断续跑上限。
 pub const KEY_HARNESS_STOP_HOOK_BLOCK_CAP: &str = "harness.stop_hook_block_cap";
+/// 配置键：会话权限模式。
+pub const KEY_PERMISSION_MODE: &str = "permission.mode";
+/// 配置键：声明式权限规则列表（JSON 数组）。
+pub const KEY_PERMISSION_RULES: &str = "permission.rules";
 /// 配置键：是否启用 Skill 技能注入。
 pub const KEY_SKILLS_ENABLED: &str = "skills.enabled";
 /// 配置键：单次注入技能片段的 token 预算。

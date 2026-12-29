@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use crate::domain::repositories::Repositories;
 use crate::harness::approval::ApprovalGateway;
+use crate::harness::driver::LoopRuntime;
 use crate::harness::driver::TurnRegistry;
 use crate::harness::hooks::HookRegistry;
 use crate::harness::policy::PolicyEvaluator;
@@ -27,4 +28,6 @@ pub struct CronRuntime {
     pub turns: Arc<TurnRegistry>,
     /// 共享 Hook 注册表（定时触发的 turn 与普通 turn 共用）。
     pub hooks: Arc<HookRegistry>,
+    /// 统一 Loop 运行时（定时触发与普通 turn 共用端口）。
+    pub loop_runtime: Arc<LoopRuntime>,
 }

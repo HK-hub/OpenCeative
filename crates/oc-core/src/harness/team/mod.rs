@@ -5,7 +5,6 @@
 //! `<teammate-message>` 并运行 turn，忙碌时等待当前 turn 结束；teammate
 //! 通过 worker 空闲等待与 `send_message` 唤醒实现多轮协作。
 
-mod approval;
 mod delivery;
 mod error;
 mod manager;
@@ -19,6 +18,7 @@ mod requests;
 mod runtime;
 mod settings;
 mod shutdown;
+mod shutdown_support;
 mod state;
 mod task_scope;
 mod task_turn;

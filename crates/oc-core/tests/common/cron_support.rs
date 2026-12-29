@@ -6,8 +6,8 @@ use oc_core::Repositories;
 use oc_core::harness::{
     AutoApprovalGateway, ChatProvider, ChatResponse, Clock, CronCreateRequest, CronRuntime,
     CronSchedule, CronScheduler, CronSettings, DefaultCronScheduler, HarnessSettings, HookRegistry,
-    InMemoryToolRegistry, ManualClock, MockProvider, RulePolicyEvaluator, TurnRegistry,
-    default_code_rules,
+    InMemoryToolRegistry, LoopRuntime, ManualClock, MockProvider, RulePolicyEvaluator,
+    TurnRegistry, default_code_rules,
 };
 use oc_protocol::{ApprovalDecision, CreateSessionParams};
 
@@ -101,6 +101,8 @@ pub async fn extra_session(repositories: &Repositories) -> String {
         .create_session(CreateSessionParams {
             project_id: base.project_id,
             title: "extra-session".to_owned(),
+            mode: None,
+            agent_profile: None,
             cwd: Some(base.cwd),
             worktree: None,
         })
@@ -121,6 +123,7 @@ fn build_scheduler(
         repositories.events.clone(),
         Arc::clone(&clock_dyn),
     ));
+    let loop_runtime = Arc::new(LoopRuntime::for_repositories(&provider, repositories));
     let runtime = CronRuntime {
         repositories: repositories.clone(),
         provider,
@@ -129,6 +132,7 @@ fn build_scheduler(
         approvals: Arc::new(AutoApprovalGateway::new(ApprovalDecision::Allow)),
         turns: Arc::clone(&turns),
         hooks: Arc::new(HookRegistry::empty()),
+        loop_runtime,
     };
     let scheduler: Arc<dyn CronScheduler> = Arc::new(DefaultCronScheduler::new(
         runtime,

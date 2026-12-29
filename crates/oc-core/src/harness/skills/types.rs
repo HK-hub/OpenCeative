@@ -1,6 +1,7 @@
 //! Skill 元数据与文档：目录约定 `~/.opencreative/skills/<name>/SKILL.md`
 //! 与 `<project>/.opencreative/skills/<name>/SKILL.md`。
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -42,6 +43,14 @@ pub struct SkillMetadata {
     pub dir: PathBuf,
     /// `SKILL.md` 绝对路径。
     pub entry_file: PathBuf,
+    /// frontmatter `allowed-tools` 声明（空格分隔展开后的列表）。
+    pub allowed_tools: Vec<String>,
+    /// frontmatter 任意字符串元数据。
+    pub metadata: BTreeMap<String, String>,
+    /// frontmatter `license`。
+    pub license: Option<String>,
+    /// frontmatter `compatibility`。
+    pub compatibility: Option<String>,
 }
 
 impl SkillMetadata {

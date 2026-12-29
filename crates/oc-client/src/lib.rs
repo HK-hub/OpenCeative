@@ -1,37 +1,50 @@
 //! 通过 Windows 命名管道或 Unix domain socket 连接本地 Core 的薄客户端。
 //!
 //! 本 crate 只依赖 `oc-protocol`，不理解 SQLite、会话内部状态或 UI。
-//! 每个 `LocalClient` 维护顺序请求 ID，并以换行分隔 JSON 与 Core 交换
-//! JSON-RPC 2.0 消息。
+//! 客户端使用后台读写任务实现请求多路复用与服务端事件通知订阅：
+//! 响应按请求 id 关联，通知进入有界广播通道。
 
 #![forbid(unsafe_code)]
 
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
+
 use futures_util::{SinkExt, StreamExt};
 use oc_protocol::{
-    ClientInfo, HealthResult, InitializeParams, InitializeResult, MAX_IPC_FRAME_BYTES,
-    PROTOCOL_VERSION, RequestId, RpcError, RpcRequest, RpcResponse, capabilities, methods,
+    ClientInfo, EventSubscribeParams, EventSubscribeResult, HealthResult, InitializeParams,
+    InitializeResult, MAX_IPC_FRAME_BYTES, PROTOCOL_VERSION, RequestId, RpcError, RpcNotification,
+    RpcRequest, RpcResponse, capabilities, methods,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use tokio_util::codec::{Framed, LinesCodec, LinesCodecError};
-
-#[cfg(unix)]
-type PlatformStream = tokio::net::UnixStream;
-
-#[cfg(windows)]
-type PlatformStream = tokio::net::windows::named_pipe::NamedPipeClient;
-
-#[cfg(not(any(unix, windows)))]
-compile_error!("oc-client 仅支持 Windows 命名管道与 Unix domain socket");
+use serde_json::Value;
+use tokio::sync::{broadcast, mpsc, oneshot};
+use tokio::task::JoinHandle;
+use tokio_util::codec::{Framed, LinesCodec};
 
 const INITIAL_REQUEST_ID: i64 = 1;
+const OUTBOUND_QUEUE_CAPACITY: usize = 64;
+const NOTIFICATION_CHANNEL_CAPACITY: usize = 256;
 const CLIENT_CAPABILITIES: [&str; 2] =
     [capabilities::EVENTS_CURSOR, capabilities::CONTROLLER_LEASE];
 
-/// 连接本地 Core 的顺序 JSON-RPC 客户端。
+type PendingRequest = oneshot::Sender<Result<Value, RpcError>>;
+
+/// 连接本地 Core 的 JSON-RPC 客户端，支持并发请求与事件通知订阅。
 pub struct LocalClient {
-    framed: Framed<PlatformStream, LinesCodec>,
+    outbound: mpsc::Sender<String>,
+    pending: Arc<Mutex<HashMap<i64, PendingRequest>>>,
+    notifications: broadcast::Sender<RpcNotification>,
     next_id: i64,
+    writer: JoinHandle<()>,
+    reader: JoinHandle<()>,
+}
+
+impl Drop for LocalClient {
+    fn drop(&mut self) {
+        self.writer.abort();
+        self.reader.abort();
+    }
 }
 
 impl LocalClient {
@@ -44,9 +57,43 @@ impl LocalClient {
         #[cfg(windows)]
         let stream = tokio::net::windows::named_pipe::ClientOptions::new().open(endpoint)?;
 
+        let framed = Framed::new(stream, LinesCodec::new_with_max_length(MAX_IPC_FRAME_BYTES));
+        let (mut sink, mut stream) = framed.split();
+        let (outbound, mut outbound_rx) = mpsc::channel::<String>(OUTBOUND_QUEUE_CAPACITY);
+        let writer = tokio::spawn(async move {
+            while let Some(line) = outbound_rx.recv().await {
+                if sink.send(line).await.is_err() {
+                    break;
+                }
+            }
+        });
+        let pending: Arc<Mutex<HashMap<i64, PendingRequest>>> =
+            Arc::new(Mutex::new(HashMap::new()));
+        let notifications = broadcast::channel(NOTIFICATION_CHANNEL_CAPACITY).0;
+        let reader_pending = Arc::clone(&pending);
+        let reader_notifications = notifications.clone();
+        let reader = tokio::spawn(async move {
+            while let Some(frame) = stream.next().await {
+                let Ok(line) = frame else {
+                    break;
+                };
+                let Ok(value) = serde_json::from_str::<Value>(&line) else {
+                    continue;
+                };
+                dispatch_frame(value, &reader_pending, &reader_notifications);
+            }
+            reader_pending
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clear();
+        });
         Ok(Self {
-            framed: Framed::new(stream, LinesCodec::new_with_max_length(MAX_IPC_FRAME_BYTES)),
+            outbound,
+            pending,
+            notifications,
             next_id: INITIAL_REQUEST_ID,
+            writer,
+            reader,
         })
     }
 
@@ -78,46 +125,89 @@ impl LocalClient {
             .await
     }
 
-    /// 发送一次顺序请求并解析类型化结果。
-    ///
-    /// 服务器返回 JSON-RPC 错误时转换为 [`ClientError::Rpc`]；
-    /// 连接在收到匹配响应前关闭时返回 [`ClientError::ConnectionClosed`]。
+    /// 订阅指定会话的实时事件通知。
+    pub async fn subscribe_events(
+        &mut self,
+        session_id: &str,
+        after_seq: u64,
+    ) -> Result<broadcast::Receiver<RpcNotification>, ClientError> {
+        let receiver = self.notifications.subscribe();
+        let params = EventSubscribeParams {
+            session_id: session_id.to_owned(),
+            after_seq,
+        };
+        let _: EventSubscribeResult = self.call(methods::EVENT_SUBSCRIBE, &params).await?;
+        Ok(receiver)
+    }
+
+    /// 获取原始通知广播接收器（用于自定义通知类型）。
+    pub fn subscribe_notifications(&self) -> broadcast::Receiver<RpcNotification> {
+        self.notifications.subscribe()
+    }
+
+    /// 发送一次请求并等待按 id 关联的响应。
     pub async fn call<T: DeserializeOwned, P: Serialize>(
         &mut self,
         method: &str,
         params: &P,
     ) -> Result<T, ClientError> {
-        let request_id = RequestId::Integer(self.next_id);
+        let numeric_id = self.next_id;
         self.next_id = self.next_id.saturating_add(1);
-        let request = RpcRequest::from_params(request_id.clone(), method, params)?;
-
+        let request = RpcRequest::from_params(RequestId::Integer(numeric_id), method, params)?;
         let line = serde_json::to_string(&request)?;
-        self.framed.send(line).await.map_err(map_codec_error)?;
-
-        loop {
-            let Some(line) = self.framed.next().await else {
-                return Err(ClientError::ConnectionClosed);
-            };
-            let line = line.map_err(map_codec_error)?;
-            let response: RpcResponse = serde_json::from_str(&line)?;
-            if response.id != request_id {
-                continue;
-            }
-            if let Some(error) = response.error {
-                return Err(ClientError::Rpc(error));
-            }
-            let result = response
-                .result
-                .ok_or(ClientError::UnexpectedResponse("响应缺少 result"))?;
-            return Ok(serde_json::from_value(result)?);
+        let (sender, receiver) = oneshot::channel();
+        self.pending
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(numeric_id, sender);
+        if self.outbound.send(line).await.is_err() {
+            self.pending
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(&numeric_id);
+            return Err(ClientError::ConnectionClosed);
         }
+        let value = match receiver.await {
+            Ok(Ok(value)) => value,
+            Ok(Err(error)) => return Err(ClientError::Rpc(error)),
+            Err(_) => return Err(ClientError::ConnectionClosed),
+        };
+        serde_json::from_value(value).map_err(ClientError::Json)
     }
 }
 
-fn map_codec_error(error: LinesCodecError) -> ClientError {
-    match error {
-        LinesCodecError::Io(error) => ClientError::Io(error),
-        LinesCodecError::MaxLineLengthExceeded => ClientError::FrameTooLarge,
+fn dispatch_frame(
+    value: Value,
+    pending: &Arc<Mutex<HashMap<i64, PendingRequest>>>,
+    notifications: &broadcast::Sender<RpcNotification>,
+) {
+    if value.get("id").is_some() {
+        let Ok(response) = serde_json::from_value::<RpcResponse>(value) else {
+            return;
+        };
+        let RequestId::Integer(id) = response.id else {
+            return;
+        };
+        let sender = pending
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id);
+        if let Some(sender) = sender {
+            let outcome = match response.error {
+                Some(error) => Err(error),
+                None => response.result.ok_or_else(|| {
+                    RpcError::new(
+                        oc_protocol::JsonRpcErrorCode::INTERNAL_ERROR,
+                        "响应缺少 result",
+                    )
+                }),
+            };
+            let _ = sender.send(outcome);
+        }
+        return;
+    }
+    if let Ok(notification) = serde_json::from_value::<RpcNotification>(value) {
+        let _ = notifications.send(notification);
     }
 }
 

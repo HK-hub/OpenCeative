@@ -22,7 +22,7 @@ use crate::harness::telemetry::{SpanHandle, SpanSpec, SpanStatus};
 use super::loop_runner::LoopState;
 use super::state_machine::StateMachineAgentLoop;
 use super::support::phase_name;
-use super::types::TurnMeta;
+use super::types::{TurnIdentifiers, TurnMeta};
 
 const CANCEL_SIGNAL: &str = "cancelled";
 const TURN_SPAN: &str = "turn";
@@ -52,7 +52,7 @@ impl StateMachineAgentLoop {
         cwd_override: Option<PathBuf>,
         cancel: watch::Receiver<bool>,
     ) -> Result<TurnStartResult, HarnessError> {
-        self.run_turn_internal(session_id, Some(prompt), cwd_override, cancel)
+        self.run_turn_internal(session_id, Some(prompt), cwd_override, cancel, None)
             .await
     }
 
@@ -65,7 +65,20 @@ impl StateMachineAgentLoop {
         session_id: &str,
         cancel: watch::Receiver<bool>,
     ) -> Result<TurnStartResult, HarnessError> {
-        self.run_turn_internal(session_id, None, None, cancel).await
+        self.run_turn_internal(session_id, None, None, cancel, None)
+            .await
+    }
+
+    /// 使用调用方预分配的 run/turn 标识执行一轮对话（异步提交使用）。
+    pub async fn run_turn_with_ids(
+        &self,
+        session_id: &str,
+        prompt: String,
+        cancel: watch::Receiver<bool>,
+        identifiers: TurnIdentifiers,
+    ) -> Result<TurnStartResult, HarnessError> {
+        self.run_turn_internal(session_id, Some(prompt), None, cancel, Some(identifiers))
+            .await
     }
 
     async fn run_turn_internal(
@@ -74,17 +87,25 @@ impl StateMachineAgentLoop {
         prompt: Option<String>,
         cwd_override: Option<PathBuf>,
         cancel: watch::Receiver<bool>,
+        identifiers: Option<TurnIdentifiers>,
     ) -> Result<TurnStartResult, HarnessError> {
-        let settings = self.settings.snapshot();
-        settings.validate()?;
         let session = self
             .sessions
             .get_session(session_id)
             .await?
             .ok_or_else(|| StoreError::SessionNotFound(session_id.to_owned()))?;
+        let resolved = self
+            .scope_resolver
+            .resolve(&session, self.settings.snapshot())
+            .await?;
+        let settings = resolved.settings;
+        settings.validate()?;
+        let allowed_tools = resolved.allowed_tools;
         let effective_cwd = resolve_effective_cwd(&session.cwd, cwd_override)?;
-        let run_id = self.ids.new_id();
-        let turn_id = self.ids.new_id();
+        let TurnIdentifiers { run_id, turn_id } = identifiers.unwrap_or_else(|| TurnIdentifiers {
+            run_id: self.ids.new_id(),
+            turn_id: self.ids.new_id(),
+        });
         let config = AgentRunConfig::from_settings(&run_id, session_id, &turn_id, &settings.agent)?;
         let mut run = AgentRun::new(config);
         let meta = TurnMeta {
@@ -112,6 +133,7 @@ impl StateMachineAgentLoop {
                     cwd: effective_cwd.clone(),
                     settings,
                     recovery,
+                    allowed_tools,
                 };
                 self.run_loop(&mut state, &mut run, cancel).await
             }

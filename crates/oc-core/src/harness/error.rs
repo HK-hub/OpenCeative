@@ -85,6 +85,18 @@ pub enum HarnessError {
         /// 阻断原因（由 Hook 提供）。
         reason: String,
     },
+    /// 会话引用了未注册的工作模式。
+    #[error("不支持的工作模式：{0}")]
+    InvalidMode(String),
+    /// 会话引用了未注册的 Agent Profile。
+    #[error("不支持的 Agent Profile：{0}")]
+    InvalidAgentProfile(String),
+    /// 模型尝试调用当前模式/画像白名单外的工具。
+    #[error("工具 {tool} 不在当前模式或 Agent 白名单内")]
+    ToolNotAllowed {
+        /// 被拒绝的工具名。
+        tool: String,
+    },
     /// 内部不变量或映射失败。
     #[error("内部错误：{0}")]
     Internal(String),
@@ -137,6 +149,9 @@ impl HarnessError {
             Self::ActiveTurnExists => "active_turn_exists",
             Self::Cancelled => "cancelled",
             Self::HookBlocked { .. } => "hook_blocked",
+            Self::InvalidMode(_) => "invalid_mode",
+            Self::InvalidAgentProfile(_) => "invalid_agent_profile",
+            Self::ToolNotAllowed { .. } => "tool_not_allowed",
             Self::Internal(_) => "internal_error",
         }
     }

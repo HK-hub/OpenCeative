@@ -12,6 +12,7 @@ use crate::harness::skills::SkillCatalog;
 
 const SKILL_BODY_HEADER: &str = "技能指令（来自 SKILL.md）：\n";
 const SKILL_DIR_HINT: &str = "\n\n技能目录（需要附属脚本或资料时用 read_file/grep 读取）：";
+const SKILL_ALLOWED_TOOLS_HINT: &str = "\n\n推荐工具白名单（frontmatter allowed-tools）：";
 
 #[derive(Debug, Clone, Deserialize)]
 struct LoadSkillArgs {
@@ -70,11 +71,24 @@ impl Tool for LoadSkillTool {
                 .await
                 .map_err(|error| ToolError::Io(error.to_string()))?;
             match loaded {
-                Ok(document) => Ok(ToolOutput::success(format!(
-                    "{SKILL_BODY_HEADER}{}{SKILL_DIR_HINT}{}",
-                    document.body,
-                    document.metadata.dir.display()
-                ))),
+                Ok(document) => {
+                    let mut output = format!(
+                        "{SKILL_BODY_HEADER}{}{SKILL_DIR_HINT}{}",
+                        document.body,
+                        document.metadata.dir.display()
+                    );
+                    if !document.metadata.allowed_tools.is_empty() {
+                        output.push_str(SKILL_ALLOWED_TOOLS_HINT);
+                        output.push_str(&document.metadata.allowed_tools.join(" "));
+                    }
+                    if !document.metadata.metadata.is_empty() {
+                        output.push_str("\n\n技能元数据：");
+                        for (key, value) in &document.metadata.metadata {
+                            output.push_str(&format!("\n- {key}: {value}"));
+                        }
+                    }
+                    Ok(ToolOutput::success(output))
+                }
                 Err(error) => Ok(ToolOutput::error(format!("加载技能失败：{error}"))),
             }
         })

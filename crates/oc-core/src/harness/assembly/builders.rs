@@ -7,9 +7,8 @@ use crate::domain::repositories::Repositories;
 use crate::harness::clock::Clock;
 use crate::harness::driver::TurnRegistry;
 use crate::harness::execution::{ExecutionEnvironmentRegistry, ExecutionEnvironmentResolver};
-use crate::harness::policy::{
-    PolicyEvaluator, PolicyPipeline, RulePolicyEvaluator, default_code_rules,
-};
+use crate::harness::policy::{PermissionPolicyEvaluator, PolicyEvaluator, PolicyPipeline};
+use crate::harness::settings::SettingsProvider;
 use crate::harness::terminal::SystemShellResolver;
 use crate::harness::tool_executor::{
     DefaultToolExecutor, DefaultToolResultPolicy, ToolExecutor, ToolExecutorDeps,
@@ -20,10 +19,10 @@ use crate::harness::worktree::{DefaultWorktreeManager, GitCliWorktree, WorktreeM
 use super::parts::ExecutorAssembly;
 
 /// 构造默认策略评估管道：规则评估器作为第一层。
-pub(super) fn build_policy() -> Arc<dyn PolicyEvaluator> {
-    Arc::new(PolicyPipeline::builtin(Arc::new(RulePolicyEvaluator::new(
-        default_code_rules(),
-    ))))
+pub(super) fn build_policy(settings: Arc<dyn SettingsProvider>) -> Arc<dyn PolicyEvaluator> {
+    Arc::new(PolicyPipeline::builtin(Arc::new(
+        PermissionPolicyEvaluator::new(settings),
+    )))
 }
 
 /// 构造带恢复能力的每会话单 turn 协调器。

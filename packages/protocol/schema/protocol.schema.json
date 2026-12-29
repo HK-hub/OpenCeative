@@ -1,5 +1,64 @@
 {
   "$defs": {
+    "AgentListResult": {
+      "description": "`agent.list` 返回的可用 Agent Profile 集合。",
+      "properties": {
+        "agents": {
+          "description": "按稳定标识排序的画像列表。",
+          "items": {
+            "$ref": "#/$defs/AgentProfileDescriptor"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "agents"
+      ],
+      "type": "object"
+    },
+    "AgentProfileDescriptor": {
+      "description": "可供会话选择的 Agent Profile 描述。",
+      "properties": {
+        "allowed_tools": {
+          "description": "工具白名单；`None` 表示不限制。",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "description": {
+          "description": "用途说明。",
+          "type": "string"
+        },
+        "has_system_prompt": {
+          "description": "是否携带独立系统提示词覆盖。",
+          "type": "boolean"
+        },
+        "id": {
+          "description": "稳定画像标识。",
+          "type": "string"
+        },
+        "kind": {
+          "description": "Agent 种类（当前为 `react`）。",
+          "type": "string"
+        },
+        "name": {
+          "description": "展示名称。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "name",
+        "description",
+        "has_system_prompt"
+      ],
+      "type": "object"
+    },
     "AgentRunStep": {
       "description": "纯 `AgentRun` 状态机输出的决策步骤。",
       "oneOf": [
@@ -775,8 +834,22 @@
     "CreateSessionParams": {
       "description": "在已注册项目中创建会话的参数。",
       "properties": {
+        "agent_profile": {
+          "description": "可选 Agent Profile 标识；省略时使用模式默认画像。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "cwd": {
           "description": "未提供 worktree 时可选覆盖的工作目录。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mode": {
+          "description": "工作模式；省略时使用 `code`。",
           "type": [
             "string",
             "null"
@@ -841,6 +914,31 @@
         "kind",
         "payload",
         "created_at_ms"
+      ],
+      "type": "object"
+    },
+    "EventDesyncNotice": {
+      "description": "慢消费者或游标失效时发送的重同步通知载荷。",
+      "properties": {
+        "after_seq": {
+          "description": "订阅中断前最后推进到的序号。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "requires_snapshot": {
+          "description": "恒为 `true`，提示客户端重新拉取快照或游标。",
+          "type": "boolean"
+        },
+        "session_id": {
+          "description": "发生失步的会话。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "after_seq",
+        "requires_snapshot"
       ],
       "type": "object"
     },
@@ -931,8 +1029,66 @@
           "const": "subagent_completed",
           "description": "子代理会话已结束（成功、失败或取消）。",
           "type": "string"
+        },
+        {
+          "const": "todo_updated",
+          "description": "会话待办清单已整体更新。",
+          "type": "string"
         }
       ]
+    },
+    "EventNotification": {
+      "description": "实时事件通知载荷。",
+      "properties": {
+        "event": {
+          "$ref": "#/$defs/Event",
+          "description": "按序号推进的会话事件。"
+        }
+      },
+      "required": [
+        "event"
+      ],
+      "type": "object"
+    },
+    "EventSubscribeParams": {
+      "description": "`event.subscribe` 请求参数。",
+      "properties": {
+        "after_seq": {
+          "default": 0,
+          "description": "从该游标之后开始推送；`0` 表示从头开始。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "session_id": {
+          "description": "订阅的事件流所属会话。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id"
+      ],
+      "type": "object"
+    },
+    "EventSubscribeResult": {
+      "description": "`event.subscribe` 成功响应；后续事件通过 JSON-RPC 通知推送。",
+      "properties": {
+        "after_seq": {
+          "description": "当前游标；与请求的 `after_seq` 一致。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "subscribed": {
+          "description": "是否已建立订阅。",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "subscribed",
+        "after_seq"
+      ],
+      "type": "object"
     },
     "HealthResult": {
       "description": "`runtime.health` 返回的健康快照。",
@@ -1269,6 +1425,22 @@
         "version",
         "description",
         "tool_names"
+      ],
+      "type": "object"
+    },
+    "ModeListResult": {
+      "description": "`mode.list` 返回的可用模式集合。",
+      "properties": {
+        "modes": {
+          "description": "按稳定顺序排列的模式能力包。",
+          "items": {
+            "$ref": "#/$defs/ModeCapabilityPack"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "modes"
       ],
       "type": "object"
     },
@@ -1663,6 +1835,13 @@
     "Session": {
       "description": "持久化的会话状态。",
       "properties": {
+        "agent_profile": {
+          "description": "可选的 Agent Profile 标识；`None` 表示使用模式默认画像。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "controller": {
           "anyOf": [
             {
@@ -1692,6 +1871,10 @@
         },
         "id": {
           "description": "稳定会话标识。",
+          "type": "string"
+        },
+        "mode": {
+          "description": "会话工作模式（`code` / `work` / `design` / `team`）。",
           "type": "string"
         },
         "parent_session_id": {
@@ -1730,6 +1913,7 @@
       "required": [
         "id",
         "project_id",
+        "mode",
         "title",
         "cwd",
         "delegation_depth",
@@ -2040,6 +2224,60 @@
       ],
       "type": "object"
     },
+    "TodoItem": {
+      "description": "一条待办事项。",
+      "properties": {
+        "content": {
+          "description": "待办内容。",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/TodoStatus",
+          "default": "pending",
+          "description": "当前状态。"
+        }
+      },
+      "required": [
+        "content"
+      ],
+      "type": "object"
+    },
+    "TodoListResult": {
+      "description": "`todo.list` 返回的当前会话待办清单。",
+      "properties": {
+        "items": {
+          "description": "按写入顺序排列的待办事项。",
+          "items": {
+            "$ref": "#/$defs/TodoItem"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "type": "object"
+    },
+    "TodoStatus": {
+      "description": "待办事项状态。",
+      "oneOf": [
+        {
+          "const": "pending",
+          "description": "尚未开始。",
+          "type": "string"
+        },
+        {
+          "const": "in_progress",
+          "description": "正在进行。",
+          "type": "string"
+        },
+        {
+          "const": "completed",
+          "description": "已完成。",
+          "type": "string"
+        }
+      ]
+    },
     "ToolCall": {
       "description": "已记录的模型工具调用请求。",
       "properties": {
@@ -2292,6 +2530,24 @@
       ],
       "type": "object"
     },
+    "TurnSubmitResult": {
+      "description": "`turn.submit` 成功返回的异步 turn 句柄。",
+      "properties": {
+        "run_id": {
+          "description": "本次 Agent run 标识。",
+          "type": "string"
+        },
+        "turn_id": {
+          "description": "所属 turn 标识。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "turn_id"
+      ],
+      "type": "object"
+    },
     "WorktreeRef": {
       "description": "创建会话时可选绑定的 Git worktree 信息。",
       "properties": {
@@ -2319,6 +2575,14 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "包含全部公开协议 DTO 的聚合 Schema 根。\n\n只生成一个聚合根可以保持 JSON Schema 输出确定，\n并让客户端从单一产物生成 TypeScript 类型。",
   "properties": {
+    "agent_list_result": {
+      "$ref": "#/$defs/AgentListResult",
+      "description": "`agent.list` 返回结果。"
+    },
+    "agent_profile_descriptor": {
+      "$ref": "#/$defs/AgentProfileDescriptor",
+      "description": "可选择的 Agent Profile 描述。"
+    },
     "agent_run_step": {
       "$ref": "#/$defs/AgentRunStep",
       "description": "纯 AgentRun 状态机输出的下一步动作。"
@@ -2415,6 +2679,22 @@
       "$ref": "#/$defs/Event",
       "description": "只追加的会话事件。"
     },
+    "event_desync_notice": {
+      "$ref": "#/$defs/EventDesyncNotice",
+      "description": "慢消费者重同步通知载荷。"
+    },
+    "event_notification": {
+      "$ref": "#/$defs/EventNotification",
+      "description": "实时事件通知载荷。"
+    },
+    "event_subscribe_params": {
+      "$ref": "#/$defs/EventSubscribeParams",
+      "description": "`event.subscribe` 请求参数。"
+    },
+    "event_subscribe_result": {
+      "$ref": "#/$defs/EventSubscribeResult",
+      "description": "`event.subscribe` 返回结果。"
+    },
     "health_result": {
       "$ref": "#/$defs/HealthResult",
       "description": "`runtime.health` 返回结果。"
@@ -2442,6 +2722,10 @@
     "mode_capability_pack": {
       "$ref": "#/$defs/ModeCapabilityPack",
       "description": "插件注册的模式能力包声明。"
+    },
+    "mode_list_result": {
+      "$ref": "#/$defs/ModeListResult",
+      "description": "`mode.list` 返回结果。"
     },
     "model_cost_summary": {
       "$ref": "#/$defs/ModelCostSummaryDto",
@@ -2515,6 +2799,18 @@
       "$ref": "#/$defs/SessionSummaryResult",
       "description": "`session.summary` 返回结果。"
     },
+    "todo_item": {
+      "$ref": "#/$defs/TodoItem",
+      "description": "一条会话待办事项。"
+    },
+    "todo_list_result": {
+      "$ref": "#/$defs/TodoListResult",
+      "description": "`todo.list` 返回结果。"
+    },
+    "todo_status": {
+      "$ref": "#/$defs/TodoStatus",
+      "description": "待办事项状态。"
+    },
     "tool_call": {
       "$ref": "#/$defs/ToolCall",
       "description": "已记录的工具调用。"
@@ -2538,6 +2834,10 @@
     "turn_start_result": {
       "$ref": "#/$defs/TurnStartResult",
       "description": "`turn.start` 返回结果。"
+    },
+    "turn_submit_result": {
+      "$ref": "#/$defs/TurnSubmitResult",
+      "description": "`turn.submit` 返回的异步句柄。"
     }
   },
   "required": [
@@ -2565,22 +2865,33 @@
     "event",
     "list_events_params",
     "list_events_result",
+    "event_subscribe_params",
+    "event_subscribe_result",
+    "event_notification",
+    "event_desync_notice",
     "tool_call",
     "approval_request",
     "compaction",
     "tool_ticket",
     "agent_run_step",
     "mode_capability_pack",
+    "mode_list_result",
+    "agent_profile_descriptor",
+    "agent_list_result",
     "plugin_descriptor",
     "message_node",
     "turn_start_params",
     "turn_start_result",
+    "turn_submit_result",
     "turn_cancel_params",
     "turn_cancel_result",
     "approval_respond_params",
     "approval_respond_result",
     "session_compact_params",
     "session_compact_result",
+    "todo_status",
+    "todo_item",
+    "todo_list_result",
     "config_list_params",
     "config_definition",
     "config_list_result",

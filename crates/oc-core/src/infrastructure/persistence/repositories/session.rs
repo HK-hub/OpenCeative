@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use oc_protocol::{CreateSessionParams, EventKind, Session, SessionController, WorktreeRef};
+use oc_protocol::{CreateSessionParams, EventKind, Session, SessionController, WorktreeRef, modes};
 use sea_orm::{
     ActiveModelTrait, ActiveValue, EntityTrait, PaginatorTrait, QueryOrder, TransactionTrait,
 };
@@ -112,7 +112,7 @@ impl SessionRepository for SqliteSessionRepository {
 
 async fn create_session_in_tx(
     tx: &sea_orm::DatabaseTransaction,
-    params: CreateSessionParams,
+    mut params: CreateSessionParams,
 ) -> Result<Session, StoreError> {
     let project = entities::project::Entity::find_by_id(&params.project_id)
         .one(tx)
@@ -124,6 +124,14 @@ async fn create_session_in_tx(
         || params.cwd.clone().unwrap_or_else(|| project.path.clone()),
         |worktree| worktree.path.clone(),
     );
+    let mode = params
+        .mode
+        .take()
+        .unwrap_or_else(|| modes::DEFAULT.to_owned());
+    if !modes::is_valid(&mode) {
+        return Err(StoreError::InvalidData(format!("不支持的工作模式：{mode}")));
+    }
+    params.mode = Some(mode.clone());
     insert_session_row(tx, &session_id, &params, &cwd, now).await?;
     if let Some(worktree) = &params.worktree {
         insert_worktree_row(tx, &session_id, worktree, now).await?;
@@ -131,11 +139,15 @@ async fn create_session_in_tx(
     let payload = json!({
         event_payload::TITLE: params.title.clone(),
         event_payload::CWD: cwd.clone(),
+        event_payload::MODE: mode.clone(),
+        event_payload::AGENT_PROFILE: params.agent_profile.clone(),
     });
     append_event_in_connection(tx, &session_id, EventKind::SessionCreated, payload, now).await?;
     Ok(Session {
         id: session_id,
         project_id: params.project_id,
+        mode,
+        agent_profile: params.agent_profile,
         title: params.title,
         cwd,
         worktree: params.worktree,
@@ -157,6 +169,13 @@ async fn insert_session_row(
     entities::session::ActiveModel {
         id: ActiveValue::Set(session_id.to_owned()),
         project_id: ActiveValue::Set(params.project_id.clone()),
+        mode: ActiveValue::Set(
+            params
+                .mode
+                .clone()
+                .unwrap_or_else(|| modes::DEFAULT.to_owned()),
+        ),
+        agent_profile: ActiveValue::Set(params.agent_profile.clone()),
         title: ActiveValue::Set(params.title.clone()),
         cwd: ActiveValue::Set(cwd.to_owned()),
         parent_session_id: ActiveValue::Set(None),
@@ -187,6 +206,8 @@ async fn create_subagent_in_tx(
     entities::session::ActiveModel {
         id: ActiveValue::Set(session_id.clone()),
         project_id: ActiveValue::Set(parent.project_id.clone()),
+        mode: ActiveValue::Set(parent.mode.clone()),
+        agent_profile: ActiveValue::Set(None),
         title: ActiveValue::Set(title.clone()),
         cwd: ActiveValue::Set(parent.cwd.clone()),
         parent_session_id: ActiveValue::Set(Some(parent_session_id.to_owned())),
@@ -203,6 +224,7 @@ async fn create_subagent_in_tx(
         event_payload::CWD: parent.cwd.clone(),
         event_payload::PARENT_SESSION_ID: parent_session_id,
         event_payload::DELEGATION_DEPTH: depth,
+        event_payload::MODE: parent.mode.clone(),
     });
     append_event_in_connection(tx, &session_id, EventKind::SessionCreated, payload, now).await?;
     let controller = parent
@@ -214,6 +236,8 @@ async fn create_subagent_in_tx(
     Ok(Session {
         id: session_id,
         project_id: parent.project_id,
+        mode: parent.mode,
+        agent_profile: None,
         title,
         cwd: parent.cwd,
         worktree: None,

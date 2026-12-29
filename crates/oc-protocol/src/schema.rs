@@ -4,18 +4,20 @@ use schemars::{JsonSchema, schema_for};
 use serde_json::Value;
 
 use crate::{
-    AgentRunStep, ApprovalRequest, ApprovalRespondParams, ApprovalRespondResult, Compaction,
-    ConfigDefinitionDto, ConfigGetParams, ConfigHistoryEntryDto, ConfigHistoryParams,
-    ConfigHistoryResult, ConfigListParams, ConfigListResult, ConfigResolvedDto, ConfigSetParams,
-    ConfigUnsetParams, ConfigUnsetResult, ConfigValueDto, ControllerClaimParams,
-    ControllerClaimResult, ControllerMutationResult, ControllerReleaseParams,
-    ControllerTransferParams, CreateSessionParams, Event, HealthResult, InitializeParams,
-    InitializeResult, ListEventsParams, ListEventsResult, MessageNode, ModeCapabilityPack,
-    ModelCostSummaryDto, PluginDescriptor, Project, ProjectAddParams, ProjectListResult,
-    RpcNotification, RpcRequest, RpcResponse, RuntimeCostParams, RuntimeCostResult, Session,
-    SessionCompactParams, SessionCompactResult, SessionCreateResult, SessionIdParams,
-    SessionListResult, SessionSummary, SessionSummaryResult, ToolCall, ToolTicket,
-    TurnCancelParams, TurnCancelResult, TurnStartParams, TurnStartResult,
+    AgentListResult, AgentProfileDescriptor, AgentRunStep, ApprovalRequest, ApprovalRespondParams,
+    ApprovalRespondResult, Compaction, ConfigDefinitionDto, ConfigGetParams, ConfigHistoryEntryDto,
+    ConfigHistoryParams, ConfigHistoryResult, ConfigListParams, ConfigListResult,
+    ConfigResolvedDto, ConfigSetParams, ConfigUnsetParams, ConfigUnsetResult, ConfigValueDto,
+    ControllerClaimParams, ControllerClaimResult, ControllerMutationResult,
+    ControllerReleaseParams, ControllerTransferParams, CreateSessionParams, Event,
+    EventDesyncNotice, EventNotification, EventSubscribeParams, EventSubscribeResult, HealthResult,
+    InitializeParams, InitializeResult, ListEventsParams, ListEventsResult, MessageNode,
+    ModeCapabilityPack, ModeListResult, ModelCostSummaryDto, PluginDescriptor, Project,
+    ProjectAddParams, ProjectListResult, RpcNotification, RpcRequest, RpcResponse,
+    RuntimeCostParams, RuntimeCostResult, Session, SessionCompactParams, SessionCompactResult,
+    SessionCreateResult, SessionIdParams, SessionListResult, SessionSummary, SessionSummaryResult,
+    TodoItem, TodoListResult, TodoStatus, ToolCall, ToolTicket, TurnCancelParams, TurnCancelResult,
+    TurnStartParams, TurnStartResult, TurnSubmitResult,
 };
 
 /// 包含全部公开协议 DTO 的聚合 Schema 根。
@@ -72,6 +74,14 @@ pub struct ProtocolSchema {
     pub list_events_params: ListEventsParams,
     /// `event.list` 返回结果。
     pub list_events_result: ListEventsResult,
+    /// `event.subscribe` 请求参数。
+    pub event_subscribe_params: EventSubscribeParams,
+    /// `event.subscribe` 返回结果。
+    pub event_subscribe_result: EventSubscribeResult,
+    /// 实时事件通知载荷。
+    pub event_notification: EventNotification,
+    /// 慢消费者重同步通知载荷。
+    pub event_desync_notice: EventDesyncNotice,
     /// 已记录的工具调用。
     pub tool_call: ToolCall,
     /// 待处理或已处理的审批请求。
@@ -84,6 +94,12 @@ pub struct ProtocolSchema {
     pub agent_run_step: AgentRunStep,
     /// 插件注册的模式能力包声明。
     pub mode_capability_pack: ModeCapabilityPack,
+    /// `mode.list` 返回结果。
+    pub mode_list_result: ModeListResult,
+    /// 可选择的 Agent Profile 描述。
+    pub agent_profile_descriptor: AgentProfileDescriptor,
+    /// `agent.list` 返回结果。
+    pub agent_list_result: AgentListResult,
     /// 插件身份与版本元数据。
     pub plugin_descriptor: PluginDescriptor,
     /// 会话消息节点。
@@ -92,6 +108,8 @@ pub struct ProtocolSchema {
     pub turn_start_params: TurnStartParams,
     /// `turn.start` 返回结果。
     pub turn_start_result: TurnStartResult,
+    /// `turn.submit` 返回的异步句柄。
+    pub turn_submit_result: TurnSubmitResult,
     /// `turn.cancel` 请求参数。
     pub turn_cancel_params: TurnCancelParams,
     /// `turn.cancel` 返回结果。
@@ -104,6 +122,12 @@ pub struct ProtocolSchema {
     pub session_compact_params: SessionCompactParams,
     /// `session.compact` 返回结果。
     pub session_compact_result: SessionCompactResult,
+    /// 待办事项状态。
+    pub todo_status: TodoStatus,
+    /// 一条会话待办事项。
+    pub todo_item: TodoItem,
+    /// `todo.list` 返回结果。
+    pub todo_list_result: TodoListResult,
     /// `config.list` 请求参数。
     pub config_list_params: ConfigListParams,
     /// 配置定义 DTO。

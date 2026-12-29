@@ -129,12 +129,30 @@ fn scan_root(root: &SkillRoot) -> Result<Vec<SkillMetadata>, SkillError> {
             continue;
         };
         let skill = loaded.skill();
+        let frontmatter = skill.frontmatter();
         skills.push(SkillMetadata {
-            name: skill.name().as_str().to_owned(),
-            description: skill.description().as_str().to_owned(),
+            name: frontmatter.name().as_str().to_owned(),
+            description: frontmatter.description().as_str().to_owned(),
             scope: root.scope,
             dir: dir.clone(),
             entry_file,
+            allowed_tools: frontmatter
+                .allowed_tools()
+                .map(|tools| tools.as_slice().to_vec())
+                .unwrap_or_default(),
+            metadata: frontmatter
+                .metadata()
+                .map(|metadata| {
+                    metadata
+                        .iter()
+                        .map(|(key, value)| (key.to_owned(), value.to_owned()))
+                        .collect()
+                })
+                .unwrap_or_default(),
+            license: frontmatter.license().map(str::to_owned),
+            compatibility: frontmatter
+                .compatibility()
+                .map(|compatibility| compatibility.as_str().to_owned()),
         });
     }
     Ok(skills)
