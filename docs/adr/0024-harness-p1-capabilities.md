@@ -16,7 +16,7 @@
 3. **Prompt/Memory**：新增 `prompt.list`/`prompt.preview`、`memory.list`/`memory.delete` RPC；只读/管理现有 `PromptRegistry`、`MemoryStore`，不引入第二事实源。
 4. **Subagent**：`SubagentRequest.fork_context` 复制父会话最近 200 条消息（保留角色/工具调用/工具结果）；`SubagentProfile` 增加 `model`、`max_model_calls`，通过派生设置提供者生效；保持审批冒泡父会话。
 5. **ErrorRecovery**：`recovery.fallback_models` 由单模型改为有序链（最多 8），`RecoveryState` 记录已尝试模型，过载时选择首个未尝试且不同于当前模型的 fallback。
-6. **Task/Background**：新增 `task_delete`（被其他任务依赖时拒绝）与 `task_list.status` 过滤；`BackgroundTaskManager::wait_terminal` + `background_wait` 批量等待工具（最多 16 个 id）。
+6. **Task/Background**：新增 `task_delete`（被其他任务依赖时拒绝）、`task_list.status` 过滤与 `task.list`/`task.delete` RPC；`BackgroundTaskManager::wait_terminal` + `background_wait` 批量等待工具（最多 16 个 id）。
 7. **不变式**：`PROTOCOL_VERSION=0.1.0`；配置种子 137；内置工具 49；无新增第三方依赖；所有新接口均有中文文档与测试。
 
 ## 后果

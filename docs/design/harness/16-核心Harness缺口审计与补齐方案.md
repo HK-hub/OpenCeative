@@ -105,5 +105,5 @@
 
 ## 8. P1 实施记录（2026-12-29）
 
-- **已落地**：`read_file` 行范围/行号；`grep` output_mode/multiline/type/head_limit；`edit_file` 多编辑 + 原子写；压缩结构化摘要、工具结果清理、`harness.compaction_model`、Pre/PostCompact Hook；`prompt.list`/`prompt.preview` 与 `memory.list`/`memory.delete` RPC；子代理 `fork_context` 与 Profile `model`/`max_model_calls`；错误恢复多模型 fallback 链；`task_delete` 与 `task_list.status`；后台 `wait_terminal` + `background_wait`（配置 137、工具 49）。
+- **已落地**：`read_file` 行范围/行号；`grep` output_mode/multiline/type/head_limit；`edit_file` 多编辑 + 原子写；压缩结构化摘要、工具结果清理、`harness.compaction_model`、Pre/PostCompact Hook；`prompt.list`/`prompt.preview` 与 `memory.list`/`memory.delete` RPC；子代理 `fork_context` 与 Profile `model`/`max_model_calls`；错误恢复多模型 fallback 链；`task_delete` 与 `task_list.status`（工具 + `task.list`/`task.delete` RPC）；后台 `wait_terminal` + `background_wait`（配置 137、工具 49）。
 - **仍未落地**：Provider 多模态/动态模型目录/provider-native search；Memory 语义/向量检索与自动提炼；Team worker 重启恢复/ReviewGate；Worktree merge/PR 与子代理 worktree 隔离；MCP OAuth/sampling/elicitation/Tasks/ACP；命令 Hook 配置化与审批永久规则。详见 `docs/research/20261229-harness-p1-upgrade.md`。

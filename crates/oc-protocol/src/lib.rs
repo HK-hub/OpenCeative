@@ -30,9 +30,10 @@ pub use types::{
     PromptListResult, PromptPreviewParams, PromptPreviewResult, PromptTemplateDescriptor,
     RuntimeCostParams, RuntimeCostResult, RuntimeStatus, Session, SessionCompactParams,
     SessionCompactResult, SessionController, SessionCreateResult, SessionIdParams,
-    SessionListResult, SessionSummary, SessionSummaryResult, TodoItem, TodoListResult, TodoStatus,
-    ToolCall, ToolCallSpec, ToolStatus, ToolTicket, TurnCancelParams, TurnCancelResult,
-    TurnResultStatus, TurnStartParams, TurnStartResult, TurnSubmitResult, WorktreeRef,
+    SessionListResult, SessionSummary, SessionSummaryResult, TaskDeleteParams, TaskDeleteResult,
+    TaskItemDto, TaskListParams, TaskListResult, TodoItem, TodoListResult, TodoStatus, ToolCall,
+    ToolCallSpec, ToolStatus, ToolTicket, TurnCancelParams, TurnCancelResult, TurnResultStatus,
+    TurnStartParams, TurnStartResult, TurnSubmitResult, WorktreeRef,
 };
 
 /// 在 `initialize` 握手阶段协商的协议版本标识。
@@ -261,4 +262,8 @@ pub mod methods {
     pub const MEMORY_LIST: &str = "memory.list";
     /// 按标识删除长期记忆。
     pub const MEMORY_DELETE: &str = "memory.delete";
+    /// 列出会话任务板（可过滤状态）。
+    pub const TASK_LIST: &str = "task.list";
+    /// 删除会话任务板任务（仍被依赖时拒绝）。
+    pub const TASK_DELETE: &str = "task.delete";
 }

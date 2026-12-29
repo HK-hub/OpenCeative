@@ -18,7 +18,8 @@ use crate::{
     PromptPreviewResult, PromptTemplateDescriptor, RpcNotification, RpcRequest, RpcResponse,
     RuntimeCostParams, RuntimeCostResult, Session, SessionCompactParams, SessionCompactResult,
     SessionCreateResult, SessionIdParams, SessionListResult, SessionSummary, SessionSummaryResult,
-    TodoItem, TodoListResult, TodoStatus, ToolCall, ToolTicket, TurnCancelParams, TurnCancelResult,
+    TaskDeleteParams, TaskDeleteResult, TaskItemDto, TaskListParams, TaskListResult, TodoItem,
+    TodoListResult, TodoStatus, ToolCall, ToolTicket, TurnCancelParams, TurnCancelResult,
     TurnStartParams, TurnStartResult, TurnSubmitResult,
 };
 
@@ -148,6 +149,16 @@ pub struct ProtocolSchema {
     pub memory_delete_params: MemoryDeleteParams,
     /// `memory.delete` 返回结果。
     pub memory_delete_result: MemoryDeleteResult,
+    /// 任务条目 DTO。
+    pub task_item: TaskItemDto,
+    /// `task.list` 请求参数。
+    pub task_list_params: TaskListParams,
+    /// `task.list` 返回结果。
+    pub task_list_result: TaskListResult,
+    /// `task.delete` 请求参数。
+    pub task_delete_params: TaskDeleteParams,
+    /// `task.delete` 返回结果。
+    pub task_delete_result: TaskDeleteResult,
     /// `config.list` 请求参数。
     pub config_list_params: ConfigListParams,
     /// 配置定义 DTO。

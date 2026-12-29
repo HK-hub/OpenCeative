@@ -11,6 +11,7 @@ mod event;
 mod session;
 mod session_summary;
 mod system;
+mod task;
 mod todo;
 mod tool;
 mod turn;
@@ -44,6 +45,7 @@ pub use system::{
     ClientInfo, HealthResult, InitializeParams, InitializeResult, Project, ProjectAddParams,
     ProjectListResult, RuntimeStatus,
 };
+pub use task::{TaskDeleteParams, TaskDeleteResult, TaskItemDto, TaskListParams, TaskListResult};
 pub use todo::{TodoItem, TodoListResult, TodoStatus};
 pub use tool::{
     ApprovalDecision, ApprovalRequest, ApprovalRisk, Compaction, ToolCall, ToolStatus, ToolTicket,

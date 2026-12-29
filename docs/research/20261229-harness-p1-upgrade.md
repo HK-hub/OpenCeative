@@ -26,7 +26,7 @@
 - **Prompt / Memory**：`prompt.list`/`prompt.preview` 与 `memory.list`/`memory.delete` RPC，复用现有 `PromptRegistry` 与 `MemoryStore`。
 - **子代理**：`fork_context` 复制父会话消息（上限 200 条）；Profile 支持 `model` 与 `max_model_calls` 配置。
 - **错误恢复**：`recovery.fallback_models` 多模型链，按顺序跳过当前/已尝试模型，不引入新依赖。
-- **任务/后台**：`task_delete` 依赖保护与 `task_list` 状态过滤；后台 `wait_terminal` 端口与批量等待工具。
+- **任务/后台**：`task_delete` 依赖保护与 `task_list` 状态过滤（工具 + `task.list`/`task.delete` RPC）；后台 `wait_terminal` 端口与批量等待工具。
 - 不新增依赖；所有新增协议 DTO 由 `oc-protocol` 生成 schema；测试集中放置于 `crates/oc-core/tests/`。
 
 ## 3. 未纳入本批的 P1/P2

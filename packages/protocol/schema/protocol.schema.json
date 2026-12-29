@@ -2454,6 +2454,150 @@
       ],
       "type": "object"
     },
+    "TaskDeleteParams": {
+      "description": "`task.delete` 请求参数。",
+      "properties": {
+        "id": {
+          "description": "任务标识。",
+          "type": "string"
+        },
+        "session_id": {
+          "description": "目标任务板会话。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "id"
+      ],
+      "type": "object"
+    },
+    "TaskDeleteResult": {
+      "description": "`task.delete` 返回结果。",
+      "properties": {
+        "deleted": {
+          "description": "是否实际删除。",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "deleted"
+      ],
+      "type": "object"
+    },
+    "TaskItemDto": {
+      "description": "任务条目 DTO。",
+      "properties": {
+        "blocked_by": {
+          "description": "依赖任务标识。",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "created_at_ms": {
+          "description": "创建时间，UTC Unix 毫秒。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "description": {
+          "description": "描述。",
+          "type": "string"
+        },
+        "id": {
+          "description": "任务标识。",
+          "type": "string"
+        },
+        "owner": {
+          "description": "负责人展示名称；未认领时为 `None`。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "revision": {
+          "description": "乐观并发版本。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "session_id": {
+          "description": "所属会话（任务板）。",
+          "type": "string"
+        },
+        "status": {
+          "description": "状态（pending/in_progress/completed）。",
+          "type": "string"
+        },
+        "subject": {
+          "description": "标题。",
+          "type": "string"
+        },
+        "updated_at_ms": {
+          "description": "更新时间，UTC Unix 毫秒。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "worktree": {
+          "description": "绑定 worktree 名称。",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "session_id",
+        "subject",
+        "description",
+        "status",
+        "blocked_by",
+        "revision",
+        "created_at_ms",
+        "updated_at_ms"
+      ],
+      "type": "object"
+    },
+    "TaskListParams": {
+      "description": "`task.list` 请求参数。",
+      "properties": {
+        "session_id": {
+          "description": "目标任务板会话。",
+          "type": "string"
+        },
+        "status": {
+          "default": null,
+          "description": "可选状态过滤。",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "session_id"
+      ],
+      "type": "object"
+    },
+    "TaskListResult": {
+      "description": "`task.list` 返回结果。",
+      "properties": {
+        "tasks": {
+          "description": "任务条目。",
+          "items": {
+            "$ref": "#/$defs/TaskItemDto"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "tasks"
+      ],
+      "type": "object"
+    },
     "TodoItem": {
       "description": "一条待办事项。",
       "properties": {
@@ -3065,6 +3209,26 @@
       "$ref": "#/$defs/SessionSummaryResult",
       "description": "`session.summary` 返回结果。"
     },
+    "task_delete_params": {
+      "$ref": "#/$defs/TaskDeleteParams",
+      "description": "`task.delete` 请求参数。"
+    },
+    "task_delete_result": {
+      "$ref": "#/$defs/TaskDeleteResult",
+      "description": "`task.delete` 返回结果。"
+    },
+    "task_item": {
+      "$ref": "#/$defs/TaskItemDto",
+      "description": "任务条目 DTO。"
+    },
+    "task_list_params": {
+      "$ref": "#/$defs/TaskListParams",
+      "description": "`task.list` 请求参数。"
+    },
+    "task_list_result": {
+      "$ref": "#/$defs/TaskListResult",
+      "description": "`task.list` 返回结果。"
+    },
     "todo_item": {
       "$ref": "#/$defs/TodoItem",
       "description": "一条会话待办事项。"
@@ -3167,6 +3331,11 @@
     "memory_list_result",
     "memory_delete_params",
     "memory_delete_result",
+    "task_item",
+    "task_list_params",
+    "task_list_result",
+    "task_delete_params",
+    "task_delete_result",
     "config_list_params",
     "config_definition",
     "config_list_result",

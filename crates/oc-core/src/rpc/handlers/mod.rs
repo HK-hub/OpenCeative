@@ -9,4 +9,5 @@ mod project;
 mod prompt;
 mod session;
 mod system;
+mod tasks;
 mod turn;

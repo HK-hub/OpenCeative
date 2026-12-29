@@ -68,6 +68,8 @@ impl CoreService {
             methods::PROMPT_PREVIEW => self.handle_prompt_preview(id, params).await,
             methods::MEMORY_LIST => self.handle_memory_list(id, params).await,
             methods::MEMORY_DELETE => self.handle_memory_delete(id, params).await,
+            methods::TASK_LIST => self.handle_task_list(id, params).await,
+            methods::TASK_DELETE => self.handle_task_delete(id, params).await,
             _ => rpc_error(
                 id,
                 JsonRpcErrorCode::METHOD_NOT_FOUND,
