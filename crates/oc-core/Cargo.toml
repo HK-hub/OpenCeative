@@ -59,6 +59,7 @@ nix = { workspace = true, features = ["signal", "process"] }
 [dev-dependencies]
 oc-client = { path = "../oc-client" }
 opentelemetry_sdk = { workspace = true, features = ["testing"] }
+proptest.workspace = true
 
 [lints]
 workspace = true

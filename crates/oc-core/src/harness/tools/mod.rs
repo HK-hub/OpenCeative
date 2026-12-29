@@ -23,7 +23,7 @@ mod move_file;
 mod read;
 mod registry;
 mod subagent;
-mod support;
+pub(crate) mod support;
 mod tasks;
 mod team;
 mod todo;

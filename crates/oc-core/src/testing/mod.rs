@@ -13,6 +13,7 @@ mod outbox;
 mod projection;
 mod prompt_cache;
 mod prompts;
+mod properties;
 mod provider_resilience;
 mod provider_transport;
 mod pty_queries;

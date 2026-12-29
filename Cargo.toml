@@ -5,6 +5,7 @@ members = [
     "crates/oc-agent",
     "crates/oc-plugin-api",
     "crates/oc-core",
+    "crates/oc-testkit",
     "crates/oc-client",
     "crates/oc-cli",
     "crates/oc-sandbox-native",
@@ -16,6 +17,7 @@ default-members = [
     "crates/oc-agent",
     "crates/oc-plugin-api",
     "crates/oc-core",
+    "crates/oc-testkit",
     "crates/oc-client",
     "crates/oc-cli",
     "crates/oc-sandbox-native",
@@ -78,6 +80,7 @@ opentelemetry-otlp = { version = "=0.33.1", default-features = false, features =
 regex = { version = "=1.13.2", default-features = false, features = ["std", "perf", "unicode"] }
 croner = { version = "=5.1.2", default-features = false, features = ["std", "jiff", "serde"] }
 jiff = "=1.1.1"
+proptest = "=1.12.0"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
