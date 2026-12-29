@@ -17,6 +17,7 @@ use crate::harness::provider::{
     ChatRequest, ChatResponse, ProviderError, ProviderToolCall, ReasoningBlock, ReasoningKind,
     ToolDefinition,
 };
+use crate::harness::telemetry::{ATTR_MODEL, ATTR_SESSION_ID};
 use crate::harness::telemetry::{SpanSpec, SpanStatus};
 use crate::harness::tool_executor::arguments_digest;
 
@@ -28,7 +29,6 @@ use super::support::{elapsed_ms, usage_update};
 use super::types::TurnMeta;
 
 const MODEL_CALL_SPAN: &str = "model.call";
-const TELEMETRY_MODEL_ATTR: &str = "model";
 const MODEL_LATENCY_METRIC: &str = "model.latency_ms";
 const TOKENS_INPUT_METRIC: &str = "tokens.input";
 const TOKENS_OUTPUT_METRIC: &str = "tokens.output";
@@ -138,7 +138,9 @@ impl StateMachineAgentLoop {
     ) -> Result<ChatResponse, HarnessError> {
         let model = request.model.clone();
         let span = self.telemetry.span(
-            SpanSpec::new(MODEL_CALL_SPAN).with_attribute(TELEMETRY_MODEL_ATTR, model.clone()),
+            SpanSpec::new(MODEL_CALL_SPAN)
+                .with_attribute(ATTR_MODEL, model.clone())
+                .with_attribute(ATTR_SESSION_ID, state.session.id.clone()),
         );
         let started = Instant::now();
         match self
@@ -193,7 +195,7 @@ impl StateMachineAgentLoop {
             }
         };
         let latency_ms = elapsed_ms(started);
-        let attrs = [(TELEMETRY_MODEL_ATTR, model)];
+        let attrs = [(ATTR_MODEL, model)];
         self.telemetry
             .histogram_ms(MODEL_LATENCY_METRIC, latency_ms as f64, &attrs);
         self.telemetry

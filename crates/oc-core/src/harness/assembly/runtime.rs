@@ -13,7 +13,7 @@ use crate::harness::context::{
     DefaultPromptCacheStrategy, PromptCacheStrategy, TiktokenTokenEstimator, TokenEstimator,
 };
 use crate::harness::provider::{ChatProvider, CostRecorder, build_persistent_cost_recorder};
-use crate::harness::telemetry::{InMemoryTelemetry, TelemetrySink};
+use crate::harness::telemetry::TelemetrySink;
 
 /// 未显式注入时的运行时默认端口集合。
 pub(super) struct RuntimeDefaults {
@@ -30,11 +30,14 @@ pub(super) struct RuntimeDefaults {
 }
 
 impl RuntimeDefaults {
-    /// 按仓储构造默认端口；开关类策略由 Driver 按每 turn 设置快照门控。
-    pub(super) fn build(provider: &Arc<dyn ChatProvider>, repositories: &Repositories) -> Self {
+    /// 按仓储与已装配的遥测接收器构造默认端口；开关类策略由 Driver 按每 turn 设置快照门控。
+    pub(super) fn build(
+        provider: &Arc<dyn ChatProvider>,
+        repositories: &Repositories,
+        telemetry: Arc<dyn TelemetrySink>,
+    ) -> Self {
         let clock: Arc<dyn Clock> = Arc::new(SystemClock);
         let ids: Arc<dyn IdGenerator> = Arc::new(UuidIdGenerator);
-        let telemetry: Arc<dyn TelemetrySink> = Arc::new(InMemoryTelemetry::new());
         let estimator: Arc<dyn TokenEstimator> = Arc::new(TiktokenTokenEstimator::new());
         let context: Arc<dyn ContextAssembler> =
             Arc::new(DefaultContextAssembler::builtin(Arc::clone(&estimator)));

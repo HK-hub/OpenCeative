@@ -4,6 +4,7 @@ use std::time::Instant;
 
 use crate::harness::error::HarnessError;
 use crate::harness::execution::CancelToken;
+use crate::harness::telemetry::ATTR_SESSION_ID;
 use crate::harness::telemetry::{SpanSpec, SpanStatus};
 
 use super::approve::ApprovalStage;
@@ -55,7 +56,8 @@ impl ToolExecutor for DefaultToolExecutor {
             let tool_name = request.call.name.clone();
             let span = self.deps.telemetry.span(
                 SpanSpec::new("tool.execute")
-                    .with_attribute(TELEMETRY_TOOL_ATTR, tool_name.clone()),
+                    .with_attribute(TELEMETRY_TOOL_ATTR, tool_name.clone())
+                    .with_attribute(ATTR_SESSION_ID, request.session_id.clone()),
             );
             let started = Instant::now();
             let result = self.execute_inner(&request, cancel).await;

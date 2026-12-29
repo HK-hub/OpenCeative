@@ -14,6 +14,7 @@ use crate::harness::policy::PolicyEvaluator;
 use crate::harness::provider::ChatProvider;
 use crate::harness::settings::{LiveSettings, SettingsProvider};
 use crate::harness::team::TeamManager;
+use crate::harness::telemetry::OtelGuard;
 use crate::harness::tool_executor::ToolExecutor;
 use crate::harness::tools::ToolRegistry;
 use crate::harness::worktree::WorktreeManager;
@@ -61,4 +62,5 @@ pub(super) struct HarnessAssembled {
     pub(super) worktree: Arc<dyn WorktreeManager>,
     pub(super) background: Arc<dyn BackgroundTaskManager>,
     pub(super) hooks: Arc<HookRegistry>,
+    pub(super) telemetry_guard: Option<OtelGuard>,
 }

@@ -20,4 +20,4 @@ pub(super) const SCHEMA_INVALID_PREFIX: &str = "工具参数不符合 schema："
 pub(super) const TOOL_FAILED_PREFIX: &str = "工具执行失败：";
 pub(super) const EXECUTION_ENVIRONMENT_PREFIX: &str = "执行环境不可用：";
 pub(super) const OBLIGATION_ENVIRONMENT_PREFIX: &str = "策略要求的最小执行环境不满足：";
-pub(super) const TELEMETRY_TOOL_ATTR: &str = "tool";
+pub(super) const TELEMETRY_TOOL_ATTR: &str = crate::harness::telemetry::ATTR_TOOL;

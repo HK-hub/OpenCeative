@@ -21,6 +21,7 @@ mod settings_live;
 mod subagent;
 mod tasks;
 mod team;
+mod telemetry_otel;
 mod terminal_shell;
 mod tool_scheduling;
 mod worktree;

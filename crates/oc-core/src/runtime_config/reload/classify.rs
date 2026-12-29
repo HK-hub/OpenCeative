@@ -106,6 +106,7 @@ pub(crate) fn classify_restart(
             != RegistrationToggles::from_settings(&startup.settings),
         subagent_concurrency: effective_settings.subagent.max_concurrent
             != startup.settings.subagent.max_concurrent,
+        telemetry: resolved.settings.telemetry != startup.settings.telemetry,
     };
     let baseline = ReloadBaseline {
         provider: provider_baseline,

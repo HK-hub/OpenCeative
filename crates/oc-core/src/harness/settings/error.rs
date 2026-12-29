@@ -6,6 +6,7 @@ use crate::harness::execution::{
     MAX_PTY_CAPTURE_BYTES, MAX_TERMINAL_DIMENSION, MIN_PTY_CAPTURE_BYTES,
 };
 use crate::harness::recovery::RecoverySettingsError;
+use crate::harness::telemetry::OtelSettingsError;
 use crate::harness::terminal::MAX_TERMINAL_SHELL_PATH_CHARS;
 use crate::harness::web::WebSearchSettingsError;
 
@@ -96,4 +97,10 @@ pub enum HarnessSettingsError {
     /// 错误恢复配置无效。
     #[error("错误恢复配置无效：{0}")]
     Recovery(#[from] RecoverySettingsError),
+    /// OpenTelemetry 遥测配置无效。
+    #[error("OpenTelemetry 遥测配置无效：{0}")]
+    Telemetry(#[from] OtelSettingsError),
+    /// OpenTelemetry 导出器初始化失败。
+    #[error("OpenTelemetry 导出器初始化失败：{0}")]
+    TelemetryInit(String),
 }

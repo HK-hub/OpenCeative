@@ -16,6 +16,7 @@ use crate::harness::budget::BudgetLimits;
 use crate::harness::error::HarnessError;
 use crate::harness::hooks::{HookContext, HookDecision, HookEvent, HookScope, StopOutcome};
 use crate::harness::recovery::RecoveryState;
+use crate::harness::telemetry::ATTR_SESSION_ID;
 use crate::harness::telemetry::{SpanHandle, SpanSpec, SpanStatus};
 
 use super::loop_runner::LoopState;
@@ -25,7 +26,6 @@ use super::types::TurnMeta;
 
 const CANCEL_SIGNAL: &str = "cancelled";
 const TURN_SPAN: &str = "turn";
-const TURN_SESSION_ATTR: &str = "session_id";
 const TURN_LATENCY_METRIC: &str = "turn.latency_ms";
 const TURN_STARTED_METRIC: &str = "turn.started";
 const TURN_CANCELLED_METRIC: &str = "turn.cancelled";
@@ -94,7 +94,7 @@ impl StateMachineAgentLoop {
         };
         let span = self
             .telemetry
-            .span(SpanSpec::new(TURN_SPAN).with_attribute(TURN_SESSION_ATTR, session_id));
+            .span(SpanSpec::new(TURN_SPAN).with_attribute(ATTR_SESSION_ID, session_id));
         let started = Instant::now();
         let limits = BudgetLimits::from_agent_settings(&settings.agent);
         self.budget.begin_run(&run_id, limits, self.clock.now_ms());

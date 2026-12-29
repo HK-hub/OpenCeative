@@ -301,6 +301,14 @@ impl CoreService {
         Arc::clone(&self.repositories.session_summary_projection)
     }
 
+    /// 刷出并关闭 OpenTelemetry 导出器；未启用 OTel 导出时为无操作。
+    pub fn shutdown_telemetry(&self) -> Result<(), crate::harness::OtelError> {
+        match &self.harness.telemetry_guard {
+            Some(guard) => guard.shutdown(),
+            None => Ok(()),
+        }
+    }
+
     /// 将给定 MCP 管理器发现的工具注册到统一工具注册表，并注册资源/提示词工具。
     ///
     /// `mcp.auto_refresh=true` 时启动目录变化同步任务，返回注册的 MCP 工具全名。

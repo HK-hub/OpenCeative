@@ -216,8 +216,10 @@ pub use team::{
     TeamShutdownRequest, TeamShutdownResponseRequest, TeamSpawnRequest, is_lead_target,
 };
 pub use telemetry::{
-    FinishedSpan, HistogramSample, InMemoryTelemetry, NoopTelemetry, SpanAttributes, SpanHandle,
-    SpanSpec, SpanStatus, TelemetrySink, TelemetrySnapshot,
+    ATTR_MODEL, ATTR_SESSION_ID, ATTR_TOOL, FinishedSpan, HistogramSample, InMemoryTelemetry,
+    NoopTelemetry, OtelError, OtelGuard, OtelSettings, OtelSettingsError, OtelTelemetry,
+    SpanAttributes, SpanHandle, SpanSpec, SpanStatus, TelemetrySetup, TelemetrySink,
+    TelemetrySnapshot, build_telemetry,
 };
 pub use terminal::{
     HostPlatform, MAX_TERMINAL_SHELL_PATH_CHARS, ResolvedShell, ShellFlavor, ShellResolver,

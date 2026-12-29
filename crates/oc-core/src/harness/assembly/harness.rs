@@ -22,7 +22,7 @@ use crate::harness::settings::{
     HarnessSettings, HarnessSettingsError, LiveSettings, SettingsProvider,
 };
 use crate::harness::team::TeamManager;
-use crate::harness::telemetry::TelemetrySink;
+use crate::harness::telemetry::{OtelGuard, TelemetrySink, build_telemetry};
 use crate::harness::tool_executor::ToolExecutor;
 use crate::harness::tools::ToolRegistry;
 use crate::harness::worktree::WorktreeManager;
@@ -87,6 +87,8 @@ pub struct Harness {
     pub background: Arc<dyn BackgroundTaskManager>,
     /// 共享 Hook 注册表（普通 turn、注入 turn 与工具执行器共用）。
     pub hooks: Arc<HookRegistry>,
+    /// OpenTelemetry 关闭句柄；未启用 OTel 导出时为 `None`。
+    pub telemetry_guard: Option<OtelGuard>,
 }
 
 impl Harness {
@@ -100,7 +102,9 @@ impl Harness {
         let settings = Arc::new(LiveSettings::new(settings)?);
         let provider_settings: Arc<dyn SettingsProvider> = settings.clone();
         let repositories = repositories.clone();
-        let runtime = RuntimeDefaults::build(&provider, &repositories);
+        let telemetry_setup = build_telemetry_setup(&settings)?;
+        let runtime =
+            RuntimeDefaults::build(&provider, &repositories, Arc::clone(&telemetry_setup.sink));
         let environment_resolver = build_environment_resolver(&repositories);
         let policy = build_policy();
         let turns = build_turns(&repositories, &runtime.clock);
@@ -142,6 +146,7 @@ impl Harness {
             runtime,
             worktree,
             hooks,
+            telemetry_guard: telemetry_setup.guard,
         }))
     }
 
@@ -175,6 +180,7 @@ impl Harness {
             worktree: parts.worktree,
             background: parts.background,
             hooks: parts.hooks,
+            telemetry_guard: parts.telemetry_guard,
         }
     }
 
@@ -182,4 +188,11 @@ impl Harness {
     pub fn current_settings(&self) -> Arc<HarnessSettings> {
         self.settings.snapshot()
     }
+}
+
+fn build_telemetry_setup(
+    settings: &LiveSettings,
+) -> Result<crate::harness::telemetry::TelemetrySetup, HarnessSettingsError> {
+    build_telemetry(&settings.snapshot().telemetry)
+        .map_err(|error| HarnessSettingsError::TelemetryInit(error.to_string()))
 }

@@ -29,3 +29,4 @@
 | 0016 | 配置热加载到运行中 Harness | 已接受 |
 | 0017 | Harness 错误恢复子系统（s11） | 已接受 |
 | 0018 | H5 UnitOfWork 跨仓储事务与 SessionSummary 事件投影 | 已接受 |
+| 0019 | H6 OpenTelemetry TelemetrySink 适配器 | 已接受 |

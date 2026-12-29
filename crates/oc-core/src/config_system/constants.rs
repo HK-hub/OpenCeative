@@ -267,5 +267,20 @@ pub const KEY_RECOVERY_RETRY_BASE_DELAY_MS: &str = "recovery.retry_base_delay_ms
 /// 配置键：恢复重试最大延迟（毫秒）。
 pub const KEY_RECOVERY_RETRY_MAX_DELAY_MS: &str = "recovery.retry_max_delay_ms";
 
+/// 配置键：是否启用 OpenTelemetry 遥测导出（默认关闭）。
+pub const KEY_TELEMETRY_OTEL_ENABLED: &str = "telemetry.otel.enabled";
+/// 配置键：OTLP/HTTP 基础端点（例如 `http://127.0.0.1:4318`）。
+pub const KEY_TELEMETRY_OTEL_ENDPOINT: &str = "telemetry.otel.endpoint";
+/// 配置键：OTel 资源属性 `service.name`。
+pub const KEY_TELEMETRY_OTEL_SERVICE_NAME: &str = "telemetry.otel.service_name";
+/// 配置键：写入 `gen_ai.provider.name` 的 provider 标识。
+pub const KEY_TELEMETRY_OTEL_GENAI_PROVIDER_NAME: &str = "telemetry.otel.genai_provider_name";
+/// 配置键：根 span 采样比例（百分比 0..=100）。
+pub const KEY_TELEMETRY_OTEL_SAMPLE_RATIO_PERCENT: &str = "telemetry.otel.sample_ratio_percent";
+/// 配置键：单次导出超时（毫秒）。
+pub const KEY_TELEMETRY_OTEL_EXPORT_TIMEOUT_MS: &str = "telemetry.otel.export_timeout_ms";
+/// 配置键：指标周期导出间隔（毫秒）。
+pub const KEY_TELEMETRY_OTEL_EXPORT_INTERVAL_MS: &str = "telemetry.otel.export_interval_ms";
+
 pub(super) const MAX_CONFIG_HISTORY_LIMIT: u32 = 1_000;
 pub(super) const CREDENTIAL_REF_PREFIX: &str = "credential:";

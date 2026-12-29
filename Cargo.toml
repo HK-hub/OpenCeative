@@ -72,6 +72,9 @@ tiktoken-rs = { version = "=0.12.1", default-features = false }
 lru = { version = "=0.19.2", default-features = false }
 arc-swap = "=1.9.5"
 async-trait = "=0.1.92"
+opentelemetry = { version = "=0.33.1", default-features = false, features = ["trace", "metrics"] }
+opentelemetry_sdk = { version = "=0.33.1", default-features = false, features = ["trace", "metrics"] }
+opentelemetry-otlp = { version = "=0.33.1", default-features = false, features = ["trace", "metrics", "http-proto", "reqwest-blocking-client", "reqwest-rustls", "tls-roots"] }
 regex = { version = "=1.13.2", default-features = false, features = ["std", "perf", "unicode"] }
 croner = { version = "=5.1.2", default-features = false, features = ["std", "jiff", "serde"] }
 jiff = "=1.1.1"

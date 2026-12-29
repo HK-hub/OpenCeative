@@ -25,7 +25,10 @@ use crate::config_system::{
     KEY_SUBAGENT_MAX_MODEL_CALLS, KEY_SUBAGENT_MAX_WAIT_MS, KEY_TEAM_AUTO_CLAIM_TASKS,
     KEY_TEAM_ENABLED, KEY_TEAM_IDLE_POLL_MS, KEY_TEAM_MAX_MEMBERS, KEY_TEAM_MAX_MESSAGE_CHARS,
     KEY_TEAM_MAX_MODEL_CALLS, KEY_TEAM_PERMISSION_BUBBLING, KEY_TEAM_PLAN_APPROVAL_TIMEOUT_MS,
-    KEY_TEAM_SHUTDOWN_GRACE_MS, KEY_TOOLS_BACKGROUND_AUTO_DELIVER,
+    KEY_TEAM_SHUTDOWN_GRACE_MS, KEY_TELEMETRY_OTEL_ENABLED, KEY_TELEMETRY_OTEL_ENDPOINT,
+    KEY_TELEMETRY_OTEL_EXPORT_INTERVAL_MS, KEY_TELEMETRY_OTEL_EXPORT_TIMEOUT_MS,
+    KEY_TELEMETRY_OTEL_GENAI_PROVIDER_NAME, KEY_TELEMETRY_OTEL_SAMPLE_RATIO_PERCENT,
+    KEY_TELEMETRY_OTEL_SERVICE_NAME, KEY_TOOLS_BACKGROUND_AUTO_DELIVER,
     KEY_TOOLS_BACKGROUND_MAX_CONCURRENT, KEY_TOOLS_BACKGROUND_MAX_OUTPUT_BYTES,
     KEY_TOOLS_BACKGROUND_MAX_WAIT_MS, KEY_TOOLS_COMMAND_PTY_COLS,
     KEY_TOOLS_COMMAND_PTY_MAX_CAPTURE_BYTES, KEY_TOOLS_COMMAND_PTY_ROWS, KEY_TOOLS_COMMAND_SHELL,
@@ -42,6 +45,7 @@ use crate::harness::settings::HarnessSettings;
 use crate::harness::skills::SkillSettings;
 use crate::harness::subagent::SubagentSettings;
 use crate::harness::team::TeamSettings;
+use crate::harness::telemetry::OtelSettings;
 use crate::harness::terminal::TerminalShell;
 use crate::harness::worktree::WorktreeSettings;
 use crate::runtime_config::readers::{
@@ -103,6 +107,7 @@ pub(super) async fn resolve_base_settings(
         mcp: resolve_mcp_settings(resolver, scope).await?,
         outbox: resolve_outbox_settings(resolver, scope).await?,
         recovery: resolve_recovery_settings(resolver, scope).await?,
+        telemetry: resolve_telemetry_settings(resolver, scope).await?,
         skills: resolve_skills_settings(resolver, scope).await?,
         memory: resolve_memory_settings(resolver, scope).await?,
         ..HarnessSettings::default()
@@ -313,5 +318,29 @@ async fn resolve_memory_settings(
             u64_value(resolver, KEY_MEMORY_DECAY_HALF_LIFE_DAYS, scope).await?,
         )
         .map_err(|_| invalid_value(KEY_MEMORY_DECAY_HALF_LIFE_DAYS, "超出 u32 可表示范围"))?,
+    })
+}
+
+async fn resolve_telemetry_settings(
+    resolver: &dyn ConfigResolver,
+    scope: &EffectiveScope,
+) -> Result<OtelSettings, RuntimeConfigError> {
+    let sample_ratio_percent =
+        u64_value(resolver, KEY_TELEMETRY_OTEL_SAMPLE_RATIO_PERCENT, scope).await?;
+    Ok(OtelSettings {
+        enabled: bool_value(resolver, KEY_TELEMETRY_OTEL_ENABLED, scope).await?,
+        endpoint: string_value(resolver, KEY_TELEMETRY_OTEL_ENDPOINT, scope).await?,
+        service_name: string_value(resolver, KEY_TELEMETRY_OTEL_SERVICE_NAME, scope).await?,
+        genai_provider_name: string_value(resolver, KEY_TELEMETRY_OTEL_GENAI_PROVIDER_NAME, scope)
+            .await?,
+        sample_ratio_percent: u8::try_from(sample_ratio_percent).map_err(|_| {
+            invalid_value(
+                KEY_TELEMETRY_OTEL_SAMPLE_RATIO_PERCENT,
+                "超出 u8 可表示范围",
+            )
+        })?,
+        export_timeout_ms: u64_value(resolver, KEY_TELEMETRY_OTEL_EXPORT_TIMEOUT_MS, scope).await?,
+        export_interval_ms: u64_value(resolver, KEY_TELEMETRY_OTEL_EXPORT_INTERVAL_MS, scope)
+            .await?,
     })
 }

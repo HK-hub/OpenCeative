@@ -13,6 +13,8 @@ pub struct RestartRequirements {
     pub tool_registration: bool,
     /// 子代理并发信号量容量（`subagent.max_concurrent`）变更。
     pub subagent_concurrency: bool,
+    /// OpenTelemetry 遥测导出设置变更。
+    pub telemetry: bool,
 }
 
 impl RestartRequirements {
@@ -23,6 +25,7 @@ impl RestartRequirements {
             || self.outbox
             || self.tool_registration
             || self.subagent_concurrency
+            || self.telemetry
     }
 }
 

@@ -40,6 +40,7 @@ const MCP_TOOLS_REGISTERED_MESSAGE: &str = "已注册 MCP 工具数量：";
 const BACKGROUND_RECOVERED_PREFIX: &str = "启动恢复：已标记中断的后台任务数量：";
 const BACKGROUND_RECOVERY_FAILED_PREFIX: &str = "后台任务恢复失败：";
 const MCP_INIT_FAILED_PREFIX: &str = "MCP 初始化失败：";
+const TELEMETRY_SHUTDOWN_FAILED_PREFIX: &str = "遥测关闭刷出失败：";
 const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Debug, Parser)]
@@ -287,6 +288,9 @@ async fn run_server(
         let _ = worker.await;
     }
     shutdown_service.shutdown_mcp().await;
+    if let Err(error) = shutdown_service.shutdown_telemetry() {
+        eprintln!("{TELEMETRY_SHUTDOWN_FAILED_PREFIX}{error}");
+    }
     server_result??;
     Ok(())
 }

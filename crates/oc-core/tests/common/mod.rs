@@ -14,6 +14,7 @@ pub mod overflow_support;
 pub mod subagent_support;
 pub mod team_approval_support;
 pub mod team_support;
+pub mod telemetry_otel;
 pub mod web_search;
 pub mod worktree_support;
 

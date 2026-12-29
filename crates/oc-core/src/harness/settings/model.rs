@@ -19,6 +19,7 @@ use crate::harness::recovery::RecoverySettings;
 use crate::harness::skills::SkillSettings;
 use crate::harness::subagent::SubagentSettings;
 use crate::harness::team::TeamSettings;
+use crate::harness::telemetry::OtelSettings;
 use crate::harness::terminal::{MAX_TERMINAL_SHELL_PATH_CHARS, TerminalShell};
 use crate::harness::web::WebSearchSettings;
 use crate::harness::worktree::WorktreeSettings;
@@ -101,6 +102,8 @@ pub struct HarnessSettings {
     pub outbox: OutboxSettings,
     /// 错误恢复策略设置。
     pub recovery: RecoverySettings,
+    /// OpenTelemetry 遥测导出设置（默认关闭）。
+    pub telemetry: OtelSettings,
     /// Skill 技能开关与注入预算。
     pub skills: SkillSettings,
     /// 长期记忆开关、召回预算与写入约束。
@@ -154,6 +157,7 @@ impl Default for HarnessSettings {
             mcp: McpSettings::default(),
             outbox: OutboxSettings::default(),
             recovery: RecoverySettings::default(),
+            telemetry: OtelSettings::default(),
             skills: SkillSettings::default(),
             memory: MemorySettings::default(),
             web_fetch_timeout_ms: DEFAULT_WEB_FETCH_TIMEOUT_MS,
@@ -208,6 +212,7 @@ impl HarnessSettings {
         self.recovery
             .validate()
             .map_err(HarnessSettingsError::Recovery)?;
+        self.telemetry.validate()?;
         Ok(())
     }
 
