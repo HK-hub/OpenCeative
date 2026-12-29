@@ -8,6 +8,7 @@ mod cron;
 mod hooks;
 mod mcp;
 mod memory;
+mod outbox;
 mod prompt_cache;
 mod prompts;
 mod provider_resilience;

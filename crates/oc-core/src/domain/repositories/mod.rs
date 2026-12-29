@@ -221,10 +221,32 @@ pub trait SpillRepository: Send + Sync {
 
 /// Outbox 仓储接口。
 pub trait OutboxRepository: Send + Sync {
-    /// 读取未投递事件。
-    fn list_pending(&self, limit: u32) -> RepoFuture<'_, Result<Vec<OutboxEvent>, StoreError>>;
-    /// 标记事件已投递。
-    fn mark_dispatched(&self, id: i64) -> RepoFuture<'_, Result<(), StoreError>>;
+    /// 查询到期的待投递事件（未投递、未死信且 `available_at_ms <= now_ms`）。
+    fn list_due(
+        &self,
+        now_ms: u64,
+        limit: u32,
+    ) -> RepoFuture<'_, Result<Vec<OutboxEvent>, StoreError>>;
+    /// 按主键读取事件状态。
+    fn get(&self, id: i64) -> RepoFuture<'_, Result<Option<OutboxEvent>, StoreError>>;
+    /// 标记事件已成功投递。
+    fn mark_dispatched(&self, id: i64, now_ms: u64) -> RepoFuture<'_, Result<(), StoreError>>;
+    /// 记录一次失败并安排在 `available_at_ms` 之后重试。
+    fn mark_retry(
+        &self,
+        id: i64,
+        attempts: u32,
+        available_at_ms: u64,
+        error: &str,
+    ) -> RepoFuture<'_, Result<(), StoreError>>;
+    /// 将事件标记为死信（达到最大尝试次数，不再自动投递）。
+    fn mark_dead(
+        &self,
+        id: i64,
+        attempts: u32,
+        dead_at_ms: u64,
+        error: &str,
+    ) -> RepoFuture<'_, Result<(), StoreError>>;
 }
 
 /// 审批记录仓储接口。

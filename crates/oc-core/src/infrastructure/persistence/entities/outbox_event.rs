@@ -10,7 +10,11 @@ pub struct Model {
     pub topic: String,
     pub payload_json: String,
     pub created_at_ms: i64,
+    pub attempts: i32,
+    pub available_at_ms: i64,
+    pub last_error: Option<String>,
     pub dispatched_at_ms: Option<i64>,
+    pub dead_at_ms: Option<i64>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

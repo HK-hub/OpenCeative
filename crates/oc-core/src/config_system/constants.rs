@@ -235,5 +235,18 @@ pub const KEY_MEMORY_MAX_CONTENT_CHARS: &str = "memory.max_content_chars";
 /// 配置键：记忆时间衰减半衰期（天）。
 pub const KEY_MEMORY_DECAY_HALF_LIFE_DAYS: &str = "memory.decay_half_life_days";
 
+/// 配置键：是否启用 Outbox 后台 worker。
+pub const KEY_OUTBOX_ENABLED: &str = "outbox.enabled";
+/// 配置键：Outbox worker 轮询间隔（毫秒）。
+pub const KEY_OUTBOX_POLL_INTERVAL_MS: &str = "outbox.poll_interval_ms";
+/// 配置键：Outbox 单批事件数量上限。
+pub const KEY_OUTBOX_BATCH_SIZE: &str = "outbox.batch_size";
+/// 配置键：Outbox 单事件最大投递尝试次数。
+pub const KEY_OUTBOX_MAX_ATTEMPTS: &str = "outbox.max_attempts";
+/// 配置键：Outbox 重试基础退避（毫秒）。
+pub const KEY_OUTBOX_RETRY_BASE_DELAY_MS: &str = "outbox.retry_base_delay_ms";
+/// 配置键：Outbox 重试最大退避（毫秒）。
+pub const KEY_OUTBOX_RETRY_MAX_DELAY_MS: &str = "outbox.retry_max_delay_ms";
+
 pub(super) const MAX_CONFIG_HISTORY_LIMIT: u32 = 1_000;
 pub(super) const CREDENTIAL_REF_PREFIX: &str = "credential:";

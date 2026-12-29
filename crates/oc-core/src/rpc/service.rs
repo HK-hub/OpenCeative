@@ -7,7 +7,7 @@ use super::state::{ConnectionState, CoreInitError};
 use crate::config::CoreConfig;
 use crate::config_system::{ConfigService, DefaultConfigValidator};
 use crate::constants::error_message;
-use crate::domain::models::CostQuery;
+use crate::domain::models::{CostQuery, OutboxEvent};
 use crate::domain::repositories::Repositories;
 use crate::harness::background::BackgroundError;
 use crate::harness::cron::CronScheduler;
@@ -15,6 +15,10 @@ use crate::harness::driver::{TurnCoordinator, TurnError};
 use crate::harness::mcp::{
     DefaultMcpClientManager, McpClientManager, McpError, McpServerConfig, McpToolSyncHandle,
     McpToolSyncService, RmcpSessionFactory,
+};
+use crate::harness::outbox::{
+    ConfigChangeNotifier, DefaultOutboxDispatcher, OutboxDispatchReport, OutboxDispatcher,
+    OutboxError, OutboxHandler,
 };
 use crate::harness::provider::{CostError, CostSummary};
 use crate::harness::tools::{ToolRegistry, register_mcp_resource_tools};
@@ -35,6 +39,8 @@ pub struct CoreService {
     pub(super) repositories: Repositories,
     pub(super) config_service: Arc<ConfigService>,
     pub(super) mcp_sync: Arc<tokio::sync::Mutex<Option<McpToolSyncHandle>>>,
+    pub(super) config_changes: Arc<ConfigChangeNotifier>,
+    pub(super) outbox: Arc<dyn OutboxDispatcher>,
 }
 
 impl CoreService {
@@ -110,6 +116,14 @@ impl CoreService {
             repositories.configs.clone(),
             Arc::new(DefaultConfigValidator),
         ));
+        let config_changes = Arc::new(ConfigChangeNotifier::new());
+        let outbox: Arc<dyn OutboxDispatcher> = Arc::new(DefaultOutboxDispatcher::new(
+            repositories.outbox.clone(),
+            harness.settings.outbox,
+            Arc::clone(&harness.clock),
+            Arc::clone(&harness.telemetry),
+            vec![config_changes.clone()],
+        )?);
         Ok(Self {
             config,
             harness,
@@ -117,6 +131,8 @@ impl CoreService {
             repositories,
             config_service,
             mcp_sync: Arc::new(tokio::sync::Mutex::new(None)),
+            config_changes,
+            outbox,
         })
     }
 
@@ -135,6 +151,26 @@ impl CoreService {
     /// 返回启动 Cron 调度 worker 所需的调度器句柄。
     pub fn cron_scheduler(&self) -> Arc<dyn CronScheduler> {
         Arc::clone(&self.harness.cron)
+    }
+
+    /// 订阅经 Outbox 投递的配置变更事件（进程内有界广播，不改变对外 RPC 协议）。
+    pub fn subscribe_config_changes(&self) -> tokio::sync::broadcast::Receiver<OutboxEvent> {
+        self.config_changes.subscribe()
+    }
+
+    /// 执行一轮 Outbox 批处理（供测试、运维命令或兼容性验证手动触发）。
+    pub async fn dispatch_outbox_once(&self) -> Result<OutboxDispatchReport, OutboxError> {
+        self.outbox.dispatch_once().await
+    }
+
+    /// 返回 Outbox 分发器句柄（CLI worker 与扩展注册处理器使用）。
+    pub fn outbox_dispatcher(&self) -> Arc<dyn OutboxDispatcher> {
+        Arc::clone(&self.outbox)
+    }
+
+    /// 注册额外的 Outbox 主题处理器；处理器必须幂等。
+    pub fn register_outbox_handler(&self, handler: Arc<dyn OutboxHandler>) {
+        self.outbox.register_handler(handler);
     }
 
     /// 按过滤条件返回持久化模型调用账单汇总。

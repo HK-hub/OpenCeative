@@ -24,3 +24,4 @@
 | 0011 | MCP 动态目录（订阅/自动刷新）与资源/提示词适配 | 已接受 |
 | 0012 | 后台任务 SQLite 持久化与完成自动回灌 | 已接受 |
 | 0013 | s20 综合 Agent Turn（四阶段 Hook、Turn Packet 与 Stop 有界续跑） | 已接受 |
+| 0014 | Outbox Dispatcher 与配置变更通知 | 已接受 |

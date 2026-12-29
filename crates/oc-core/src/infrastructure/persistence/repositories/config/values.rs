@@ -65,7 +65,11 @@ pub(super) async fn insert_config_outbox<C: ConnectionTrait>(
         topic: ActiveValue::Set(OUTBOX_TOPIC_CONFIG_CHANGED.to_owned()),
         payload_json: ActiveValue::Set(payload_json),
         created_at_ms: ActiveValue::Set(mappers::to_i64(now_ms)),
+        attempts: ActiveValue::Set(0),
+        available_at_ms: ActiveValue::Set(0),
+        last_error: ActiveValue::Set(None),
         dispatched_at_ms: ActiveValue::Set(None),
+        dead_at_ms: ActiveValue::Set(None),
     }
     .insert(connection)
     .await

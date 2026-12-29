@@ -89,4 +89,7 @@ pub enum HarnessSettingsError {
     /// MCP 配置无效。
     #[error("MCP 配置无效：{0}")]
     Mcp(String),
+    /// Outbox 配置无效。
+    #[error("Outbox 配置无效：{0}")]
+    Outbox(String),
 }

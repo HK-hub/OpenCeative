@@ -14,22 +14,25 @@ use crate::config_system::{
     KEY_HARNESS_RESERVE_TOKENS, KEY_HARNESS_STOP_HOOK_BLOCK_CAP, KEY_MCP_AUTO_REFRESH,
     KEY_MCP_MAX_LIST_PAGES, KEY_MCP_RESOURCE_MAX_BYTES, KEY_MEMORY_DECAY_HALF_LIFE_DAYS,
     KEY_MEMORY_ENABLED, KEY_MEMORY_MAX_CONTENT_CHARS, KEY_MEMORY_RECALL_MAX_TOKENS,
-    KEY_MEMORY_RECALL_TOP_K, KEY_MEMORY_WRITE_ENABLED, KEY_SKILLS_ENABLED, KEY_SKILLS_MAX_TOKENS,
-    KEY_SUBAGENT_ENABLED, KEY_SUBAGENT_MAX_CONCURRENT, KEY_SUBAGENT_MAX_DEPTH,
-    KEY_SUBAGENT_MAX_MODEL_CALLS, KEY_SUBAGENT_MAX_WAIT_MS, KEY_TEAM_AUTO_CLAIM_TASKS,
-    KEY_TEAM_ENABLED, KEY_TEAM_IDLE_POLL_MS, KEY_TEAM_MAX_MEMBERS, KEY_TEAM_MAX_MESSAGE_CHARS,
-    KEY_TEAM_MAX_MODEL_CALLS, KEY_TEAM_PERMISSION_BUBBLING, KEY_TEAM_PLAN_APPROVAL_TIMEOUT_MS,
-    KEY_TEAM_SHUTDOWN_GRACE_MS, KEY_TOOLS_BACKGROUND_AUTO_DELIVER,
-    KEY_TOOLS_BACKGROUND_MAX_CONCURRENT, KEY_TOOLS_BACKGROUND_MAX_OUTPUT_BYTES,
-    KEY_TOOLS_BACKGROUND_MAX_WAIT_MS, KEY_TOOLS_COMMAND_PTY_COLS,
-    KEY_TOOLS_COMMAND_PTY_MAX_CAPTURE_BYTES, KEY_TOOLS_COMMAND_PTY_ROWS, KEY_TOOLS_COMMAND_SHELL,
-    KEY_TOOLS_COMMAND_SHELL_PATH, KEY_TOOLS_COMMAND_TIMEOUT_MS, KEY_TOOLS_MAX_FILE_READ_BYTES,
-    KEY_TOOLS_MAX_LIST_ENTRIES, KEY_TOOLS_MAX_TOOL_OUTPUT_CHARS, KEY_WORKTREE_ENABLED,
+    KEY_MEMORY_RECALL_TOP_K, KEY_MEMORY_WRITE_ENABLED, KEY_OUTBOX_BATCH_SIZE, KEY_OUTBOX_ENABLED,
+    KEY_OUTBOX_MAX_ATTEMPTS, KEY_OUTBOX_POLL_INTERVAL_MS, KEY_OUTBOX_RETRY_BASE_DELAY_MS,
+    KEY_OUTBOX_RETRY_MAX_DELAY_MS, KEY_SKILLS_ENABLED, KEY_SKILLS_MAX_TOKENS, KEY_SUBAGENT_ENABLED,
+    KEY_SUBAGENT_MAX_CONCURRENT, KEY_SUBAGENT_MAX_DEPTH, KEY_SUBAGENT_MAX_MODEL_CALLS,
+    KEY_SUBAGENT_MAX_WAIT_MS, KEY_TEAM_AUTO_CLAIM_TASKS, KEY_TEAM_ENABLED, KEY_TEAM_IDLE_POLL_MS,
+    KEY_TEAM_MAX_MEMBERS, KEY_TEAM_MAX_MESSAGE_CHARS, KEY_TEAM_MAX_MODEL_CALLS,
+    KEY_TEAM_PERMISSION_BUBBLING, KEY_TEAM_PLAN_APPROVAL_TIMEOUT_MS, KEY_TEAM_SHUTDOWN_GRACE_MS,
+    KEY_TOOLS_BACKGROUND_AUTO_DELIVER, KEY_TOOLS_BACKGROUND_MAX_CONCURRENT,
+    KEY_TOOLS_BACKGROUND_MAX_OUTPUT_BYTES, KEY_TOOLS_BACKGROUND_MAX_WAIT_MS,
+    KEY_TOOLS_COMMAND_PTY_COLS, KEY_TOOLS_COMMAND_PTY_MAX_CAPTURE_BYTES,
+    KEY_TOOLS_COMMAND_PTY_ROWS, KEY_TOOLS_COMMAND_SHELL, KEY_TOOLS_COMMAND_SHELL_PATH,
+    KEY_TOOLS_COMMAND_TIMEOUT_MS, KEY_TOOLS_MAX_FILE_READ_BYTES, KEY_TOOLS_MAX_LIST_ENTRIES,
+    KEY_TOOLS_MAX_TOOL_OUTPUT_CHARS, KEY_WORKTREE_ENABLED,
 };
 use crate::harness::background::BackgroundSettings;
 use crate::harness::cron::CronSettings;
 use crate::harness::mcp::McpSettings;
 use crate::harness::memory::MemorySettings;
+use crate::harness::outbox::OutboxSettings;
 use crate::harness::settings::HarnessSettings;
 use crate::harness::skills::SkillSettings;
 use crate::harness::subagent::SubagentSettings;
@@ -93,9 +96,24 @@ pub(super) async fn resolve_base_settings(
         team: resolve_team_settings(resolver, scope).await?,
         worktree: resolve_worktree_settings(resolver, scope).await?,
         mcp: resolve_mcp_settings(resolver, scope).await?,
+        outbox: resolve_outbox_settings(resolver, scope).await?,
         skills: resolve_skills_settings(resolver, scope).await?,
         memory: resolve_memory_settings(resolver, scope).await?,
         ..HarnessSettings::default()
+    })
+}
+
+async fn resolve_outbox_settings(
+    resolver: &dyn ConfigResolver,
+    scope: &EffectiveScope,
+) -> Result<OutboxSettings, RuntimeConfigError> {
+    Ok(OutboxSettings {
+        enabled: bool_value(resolver, KEY_OUTBOX_ENABLED, scope).await?,
+        poll_interval_ms: u64_value(resolver, KEY_OUTBOX_POLL_INTERVAL_MS, scope).await?,
+        batch_size: usize_value(resolver, KEY_OUTBOX_BATCH_SIZE, scope).await?,
+        max_attempts: usize_value(resolver, KEY_OUTBOX_MAX_ATTEMPTS, scope).await?,
+        retry_base_delay_ms: u64_value(resolver, KEY_OUTBOX_RETRY_BASE_DELAY_MS, scope).await?,
+        retry_max_delay_ms: u64_value(resolver, KEY_OUTBOX_RETRY_MAX_DELAY_MS, scope).await?,
     })
 }
 

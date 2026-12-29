@@ -281,6 +281,16 @@ pub struct OutboxEvent {
     pub payload: Value,
     /// 入队时间，UTC Unix 毫秒。
     pub created_at_ms: u64,
+    /// 已失败的投递尝试次数。
+    pub attempts: u32,
+    /// 最早可投递时间，UTC Unix 毫秒（退避重试使用）。
+    pub available_at_ms: u64,
+    /// 最近一次失败摘要（脱敏/截断；成功后保留用于审计）。
+    pub last_error: Option<String>,
+    /// 成功投递时间；为空表示尚未投递成功。
+    pub dispatched_at_ms: Option<u64>,
+    /// 进入死信时间；非空表示不再自动投递。
+    pub dead_at_ms: Option<u64>,
 }
 
 /// 审批请求的持久化记录。

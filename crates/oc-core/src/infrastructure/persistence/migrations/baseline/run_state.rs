@@ -60,38 +60,61 @@ async fn create_run_snapshots_table(tx: &DatabaseTransaction) -> Result<(), Stor
 }
 
 async fn create_outbox_table(tx: &DatabaseTransaction) -> Result<(), StoreError> {
-    let table = Table::create()
-        .table(entities::outbox_event::Entity)
-        .if_not_exists()
-        .col(
-            ColumnDef::new(entities::outbox_event::Column::Id)
-                .big_integer()
-                .not_null()
-                .auto_increment()
-                .primary_key(),
-        )
-        .col(
-            ColumnDef::new(entities::outbox_event::Column::Topic)
-                .string()
-                .not_null(),
-        )
-        .col(
-            ColumnDef::new(entities::outbox_event::Column::PayloadJson)
-                .text()
-                .not_null(),
-        )
-        .col(
-            ColumnDef::new(entities::outbox_event::Column::CreatedAtMs)
-                .big_integer()
-                .not_null(),
-        )
-        .col(
-            ColumnDef::new(entities::outbox_event::Column::DispatchedAtMs)
-                .big_integer()
-                .null(),
-        )
-        .to_owned();
+    let mut table = Table::create();
+    table.table(entities::outbox_event::Entity).if_not_exists();
+    for column in outbox_columns() {
+        table.col(column);
+    }
     execute_ddl(tx, table).await?;
+    create_outbox_indexes(tx).await
+}
+
+fn outbox_columns() -> Vec<ColumnDef> {
+    vec![
+        ColumnDef::new(entities::outbox_event::Column::Id)
+            .big_integer()
+            .not_null()
+            .auto_increment()
+            .primary_key()
+            .to_owned(),
+        ColumnDef::new(entities::outbox_event::Column::Topic)
+            .string()
+            .not_null()
+            .to_owned(),
+        ColumnDef::new(entities::outbox_event::Column::PayloadJson)
+            .text()
+            .not_null()
+            .to_owned(),
+        ColumnDef::new(entities::outbox_event::Column::CreatedAtMs)
+            .big_integer()
+            .not_null()
+            .to_owned(),
+        ColumnDef::new(entities::outbox_event::Column::Attempts)
+            .integer()
+            .not_null()
+            .default(0)
+            .to_owned(),
+        ColumnDef::new(entities::outbox_event::Column::AvailableAtMs)
+            .big_integer()
+            .not_null()
+            .default(0)
+            .to_owned(),
+        ColumnDef::new(entities::outbox_event::Column::LastError)
+            .text()
+            .null()
+            .to_owned(),
+        ColumnDef::new(entities::outbox_event::Column::DispatchedAtMs)
+            .big_integer()
+            .null()
+            .to_owned(),
+        ColumnDef::new(entities::outbox_event::Column::DeadAtMs)
+            .big_integer()
+            .null()
+            .to_owned(),
+    ]
+}
+
+async fn create_outbox_indexes(tx: &DatabaseTransaction) -> Result<(), StoreError> {
     create_index(
         tx,
         Index::create()
@@ -99,6 +122,8 @@ async fn create_outbox_table(tx: &DatabaseTransaction) -> Result<(), StoreError>
             .name("idx_outbox_events_pending")
             .table(entities::outbox_event::Entity)
             .col(entities::outbox_event::Column::DispatchedAtMs)
+            .col(entities::outbox_event::Column::DeadAtMs)
+            .col(entities::outbox_event::Column::AvailableAtMs)
             .col(entities::outbox_event::Column::Id)
             .to_owned(),
     )

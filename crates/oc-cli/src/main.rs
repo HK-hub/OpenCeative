@@ -13,12 +13,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use clap::{Args, Parser, Subcommand};
-use oc_core::harness::CronSettings;
 use oc_core::harness::{
     ChatProvider, CompositeCredentialProvider, CredentialProvider, ExposeSecret, McpServerConfig,
     ProviderConfig, ProviderIdentity, ProviderProtocol, ProviderRegistry, SecretString,
     SystemClock, UnconfiguredProvider, build_resilient_provider, run_cron_worker,
+    run_outbox_worker,
 };
+use oc_core::harness::{CronSettings, OutboxSettings};
 use oc_core::{
     ConfigService, CoreService, DefaultConfigValidator, EffectiveScope, Repositories,
     RuntimeConfig, SqliteDatabase, serve,
@@ -133,7 +134,13 @@ async fn run_serve(args: ServeArgs) -> Result<(), Box<dyn std::error::Error>> {
     report_recovery(&service).await;
     report_background_recovery(&service).await;
     attach_mcp(&service, &runtime.mcp_servers).await;
-    run_server(service, args.endpoint, runtime.settings.cron).await
+    run_server(
+        service,
+        args.endpoint,
+        runtime.settings.cron,
+        runtime.settings.outbox,
+    )
+    .await
 }
 
 async fn resolve_runtime(
@@ -241,6 +248,7 @@ async fn run_server(
     service: Arc<CoreService>,
     endpoint: String,
     cron: CronSettings,
+    outbox: OutboxSettings,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
     let cron_worker = if cron.enabled {
@@ -253,12 +261,24 @@ async fn run_server(
     } else {
         None
     };
+    let outbox_worker = if outbox.enabled {
+        let dispatcher = service.outbox_dispatcher();
+        let worker_shutdown = shutdown_tx.subscribe();
+        Some(tokio::spawn(async move {
+            run_outbox_worker(dispatcher, outbox.poll_interval_ms, worker_shutdown).await;
+        }))
+    } else {
+        None
+    };
     let shutdown_service = Arc::clone(&service);
     let server_task = tokio::spawn(async move { serve(endpoint, service, shutdown_rx).await });
     eprintln!("{SERVER_STARTED_MESSAGE}");
     let server_result = server_task.await;
     let _ = shutdown_tx.send(true);
     if let Some(worker) = cron_worker {
+        let _ = worker.await;
+    }
+    if let Some(worker) = outbox_worker {
         let _ = worker.await;
     }
     shutdown_service.shutdown_mcp().await;

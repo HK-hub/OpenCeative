@@ -1,4 +1,4 @@
-//! SQLite Outbox 仓储实现。
+//! SQLite Outbox 仓储实现：到期查询、成功标记、重试退避与死信。
 
 use sea_orm::{
     ActiveModelTrait, ActiveValue, ColumnTrait, DatabaseConnection, EntityTrait, IntoActiveModel,
@@ -12,7 +12,6 @@ use crate::infrastructure::persistence::entities;
 use crate::infrastructure::persistence::mappers;
 
 use super::constants::{OUTBOX_DEFAULT_PAGE_LIMIT, OUTBOX_MAX_PAGE_LIMIT};
-use super::helpers::now_ms;
 
 /// SQLite Outbox 仓储实现。
 #[derive(Clone)]
@@ -28,7 +27,11 @@ impl SqliteOutboxRepository {
 }
 
 impl OutboxRepository for SqliteOutboxRepository {
-    fn list_pending(&self, limit: u32) -> RepoFuture<'_, Result<Vec<OutboxEvent>, StoreError>> {
+    fn list_due(
+        &self,
+        now_ms: u64,
+        limit: u32,
+    ) -> RepoFuture<'_, Result<Vec<OutboxEvent>, StoreError>> {
         let db = self.db.clone();
         Box::pin(async move {
             let page_size = if limit == 0 {
@@ -37,36 +40,86 @@ impl OutboxRepository for SqliteOutboxRepository {
                 limit.min(OUTBOX_MAX_PAGE_LIMIT)
             };
             let models = entities::outbox_event::Entity::find()
-                .filter(entities::outbox_event::Column::DispatchedAtMs.eq(Option::<i64>::None))
+                .filter(entities::outbox_event::Column::DispatchedAtMs.is_null())
+                .filter(entities::outbox_event::Column::DeadAtMs.is_null())
+                .filter(entities::outbox_event::Column::AvailableAtMs.lte(mappers::to_i64(now_ms)))
                 .order_by_asc(entities::outbox_event::Column::Id)
                 .limit(u64::from(page_size))
                 .all(&db)
                 .await?;
-            let mut events = Vec::with_capacity(models.len());
-            for model in models {
-                events.push(OutboxEvent {
-                    id: model.id,
-                    topic: model.topic,
-                    payload: serde_json::from_str(&model.payload_json)?,
-                    created_at_ms: mappers::to_u64(model.created_at_ms),
-                });
-            }
-            Ok(events)
+            models
+                .into_iter()
+                .map(mappers::outbox_event_to_domain)
+                .collect()
         })
     }
 
-    fn mark_dispatched(&self, id: i64) -> RepoFuture<'_, Result<(), StoreError>> {
+    fn get(&self, id: i64) -> RepoFuture<'_, Result<Option<OutboxEvent>, StoreError>> {
         let db = self.db.clone();
         Box::pin(async move {
-            if let Some(model) = entities::outbox_event::Entity::find_by_id(id)
+            let model = entities::outbox_event::Entity::find_by_id(id)
                 .one(&db)
-                .await?
-            {
-                let mut active = model.into_active_model();
-                active.dispatched_at_ms = ActiveValue::Set(Some(mappers::to_i64(now_ms())));
-                active.update(&db).await?;
-            }
+                .await?;
+            model.map(mappers::outbox_event_to_domain).transpose()
+        })
+    }
+
+    fn mark_dispatched(&self, id: i64, now_ms: u64) -> RepoFuture<'_, Result<(), StoreError>> {
+        let db = self.db.clone();
+        Box::pin(async move {
+            let mut active = load_for_update(&db, id).await?;
+            active.dispatched_at_ms = ActiveValue::Set(Some(mappers::to_i64(now_ms)));
+            active.update(&db).await?;
             Ok(())
         })
     }
+
+    fn mark_retry(
+        &self,
+        id: i64,
+        attempts: u32,
+        available_at_ms: u64,
+        error: &str,
+    ) -> RepoFuture<'_, Result<(), StoreError>> {
+        let db = self.db.clone();
+        let error = error.to_owned();
+        Box::pin(async move {
+            let mut active = load_for_update(&db, id).await?;
+            active.attempts = ActiveValue::Set(i32::try_from(attempts).unwrap_or(i32::MAX));
+            active.available_at_ms = ActiveValue::Set(mappers::to_i64(available_at_ms));
+            active.last_error = ActiveValue::Set(Some(error));
+            active.update(&db).await?;
+            Ok(())
+        })
+    }
+
+    fn mark_dead(
+        &self,
+        id: i64,
+        attempts: u32,
+        dead_at_ms: u64,
+        error: &str,
+    ) -> RepoFuture<'_, Result<(), StoreError>> {
+        let db = self.db.clone();
+        let error = error.to_owned();
+        Box::pin(async move {
+            let mut active = load_for_update(&db, id).await?;
+            active.attempts = ActiveValue::Set(i32::try_from(attempts).unwrap_or(i32::MAX));
+            active.dead_at_ms = ActiveValue::Set(Some(mappers::to_i64(dead_at_ms)));
+            active.last_error = ActiveValue::Set(Some(error));
+            active.update(&db).await?;
+            Ok(())
+        })
+    }
+}
+
+async fn load_for_update(
+    db: &DatabaseConnection,
+    id: i64,
+) -> Result<entities::outbox_event::ActiveModel, StoreError> {
+    entities::outbox_event::Entity::find_by_id(id)
+        .one(db)
+        .await?
+        .map(IntoActiveModel::into_active_model)
+        .ok_or_else(|| StoreError::NotFound(format!("Outbox 事件不存在：{id}")))
 }

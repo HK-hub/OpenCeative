@@ -1,6 +1,7 @@
 //! 连接握手状态与 Core 初始化错误。
 
 use crate::config::CoreConfigError;
+use crate::harness::outbox::OutboxError;
 use crate::harness::settings::HarnessSettingsError;
 
 /// 单个本地 IPC 连接的握手状态。
@@ -18,4 +19,7 @@ pub enum CoreInitError {
     /// HarnessSettings 校验失败。
     #[error(transparent)]
     Settings(#[from] HarnessSettingsError),
+    /// Outbox 分发器初始化失败。
+    #[error(transparent)]
+    Outbox(#[from] OutboxError),
 }

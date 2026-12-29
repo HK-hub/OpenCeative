@@ -20,6 +20,7 @@ pub mod execution;
 pub mod hooks;
 pub mod mcp;
 pub mod memory;
+pub mod outbox;
 pub mod policy;
 pub mod prompts;
 pub mod provider;
@@ -119,6 +120,16 @@ pub use mcp::{
     McpServerCapabilities, McpServerConfig, McpSession, McpSessionFactory, McpSessionOptions,
     McpSettings, McpToolAdapter, McpToolCallResult, McpToolDescriptor, McpToolSyncHandle,
     McpToolSyncService, McpTransportConfig, RmcpSession, RmcpSessionFactory, register_mcp_tools,
+};
+pub use outbox::{
+    ConfigChangeNotifier, DEFAULT_OUTBOX_BATCH_SIZE, DEFAULT_OUTBOX_MAX_ATTEMPTS,
+    DEFAULT_OUTBOX_POLL_INTERVAL_MS, DEFAULT_OUTBOX_RETRY_BASE_DELAY_MS,
+    DEFAULT_OUTBOX_RETRY_MAX_DELAY_MS, DefaultOutboxDispatcher, MAX_OUTBOX_BATCH_SIZE,
+    MAX_OUTBOX_MAX_ATTEMPTS, MAX_OUTBOX_POLL_INTERVAL_MS, MAX_OUTBOX_RETRY_BASE_DELAY_MS,
+    MAX_OUTBOX_RETRY_MAX_DELAY_MS, MIN_OUTBOX_POLL_INTERVAL_MS, MIN_OUTBOX_RETRY_BASE_DELAY_MS,
+    MIN_OUTBOX_RETRY_MAX_DELAY_MS, OUTBOX_TOPIC_CONFIG_CHANGED, OutboxDispatchReport,
+    OutboxDispatcher, OutboxError, OutboxFuture, OutboxHandler, OutboxHandlerError, OutboxSettings,
+    run_outbox_worker,
 };
 pub use policy::{
     DangerousCommandGuardrail, Guardrail, PathEscapeGuardrail, PolicyAction, PolicyDecision,

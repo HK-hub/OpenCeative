@@ -145,24 +145,37 @@ async fn run_snapshots_spills_and_outbox_roundtrip_through_repositories() {
         })
         .await
         .expect("写入配置");
-    let pending = repos.outbox.list_pending(10).await.expect("查询 outbox");
+    let pending = repos.outbox.list_due(0, 10).await.expect("查询 outbox");
     assert_eq!(pending.len(), 1);
     assert_eq!(pending[0].topic, "config.changed");
     assert_eq!(pending[0].payload["config_key"], "harness.auto_compact");
     assert_eq!(pending[0].payload["value"], false);
+    assert_eq!(pending[0].attempts, 0);
+    assert_eq!(pending[0].available_at_ms, 0);
+    assert!(pending[0].last_error.is_none());
+    assert!(pending[0].dispatched_at_ms.is_none());
+    assert!(pending[0].dead_at_ms.is_none());
     repos
         .outbox
-        .mark_dispatched(pending[0].id)
+        .mark_dispatched(pending[0].id, 1_000)
         .await
         .expect("标记已投递");
     assert!(
         repos
             .outbox
-            .list_pending(10)
+            .list_due(1_000, 10)
             .await
             .expect("重查 outbox")
             .is_empty()
     );
+    let dispatched = repos
+        .outbox
+        .get(pending[0].id)
+        .await
+        .expect("读取 outbox")
+        .expect("outbox 记录存在");
+    assert_eq!(dispatched.dispatched_at_ms, Some(1_000));
+    assert!(dispatched.dead_at_ms.is_none());
 }
 
 #[tokio::test]
