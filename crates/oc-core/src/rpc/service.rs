@@ -5,7 +5,7 @@ use std::sync::Arc;
 use super::response::{rpc_error, store_error_response};
 use super::state::{ConnectionState, CoreInitError};
 use crate::config::CoreConfig;
-use crate::config_system::{ConfigService, DefaultConfigValidator};
+use crate::config_system::{ConfigResolver, ConfigService, DefaultConfigValidator};
 use crate::constants::error_message;
 use crate::domain::models::{CostQuery, OutboxEvent};
 use crate::domain::repositories::Repositories;
@@ -21,10 +21,14 @@ use crate::harness::outbox::{
     OutboxError, OutboxHandler,
 };
 use crate::harness::provider::{CostError, CostSummary};
+use crate::harness::settings::{HarnessSettings, SettingsOverrides};
 use crate::harness::tools::{ToolRegistry, register_mcp_resource_tools};
 use crate::harness::{
-    ApprovalBroker, ApprovalGateway, ChatProvider, Harness, HarnessSettings, RecoveryReport,
-    UnconfiguredProvider,
+    ApprovalBroker, ApprovalGateway, ChatProvider, Harness, RecoveryReport, UnconfiguredProvider,
+};
+use crate::runtime_config::reload::{ConfigReloadHandler, ReloaderDeps, RuntimeSettingsReloader};
+use crate::runtime_config::{
+    RuntimeConfig, SettingsReloadReport, SettingsReloadStatus, SettingsReloader,
 };
 use oc_protocol::{
     JSON_RPC_VERSION, JsonRpcErrorCode, RequestId, RpcRequest, RpcResponse, methods,
@@ -41,6 +45,13 @@ pub struct CoreService {
     pub(super) mcp_sync: Arc<tokio::sync::Mutex<Option<McpToolSyncHandle>>>,
     pub(super) config_changes: Arc<ConfigChangeNotifier>,
     pub(super) outbox: Arc<dyn OutboxDispatcher>,
+    pub(super) settings_reloader: Arc<dyn SettingsReloader>,
+}
+
+struct ServiceBootstrap {
+    settings: HarnessSettings,
+    overrides: SettingsOverrides,
+    runtime_baseline: Option<RuntimeConfig>,
 }
 
 impl CoreService {
@@ -78,7 +89,37 @@ impl CoreService {
         settings: HarnessSettings,
     ) -> Result<Self, CoreInitError> {
         let config = CoreConfig::new(auth_token, server_version);
-        Self::build(repositories, config, provider, settings)
+        Self::build(
+            repositories,
+            config,
+            provider,
+            ServiceBootstrap {
+                settings,
+                overrides: SettingsOverrides::new(),
+                runtime_baseline: None,
+            },
+        )
+    }
+
+    /// 使用启动期运行时配置与覆盖创建服务；运行时配置作为重启项检测基线。
+    pub fn with_provider_and_runtime_config(
+        repositories: Repositories,
+        config: CoreConfig,
+        provider: Arc<dyn ChatProvider>,
+        runtime: RuntimeConfig,
+        overrides: SettingsOverrides,
+    ) -> Result<Self, CoreInitError> {
+        let settings = runtime.settings.clone();
+        Self::build(
+            repositories,
+            config,
+            provider,
+            ServiceBootstrap {
+                settings,
+                overrides,
+                runtime_baseline: Some(runtime),
+            },
+        )
     }
 
     /// 使用显式 CoreConfig 与未配置 Provider 创建服务。
@@ -95,16 +136,31 @@ impl CoreService {
         config: CoreConfig,
         provider: Arc<dyn ChatProvider>,
     ) -> Result<Self, CoreInitError> {
-        Self::build(repositories, config, provider, HarnessSettings::default())
+        Self::build(
+            repositories,
+            config,
+            provider,
+            ServiceBootstrap {
+                settings: HarnessSettings::default(),
+                overrides: SettingsOverrides::new(),
+                runtime_baseline: None,
+            },
+        )
     }
 
     fn build(
         repositories: Repositories,
         config: CoreConfig,
         provider: Arc<dyn ChatProvider>,
-        settings: HarnessSettings,
+        bootstrap: ServiceBootstrap,
     ) -> Result<Self, CoreInitError> {
         config.validate()?;
+        let ServiceBootstrap {
+            mut settings,
+            overrides,
+            runtime_baseline,
+        } = bootstrap;
+        overrides.apply(&mut settings);
         let approvals = Arc::new(ApprovalBroker::new());
         let harness = Harness::new(
             &repositories,
@@ -117,12 +173,26 @@ impl CoreService {
             Arc::new(DefaultConfigValidator),
         ));
         let config_changes = Arc::new(ConfigChangeNotifier::new());
+        let resolver: Arc<dyn ConfigResolver> = config_service.clone();
+        let reloader: Arc<dyn SettingsReloader> =
+            Arc::new(RuntimeSettingsReloader::new(ReloaderDeps {
+                resolver,
+                settings: Arc::clone(&harness.settings),
+                clock: Arc::clone(&harness.clock),
+                telemetry: Arc::clone(&harness.telemetry),
+                overrides,
+                baseline: runtime_baseline,
+            }));
+        let reload_handler: Arc<dyn OutboxHandler> =
+            Arc::new(ConfigReloadHandler::new(Arc::clone(&reloader)));
+        let outbox_settings = harness.current_settings().outbox;
         let outbox: Arc<dyn OutboxDispatcher> = Arc::new(DefaultOutboxDispatcher::new(
             repositories.outbox.clone(),
-            harness.settings.outbox,
+            outbox_settings,
             Arc::clone(&harness.clock),
             Arc::clone(&harness.telemetry),
-            vec![config_changes.clone()],
+            // 先完成设置发布再广播，确保订阅者收到 config.changed 后读取到新代际。
+            vec![reload_handler, config_changes.clone()],
         )?);
         Ok(Self {
             config,
@@ -133,6 +203,7 @@ impl CoreService {
             mcp_sync: Arc::new(tokio::sync::Mutex::new(None)),
             config_changes,
             outbox,
+            settings_reloader: reloader,
         })
     }
 
@@ -156,6 +227,21 @@ impl CoreService {
     /// 订阅经 Outbox 投递的配置变更事件（进程内有界广播，不改变对外 RPC 协议）。
     pub fn subscribe_config_changes(&self) -> tokio::sync::broadcast::Receiver<OutboxEvent> {
         self.config_changes.subscribe()
+    }
+
+    /// 手动触发一次运行期设置重载（与 Outbox `config.changed` 自动重载同一路径）。
+    pub async fn reload_settings(&self) -> Result<SettingsReloadReport, crate::RuntimeConfigError> {
+        self.settings_reloader.reload().await
+    }
+
+    /// 返回最近一次配置热加载状态。
+    pub fn settings_reload_status(&self) -> SettingsReloadStatus {
+        self.settings_reloader.status()
+    }
+
+    /// 返回当前生效设置快照。
+    pub fn current_settings(&self) -> Arc<HarnessSettings> {
+        self.harness.current_settings()
     }
 
     /// 执行一轮 Outbox 批处理（供测试、运维命令或兼容性验证手动触发）。
@@ -194,7 +280,12 @@ impl CoreService {
         ));
         let names = sync.register_initial().await?;
         register_mcp_resource_tools(self.harness.tools.as_ref(), manager);
-        let handle = self.harness.settings.mcp.auto_refresh.then(|| sync.spawn());
+        let handle = self
+            .harness
+            .current_settings()
+            .mcp
+            .auto_refresh
+            .then(|| sync.spawn());
         let previous = {
             let mut slot = self.mcp_sync.lock().await;
             let previous = slot.take();
@@ -229,7 +320,7 @@ impl CoreService {
             return Ok(Vec::new());
         }
         let names: Vec<String> = enabled.iter().map(|server| server.name.clone()).collect();
-        let settings = self.harness.settings.mcp.clone();
+        let settings = self.harness.current_settings().mcp.clone();
         let manager: Arc<dyn McpClientManager> = Arc::new(
             DefaultMcpClientManager::new(
                 enabled,

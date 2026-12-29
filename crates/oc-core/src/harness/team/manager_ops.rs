@@ -74,11 +74,10 @@ impl DefaultTeamManager {
     }
 
     async fn ensure_member_slot(&self, team_id: &str, name: &str) -> Result<(), TeamError> {
+        let max_members = self.runtime.team().max_members;
         let members = self.runtime.repositories.team.list_members(team_id).await?;
-        if members.len() >= self.runtime.settings.team.max_members {
-            return Err(TeamError::MemberLimit(
-                self.runtime.settings.team.max_members,
-            ));
+        if members.len() >= max_members {
+            return Err(TeamError::MemberLimit(max_members));
         }
         if members.iter().any(|member| member.name == name) {
             return Err(TeamError::NameTaken(name.to_owned()));
@@ -109,7 +108,7 @@ impl DefaultTeamManager {
             .runtime
             .repositories
             .team
-            .create_member(draft, self.runtime.settings.team.max_members)
+            .create_member(draft, self.runtime.team().max_members)
             .await?
         {
             TeamMemberInsert::Created(member) => Ok(member),

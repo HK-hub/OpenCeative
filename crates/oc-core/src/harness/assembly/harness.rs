@@ -18,7 +18,9 @@ use crate::harness::execution::ExecutionEnvironmentResolver;
 use crate::harness::hooks::HookRegistry;
 use crate::harness::policy::PolicyEvaluator;
 use crate::harness::provider::{ChatProvider, CostRecorder};
-use crate::harness::settings::{HarnessSettings, HarnessSettingsError};
+use crate::harness::settings::{
+    HarnessSettings, HarnessSettingsError, LiveSettings, SettingsProvider,
+};
 use crate::harness::team::TeamManager;
 use crate::harness::telemetry::TelemetrySink;
 use crate::harness::tool_executor::ToolExecutor;
@@ -59,8 +61,8 @@ pub struct Harness {
     pub compaction: Arc<dyn CompactionEngine>,
     /// 自动压缩触发策略端口。
     pub compaction_trigger: Arc<dyn CompactionTrigger>,
-    /// Harness 设置。
-    pub settings: Arc<HarnessSettings>,
+    /// 可热替换的运行期设置存储。
+    pub settings: Arc<LiveSettings>,
     /// 每会话至多一个运行中 turn 的协调器与恢复器。
     pub turns: Arc<TurnRegistry>,
     /// 遥测接收器。
@@ -95,10 +97,10 @@ impl Harness {
         settings: HarnessSettings,
         approvals: Arc<dyn ApprovalGateway>,
     ) -> Result<Self, HarnessSettingsError> {
-        settings.validate()?;
-        let settings = Arc::new(settings);
+        let settings = Arc::new(LiveSettings::new(settings)?);
+        let provider_settings: Arc<dyn SettingsProvider> = settings.clone();
         let repositories = repositories.clone();
-        let runtime = RuntimeDefaults::build(&provider, &repositories, settings.as_ref());
+        let runtime = RuntimeDefaults::build(&provider, &repositories);
         let environment_resolver = build_environment_resolver(&repositories);
         let policy = build_policy();
         let turns = build_turns(&repositories, &runtime.clock);
@@ -107,7 +109,7 @@ impl Harness {
         let assembled = assemble_tools(ToolAssembly {
             repositories: &repositories,
             provider: &provider,
-            settings: &settings,
+            settings: &provider_settings,
             policy: &policy,
             approvals: &approvals,
             turns: &turns,
@@ -120,7 +122,7 @@ impl Harness {
             tools: Arc::clone(&assembled.tools),
             policy: Arc::clone(&policy),
             approvals,
-            settings: Arc::clone(&settings),
+            settings: Arc::clone(&provider_settings),
             runtime: &runtime,
             environment_resolver: Arc::clone(&environment_resolver),
             hooks: Arc::clone(&hooks),
@@ -174,5 +176,10 @@ impl Harness {
             background: parts.background,
             hooks: parts.hooks,
         }
+    }
+
+    /// 返回当前生效设置快照；配置热加载成功后读取到新代际。
+    pub fn current_settings(&self) -> Arc<HarnessSettings> {
+        self.settings.snapshot()
     }
 }

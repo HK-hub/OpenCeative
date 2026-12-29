@@ -10,11 +10,11 @@ use tokio::time::Instant;
 use crate::domain::repositories::BackgroundTaskRepository;
 use crate::harness::clock::Clock;
 use crate::harness::execution::{ExecutionEnvironment, StreamingProcess};
+use crate::harness::settings::SettingsProvider;
 
 use super::super::buffer::OutputBuffer;
 use super::super::error::BackgroundError;
 use super::super::ports::{BackgroundCompletionSink, BackgroundFuture, BackgroundTaskManager};
-use super::super::settings::BackgroundSettings;
 use super::super::types::{
     BackgroundOutput, BackgroundStartRequest, BackgroundStatus, BackgroundTaskSnapshot,
 };
@@ -27,7 +27,7 @@ use super::process::{
 /// 默认后台任务管理器：SQLite 持久化 + 内存运行态 + 完成回灌。
 pub struct DefaultBackgroundTaskManager {
     repository: Arc<dyn BackgroundTaskRepository>,
-    settings: BackgroundSettings,
+    settings: Arc<dyn SettingsProvider>,
     clock: Arc<dyn Clock>,
     completion: Option<Arc<dyn BackgroundCompletionSink>>,
     tasks: Arc<Mutex<BTreeMap<String, TaskEntry>>>,
@@ -39,18 +39,13 @@ impl DefaultBackgroundTaskManager {
     /// 创建管理器：仓储用于持久化，`completion` 为空时不自动回灌。
     pub fn new(
         repository: Arc<dyn BackgroundTaskRepository>,
-        settings: BackgroundSettings,
+        settings: Arc<dyn SettingsProvider>,
         clock: Arc<dyn Clock>,
         completion: Option<Arc<dyn BackgroundCompletionSink>>,
     ) -> Self {
         Self {
             repository,
-            settings: BackgroundSettings {
-                max_output_bytes: settings.max_output_bytes.max(1),
-                max_concurrent: settings.max_concurrent.max(1),
-                max_wait_ms: settings.max_wait_ms,
-                auto_deliver: settings.auto_deliver,
-            },
+            settings,
             clock,
             completion,
             tasks: Arc::new(Mutex::new(BTreeMap::new())),
@@ -63,15 +58,14 @@ impl DefaultBackgroundTaskManager {
     }
 
     fn ensure_slot(&self) -> Result<(), BackgroundError> {
+        let max_concurrent = self.settings.snapshot().background.max_concurrent.max(1);
         let active = self
             .lock_tasks()
             .values()
             .filter(|entry| !entry.status.is_terminal())
             .count();
-        if active >= self.settings.max_concurrent {
-            return Err(BackgroundError::ConcurrencyLimit(
-                self.settings.max_concurrent,
-            ));
+        if active >= max_concurrent {
+            return Err(BackgroundError::ConcurrencyLimit(max_concurrent));
         }
         Ok(())
     }
@@ -81,9 +75,8 @@ impl DefaultBackgroundTaskManager {
         snapshot: BackgroundTaskSnapshot,
         mut process: StreamingProcess,
     ) -> BackgroundTaskSnapshot {
-        let buffer = Arc::new(Mutex::new(OutputBuffer::new(
-            self.settings.max_output_bytes,
-        )));
+        let max_output_bytes = self.settings.snapshot().background.max_output_bytes.max(1);
+        let buffer = Arc::new(Mutex::new(OutputBuffer::new(max_output_bytes)));
         let (change_tx, _) = watch::channel(0_u64);
         let (kill_tx, kill_rx) = watch::channel(false);
         let stdout = process
@@ -99,7 +92,7 @@ impl DefaultBackgroundTaskManager {
             tasks: Arc::clone(&self.tasks),
             repository: Arc::clone(&self.repository),
             completion: self.completion.clone(),
-            settings: self.settings,
+            settings: Arc::clone(&self.settings),
             clock: Arc::clone(&self.clock),
             id: snapshot.id,
             process,

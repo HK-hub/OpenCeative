@@ -2,7 +2,8 @@
 
 use oc_protocol::tools as tool_names;
 
-use crate::harness::settings::HarnessSettings;
+use crate::harness::settings::{HarnessSettings, SettingsProvider, TransformedSettings};
+use std::sync::Arc;
 
 use super::types::{TEAM_LEAD_NAME, TeamMember};
 
@@ -64,6 +65,15 @@ pub(crate) fn teammate_settings(base: &HarnessSettings) -> HarnessSettings {
         .max(1);
     settings.prompt_override = None;
     settings
+}
+
+/// 构造 teammate 实时设置视图：模型调用预算上限在每次读取时收敛。
+pub(crate) fn teammate_settings_provider(
+    base: Arc<dyn SettingsProvider>,
+) -> Arc<dyn SettingsProvider> {
+    Arc::new(TransformedSettings::new(base, |settings| {
+        *settings = teammate_settings(settings);
+    }))
 }
 
 fn is_disallowed_tool(name: &str) -> bool {

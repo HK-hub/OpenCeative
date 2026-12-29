@@ -18,7 +18,8 @@ use crate::harness::compaction::{
 use crate::harness::context::{ContextBudgetInput, ContextProjection, ContextRequest};
 use crate::harness::error::HarnessError;
 use crate::harness::memory::{
-    MemoryQuery, MemorySnippet, query_terms, recall_scopes, to_snippets, within_token_budget,
+    DefaultMemoryRanker, ExponentialMemoryDecay, MemoryQuery, MemoryRanker, MemorySnippet,
+    query_terms, recall_scopes, to_snippets, within_token_budget,
 };
 use crate::harness::provider::{ProviderError, ToolDefinition};
 use crate::harness::skills::{SkillMetadata, within_token_budget as skills_budget};
@@ -77,18 +78,23 @@ impl StateMachineAgentLoop {
                 cancel.clone(),
             )
             .await?;
-        let model = self.settings.default_model.clone();
+        let model = state.settings.default_model.clone();
         let budget = self.budget_planner.plan(ContextBudgetInput {
             capabilities: &self.provider.capabilities(&model),
-            configured_context_window_tokens: self.settings.context_window_tokens,
-            configured_reserve_tokens: self.settings.reserve_tokens,
+            configured_context_window_tokens: state.settings.context_window_tokens,
+            configured_reserve_tokens: state.settings.reserve_tokens,
             estimated_tokens,
         });
         let signal = CompactionSignal::BeforeModelRequest {
             estimated_tokens,
             input_limit_tokens: budget.input_limit_tokens,
         };
-        if let Some(reason) = self.compaction_trigger.evaluate(signal) {
+        let trigger = state
+            .settings
+            .auto_compact
+            .then(|| self.compaction_trigger.evaluate(signal))
+            .flatten();
+        if let Some(reason) = trigger {
             self.compact_context(state, &mut context, reason, cancel, &system_prompt)
                 .await?;
         }
@@ -103,10 +109,15 @@ impl StateMachineAgentLoop {
         system_prompt: &str,
         cancel: watch::Receiver<bool>,
     ) -> Result<u64, HarnessError> {
-        if !self.settings.exact_token_counting {
+        if !state.settings.exact_token_counting {
             return Ok(projection.estimated_tokens);
         }
-        let request = self.chat_request(projection.clone(), tools.to_vec(), system_prompt);
+        let request = self.chat_request(
+            &state.settings,
+            projection.clone(),
+            tools.to_vec(),
+            system_prompt,
+        );
         let remaining = self.remaining_wall_time(state.meta.run_id)?;
         match tokio::time::timeout(remaining, self.provider.count_tokens(request, cancel)).await {
             Ok(Ok(count)) => {
@@ -140,10 +151,11 @@ impl StateMachineAgentLoop {
         state: &LoopState<'_>,
         cancel: watch::Receiver<bool>,
     ) -> Result<Option<ModelTurnPacket>, HarnessError> {
-        let Some(reason) = self
-            .compaction_trigger
-            .evaluate(CompactionSignal::ProviderOverflow)
-        else {
+        let reason = state.settings.auto_compact.then(|| {
+            self.compaction_trigger
+                .evaluate(CompactionSignal::ProviderOverflow)
+        });
+        let Some(reason) = reason.flatten() else {
             return Ok(None);
         };
         let system_prompt = state.system_prompt();
@@ -204,7 +216,7 @@ impl StateMachineAgentLoop {
         state: &LoopState<'_>,
         messages: &[MessageNode],
     ) -> Vec<MemorySnippet> {
-        let settings = self.settings.memory;
+        let settings = state.settings.memory;
         if !settings.enabled {
             return Vec::new();
         }
@@ -233,7 +245,10 @@ impl StateMachineAgentLoop {
                 return Vec::new();
             }
         };
-        let ranked = self.memory_ranker.rank(candidates, &terms, now_ms);
+        let ranker = DefaultMemoryRanker::new(ExponentialMemoryDecay::new(
+            state.settings.memory.decay_half_life_days,
+        ));
+        let ranked = ranker.rank(candidates, &terms, now_ms);
         let hits: Vec<_> = ranked.into_iter().take(settings.recall_top_k).collect();
         let snippets =
             within_token_budget(to_snippets(&hits), settings.recall_max_tokens, |text| {
@@ -257,7 +272,7 @@ impl StateMachineAgentLoop {
         state: &LoopState<'_>,
         _messages: &[MessageNode],
     ) -> Vec<SkillMetadata> {
-        let settings = self.settings.skills;
+        let settings = state.settings.skills;
         if !settings.enabled {
             return Vec::new();
         }
@@ -298,8 +313,8 @@ impl StateMachineAgentLoop {
             .check_wall_time(state.meta.run_id, self.clock.now_ms())?;
         self.check_model_usage_budgets(state.meta.run_id)?;
         let remaining = self.remaining_wall_time(state.meta.run_id)?;
-        let model = self.settings.default_model.clone();
-        let policy = self.compaction_policy(context.tools.clone(), system_prompt);
+        let model = state.settings.default_model.clone();
+        let policy = self.compaction_policy(&state.settings, context.tools.clone(), system_prompt);
         let request = CompactionRequest {
             session_id: state.session.id.clone(),
             reason,

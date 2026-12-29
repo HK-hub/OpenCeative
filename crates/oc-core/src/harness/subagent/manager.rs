@@ -9,11 +9,11 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
 use crate::constants::event_payload;
 use crate::harness::clock::{Clock, SystemClock};
 use crate::harness::driver::AgentLoop;
-use crate::harness::settings::HarnessSettings;
+use crate::harness::settings::SettingsProvider;
 
 use super::child::{
-    ChildRunOutcome, build_child_loop, child_settings, effective_allowed_tools, render_prompt,
-    run_child,
+    ChildRunOutcome, build_child_loop, child_settings_provider, effective_allowed_tools,
+    render_prompt, run_child,
 };
 use super::notification;
 use super::ports::{SubagentFuture, SubagentManager};
@@ -34,7 +34,7 @@ const EMPTY_TYPE: &str = "subagent_type 不能为空";
 #[derive(Clone)]
 pub struct DefaultSubagentManager {
     runtime: SubagentRuntime,
-    settings: Arc<HarnessSettings>,
+    settings: Arc<dyn SettingsProvider>,
     profiles: Arc<SubagentRegistry>,
     slots: Arc<Semaphore>,
     state: Arc<Mutex<BackgroundState>>,
@@ -52,10 +52,12 @@ impl DefaultSubagentManager {
     /// 以运行时端口、设置与类型注册表创建管理器。
     pub fn new(
         runtime: SubagentRuntime,
-        settings: Arc<HarnessSettings>,
+        settings: Arc<dyn SettingsProvider>,
         profiles: Arc<SubagentRegistry>,
     ) -> Self {
-        let slots = Arc::new(Semaphore::new(settings.subagent.max_concurrent.max(1)));
+        let slots = Arc::new(Semaphore::new(
+            settings.snapshot().subagent.max_concurrent.max(1),
+        ));
         Self {
             runtime,
             settings,
@@ -81,12 +83,14 @@ impl DefaultSubagentManager {
             .ok_or_else(|| {
                 SubagentError::ParentSessionNotFound(request.parent_session_id.clone())
             })?;
-        let max_depth = self.settings.subagent.max_depth;
+        let settings = self.settings.snapshot();
+        let max_depth = settings.subagent.max_depth;
         let depth = check_depth(parent.delegation_depth, max_depth)?;
-        let permit =
-            self.slots.clone().try_acquire_owned().map_err(|_| {
-                SubagentError::ConcurrencyLimit(self.settings.subagent.max_concurrent)
-            })?;
+        let permit = self
+            .slots
+            .clone()
+            .try_acquire_owned()
+            .map_err(|_| SubagentError::ConcurrencyLimit(settings.subagent.max_concurrent))?;
         let title = format!("{CHILD_TITLE_PREFIX}{}", request.description);
         let child = self
             .runtime
@@ -114,11 +118,12 @@ impl DefaultSubagentManager {
     }
 
     fn build_loop_for(&self, prepared: &PreparedSpawn) -> Arc<dyn AgentLoop> {
-        let settings = child_settings(&self.settings);
+        let current = self.settings.snapshot();
+        let settings = child_settings_provider(Arc::clone(&self.settings));
         let prompt = render_prompt(
             &prepared.profile,
             &prepared.child.cwd,
-            &self.settings.identity_prompt,
+            &current.identity_prompt,
             prepared.can_delegate,
         );
         let allowed = effective_allowed_tools(

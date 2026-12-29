@@ -10,7 +10,7 @@ use crate::harness::agent::{Agent, AgentBuildContext, AgentDefinition, AgentKind
 use crate::harness::driver::{AgentLoop, LoopRequest};
 use crate::harness::error::HarnessError;
 use crate::harness::prompts::{PromptCategory, PromptTemplate, PromptVariables, compose};
-use crate::harness::settings::HarnessSettings;
+use crate::harness::settings::{SettingsProvider, TransformedSettings};
 
 use super::runtime::SubagentRuntime;
 use super::types::SubagentProfile;
@@ -106,16 +106,18 @@ pub(crate) fn render_prompt(
     prompt
 }
 
-/// 收敛子代理设置：模型调用预算取 `min(agent.max_model_calls, subagent.max_model_calls)`。
-pub(crate) fn child_settings(base: &HarnessSettings) -> HarnessSettings {
-    let mut settings = base.clone();
-    settings.agent.max_model_calls = settings
-        .agent
-        .max_model_calls
-        .min(base.subagent.max_model_calls)
-        .max(1);
-    settings.prompt_override = None;
-    settings
+/// 构造子代理实时设置视图：预算收敛与提示词清理在每次读取时重算。
+pub(crate) fn child_settings_provider(
+    base: Arc<dyn SettingsProvider>,
+) -> Arc<dyn SettingsProvider> {
+    Arc::new(TransformedSettings::new(base, |settings| {
+        settings.agent.max_model_calls = settings
+            .agent
+            .max_model_calls
+            .min(settings.subagent.max_model_calls)
+            .max(1);
+        settings.prompt_override = None;
+    }))
 }
 
 /// 构建子代理循环：复用 `ReActAgent` + `ScopedToolRegistry`，替换提示词与工具白名单。
@@ -124,7 +126,7 @@ pub(crate) fn build_child_loop(
     profile: &SubagentProfile,
     prompt: String,
     allowed_tools: Option<Vec<String>>,
-    settings: HarnessSettings,
+    settings: Arc<dyn SettingsProvider>,
 ) -> Arc<dyn AgentLoop> {
     let definition = AgentDefinition {
         id: format!("subagent:{}", profile.name),
@@ -141,7 +143,7 @@ pub(crate) fn build_child_loop(
         tools: Arc::clone(&runtime.tools),
         policy: Arc::clone(&runtime.policy),
         approvals: Arc::clone(&runtime.approvals),
-        settings: Arc::new(settings),
+        settings,
         hooks: Arc::clone(&runtime.hooks),
     };
     ReActAgent::new(definition, context).build_loop()

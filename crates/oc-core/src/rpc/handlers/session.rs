@@ -120,7 +120,7 @@ impl CoreService {
                         run_id: None,
                         turn_id: None,
                         kind: ModelCallKind::Compaction,
-                        model: self.harness.settings.default_model.clone(),
+                        model: self.harness.current_settings().default_model.clone(),
                         usage: outcome.summary_usage,
                         latency_ms,
                         created_at_ms: self.harness.clock.now_ms(),
@@ -141,7 +141,7 @@ impl CoreService {
         session_id: String,
         instructions: Option<String>,
     ) -> CompactionRequest {
-        let settings = &self.harness.settings;
+        let settings = self.harness.current_settings();
         CompactionRequest {
             session_id,
             reason: CompactionReason::Manual,

@@ -28,7 +28,7 @@ pub(super) async fn next_task_turn(
     ctx: &TeammateWorkerContext,
     last_task_id: Option<&str>,
 ) -> Result<Option<TaskTurnOutcome>, TeamError> {
-    if ctx.runtime.settings.team.auto_claim_tasks
+    if ctx.runtime.team().auto_claim_tasks
         && let Some(turn) = claim_next_turn(ctx).await?
     {
         return Ok(Some(turn));

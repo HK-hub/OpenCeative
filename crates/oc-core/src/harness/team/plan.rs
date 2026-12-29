@@ -22,7 +22,7 @@ pub(super) async fn submit_plan(
     request: TeamPlanSubmitRequest,
     cancel: &mut watch::Receiver<bool>,
 ) -> Result<TeamPlanDecision, TeamError> {
-    if !manager.runtime.settings.team.enabled {
+    if !manager.runtime.team().enabled {
         return Err(TeamError::Disabled);
     }
     let membership = manager.require_membership(&request.session_id).await?;
@@ -31,7 +31,7 @@ pub(super) async fn submit_plan(
             "只有团队成员可以提交计划".to_owned(),
         ));
     };
-    let max_chars = manager.runtime.settings.team.max_message_chars;
+    let max_chars = manager.runtime.team().max_message_chars;
     let plan = validate_message_content(&request.plan, max_chars)?;
     let summary = validate_optional_text(request.summary, max_chars, "计划摘要 summary ")?;
     let row = create_plan_request(manager, &membership.team.lead_session_id, member, &plan).await?;
@@ -41,7 +41,7 @@ pub(super) async fn submit_plan(
         let _ = cancel_plan_row(manager, &row.id, "计划请求发送失败").await;
         return Err(error);
     }
-    let timeout_ms = manager.runtime.settings.team.plan_approval_timeout_ms;
+    let timeout_ms = manager.runtime.team().plan_approval_timeout_ms;
     let result = wait_plan_decision(manager, &row, &mut rx, cancel, timeout_ms).await;
     clear_plan_waiter(manager, &row.id);
     result
@@ -52,7 +52,7 @@ pub(super) async fn resolve_plan(
     manager: &DefaultTeamManager,
     request: TeamPlanResolveRequest,
 ) -> Result<TeamPlanDecision, TeamError> {
-    if !manager.runtime.settings.team.enabled {
+    if !manager.runtime.team().enabled {
         return Err(TeamError::Disabled);
     }
     let membership = manager.require_membership(&request.lead_session_id).await?;
@@ -69,7 +69,7 @@ pub(super) async fn resolve_plan(
     .await?;
     let feedback = validate_optional_text(
         request.feedback,
-        manager.runtime.settings.team.max_message_chars,
+        manager.runtime.team().max_message_chars,
         "审批反馈 feedback ",
     )?;
     let Some(tx) = lock_plan_waiters(&manager.plan_waiters).remove(&row.id) else {
@@ -111,9 +111,7 @@ async fn create_plan_request(
         target_name: TEAM_LEAD_NAME.to_owned(),
         payload: plan.to_owned(),
         created_at_ms: now,
-        expires_at_ms: Some(
-            now.saturating_add(manager.runtime.settings.team.plan_approval_timeout_ms),
-        ),
+        expires_at_ms: Some(now.saturating_add(manager.runtime.team().plan_approval_timeout_ms)),
     };
     match manager
         .runtime

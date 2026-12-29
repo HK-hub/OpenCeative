@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use crate::domain::repositories::SpillRepository;
 use crate::harness::error::HarnessError;
+use crate::harness::settings::SettingsProvider;
 use crate::harness::tools::ToolOutput;
 
 use super::ports::ToolResultPolicy;
@@ -16,14 +17,40 @@ const SPILL_ID_PREFIX: &str = "spill:";
 
 /// 默认结果治理：超限时写入 SpillStore 并返回摘要与引用。
 pub struct DefaultToolResultPolicy {
-    max_chars: usize,
+    limit: OutputLimit,
     spill: Option<Arc<dyn SpillRepository>>,
 }
 
+enum OutputLimit {
+    Fixed(usize),
+    Live(Arc<dyn SettingsProvider>),
+}
+
 impl DefaultToolResultPolicy {
-    /// 创建结果治理策略。
+    /// 创建固定上限的结果治理策略（测试或固定配置）。
     pub fn new(max_chars: usize, spill: Option<Arc<dyn SpillRepository>>) -> Self {
-        Self { max_chars, spill }
+        Self {
+            limit: OutputLimit::Fixed(max_chars),
+            spill,
+        }
+    }
+
+    /// 创建读取运行期设置的结果治理策略；每次应用读取当前快照上限。
+    pub fn live(
+        settings: Arc<dyn SettingsProvider>,
+        spill: Option<Arc<dyn SpillRepository>>,
+    ) -> Self {
+        Self {
+            limit: OutputLimit::Live(settings),
+            spill,
+        }
+    }
+
+    fn max_chars(&self) -> usize {
+        match &self.limit {
+            OutputLimit::Fixed(max_chars) => *max_chars,
+            OutputLimit::Live(settings) => settings.snapshot().max_tool_output_chars,
+        }
     }
 }
 
@@ -35,10 +62,11 @@ impl ToolResultPolicy for DefaultToolResultPolicy {
         output: ToolOutput,
     ) -> ToolExecutionFuture<'_, Result<ToolOutput, HarnessError>> {
         Box::pin(async move {
-            if output.content.chars().count() <= self.max_chars {
+            let max_chars = self.max_chars();
+            if output.content.chars().count() <= max_chars {
                 return Ok(output);
             }
-            let mut truncated: String = output.content.chars().take(self.max_chars).collect();
+            let mut truncated: String = output.content.chars().take(max_chars).collect();
             if let Some(spill_store) = &self.spill {
                 let spill = spill_store
                     .save(Some(&session_id), &tool_name, output.content)

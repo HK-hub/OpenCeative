@@ -14,12 +14,11 @@ use crate::harness::compaction::{CompactionEngine, CompactionTrigger};
 use crate::harness::context::{ContextAssembler, ContextBudgetPlanner, PromptCacheStrategy};
 use crate::harness::error::HarnessError;
 use crate::harness::hooks::HookRegistry;
-use crate::harness::memory::{MemoryRanker, MemoryRetriever, MemoryStore};
+use crate::harness::memory::{MemoryRetriever, MemoryStore};
 use crate::harness::provider::{ChatProvider, CostRecorder};
-use crate::harness::settings::HarnessSettings;
+use crate::harness::settings::SettingsProvider;
 use crate::harness::telemetry::TelemetrySink;
 use crate::harness::tool_executor::ToolExecutor;
-use crate::harness::tool_executor::ToolSchedulingPolicy;
 use crate::harness::tools::ToolRegistry;
 
 use super::ports::AgentLoop;
@@ -38,7 +37,6 @@ pub struct StateMachineAgentLoop {
     pub(super) estimator: Arc<dyn crate::harness::context::TokenEstimator>,
     pub(super) memory_store: Arc<dyn MemoryStore>,
     pub(super) memory_retriever: Arc<dyn MemoryRetriever>,
-    pub(super) memory_ranker: Arc<dyn MemoryRanker>,
     pub(super) skills: Arc<dyn crate::harness::skills::SkillCatalog>,
     pub(super) budget_planner: Arc<dyn ContextBudgetPlanner>,
     pub(super) prompt_cache: Arc<dyn PromptCacheStrategy>,
@@ -46,8 +44,7 @@ pub struct StateMachineAgentLoop {
     pub(super) compaction_trigger: Arc<dyn CompactionTrigger>,
     pub(super) tools: Arc<dyn ToolRegistry>,
     pub(super) executor: Arc<dyn ToolExecutor>,
-    pub(super) scheduling: Arc<dyn ToolSchedulingPolicy>,
-    pub(super) settings: Arc<HarnessSettings>,
+    pub(super) settings: Arc<dyn SettingsProvider>,
     pub(super) clock: Arc<dyn crate::harness::clock::Clock>,
     pub(super) ids: Arc<dyn crate::harness::clock::IdGenerator>,
     pub(super) telemetry: Arc<dyn TelemetrySink>,

@@ -67,8 +67,8 @@ pub(super) fn build_environment_resolver(
 
 /// 构造统一工具执行器：校验、策略、审批、执行环境、结果治理与遥测全链路。
 pub(super) fn build_executor(parts: ExecutorAssembly<'_>) -> Arc<dyn ToolExecutor> {
-    let result_policy = Arc::new(DefaultToolResultPolicy::new(
-        parts.settings.max_tool_output_chars,
+    let result_policy = Arc::new(DefaultToolResultPolicy::live(
+        Arc::clone(&parts.settings),
         Some(parts.repositories.spills.clone()),
     ));
     Arc::new(DefaultToolExecutor::new(ToolExecutorDeps {

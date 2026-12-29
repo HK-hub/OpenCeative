@@ -16,6 +16,7 @@ use crate::harness::provider::{
     ChatRequest, ChatResponse, ProviderError, ProviderToolCall, ReasoningBlock, ReasoningKind,
     ToolDefinition,
 };
+use crate::harness::settings::HarnessSettings;
 use crate::harness::telemetry::{SpanSpec, SpanStatus};
 use crate::harness::tool_executor::arguments_digest;
 
@@ -44,7 +45,7 @@ impl StateMachineAgentLoop {
             tools,
             system_prompt,
         } = self.prepare_model_context(state, cancel.clone()).await?;
-        let request = self.chat_request(projection, tools, &system_prompt);
+        let request = self.chat_request(&state.settings, projection, tools, &system_prompt);
         let response = match self.complete_model(state, request, cancel.clone()).await {
             Ok(response) => response,
             Err(HarnessError::Provider(ProviderError::ContextOverflow(message))) => {
@@ -52,6 +53,7 @@ impl StateMachineAgentLoop {
                 match self.recover_context_overflow(state, cancel.clone()).await? {
                     Some(packet) => {
                         let retry = self.chat_request(
+                            &state.settings,
                             packet.projection,
                             packet.tools,
                             &packet.system_prompt,
@@ -72,23 +74,26 @@ impl StateMachineAgentLoop {
 
     pub(super) fn chat_request(
         &self,
+        settings: &HarnessSettings,
         projection: ContextProjection,
         tools: Vec<ToolDefinition>,
         system_prompt: &str,
     ) -> ChatRequest {
-        let model = self.settings.default_model.clone();
-        let prompt_cache = self.prompt_cache.plan(&PromptCacheRequest {
-            model: &model,
-            system_prompt,
-            tools: &tools,
-            supports_prompt_cache: self.provider.capabilities(&model).supports_prompt_cache,
+        let model = settings.default_model.clone();
+        let prompt_cache = settings.prompt_cache_enabled.then(|| {
+            self.prompt_cache.plan(&PromptCacheRequest {
+                model: &model,
+                system_prompt,
+                tools: &tools,
+                supports_prompt_cache: self.provider.capabilities(&model).supports_prompt_cache,
+            })
         });
         ChatRequest {
             model,
             messages: projection.messages,
             tools,
             structured_output: None,
-            prompt_cache,
+            prompt_cache: prompt_cache.flatten(),
         }
     }
 

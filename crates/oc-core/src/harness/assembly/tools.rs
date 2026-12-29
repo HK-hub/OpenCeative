@@ -37,7 +37,8 @@ pub(super) fn assemble_tools(parts: ToolAssembly<'_>) -> AssembledTools {
     let base_tools: Arc<dyn ToolRegistry> = Arc::new(registry.clone());
     let background = build_background_manager(&parts, Arc::clone(&base_tools));
     register_builtin_tools(&registry, &parts, &background);
-    if parts.settings.subagent.enabled {
+    let initial = parts.settings.snapshot();
+    if initial.subagent.enabled {
         register_subagent_tools(&registry, &parts);
     }
     let cron = build_cron_scheduler(&parts, Arc::clone(&base_tools));
@@ -69,7 +70,7 @@ fn build_background_manager(
         Arc::new(DefaultBackgroundCompletionSink::new(runtime));
     Arc::new(DefaultBackgroundTaskManager::new(
         Arc::clone(&parts.repositories.background_tasks),
-        parts.settings.background,
+        Arc::clone(parts.settings),
         Arc::clone(parts.clock),
         Some(completion),
     ))
@@ -81,7 +82,7 @@ fn register_builtin_tools(
     background: &Arc<dyn BackgroundTaskManager>,
 ) {
     // 技能开关关闭时不注册 load_skill，模型也就无法按需加载正文。
-    let skills: Option<Arc<dyn SkillCatalog>> = if parts.settings.skills.enabled {
+    let skills: Option<Arc<dyn SkillCatalog>> = if parts.settings.snapshot().skills.enabled {
         Some(Arc::new(FileSkillCatalog::user_default()))
     } else {
         None
@@ -137,13 +138,14 @@ fn register_optional_tools(
     cron: &Arc<dyn CronScheduler>,
     team: &Arc<dyn TeamManager>,
 ) {
-    if parts.settings.cron.enabled {
+    let initial = parts.settings.snapshot();
+    if initial.cron.enabled {
         register_cron_tools(registry, cron);
     }
-    if parts.settings.team.enabled {
+    if initial.team.enabled {
         register_team_tools(registry, team);
     }
-    if parts.settings.worktree.enabled {
+    if initial.worktree.enabled {
         register_worktree_tools(registry, parts.worktree);
     }
 }

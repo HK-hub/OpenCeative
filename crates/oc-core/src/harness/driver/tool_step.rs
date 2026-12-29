@@ -14,8 +14,10 @@ use crate::domain::models::MessageDraft;
 use crate::harness::error::HarnessError;
 use crate::harness::policy::PolicyScope;
 use crate::harness::provider::ProviderToolCall;
-use crate::harness::tool_executor::ToolExecutionRequest;
-use crate::harness::tool_executor::{ToolExecutionRecord, plan_batches};
+use crate::harness::tool_executor::{
+    DefaultToolSchedulingPolicy, ToolExecutionRecord, ToolExecutionRequest, ToolSchedulingPolicy,
+    plan_batches,
+};
 
 use super::loop_runner::LoopState;
 use super::state_machine::StateMachineAgentLoop;
@@ -33,14 +35,18 @@ impl StateMachineAgentLoop {
     ) -> Result<(), HarnessError> {
         self.budget
             .check_wall_time(state.meta.run_id, self.clock.now_ms())?;
+        let scheduling = DefaultToolSchedulingPolicy::new(
+            state.settings.parallel_tool_calls,
+            state.settings.max_parallel_tool_calls,
+        );
         let count = u32::try_from(tickets.len())
             .map_err(|_| HarnessError::Internal("工具调用数量超过 u32 上限".to_owned()))?;
         self.budget.reserve_tool_calls(state.meta.run_id, count)?;
         let eligible: Vec<bool> = tickets
             .iter()
-            .map(|ticket| self.allows_concurrency(state, ticket))
+            .map(|ticket| self.allows_concurrency(state, &scheduling, ticket))
             .collect();
-        let batches = plan_batches(&eligible, self.scheduling.max_concurrency());
+        let batches = plan_batches(&eligible, scheduling.max_concurrency());
         state.completed_tool_calls.clear();
         for batch in batches {
             if *cancel.borrow() {
@@ -59,13 +65,18 @@ impl StateMachineAgentLoop {
         Ok(())
     }
 
-    fn allows_concurrency(&self, state: &LoopState<'_>, ticket: &ToolTicket) -> bool {
+    fn allows_concurrency(
+        &self,
+        state: &LoopState<'_>,
+        scheduling: &dyn ToolSchedulingPolicy,
+        ticket: &ToolTicket,
+    ) -> bool {
         let Some(call) = state.pending_tool_calls.get(ticket.call_index as usize) else {
             return false;
         };
         self.tools
             .get(&call.name)
-            .is_some_and(|tool| self.scheduling.allows_concurrent(&tool.spec()))
+            .is_some_and(|tool| scheduling.allows_concurrent(&tool.spec()))
     }
 
     async fn execute_ticket(

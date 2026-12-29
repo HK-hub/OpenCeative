@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use crate::harness::driver::{AgentLoop, AgentLoopDeps, StateMachineAgentLoop};
-use crate::harness::settings::HarnessSettings;
+use crate::harness::settings::{SettingsProvider, TransformedSettings};
 
 use super::ports::AgentBuildContext;
 use super::scoped_tools::ScopedToolRegistry;
@@ -33,13 +33,15 @@ impl ReActCore {
         &self.definition
     }
 
-    /// 计算生效设置：定义里的系统提示词覆盖全局设置。
-    pub fn effective_settings(&self) -> HarnessSettings {
-        let mut settings = self.context.settings.as_ref().clone();
-        if let Some(prompt) = &self.definition.system_prompt {
-            settings.prompt_override = Some(prompt.clone());
-        }
-        settings
+    /// 构造生效设置提供者：定义里的系统提示词覆盖在每次读取时应用。
+    pub fn effective_settings(&self) -> Arc<dyn SettingsProvider> {
+        let prompt = self.definition.system_prompt.clone();
+        let base = Arc::clone(&self.context.settings);
+        Arc::new(TransformedSettings::new(base, move |settings| {
+            if let Some(prompt) = &prompt {
+                settings.prompt_override = Some(prompt.clone());
+            }
+        }))
     }
 
     /// 构建运行时循环：工具表按白名单过滤，其余端口原样注入。
@@ -54,7 +56,7 @@ impl ReActCore {
             tools,
             policy: Arc::clone(&self.context.policy),
             approvals: Arc::clone(&self.context.approvals),
-            settings: Arc::new(self.effective_settings()),
+            settings: self.effective_settings(),
             hooks: Arc::clone(&self.context.hooks),
         }))
     }

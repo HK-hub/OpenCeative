@@ -12,7 +12,7 @@ use oc_core::config_system::{
 };
 use oc_core::harness::{
     BackgroundSettings, BackgroundStatus, BackgroundTaskManager, BackgroundTaskSnapshot,
-    DefaultBackgroundTaskManager, NativeExecutionEnvironment, SystemClock,
+    DefaultBackgroundTaskManager, HarnessSettings, NativeExecutionEnvironment, SystemClock,
 };
 use oc_core::{CoreService, Repositories, RuntimeConfig};
 
@@ -23,9 +23,13 @@ fn new_manager(
     repositories: &Repositories,
     settings: BackgroundSettings,
 ) -> Arc<dyn BackgroundTaskManager> {
+    let settings = HarnessSettings {
+        background: settings,
+        ..HarnessSettings::default()
+    };
     Arc::new(DefaultBackgroundTaskManager::new(
         Arc::clone(&repositories.background_tasks),
-        settings,
+        Arc::new(settings),
         Arc::new(SystemClock),
         None,
     ))

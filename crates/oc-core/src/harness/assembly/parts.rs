@@ -12,7 +12,7 @@ use crate::harness::execution::ExecutionEnvironmentResolver;
 use crate::harness::hooks::HookRegistry;
 use crate::harness::policy::PolicyEvaluator;
 use crate::harness::provider::ChatProvider;
-use crate::harness::settings::HarnessSettings;
+use crate::harness::settings::{LiveSettings, SettingsProvider};
 use crate::harness::team::TeamManager;
 use crate::harness::tool_executor::ToolExecutor;
 use crate::harness::tools::ToolRegistry;
@@ -24,7 +24,7 @@ use super::runtime::RuntimeDefaults;
 pub(super) struct ToolAssembly<'a> {
     pub(super) repositories: &'a Repositories,
     pub(super) provider: &'a Arc<dyn ChatProvider>,
-    pub(super) settings: &'a Arc<HarnessSettings>,
+    pub(super) settings: &'a Arc<dyn SettingsProvider>,
     pub(super) policy: &'a Arc<dyn PolicyEvaluator>,
     pub(super) approvals: &'a Arc<dyn ApprovalGateway>,
     pub(super) turns: &'a Arc<TurnRegistry>,
@@ -39,7 +39,7 @@ pub(super) struct ExecutorAssembly<'a> {
     pub(super) tools: Arc<dyn ToolRegistry>,
     pub(super) policy: Arc<dyn PolicyEvaluator>,
     pub(super) approvals: Arc<dyn ApprovalGateway>,
-    pub(super) settings: Arc<HarnessSettings>,
+    pub(super) settings: Arc<dyn SettingsProvider>,
     pub(super) runtime: &'a RuntimeDefaults,
     pub(super) environment_resolver: Arc<ExecutionEnvironmentResolver>,
     pub(super) hooks: Arc<HookRegistry>,
@@ -53,7 +53,7 @@ pub(super) struct HarnessAssembled {
     pub(super) team: Arc<dyn TeamManager>,
     pub(super) policy: Arc<dyn PolicyEvaluator>,
     pub(super) executor: Arc<dyn ToolExecutor>,
-    pub(super) settings: Arc<HarnessSettings>,
+    pub(super) settings: Arc<LiveSettings>,
     pub(super) turns: Arc<TurnRegistry>,
     pub(super) repositories: Repositories,
     pub(super) environment_resolver: Arc<ExecutionEnvironmentResolver>,

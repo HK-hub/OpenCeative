@@ -7,7 +7,7 @@ use oc_protocol::MessageRole;
 use crate::domain::models::MessageDraft;
 use crate::harness::driver::{AgentLoopDeps, StateMachineAgentLoop};
 use crate::harness::error::HarnessError;
-use crate::harness::settings::HarnessSettings;
+use crate::harness::settings::SettingsProvider;
 
 use super::runtime::SubagentRuntime;
 use super::types::{SubagentSnapshot, SubagentStatus};
@@ -50,11 +50,11 @@ pub(crate) fn format_notification(snapshot: &SubagentSnapshot, max_chars: usize)
 /// 唤醒失败只记录日志，不影响已持久化的通知消息。
 pub(crate) async fn deliver(
     runtime: &SubagentRuntime,
-    settings: &Arc<HarnessSettings>,
+    settings: &Arc<dyn SettingsProvider>,
     snapshot: &SubagentSnapshot,
 ) {
     let parent_session_id = snapshot.parent_session_id.clone();
-    let message = format_notification(snapshot, settings.max_tool_output_chars);
+    let message = format_notification(snapshot, settings.snapshot().max_tool_output_chars);
     if let Err(error) = runtime
         .repositories
         .messages

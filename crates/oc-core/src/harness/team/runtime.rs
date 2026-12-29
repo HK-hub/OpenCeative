@@ -9,8 +9,10 @@ use crate::harness::driver::TurnRegistry;
 use crate::harness::hooks::HookRegistry;
 use crate::harness::policy::PolicyEvaluator;
 use crate::harness::provider::ChatProvider;
-use crate::harness::settings::HarnessSettings;
+use crate::harness::settings::{HarnessSettings, SettingsProvider};
 use crate::harness::tools::ToolRegistry;
+
+use super::settings::TeamSettings;
 
 /// 团队与 teammate worker 所需的已装配端口集合。
 #[derive(Clone)]
@@ -27,10 +29,22 @@ pub struct TeamRuntime {
     pub approvals: Arc<dyn ApprovalGateway>,
     /// 每会话单活 turn 登记表。
     pub turns: Arc<TurnRegistry>,
-    /// Harness 设置（含团队配置）。
-    pub settings: Arc<HarnessSettings>,
+    /// 运行期设置提供者（含团队配置）。
+    pub settings: Arc<dyn SettingsProvider>,
     /// 时钟端口。
     pub clock: Arc<dyn Clock>,
     /// 共享 Hook 注册表（teammate 与 lead 注入 turn 共用）。
     pub hooks: Arc<HookRegistry>,
+}
+
+impl TeamRuntime {
+    /// 返回当前生效设置快照；配置热更新对后续团队操作可见。
+    pub fn current_settings(&self) -> Arc<HarnessSettings> {
+        self.settings.snapshot()
+    }
+
+    /// 返回当前生效团队设置（`TeamSettings` 为 Copy 值对象）。
+    pub fn team(&self) -> TeamSettings {
+        self.settings.snapshot().team
+    }
 }

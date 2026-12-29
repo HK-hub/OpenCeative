@@ -21,14 +21,14 @@ pub(super) async fn request_shutdown(
     request: TeamShutdownRequest,
     cancel: &mut watch::Receiver<bool>,
 ) -> Result<TeamShutdownOutcome, TeamError> {
-    if !manager.runtime.settings.team.enabled {
+    if !manager.runtime.team().enabled {
         return Err(TeamError::Disabled);
     }
     let team_id = require_lead_team(manager, &request.lead_session_id).await?;
     let member = require_active_member(manager, &team_id, &request.target_name).await?;
     let reason = validate_optional_text(
         request.reason,
-        manager.runtime.settings.team.max_message_chars,
+        manager.runtime.team().max_message_chars,
         "关闭原因 reason ",
     )?;
     let row = create_shutdown_request(manager, &team_id, &member, reason).await?;
@@ -48,7 +48,7 @@ pub(super) async fn request_shutdown(
             .await;
         return Err(error);
     }
-    let grace_ms = manager.runtime.settings.team.shutdown_grace_ms;
+    let grace_ms = manager.runtime.team().shutdown_grace_ms;
     let outcome = wait_shutdown(manager, &row, &mut rx, cancel, grace_ms).await;
     clear_shutdown_waiter(manager, &row.id);
     outcome
@@ -59,7 +59,7 @@ pub(super) async fn respond_shutdown(
     manager: &DefaultTeamManager,
     request: TeamShutdownResponseRequest,
 ) -> Result<TeamShutdownOutcome, TeamError> {
-    if !manager.runtime.settings.team.enabled {
+    if !manager.runtime.team().enabled {
         return Err(TeamError::Disabled);
     }
     let membership = manager.require_membership(&request.session_id).await?;
@@ -136,7 +136,7 @@ async fn create_shutdown_request(
         target_name: member.name.clone(),
         payload: reason.unwrap_or_default(),
         created_at_ms: now,
-        expires_at_ms: Some(now.saturating_add(manager.runtime.settings.team.shutdown_grace_ms)),
+        expires_at_ms: Some(now.saturating_add(manager.runtime.team().shutdown_grace_ms)),
     };
     match manager
         .runtime
@@ -357,7 +357,7 @@ async fn resolve_shutdown_rejected(
 ) -> Result<TeamShutdownOutcome, TeamError> {
     let Some(reason) = validate_optional_text(
         reason,
-        manager.runtime.settings.team.max_message_chars,
+        manager.runtime.team().max_message_chars,
         "拒绝原因 reason ",
     )?
     else {

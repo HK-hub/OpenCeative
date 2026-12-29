@@ -225,8 +225,9 @@ async fn next_work_item(
 
 /// 等待唤醒或关闭；开启自动认领时按 `team.idle_poll_ms` 定时唤醒以重新扫描任务板。
 async fn wait_for_work(ctx: &mut TeammateWorkerContext) -> bool {
-    if ctx.runtime.settings.team.auto_claim_tasks {
-        let poll_ms = ctx.runtime.settings.team.idle_poll_ms;
+    let team = ctx.runtime.team();
+    if team.auto_claim_tasks {
+        let poll_ms = team.idle_poll_ms;
         tokio::select! {
             _ = ctx.wake.notified() => false,
             changed = ctx.shutdown_rx.changed() => changed.is_err() || *ctx.shutdown_rx.borrow(),
@@ -282,14 +283,14 @@ async fn build_teammate_loop(ctx: &TeammateWorkerContext) -> Result<Arc<dyn Agen
         tools: scoped_tools,
         policy: Arc::clone(&ctx.runtime.policy),
         approvals: teammate_approvals(ctx),
-        settings: Arc::new(prompt::teammate_settings(&ctx.runtime.settings)),
+        settings: prompt::teammate_settings_provider(Arc::clone(&ctx.runtime.settings)),
         hooks: Arc::clone(&ctx.runtime.hooks),
     };
     Ok(ReActAgent::new(definition, context).build_loop())
 }
 
 fn teammate_approvals(ctx: &TeammateWorkerContext) -> Arc<dyn ApprovalGateway> {
-    if !ctx.runtime.settings.team.permission_bubbling {
+    if !ctx.runtime.team().permission_bubbling {
         return Arc::clone(&ctx.runtime.approvals);
     }
     Arc::new(TeamApprovalGateway::new(
@@ -324,8 +325,9 @@ async fn load_teammate_prompt(
         .team
         .list_members(&ctx.team_id)
         .await?;
+    let settings = ctx.runtime.current_settings();
     let system_prompt = prompt::render_teammate_system_prompt(
-        &ctx.runtime.settings,
+        &settings,
         &session.cwd,
         &team.name,
         &ctx.name,
@@ -339,8 +341,7 @@ async fn load_teammate_prompt(
 }
 
 async fn report_result(ctx: &TeammateWorkerContext, response: &str, error: Option<&str>) {
-    let content =
-        message::result_content(response, error, ctx.runtime.settings.team.max_message_chars);
+    let content = message::result_content(response, error, ctx.runtime.team().max_message_chars);
     let draft = TeamMessageDraft {
         team_id: ctx.team_id.clone(),
         sender_session_id: ctx.session_id.clone(),

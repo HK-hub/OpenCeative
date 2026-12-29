@@ -10,9 +10,9 @@ use tokio::time::Instant;
 use crate::domain::repositories::BackgroundTaskRepository;
 use crate::harness::clock::Clock;
 use crate::harness::execution::StreamingProcess;
+use crate::harness::settings::SettingsProvider;
 
 use super::super::ports::BackgroundCompletionSink;
-use super::super::settings::BackgroundSettings;
 use super::super::types::{BackgroundCompletion, BackgroundTaskFinish, BackgroundTaskSnapshot};
 use super::OUTPUT_DRAIN_GRACE;
 use super::entry::{TaskEntry, finalize_entry};
@@ -23,7 +23,7 @@ pub(super) struct MonitorParts {
     pub(super) tasks: Arc<Mutex<BTreeMap<String, TaskEntry>>>,
     pub(super) repository: Arc<dyn BackgroundTaskRepository>,
     pub(super) completion: Option<Arc<dyn BackgroundCompletionSink>>,
-    pub(super) settings: BackgroundSettings,
+    pub(super) settings: Arc<dyn SettingsProvider>,
     pub(super) clock: Arc<dyn Clock>,
     pub(super) id: String,
     pub(super) process: StreamingProcess,
@@ -85,11 +85,11 @@ async fn persist_terminal(
 
 async fn maybe_deliver(
     completion: Option<Arc<dyn BackgroundCompletionSink>>,
-    settings: &BackgroundSettings,
+    settings: &Arc<dyn SettingsProvider>,
     snapshot: BackgroundTaskSnapshot,
     output_bytes: &[u8],
 ) {
-    if !settings.auto_deliver {
+    if !settings.snapshot().background.auto_deliver {
         return;
     }
     let Some(sink) = completion else {

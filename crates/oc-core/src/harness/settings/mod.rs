@@ -5,11 +5,19 @@
 //!
 //! - `constants`：默认值与上限常量；
 //! - `error`：设置校验错误；
-//! - `model`：`HarnessSettings` 结构、默认值与校验。
+//! - `model`：`HarnessSettings` 结构、默认值与校验；
+//! - `ports`：`SettingsProvider` 端口与静态快照实现；
+//! - `live`：`LiveSettings`（`arc-swap` 原子快照）；
+//! - `derived`：`TransformedSettings` 派生视图；
+//! - `overrides`：`SettingsOverrides` 启动期覆盖。
 
 mod constants;
+mod derived;
 mod error;
+mod live;
 mod model;
+mod overrides;
+mod ports;
 
 pub use crate::harness::web::{
     DEFAULT_WEB_SEARCH_MAX_RESULTS, DEFAULT_WEB_SEARCH_TIMEOUT_MS, MAX_WEB_SEARCH_RESULTS,
@@ -23,5 +31,9 @@ pub use constants::{
     DEFAULT_WEB_FETCH_USER_AGENT, MAX_PARALLEL_TOOL_CALLS, MAX_STOP_HOOK_BLOCK_CAP,
     MAX_WEB_FETCH_REDIRECTS, MAX_WEB_FETCH_USER_AGENT_LENGTH,
 };
+pub use derived::TransformedSettings;
 pub use error::HarnessSettingsError;
+pub use live::LiveSettings;
 pub use model::HarnessSettings;
+pub use overrides::SettingsOverrides;
+pub use ports::SettingsProvider;

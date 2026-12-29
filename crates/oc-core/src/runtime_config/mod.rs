@@ -5,7 +5,11 @@
 
 mod provider_resilience;
 pub(crate) mod readers;
+pub(crate) mod reload;
 mod resolver;
 mod types;
 
+pub use reload::{
+    ReloadFuture, RestartRequirements, SettingsReloadReport, SettingsReloadStatus, SettingsReloader,
+};
 pub use types::{RuntimeConfig, RuntimeConfigError};

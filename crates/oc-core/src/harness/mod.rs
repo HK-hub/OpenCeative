@@ -170,7 +170,10 @@ pub use search::{
     GlobRequest, GlobResult, GrepLine, GrepRequest, GrepResult, RipgrepSearch, SearchBackend,
     SearchError, SearchFuture,
 };
-pub use settings::{HarnessSettings, HarnessSettingsError};
+pub use settings::{
+    HarnessSettings, HarnessSettingsError, LiveSettings, SettingsOverrides, SettingsProvider,
+    TransformedSettings,
+};
 pub use skills::{
     FileSkillCatalog, SKILL_INDEX_HEADER, SkillCatalog, SkillDocument, SkillError,
     SkillIndexFragment, SkillMetadata, SkillRoot, SkillScope, SkillSettings, render_skill_index,

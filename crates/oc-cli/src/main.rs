@@ -16,12 +16,12 @@ use clap::{Args, Parser, Subcommand};
 use oc_core::harness::{
     ChatProvider, CompositeCredentialProvider, CredentialProvider, ExposeSecret, McpServerConfig,
     ProviderConfig, ProviderIdentity, ProviderProtocol, ProviderRegistry, SecretString,
-    SystemClock, UnconfiguredProvider, build_resilient_provider, run_cron_worker,
-    run_outbox_worker,
+    SettingsOverrides, SystemClock, UnconfiguredProvider, build_resilient_provider,
+    run_cron_worker, run_outbox_worker,
 };
 use oc_core::harness::{CronSettings, OutboxSettings};
 use oc_core::{
-    ConfigService, CoreService, DefaultConfigValidator, EffectiveScope, Repositories,
+    ConfigService, CoreConfig, CoreService, DefaultConfigValidator, EffectiveScope, Repositories,
     RuntimeConfig, SqliteDatabase, serve,
 };
 
@@ -122,14 +122,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 async fn run_serve(args: ServeArgs) -> Result<(), Box<dyn std::error::Error>> {
     let database = SqliteDatabase::open(&args.database).await?;
     let repositories = database.repositories();
-    let runtime = resolve_runtime(&repositories, &args).await?;
+    let (runtime, overrides) = resolve_runtime(&repositories, &args).await?;
     let provider = build_provider(&runtime, args.base_url)?;
-    let service = Arc::new(CoreService::with_provider_and_settings(
+    let config = CoreConfig::new(args.token, SERVER_VERSION.to_owned());
+    let service = Arc::new(CoreService::with_provider_and_runtime_config(
         repositories,
-        args.token,
-        SERVER_VERSION.to_owned(),
+        config,
         provider,
-        runtime.settings.clone(),
+        runtime.clone(),
+        overrides,
     )?);
     report_recovery(&service).await;
     report_background_recovery(&service).await;
@@ -146,17 +147,21 @@ async fn run_serve(args: ServeArgs) -> Result<(), Box<dyn std::error::Error>> {
 async fn resolve_runtime(
     repositories: &Repositories,
     args: &ServeArgs,
-) -> Result<RuntimeConfig, Box<dyn std::error::Error>> {
+) -> Result<(RuntimeConfig, SettingsOverrides), Box<dyn std::error::Error>> {
     let config_service = ConfigService::new(
         repositories.configs.clone(),
         Arc::new(DefaultConfigValidator),
     );
     let mut runtime = RuntimeConfig::resolve(&config_service, &EffectiveScope::default()).await?;
-    if let Some(model) = args.model.clone() {
-        runtime.settings.default_model = model;
-        runtime.settings.validate()?;
-    }
-    Ok(runtime)
+    let overrides = match args.model.clone() {
+        Some(model) => {
+            runtime.settings.default_model = model.clone();
+            runtime.settings.validate()?;
+            SettingsOverrides::new().with_default_model(model)
+        }
+        None => SettingsOverrides::new(),
+    };
+    Ok((runtime, overrides))
 }
 
 fn build_provider(

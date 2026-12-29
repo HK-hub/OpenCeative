@@ -13,6 +13,7 @@ use crate::harness::error::HarnessError;
 use crate::harness::provider::{
     CostEstimate, CostRecordRequest, ProviderToolCall, TokenUsage, ToolDefinition,
 };
+use crate::harness::settings::HarnessSettings;
 
 use super::loop_runner::LoopState;
 use super::state_machine::StateMachineAgentLoop;
@@ -25,14 +26,15 @@ const CACHE_MODEL_ATTR: &str = "model";
 impl StateMachineAgentLoop {
     pub(super) fn compaction_policy(
         &self,
+        settings: &HarnessSettings,
         tools: Vec<ToolDefinition>,
         system_prompt: &str,
     ) -> CompactionPolicy {
         CompactionPolicy {
             system_prompt: system_prompt.to_owned(),
-            model: self.settings.default_model.clone(),
-            keep_recent_tokens: self.settings.keep_recent_tokens,
-            max_input_chars: self.settings.max_compaction_input_chars,
+            model: settings.default_model.clone(),
+            keep_recent_tokens: settings.keep_recent_tokens,
+            max_input_chars: settings.max_compaction_input_chars,
             tools,
         }
     }

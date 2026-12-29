@@ -7,7 +7,7 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::harness::clock::Clock;
-use crate::harness::settings::HarnessSettings;
+use crate::harness::settings::SettingsProvider;
 
 use super::calculator;
 use super::error::CronError;
@@ -25,7 +25,7 @@ const MIN_WAKE_DELAY_MS: u64 = 1;
 /// 默认定时任务调度器：SQLite 持久化 + 复用 `StateMachineAgentLoop` 执行注入 turn。
 pub struct DefaultCronScheduler {
     runtime: CronRuntime,
-    settings: Arc<HarnessSettings>,
+    settings: Arc<dyn SettingsProvider>,
     clock: Arc<dyn Clock>,
 }
 
@@ -40,7 +40,7 @@ impl DefaultCronScheduler {
     /// 使用运行时端口、Harness 设置与注入时钟创建调度器。
     pub fn new(
         runtime: CronRuntime,
-        settings: Arc<HarnessSettings>,
+        settings: Arc<dyn SettingsProvider>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
@@ -86,7 +86,7 @@ impl DefaultCronScheduler {
             return Ok(None);
         }
         report.claimed += 1;
-        if !self.settings.cron.catch_up && late {
+        if !self.settings.snapshot().cron.catch_up && late {
             let finish = CronRunFinish {
                 run_id,
                 schedule_id: schedule.id.clone(),
@@ -135,7 +135,8 @@ impl CronScheduler for DefaultCronScheduler {
         request: CronCreateRequest,
     ) -> CronFuture<'_, Result<CronSchedule, CronError>> {
         Box::pin(async move {
-            if !self.settings.cron.enabled {
+            let settings = self.settings.snapshot();
+            if !settings.cron.enabled {
                 return Err(CronError::Disabled);
             }
             validate_prompt(&request.prompt)?;
@@ -156,7 +157,7 @@ impl CronScheduler for DefaultCronScheduler {
                 .get_session(&request.session_id)
                 .await?
                 .ok_or_else(|| CronError::SessionNotFound(request.session_id.clone()))?;
-            let expires_at_ms = expiry_for(request.recurring, self.settings.cron.max_age_days, now);
+            let expires_at_ms = expiry_for(request.recurring, settings.cron.max_age_days, now);
             let draft = CronDraft {
                 session_id: request.session_id,
                 project_id: session.project_id,
@@ -169,16 +170,14 @@ impl CronScheduler for DefaultCronScheduler {
                 expires_at_ms,
                 created_at_ms: now,
             };
-            let max_active = u64::try_from(self.settings.cron.max_schedules).unwrap_or(u64::MAX);
+            let max_active = u64::try_from(settings.cron.max_schedules).unwrap_or(u64::MAX);
             let created = self
                 .runtime
                 .repositories
                 .cron
                 .create_schedule(draft, max_active)
                 .await?;
-            created.ok_or(CronError::TooManySchedules(
-                self.settings.cron.max_schedules,
-            ))
+            created.ok_or(CronError::TooManySchedules(settings.cron.max_schedules))
         })
     }
 
@@ -225,7 +224,8 @@ impl CronScheduler for DefaultCronScheduler {
 
     fn tick(&self) -> CronFuture<'_, Result<CronTickReport, CronError>> {
         Box::pin(async move {
-            if !self.settings.cron.enabled {
+            let settings = self.settings.snapshot();
+            if !settings.cron.enabled {
                 return Ok(CronTickReport::default());
             }
             let now = self.clock.now_ms();
@@ -237,7 +237,7 @@ impl CronScheduler for DefaultCronScheduler {
                 .runtime
                 .repositories
                 .cron
-                .list_due_schedules(now, self.settings.cron.max_concurrent)
+                .list_due_schedules(now, settings.cron.max_concurrent)
                 .await?;
             let mut claimed = Vec::new();
             for schedule in due {
@@ -267,7 +267,7 @@ impl CronScheduler for DefaultCronScheduler {
     fn next_wake_delay_ms(&self, max_delay_ms: u64) -> CronFuture<'_, Result<u64, CronError>> {
         let max_delay = max_delay_ms.max(MIN_WAKE_DELAY_MS);
         Box::pin(async move {
-            if !self.settings.cron.enabled {
+            if !self.settings.snapshot().cron.enabled {
                 return Ok(max_delay);
             }
             let now = self.clock.now_ms();

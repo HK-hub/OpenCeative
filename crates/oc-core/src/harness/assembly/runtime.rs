@@ -6,14 +6,13 @@ use crate::domain::repositories::Repositories;
 use crate::harness::clock::{Clock, IdGenerator, SystemClock, UuidIdGenerator};
 use crate::harness::compaction::{
     CompactionEngine, CompactionTrigger, DefaultCompactionEngine, ProviderSummaryGenerator,
-    RecentTokenCutPointSelector, build_compaction_trigger,
+    RecentTokenCutPointSelector, ThresholdCompactionTrigger,
 };
 use crate::harness::context::{
     ContextAssembler, ContextBudgetPlanner, DefaultContextAssembler, DefaultContextBudgetPlanner,
-    PromptCacheStrategy, TiktokenTokenEstimator, TokenEstimator, build_prompt_cache_strategy,
+    DefaultPromptCacheStrategy, PromptCacheStrategy, TiktokenTokenEstimator, TokenEstimator,
 };
 use crate::harness::provider::{ChatProvider, CostRecorder, build_persistent_cost_recorder};
-use crate::harness::settings::HarnessSettings;
 use crate::harness::telemetry::{InMemoryTelemetry, TelemetrySink};
 
 /// 未显式注入时的运行时默认端口集合。
@@ -31,12 +30,8 @@ pub(super) struct RuntimeDefaults {
 }
 
 impl RuntimeDefaults {
-    /// 按设置与仓储构造默认端口；所有端口均可由 `Harness` 字段在测试中替换。
-    pub(super) fn build(
-        provider: &Arc<dyn ChatProvider>,
-        repositories: &Repositories,
-        settings: &HarnessSettings,
-    ) -> Self {
+    /// 按仓储构造默认端口；开关类策略由 Driver 按每 turn 设置快照门控。
+    pub(super) fn build(provider: &Arc<dyn ChatProvider>, repositories: &Repositories) -> Self {
         let clock: Arc<dyn Clock> = Arc::new(SystemClock);
         let ids: Arc<dyn IdGenerator> = Arc::new(UuidIdGenerator);
         let telemetry: Arc<dyn TelemetrySink> = Arc::new(InMemoryTelemetry::new());
@@ -44,7 +39,7 @@ impl RuntimeDefaults {
         let context: Arc<dyn ContextAssembler> =
             Arc::new(DefaultContextAssembler::builtin(Arc::clone(&estimator)));
         let budget_planner: Arc<dyn ContextBudgetPlanner> = Arc::new(DefaultContextBudgetPlanner);
-        let prompt_cache = build_prompt_cache_strategy(settings);
+        let prompt_cache: Arc<dyn PromptCacheStrategy> = Arc::new(DefaultPromptCacheStrategy);
         let compaction: Arc<dyn CompactionEngine> = Arc::new(DefaultCompactionEngine::new(
             repositories.messages.clone(),
             repositories.compactions.clone(),
@@ -53,7 +48,7 @@ impl RuntimeDefaults {
             Arc::new(ProviderSummaryGenerator::new(Arc::clone(provider))),
             Arc::clone(&clock),
         ));
-        let compaction_trigger = build_compaction_trigger(settings);
+        let compaction_trigger: Arc<dyn CompactionTrigger> = Arc::new(ThresholdCompactionTrigger);
         let cost_recorder = build_persistent_cost_recorder(
             Arc::clone(&telemetry),
             repositories.model_calls.clone(),

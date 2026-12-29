@@ -60,12 +60,16 @@ fn manager_with(
     repositories: &Repositories,
     max_concurrent: usize,
 ) -> Arc<dyn BackgroundTaskManager> {
-    Arc::new(DefaultBackgroundTaskManager::new(
-        Arc::clone(&repositories.background_tasks),
-        BackgroundSettings {
+    let settings = HarnessSettings {
+        background: BackgroundSettings {
             max_concurrent,
             ..BackgroundSettings::default()
         },
+        ..HarnessSettings::default()
+    };
+    Arc::new(DefaultBackgroundTaskManager::new(
+        Arc::clone(&repositories.background_tasks),
+        Arc::new(settings),
         Arc::new(SystemClock),
         None,
     ))

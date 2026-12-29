@@ -12,7 +12,7 @@ use crate::harness::error::HarnessError;
 use crate::harness::hooks::HookRegistry;
 use crate::harness::policy::PolicyEvaluator;
 use crate::harness::provider::ChatProvider;
-use crate::harness::settings::HarnessSettings;
+use crate::harness::settings::SettingsProvider;
 use crate::harness::tools::ToolRegistry;
 
 use super::ports::{BackgroundCompletionSink, BackgroundFuture};
@@ -37,8 +37,8 @@ pub struct BackgroundRuntime {
     pub approvals: Arc<dyn ApprovalGateway>,
     /// 每会话单活 turn 注册表。
     pub turns: Arc<TurnRegistry>,
-    /// Harness 设置（通知截断上限等）。
-    pub settings: Arc<HarnessSettings>,
+    /// 运行期设置提供者（通知截断上限与注入 turn 设置）。
+    pub settings: Arc<dyn SettingsProvider>,
     /// 共享 Hook 注册表（注入 turn 与普通 turn 共用）。
     pub hooks: Arc<HookRegistry>,
 }
@@ -90,7 +90,10 @@ pub(crate) fn format_notification(completion: &BackgroundCompletion, max_chars: 
 /// 会话不存在或唤醒失败只记录日志，不影响已持久化的后台任务记录。
 async fn deliver(runtime: &BackgroundRuntime, completion: &BackgroundCompletion) {
     let session_id = completion.snapshot.session_id.clone();
-    let message = format_notification(completion, runtime.settings.max_tool_output_chars);
+    let message = format_notification(
+        completion,
+        runtime.settings.snapshot().max_tool_output_chars,
+    );
     if let Err(error) = runtime
         .repositories
         .messages

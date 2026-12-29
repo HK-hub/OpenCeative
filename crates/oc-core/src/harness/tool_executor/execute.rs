@@ -45,7 +45,7 @@ impl DefaultToolExecutor {
             .await?;
         let context = ToolContext::new(
             &request.cwd,
-            Arc::clone(&self.deps.settings),
+            self.deps.settings.snapshot(),
             cancel,
             environment,
         )

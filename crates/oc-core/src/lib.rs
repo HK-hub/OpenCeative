@@ -34,4 +34,7 @@ pub use domain::repositories::Repositories;
 pub use infrastructure::persistence::SqliteDatabase;
 pub use ipc::{IpcError, serve};
 pub use rpc::{ConnectionState, CoreInitError, CoreService};
-pub use runtime_config::{RuntimeConfig, RuntimeConfigError};
+pub use runtime_config::{
+    ReloadFuture, RestartRequirements, RuntimeConfig, RuntimeConfigError, SettingsReloadReport,
+    SettingsReloadStatus, SettingsReloader,
+};

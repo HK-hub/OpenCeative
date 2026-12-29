@@ -142,7 +142,7 @@ impl DefaultTeamManager {
 impl TeamManager for DefaultTeamManager {
     fn spawn(&self, request: TeamSpawnRequest) -> TeamFuture<'_, Result<TeamMember, TeamError>> {
         Box::pin(async move {
-            if !self.runtime.settings.team.enabled {
+            if !self.runtime.team().enabled {
                 return Err(TeamError::Disabled);
             }
             let prepared = validate_spawn(request)?;
@@ -161,13 +161,11 @@ impl TeamManager for DefaultTeamManager {
         request: TeamSendRequest,
     ) -> TeamFuture<'_, Result<TeamSendReceipt, TeamError>> {
         Box::pin(async move {
-            if !self.runtime.settings.team.enabled {
+            if !self.runtime.team().enabled {
                 return Err(TeamError::Disabled);
             }
-            let content = validate_message_content(
-                &request.content,
-                self.runtime.settings.team.max_message_chars,
-            )?;
+            let content =
+                validate_message_content(&request.content, self.runtime.team().max_message_chars)?;
             let to = request.to.trim();
             if to.is_empty() {
                 return Err(TeamError::InvalidRequest("收件人 to 不能为空".to_owned()));

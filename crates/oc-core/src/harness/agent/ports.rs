@@ -8,7 +8,7 @@ use crate::harness::driver::AgentLoop;
 use crate::harness::hooks::HookRegistry;
 use crate::harness::policy::PolicyEvaluator;
 use crate::harness::provider::ChatProvider;
-use crate::harness::settings::HarnessSettings;
+use crate::harness::settings::SettingsProvider;
 use crate::harness::tools::ToolRegistry;
 
 use super::types::AgentDefinition;
@@ -26,8 +26,8 @@ pub struct AgentBuildContext {
     pub policy: Arc<dyn PolicyEvaluator>,
     /// 审批网关。
     pub approvals: Arc<dyn ApprovalGateway>,
-    /// 基础运行设置。
-    pub settings: Arc<HarnessSettings>,
+    /// 基础运行设置提供者。
+    pub settings: Arc<dyn SettingsProvider>,
     /// 共享 Hook 注册表（与主循环、执行器使用同一实例）。
     pub hooks: Arc<HookRegistry>,
 }

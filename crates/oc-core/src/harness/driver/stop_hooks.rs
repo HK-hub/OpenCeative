@@ -53,7 +53,7 @@ impl StateMachineAgentLoop {
             );
             return None;
         }
-        let cap = self.settings.stop_hook_block_cap;
+        let cap = state.settings.stop_hook_block_cap;
         if usize::try_from(continuations).unwrap_or(usize::MAX) >= cap {
             self.telemetry.counter(STOP_HOOK_CAP_METRIC, 1, &[]);
             tracing::warn!(
@@ -74,7 +74,8 @@ impl StateMachineAgentLoop {
         attempt: u32,
         feedback: &str,
     ) -> Result<(), HarnessError> {
-        let message = self.format_stop_feedback(attempt, feedback);
+        let message =
+            self.format_stop_feedback(attempt, feedback, state.settings.max_tool_output_chars);
         self.messages
             .append_message(MessageDraft::text(
                 state.session.id.clone(),
@@ -98,8 +99,8 @@ impl StateMachineAgentLoop {
         let _ = self.hooks.evaluate(&context);
     }
 
-    fn format_stop_feedback(&self, attempt: u32, feedback: &str) -> String {
-        let body = truncate_chars(feedback, self.settings.max_tool_output_chars);
+    fn format_stop_feedback(&self, attempt: u32, feedback: &str, max_chars: usize) -> String {
+        let body = truncate_chars(feedback, max_chars);
         format!(
             "{FEEDBACK_PREFIX}{FEEDBACK_OPEN}{attempt}{FEEDBACK_BODY_OPEN}{body}{FEEDBACK_CLOSE}"
         )

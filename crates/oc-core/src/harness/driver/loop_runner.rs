@@ -1,6 +1,7 @@
 //! Agent Loop 主循环与 turn 完成收尾。
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
+use std::sync::Arc;
 
 use oc_agent::AgentRun;
 use oc_protocol::{AgentRunStep, EventKind, Session, TurnResultStatus, TurnStartResult};
@@ -10,6 +11,7 @@ use tokio::sync::watch;
 use crate::constants::event_payload;
 use crate::harness::error::HarnessError;
 use crate::harness::provider::ProviderToolCall;
+use crate::harness::settings::HarnessSettings;
 
 use super::state_machine::StateMachineAgentLoop;
 use super::types::TurnMeta;
@@ -32,6 +34,8 @@ pub(super) struct LoopState<'a> {
     pub(super) hook_context: Vec<String>,
     /// 本 turn 生效的工作目录（会话 cwd 或 worktree cwd 覆盖）。
     pub(super) cwd: PathBuf,
+    /// 本 turn 开始时捕获的设置快照；整个 turn 内保持不变。
+    pub(super) settings: Arc<HarnessSettings>,
 }
 
 impl LoopState<'_> {
@@ -47,25 +51,12 @@ impl LoopState<'_> {
 }
 
 impl StateMachineAgentLoop {
-    pub(super) async fn run_loop<'a>(
+    pub(super) async fn run_loop(
         &self,
-        session: &'a Session,
-        meta: TurnMeta<'a>,
-        cwd: &Path,
+        state: &mut LoopState<'_>,
         run: &mut AgentRun,
         cancel: watch::Receiver<bool>,
-        hook_context: Vec<String>,
     ) -> Result<TurnStartResult, HarnessError> {
-        let workspace = cwd.to_string_lossy().into_owned();
-        let mut state = LoopState {
-            session,
-            meta,
-            pending_tool_calls: Vec::new(),
-            completed_tool_calls: Vec::new(),
-            base_system_prompt: self.settings.render_system_prompt(&workspace),
-            hook_context,
-            cwd: cwd.to_path_buf(),
-        };
         let mut stop_hook_active = false;
         let mut stop_continuations = 0_u32;
         loop {
@@ -76,21 +67,20 @@ impl StateMachineAgentLoop {
                 .check_wall_time(state.meta.run_id, self.clock.now_ms())?;
             match run.next_step()? {
                 AgentRunStep::CallModel { .. } => {
-                    self.model_step(&mut state, run, cancel.clone()).await?;
+                    self.model_step(state, run, cancel.clone()).await?;
                 }
                 AgentRunStep::CallTools { tickets } => {
-                    self.tool_step(&mut state, run, tickets, cancel.clone())
-                        .await?;
+                    self.tool_step(state, run, tickets, cancel.clone()).await?;
                 }
                 AgentRunStep::Done { final_response } => {
                     if let Some(feedback) = self.stop_hook_feedback(
-                        &state,
+                        state,
                         &final_response,
                         stop_hook_active,
                         stop_continuations,
                     ) {
                         stop_continuations = stop_continuations.saturating_add(1);
-                        self.deliver_stop_feedback(&state, stop_continuations, &feedback)
+                        self.deliver_stop_feedback(state, stop_continuations, &feedback)
                             .await?;
                         run.continue_after_stop_hook()?;
                         stop_hook_active = true;
@@ -98,7 +88,7 @@ impl StateMachineAgentLoop {
                         self.save_snapshot(snapshot).await?;
                         continue;
                     }
-                    return self.complete_turn(&state, run, final_response).await;
+                    return self.complete_turn(state, run, final_response).await;
                 }
             }
         }

@@ -10,22 +10,20 @@ use crate::harness::budget::{BudgetManager, InMemoryBudgetManager};
 use crate::harness::clock::{Clock, IdGenerator, SystemClock, UuidIdGenerator};
 use crate::harness::compaction::{
     CompactionEngine, CompactionTrigger, DefaultCompactionEngine, ProviderSummaryGenerator,
-    RecentTokenCutPointSelector, build_compaction_trigger,
+    RecentTokenCutPointSelector, ThresholdCompactionTrigger,
 };
 use crate::harness::context::{
     ContextAssembler, ContextBudgetPlanner, DefaultContextAssembler, DefaultContextBudgetPlanner,
-    PromptCacheStrategy, TiktokenTokenEstimator, TokenEstimator, build_prompt_cache_strategy,
+    DefaultPromptCacheStrategy, PromptCacheStrategy, TiktokenTokenEstimator, TokenEstimator,
 };
 use crate::harness::execution::{ExecutionEnvironmentRegistry, ExecutionEnvironmentResolver};
 use crate::harness::hooks::HookRegistry;
-use crate::harness::memory::{DefaultMemoryRanker, ExponentialMemoryDecay, MemoryRanker};
 use crate::harness::policy::{PolicyEvaluator, PolicyPipeline};
 use crate::harness::provider::{ChatProvider, CostRecorder, build_persistent_cost_recorder};
-use crate::harness::settings::HarnessSettings;
+use crate::harness::settings::SettingsProvider;
 use crate::harness::telemetry::{InMemoryTelemetry, TelemetrySink};
 use crate::harness::tool_executor::{
-    DefaultToolExecutor, DefaultToolResultPolicy, DefaultToolSchedulingPolicy, ToolExecutor,
-    ToolExecutorDeps, ToolSchedulingPolicy,
+    DefaultToolExecutor, DefaultToolResultPolicy, ToolExecutor, ToolExecutorDeps,
 };
 use crate::harness::tool_schema::JsonSchemaValidator;
 use crate::harness::tools::ToolRegistry;
@@ -47,8 +45,8 @@ pub struct AgentLoopDeps {
     pub policy: Arc<dyn PolicyEvaluator>,
     /// 审批网关。
     pub approvals: Arc<dyn ApprovalGateway>,
-    /// Harness 设置。
-    pub settings: Arc<HarnessSettings>,
+    /// 运行期设置提供者。
+    pub settings: Arc<dyn SettingsProvider>,
     /// 共享 Hook 注册表（与 ToolExecutor 及所有注入 turn 使用同一实例）。
     pub hooks: Arc<HookRegistry>,
 }
@@ -58,7 +56,7 @@ struct ExecutorParts<'a> {
     tools: Arc<dyn ToolRegistry>,
     policy: Arc<dyn PolicyEvaluator>,
     approvals: Arc<dyn ApprovalGateway>,
-    settings: Arc<HarnessSettings>,
+    settings: Arc<dyn SettingsProvider>,
     clock: Arc<dyn Clock>,
     ids: Arc<dyn IdGenerator>,
     telemetry: Arc<dyn TelemetrySink>,
@@ -71,33 +69,24 @@ struct DriverRuntime {
     telemetry: Arc<dyn TelemetrySink>,
     context: Arc<dyn ContextAssembler>,
     estimator: Arc<dyn TokenEstimator>,
-    memory_ranker: Arc<dyn MemoryRanker>,
     budget_planner: Arc<dyn ContextBudgetPlanner>,
     prompt_cache: Arc<dyn PromptCacheStrategy>,
     compaction: Arc<dyn CompactionEngine>,
     compaction_trigger: Arc<dyn CompactionTrigger>,
     cost_recorder: Arc<CostRecorder>,
     budget: Arc<dyn BudgetManager>,
-    scheduling: Arc<dyn ToolSchedulingPolicy>,
 }
 
 impl DriverRuntime {
-    fn build(
-        provider: &Arc<dyn ChatProvider>,
-        repositories: &Repositories,
-        settings: &HarnessSettings,
-    ) -> Self {
+    fn build(provider: &Arc<dyn ChatProvider>, repositories: &Repositories) -> Self {
         let clock: Arc<dyn Clock> = Arc::new(SystemClock);
         let ids: Arc<dyn IdGenerator> = Arc::new(UuidIdGenerator);
         let telemetry: Arc<dyn TelemetrySink> = Arc::new(InMemoryTelemetry::new());
         let estimator: Arc<dyn TokenEstimator> = Arc::new(TiktokenTokenEstimator::new());
         let context: Arc<dyn ContextAssembler> =
             Arc::new(DefaultContextAssembler::builtin(Arc::clone(&estimator)));
-        let memory_ranker: Arc<dyn MemoryRanker> = Arc::new(DefaultMemoryRanker::new(
-            ExponentialMemoryDecay::new(settings.memory.decay_half_life_days),
-        ));
         let budget_planner: Arc<dyn ContextBudgetPlanner> = Arc::new(DefaultContextBudgetPlanner);
-        let prompt_cache = build_prompt_cache_strategy(settings);
+        let prompt_cache: Arc<dyn PromptCacheStrategy> = Arc::new(DefaultPromptCacheStrategy);
         let compaction: Arc<dyn CompactionEngine> = Arc::new(DefaultCompactionEngine::new(
             repositories.messages.clone(),
             repositories.compactions.clone(),
@@ -106,30 +95,24 @@ impl DriverRuntime {
             Arc::new(ProviderSummaryGenerator::new(Arc::clone(provider))),
             Arc::clone(&clock),
         ));
-        let compaction_trigger = build_compaction_trigger(settings);
+        let compaction_trigger: Arc<dyn CompactionTrigger> = Arc::new(ThresholdCompactionTrigger);
         let cost_recorder = build_persistent_cost_recorder(
             Arc::clone(&telemetry),
             repositories.model_calls.clone(),
         );
         let budget: Arc<dyn BudgetManager> = Arc::new(InMemoryBudgetManager::default());
-        let scheduling: Arc<dyn ToolSchedulingPolicy> = Arc::new(DefaultToolSchedulingPolicy::new(
-            settings.parallel_tool_calls,
-            settings.max_parallel_tool_calls,
-        ));
         Self {
             clock,
             ids,
             telemetry,
             context,
             estimator,
-            memory_ranker,
             budget_planner,
             prompt_cache,
             compaction,
             compaction_trigger,
             cost_recorder,
             budget,
-            scheduling,
         }
     }
 }
@@ -146,7 +129,7 @@ impl StateMachineAgentLoop {
             settings,
             hooks,
         } = deps;
-        let runtime = DriverRuntime::build(&provider, &repositories, settings.as_ref());
+        let runtime = DriverRuntime::build(&provider, &repositories);
         let policy: Arc<dyn PolicyEvaluator> = Arc::new(PolicyPipeline::builtin(policy));
         let executor = assemble_executor(ExecutorParts {
             repositories: &repositories,
@@ -170,7 +153,6 @@ impl StateMachineAgentLoop {
             estimator: runtime.estimator,
             memory_store: repositories.memories.clone(),
             memory_retriever: repositories.memory_retriever.clone(),
-            memory_ranker: runtime.memory_ranker,
             skills: Arc::new(crate::harness::skills::FileSkillCatalog::user_default()),
             budget_planner: runtime.budget_planner,
             prompt_cache: runtime.prompt_cache,
@@ -178,7 +160,6 @@ impl StateMachineAgentLoop {
             compaction_trigger: runtime.compaction_trigger,
             tools,
             executor,
-            scheduling: runtime.scheduling,
             settings,
             clock: runtime.clock,
             ids: runtime.ids,
@@ -202,9 +183,6 @@ impl StateMachineAgentLoop {
             estimator: Arc::clone(&harness.estimator),
             memory_store: harness.repositories.memories.clone(),
             memory_retriever: harness.repositories.memory_retriever.clone(),
-            memory_ranker: Arc::new(DefaultMemoryRanker::new(ExponentialMemoryDecay::new(
-                harness.settings.memory.decay_half_life_days,
-            ))),
             skills: Arc::new(crate::harness::skills::FileSkillCatalog::user_default()),
             budget_planner: Arc::clone(&harness.budget_planner),
             prompt_cache: Arc::clone(&harness.prompt_cache),
@@ -212,11 +190,7 @@ impl StateMachineAgentLoop {
             compaction_trigger: Arc::clone(&harness.compaction_trigger),
             tools: Arc::clone(&harness.tools),
             executor: Arc::clone(&harness.executor),
-            scheduling: Arc::new(DefaultToolSchedulingPolicy::new(
-                harness.settings.parallel_tool_calls,
-                harness.settings.max_parallel_tool_calls,
-            )),
-            settings: Arc::clone(&harness.settings),
+            settings: Arc::clone(&harness.settings) as Arc<dyn SettingsProvider>,
             clock: Arc::clone(&harness.clock),
             ids: Arc::clone(&harness.ids),
             telemetry: Arc::clone(&harness.telemetry),
@@ -236,8 +210,8 @@ fn assemble_executor(parts: ExecutorParts<'_>) -> Arc<dyn ToolExecutor> {
         Arc::new(ExecutionEnvironmentRegistry::builtin()),
         config_resolver,
     ));
-    let result_policy = Arc::new(DefaultToolResultPolicy::new(
-        parts.settings.max_tool_output_chars,
+    let result_policy = Arc::new(DefaultToolResultPolicy::live(
+        Arc::clone(&parts.settings),
         Some(parts.repositories.spills.clone()),
     ));
     let executor: Arc<dyn ToolExecutor> = Arc::new(DefaultToolExecutor::new(ToolExecutorDeps {

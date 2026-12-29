@@ -15,6 +15,7 @@ mod provider_resilience;
 mod provider_transport;
 mod pty_queries;
 mod sandbox;
+mod settings_live;
 mod subagent;
 mod tasks;
 mod team;

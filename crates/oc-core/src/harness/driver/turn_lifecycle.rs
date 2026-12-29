@@ -16,6 +16,7 @@ use crate::harness::error::HarnessError;
 use crate::harness::hooks::{HookContext, HookDecision, HookEvent, HookScope, StopOutcome};
 use crate::harness::telemetry::{SpanHandle, SpanSpec, SpanStatus};
 
+use super::loop_runner::LoopState;
 use super::state_machine::StateMachineAgentLoop;
 use super::support::phase_name;
 use super::types::TurnMeta;
@@ -72,7 +73,8 @@ impl StateMachineAgentLoop {
         cwd_override: Option<PathBuf>,
         cancel: watch::Receiver<bool>,
     ) -> Result<TurnStartResult, HarnessError> {
-        self.settings.validate()?;
+        let settings = self.settings.snapshot();
+        settings.validate()?;
         let session = self
             .sessions
             .get_session(session_id)
@@ -81,8 +83,7 @@ impl StateMachineAgentLoop {
         let effective_cwd = resolve_effective_cwd(&session.cwd, cwd_override)?;
         let run_id = self.ids.new_id();
         let turn_id = self.ids.new_id();
-        let config =
-            AgentRunConfig::from_settings(&run_id, session_id, &turn_id, &self.settings.agent)?;
+        let config = AgentRunConfig::from_settings(&run_id, session_id, &turn_id, &settings.agent)?;
         let mut run = AgentRun::new(config);
         let meta = TurnMeta {
             session_id,
@@ -93,19 +94,22 @@ impl StateMachineAgentLoop {
             .telemetry
             .span(SpanSpec::new(TURN_SPAN).with_attribute(TURN_SESSION_ATTR, session_id));
         let started = Instant::now();
-        let limits = BudgetLimits::from_agent_settings(&self.settings.agent);
+        let limits = BudgetLimits::from_agent_settings(&settings.agent);
         self.budget.begin_run(&run_id, limits, self.clock.now_ms());
         let result = match self.start_turn(meta, prompt, &effective_cwd, &run).await {
             Ok(hook_context) => {
-                self.run_loop(
-                    &session,
+                let mut state = LoopState {
+                    session: &session,
                     meta,
-                    &effective_cwd,
-                    &mut run,
-                    cancel,
+                    pending_tool_calls: Vec::new(),
+                    completed_tool_calls: Vec::new(),
+                    base_system_prompt: settings
+                        .render_system_prompt(&effective_cwd.to_string_lossy()),
                     hook_context,
-                )
-                .await
+                    cwd: effective_cwd.clone(),
+                    settings,
+                };
+                self.run_loop(&mut state, &mut run, cancel).await
             }
             Err(error) => Err(error),
         };

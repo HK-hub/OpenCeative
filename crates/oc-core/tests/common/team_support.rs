@@ -77,7 +77,7 @@ pub async fn case_with_routes(
         policy,
         approvals,
         turns: Arc::clone(&turns),
-        settings: Arc::clone(&settings),
+        settings: Arc::clone(&settings) as Arc<dyn oc_core::harness::SettingsProvider>,
         clock: clock_dyn,
         hooks: Arc::new(HookRegistry::empty()),
     };
