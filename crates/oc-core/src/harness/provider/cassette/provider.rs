@@ -8,6 +8,7 @@ use tokio::sync::Mutex as AsyncMutex;
 
 use crate::harness::execution::CancelToken;
 
+use super::canonical::{CassetteRequestCanonicalizer, IdentityCanonicalizer};
 use super::error::CassetteError;
 use super::store::CassetteStore;
 use super::types::{Cassette, CassetteId, CassetteInteraction, CassetteOutcome};
@@ -18,6 +19,7 @@ use crate::harness::provider::{
 
 /// 录制或回放模型调用的 Provider 装饰器。
 pub struct CassetteProvider {
+    canonicalizer: Arc<dyn CassetteRequestCanonicalizer>,
     state: CassetteState,
 }
 
@@ -48,12 +50,22 @@ impl CassetteProvider {
         store: Arc<dyn CassetteStore>,
         id: CassetteId,
     ) -> Result<Self, CassetteError> {
+        Self::replay_with(store, id, Arc::new(IdentityCanonicalizer)).await
+    }
+
+    /// 使用请求规范化器从存储加载 Cassette 并创建回放 Provider。
+    pub async fn replay_with(
+        store: Arc<dyn CassetteStore>,
+        id: CassetteId,
+        canonicalizer: Arc<dyn CassetteRequestCanonicalizer>,
+    ) -> Result<Self, CassetteError> {
         let cassette = store
             .load(&id)
             .await?
             .ok_or_else(|| CassetteError::NotFound(id.as_str().to_owned()))?;
         cassette.validate(&id)?;
         Ok(Self {
+            canonicalizer,
             state: CassetteState::Replay {
                 id,
                 cursor: Mutex::new(ReplayCursor {
@@ -70,7 +82,18 @@ impl CassetteProvider {
         id: CassetteId,
         inner: Arc<dyn ChatProvider>,
     ) -> Self {
+        Self::record_with(store, id, inner, Arc::new(IdentityCanonicalizer))
+    }
+
+    /// 使用请求规范化器包装真实 Provider，保存规范化后的请求。
+    pub fn record_with(
+        store: Arc<dyn CassetteStore>,
+        id: CassetteId,
+        inner: Arc<dyn ChatProvider>,
+        canonicalizer: Arc<dyn CassetteRequestCanonicalizer>,
+    ) -> Self {
         Self {
+            canonicalizer,
             state: CassetteState::Record(RecordState {
                 id,
                 inner,
@@ -140,8 +163,12 @@ impl ChatProvider for CassetteProvider {
     ) -> ProviderFuture<'_, Result<ProviderStream, ProviderError>> {
         Box::pin(async move {
             match &self.state {
-                CassetteState::Replay { id, cursor } => replay_stream(id, cursor, request, cancel),
-                CassetteState::Record(state) => record_stream(state.clone(), request, cancel).await,
+                CassetteState::Replay { id, cursor } => {
+                    replay_stream(id, cursor, request, cancel, self.canonicalizer.as_ref())
+                }
+                CassetteState::Record(state) => {
+                    record_stream(state.clone(), request, cancel, self.canonicalizer.as_ref()).await
+                }
             }
         })
     }
@@ -152,10 +179,12 @@ fn replay_stream(
     cursor: &Mutex<ReplayCursor>,
     request: ChatRequest,
     cancel: CancelToken,
+    canonicalizer: &dyn CassetteRequestCanonicalizer,
 ) -> Result<ProviderStream, ProviderError> {
     if *cancel.borrow() {
         return Err(ProviderError::Cancelled);
     }
+    let request = canonicalizer.canonicalize(request);
     let mut guard = cursor
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -194,17 +223,19 @@ async fn record_stream(
     state: RecordState,
     request: ChatRequest,
     cancel: CancelToken,
+    canonicalizer: &dyn CassetteRequestCanonicalizer,
 ) -> Result<ProviderStream, ProviderError> {
     if *cancel.borrow() {
         return Err(ProviderError::Cancelled);
     }
-    match state.inner.stream(request.clone(), cancel).await {
-        Ok(stream) => Ok(recording_response_stream(state, request, stream)),
+    let stored_request = canonicalizer.canonicalize(request.clone());
+    match state.inner.stream(request, cancel).await {
+        Ok(stream) => Ok(recording_response_stream(state, stored_request, stream)),
         Err(error) => {
             persist_interaction(
                 &state,
                 CassetteInteraction {
-                    request,
+                    request: stored_request,
                     outcome: CassetteOutcome::Failure {
                         error_kind: error.kind(),
                     },

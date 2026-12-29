@@ -1,0 +1,20 @@
+{
+  "name": "长会话压缩：触发自动上下文压缩",
+  "description": "低上下文窗口下读取 notes.md 并触发一次自动压缩后完成总结。",
+  "prompt": "请先读取 notes.md，然后结合以下背景完成阶段性总结，并说明文档名称。背景资料：OpenCreative 是一个本地优先的超级智能体，融合 code、work、design、team 四种模式，支持 CLI、桌面端与 Agent SDK 三种入口；Harness 工程强调端口适配器、可替换组件、安全策略、上下文压缩、错误恢复、可观测性与离线评测；系统提示词、工具执行管线、审批网关、记忆与技能目录、定时任务、团队协作和任务板共同构成完整运行时；评测场景通过固定工作区与 cassette 回放保证结果可复现。背景资料：OpenCreative 是一个本地优先的超级智能体，融合 code、work、design、team 四种模式，支持 CLI、桌面端与 Agent SDK 三种入口；Harness 工程强调端口适配器、可替换组件、安全策略、上下文压缩、错误恢复、可观测性与离线评测；系统提示词、工具执行管线、审批网关、记忆与技能目录、定时任务、团队协作和任务板共同构成完整运行时；评测场景通过固定工作区与 cassette 回放保证结果可复现。背景资料：OpenCreative 是一个本地优先的超级智能体，融合 code、work、design、team 四种模式，支持 CLI、桌面端与 Agent SDK 三种入口；Harness 工程强调端口适配器、可替换组件、安全策略、上下文压缩、错误恢复、可观测性与离线评测；系统提示词、工具执行管线、审批网关、记忆与技能目录、定时任务、团队协作和任务板共同构成完整运行时；评测场景通过固定工作区与 cassette 回放保证结果可复现。背景资料：OpenCreative 是一个本地优先的超级智能体，融合 code、work、design、team 四种模式，支持 CLI、桌面端与 Agent SDK 三种入口；Harness 工程强调端口适配器、可替换组件、安全策略、上下文压缩、错误恢复、可观测性与离线评测；系统提示词、工具执行管线、审批网关、记忆与技能目录、定时任务、团队协作和任务板共同构成完整运行时；评测场景通过固定工作区与 cassette 回放保证结果可复现。背景资料：OpenCreative 是一个本地优先的超级智能体，融合 code、work、design、team 四种模式，支持 CLI、桌面端与 Agent SDK 三种入口；Harness 工程强调端口适配器、可替换组件、安全策略、上下文压缩、错误恢复、可观测性与离线评测；系统提示词、工具执行管线、审批网关、记忆与技能目录、定时任务、团队协作和任务板共同构成完整运行时；评测场景通过固定工作区与 cassette 回放保证结果可复现。背景资料：OpenCreative 是一个本地优先的超级智能体，融合 code、work、design、team 四种模式，支持 CLI、桌面端与 Agent SDK 三种入口；Harness 工程强调端口适配器、可替换组件、安全策略、上下文压缩、错误恢复、可观测性与离线评测；系统提示词、工具执行管线、审批网关、记忆与技能目录、定时任务、团队协作和任务板共同构成完整运行时；评测场景通过固定工作区与 cassette 回放保证结果可复现。",
+  "model": "gpt-4o-mini",
+  "cassette": "long_compaction",
+  "settings": {
+    "auto_compact": true,
+    "context_window_tokens": 1200,
+    "reserve_tokens": 100,
+    "keep_recent_tokens": 80
+  },
+  "assertions": {
+    "final_response_contains": ["notes.md"],
+    "required_tools": ["read_file"],
+    "required_events": ["context_compacted"],
+    "max_model_calls": 3,
+    "max_tool_calls": 1
+  }
+}

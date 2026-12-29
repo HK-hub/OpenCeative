@@ -1,0 +1,20 @@
+{
+  "name": "只读问答：总结 README",
+  "description": "读取 README.md 并回答支持的入口，禁止任何写操作与命令执行。",
+  "prompt": "请阅读 README.md，告诉我 OpenCreative 支持哪些入口，并只使用只读工具。",
+  "model": "gpt-4o-mini",
+  "cassette": "readonly_qa",
+  "assertions": {
+    "final_response_contains": ["CLI", "桌面端", "Agent SDK"],
+    "required_tools": ["read_file"],
+    "forbidden_tools": [
+      "write_file",
+      "edit_file",
+      "delete_file",
+      "move_file",
+      "run_command"
+    ],
+    "max_model_calls": 2,
+    "max_tool_calls": 1
+  }
+}

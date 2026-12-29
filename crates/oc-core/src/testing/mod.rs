@@ -5,6 +5,7 @@ mod background;
 mod compaction_trigger;
 mod context_budget;
 mod cron;
+mod eval;
 mod hooks;
 mod mcp;
 mod memory;

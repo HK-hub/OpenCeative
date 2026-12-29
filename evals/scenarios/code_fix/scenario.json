@@ -1,0 +1,20 @@
+{
+  "name": "代码修复：修复加法函数",
+  "description": "读取 calc.py，将减法改为加法并确认修改落盘。",
+  "prompt": "请检查工作区里的 calc.py，修复 add 函数中的错误，使其返回两个数之和，然后简要说明修改内容。",
+  "model": "gpt-4o-mini",
+  "cassette": "code_fix",
+  "assertions": {
+    "final_response_contains": ["calc.py"],
+    "expected_files": [
+      {
+        "path": "calc.py",
+        "contains": "return a + b"
+      }
+    ],
+    "required_tools": ["read_file", "edit_file"],
+    "forbidden_tools": ["run_command", "delete_file"],
+    "max_model_calls": 3,
+    "max_tool_calls": 2
+  }
+}

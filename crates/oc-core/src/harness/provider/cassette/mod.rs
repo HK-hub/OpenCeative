@@ -4,11 +4,16 @@
 //! HTTP Header/原始响应，因此不会持久化 API Key 或认证头。回放默认
 //! 按顺序精确匹配请求，并可校验全部交互是否消费完毕。
 
+mod canonical;
 mod error;
 mod provider;
 mod store;
 mod types;
 
+pub use canonical::{
+    CassetteRequestCanonicalizer, IdentityCanonicalizer, PathSubstitutionCanonicalizer,
+    WORKSPACE_PLACEHOLDER,
+};
 pub use error::CassetteError;
 pub use provider::CassetteProvider;
 pub use store::{CassetteFuture, CassetteStore, FileCassetteStore, InMemoryCassetteStore};

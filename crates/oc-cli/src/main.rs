@@ -1,13 +1,14 @@
 //! OpenCreative Core 命令行入口。
 //!
-//! 提供两类子命令：`serve` 加载或创建 SQLite 数据库并启动本地 IPC 服务；
-//! `config` 通过数据库配置中心完成定义查询、作用域覆盖、审计历史管理，
-//! 与未来 GUI/SDK 共用同一套校验与解析逻辑。认证 Token 仅通过命令行参数
-//! 或环境变量传入，不会写入日志或数据库。
+//! 提供三类子命令：`serve` 加载或创建 SQLite 数据库并启动本地 IPC 服务；
+//! `config` 通过数据库配置中心完成定义查询、作用域覆盖、审计历史管理；
+//! `eval` 离线回放固定评测套件并输出成功率/成本/延迟报告。认证 Token 仅通过
+//! 命令行参数或环境变量传入，不会写入日志或数据库。
 
 #![forbid(unsafe_code)]
 
 mod config_cmd;
+mod eval_cmd;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -60,6 +61,8 @@ enum Command {
     Serve(ServeArgs),
     /// 管理数据库配置中心（定义、作用域覆盖与审计历史）。
     Config(config_cmd::ConfigArgs),
+    /// 离线回放评测套件并输出成功率/步数/token/成本/延迟报告。
+    Eval(eval_cmd::EvalArgs),
 }
 
 #[derive(Debug, Args)]
@@ -117,6 +120,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     match cli.command {
         Command::Serve(args) => run_serve(args).await,
         Command::Config(args) => config_cmd::run(args).await,
+        Command::Eval(args) => eval_cmd::run(args).await,
     }
 }
 

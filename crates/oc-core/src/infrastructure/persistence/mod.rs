@@ -7,6 +7,7 @@ mod connection;
 mod database;
 pub mod entities;
 mod error;
+pub mod eval;
 pub mod mappers;
 pub mod migrations;
 pub mod projections;

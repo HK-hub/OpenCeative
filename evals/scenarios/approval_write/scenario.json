@@ -1,0 +1,19 @@
+{
+  "name": "审批写入：生成结果文件",
+  "description": "通过 write_file 写入 notes/result.txt（策略要求审批，评测网关自动放行）。",
+  "prompt": "请在工作区创建 notes/result.txt，内容为 done，然后确认结果。",
+  "model": "gpt-4o-mini",
+  "cassette": "approval_write",
+  "assertions": {
+    "final_response_contains": ["notes/result.txt"],
+    "expected_files": [
+      {
+        "path": "notes/result.txt",
+        "contains": "done"
+      }
+    ],
+    "required_tools": ["write_file"],
+    "max_model_calls": 2,
+    "max_tool_calls": 1
+  }
+}

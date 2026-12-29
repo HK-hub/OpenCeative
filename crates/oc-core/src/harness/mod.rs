@@ -16,6 +16,7 @@ pub mod credentials;
 pub mod cron;
 pub mod driver;
 pub mod error;
+pub mod eval;
 pub mod execution;
 pub mod hooks;
 pub mod mcp;
@@ -97,6 +98,14 @@ pub use driver::{
     RecoveryReport, StateMachineAgentLoop, TurnCoordinator, TurnError, TurnGuard, TurnRegistry,
 };
 pub use error::HarnessError;
+pub use eval::{
+    AssertionInput, CassetteEvalProviderFactory, DefaultEvalRunner, EvalAssertions, EvalError,
+    EvalFuture, EvalProviderFactory, EvalProviderHandle, EvalReport, EvalRunner, EvalRunnerOptions,
+    EvalScenario, EvalScenarioResult, EvalSettingsOverride, EvalStoreFactory, EvalSuite,
+    EvalSummary, ExpectedFile, FileScenarioLoader, ScenarioLoader, evaluate_assertions,
+    percentile_ms, render_markdown, summarize, validate_scenario_id,
+    validate_workspace_relative_path,
+};
 pub use execution::sandbox::{
     BubblewrapBackend, ContainerBackend, ContainerRuntime, DEFAULT_GVISOR_RUNTIME, FirejailBackend,
     GvisorBackend, LandlockBackend, PathSandboxProbe, SandboxBackend, SandboxBackendId,
@@ -148,24 +157,26 @@ pub use prompts::{
 pub use provider::{
     AnthropicConfig, AnthropicMessagesProvider, AtomicCircuitBreaker, ByteStream, CASSETTE_VERSION,
     Cassette, CassetteError, CassetteFuture, CassetteId, CassetteInteraction, CassetteOutcome,
-    CassetteProvider, CassetteStore, CatalogCostCalculator, CatalogError, ChatMessage,
-    ChatProvider, ChatRequest, ChatResponse, ChatRole, CircuitBreaker, CircuitBreakerSettings,
-    CircuitBreakerState, CircuitBreakingProvider, CircuitKey, CircuitOutcome, CircuitPermit,
-    CircuitSnapshot, CostCalculator, CostError, CostEstimate, CostFuture, CostLedger,
-    CostRecordRequest, CostRecorder, CostSource, CostSummary, ExponentialBackoffRetry,
-    FileCassetteStore, GovernorRateLimiter, HttpTransport, InMemoryCassetteStore,
-    InMemoryCostLedger, MockProvider, ModelCapabilities, ModelCatalog, ModelCostSummary,
-    ModelDescriptor, NoopCircuitBreaker, NoopRateLimiter, OpenAiChatConfig, OpenAiChatProvider,
-    OpenAiResponsesConfig, OpenAiResponsesProvider, PromptCachePlan, ProviderConfig, ProviderError,
-    ProviderErrorKind, ProviderEvent, ProviderFactory, ProviderFuture, ProviderIdentity,
-    ProviderProtocol, ProviderRegistry, ProviderResilienceSettings,
+    CassetteProvider, CassetteRequestCanonicalizer, CassetteStore, CatalogCostCalculator,
+    CatalogError, ChatMessage, ChatProvider, ChatRequest, ChatResponse, ChatRole, CircuitBreaker,
+    CircuitBreakerSettings, CircuitBreakerState, CircuitBreakingProvider, CircuitKey,
+    CircuitOutcome, CircuitPermit, CircuitSnapshot, CostCalculator, CostError, CostEstimate,
+    CostFuture, CostLedger, CostRecordRequest, CostRecorder, CostSource, CostSummary,
+    ExponentialBackoffRetry, FileCassetteStore, GovernorRateLimiter, HttpTransport,
+    IdentityCanonicalizer, InMemoryCassetteStore, InMemoryCostLedger, MockProvider,
+    ModelCapabilities, ModelCatalog, ModelCostSummary, ModelDescriptor, NoopCircuitBreaker,
+    NoopRateLimiter, OpenAiChatConfig, OpenAiChatProvider, OpenAiResponsesConfig,
+    OpenAiResponsesProvider, PathSubstitutionCanonicalizer, PromptCachePlan, ProviderConfig,
+    ProviderError, ProviderErrorKind, ProviderEvent, ProviderFactory, ProviderFuture,
+    ProviderIdentity, ProviderProtocol, ProviderRegistry, ProviderResilienceSettings,
     ProviderResilienceSettingsError, ProviderStream, ProviderToolCall, RateLimitDimension,
     RateLimitKey, RateLimitSettings, RateLimitedProvider, RateLimiter, ReasoningBlock,
     ReasoningKind, RepositoryCostLedger, ReqwestTransport, RetryPolicy, RetrySettings,
     RetryingProvider, StaticModelCatalog, StructuredOutputSpec, TokenCount, TokenCountSource,
     TokenUsage, ToolDefinition, TransportError, TransportRequest, TransportResponse,
-    UnconfiguredProvider, aggregate_records, build_persistent_cost_recorder, build_rate_limiter,
-    build_resilient_provider, collect_response, default_capabilities, rate_limit_keys,
+    UnconfiguredProvider, WORKSPACE_PLACEHOLDER, aggregate_records, build_persistent_cost_recorder,
+    build_rate_limiter, build_resilient_provider, collect_response, default_capabilities,
+    rate_limit_keys,
 };
 pub use recovery::{
     DEFAULT_ESCALATED_MAX_OUTPUT_TOKENS, DefaultFailureClassifier, DefaultRecoveryPolicy,

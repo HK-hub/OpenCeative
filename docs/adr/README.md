@@ -30,3 +30,4 @@
 | 0017 | Harness 错误恢复子系统（s11） | 已接受 |
 | 0018 | H5 UnitOfWork 跨仓储事务与 SessionSummary 事件投影 | 已接受 |
 | 0019 | H6 OpenTelemetry TelemetrySink 适配器 | 已接受 |
+| 0020 | H6 EvalRunner 评测运行器 | 已接受 |
