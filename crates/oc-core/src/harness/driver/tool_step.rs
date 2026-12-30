@@ -15,6 +15,7 @@ use crate::constants::event_payload;
 use crate::domain::models::{MessageDraft, RunSnapshot};
 use crate::domain::repositories::with_unit_of_work;
 use crate::harness::error::HarnessError;
+use crate::harness::hooks::{HookEvent, HookPayload, ToolBatchItemPayload, ToolBatchPayload};
 use crate::harness::policy::PolicyScope;
 use crate::harness::provider::ProviderToolCall;
 use crate::harness::recovery::{FailureKind, RecoveryAction, RecoveryDecision, RecoveryReason};
@@ -23,6 +24,7 @@ use crate::harness::tool_executor::{
     arguments_digest, plan_batches,
 };
 
+use super::hook_events::{hook_blocked, push_hook_context};
 use super::loop_runner::LoopState;
 use super::state_machine::StateMachineAgentLoop;
 
@@ -55,20 +57,37 @@ impl StateMachineAgentLoop {
             .collect();
         let batches = plan_batches(&eligible, scheduling.max_concurrency());
         state.completed_tool_calls.clear();
+        let mut batch_items = Vec::with_capacity(tickets.len());
         for batch in batches {
             if *cancel.borrow() {
                 return Err(HarnessError::Cancelled);
             }
             if let [index] = batch.as_slice() {
-                self.execute_ticket(state, run, tickets[*index].clone(), cancel.clone())
-                    .await?;
+                batch_items.push(
+                    self.execute_ticket(state, run, tickets[*index].clone(), cancel.clone())
+                        .await?,
+                );
             } else {
-                self.execute_parallel_batch(state, run, &tickets, &batch, cancel.clone())
-                    .await?;
+                batch_items.extend(
+                    self.execute_parallel_batch(state, run, &tickets, &batch, cancel.clone())
+                        .await?,
+                );
             }
         }
         state.pending_tool_calls.clear();
         state.completed_tool_calls.clear();
+        let outcome = self
+            .inject_hook(
+                state,
+                HookEvent::PostToolBatch,
+                HookPayload::ToolBatch(ToolBatchPayload {
+                    tool_calls: batch_items,
+                }),
+            )
+            .await;
+        if let Some(error) = hook_blocked(HookEvent::PostToolBatch, &outcome) {
+            return Err(error);
+        }
         Ok(())
     }
 
@@ -92,7 +111,7 @@ impl StateMachineAgentLoop {
         run: &mut AgentRun,
         ticket: ToolTicket,
         cancel: watch::Receiver<bool>,
-    ) -> Result<(), HarnessError> {
+    ) -> Result<ToolBatchItemPayload, HarnessError> {
         let call = state
             .pending_tool_calls
             .get(ticket.call_index as usize)
@@ -111,7 +130,7 @@ impl StateMachineAgentLoop {
         tickets: &[ToolTicket],
         batch: &[usize],
         cancel: watch::Receiver<bool>,
-    ) -> Result<(), HarnessError> {
+    ) -> Result<Vec<ToolBatchItemPayload>, HarnessError> {
         let mut prepared = Vec::with_capacity(batch.len());
         for index in batch {
             let ticket = tickets[*index].clone();
@@ -136,11 +155,14 @@ impl StateMachineAgentLoop {
             ProviderToolCall,
             Result<ToolExecutionRecord, HarnessError>,
         )> = stream::iter(futures).buffered(batch.len()).collect().await;
+        let mut items = Vec::with_capacity(results.len());
         for (ticket, call, record) in results {
-            self.apply_tool_result(state, run, ticket, call, record?)
-                .await?;
+            items.push(
+                self.apply_tool_result(state, run, ticket, call, record?)
+                    .await?,
+            );
         }
-        Ok(())
+        Ok(items)
     }
 
     async fn apply_tool_result(
@@ -150,8 +172,17 @@ impl StateMachineAgentLoop {
         ticket: ToolTicket,
         call: ProviderToolCall,
         record: ToolExecutionRecord,
-    ) -> Result<(), HarnessError> {
+    ) -> Result<ToolBatchItemPayload, HarnessError> {
         let is_error = record.output.is_error;
+        let output_text = record.output.content.clone();
+        let item = ToolBatchItemPayload {
+            tool_name: call.name.clone(),
+            tool_input: serde_json::from_str(&call.arguments).unwrap_or(serde_json::Value::Null),
+            tool_use_id: call.id.clone(),
+            is_error,
+            tool_output: Some(output_text),
+        };
+        push_hook_context(state, &record.hook_context);
         if call.name != oc_protocol::tools::GET_GOAL {
             state.progress_tool_calls = state.progress_tool_calls.saturating_add(1);
         }
@@ -179,7 +210,8 @@ impl StateMachineAgentLoop {
         let draft = MessageDraft::tool(state.session.id.clone(), record.output.content, call.id);
         self.persist_tool_result(draft, snapshot, event).await?;
         self.finish_tool_outcome(state, &call.name, failure_attempts)
-            .await
+            .await?;
+        Ok(item)
     }
 
     async fn activate_skill_if_loaded(

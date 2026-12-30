@@ -57,6 +57,10 @@ impl ProviderRegistry {
 pub struct UnconfiguredProvider;
 
 impl ChatProvider for UnconfiguredProvider {
+    fn provider_name(&self) -> &str {
+        "unconfigured"
+    }
+
     fn stream(
         &self,
         _request: ChatRequest,

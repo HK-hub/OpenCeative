@@ -10,7 +10,7 @@ use crate::domain::models::ModelCallKind;
 use crate::harness::compaction::{
     CompactionOutcome, CompactionPolicy, CompactionReason, CompactionRequest,
 };
-use crate::harness::hooks::{HookContext, HookDecision, HookEvent, HookScope};
+use crate::harness::hooks::{CompactPayload, HookContext, HookEvent, HookScope};
 use crate::harness::provider::{CostRecordRequest, ToolDefinition};
 use crate::harness::settings::HarnessSettings;
 use crate::harness::{HarnessError, ResolvedSessionScope};
@@ -121,27 +121,27 @@ impl CoreService {
         instructions: Option<String>,
     ) -> Result<(HookScope, Option<String>), Box<RpcResponse>> {
         let hook_scope = HookScope::with_cwd(&session.id, "", "", Path::new(&session.cwd));
-        match self
+        let outcome = self
             .harness
             .hooks
             .evaluate_async(&HookContext::compact_pre(
                 hook_scope.clone(),
                 CompactionReason::Manual.as_str(),
             ))
-            .await
-        {
-            HookDecision::Block { reason } => Err(Box::new(harness_error_response(
+            .await;
+        if let Some(reason) = outcome.block_reason() {
+            return Err(Box::new(harness_error_response(
                 id,
                 HarnessError::HookBlocked {
                     event: HookEvent::PreCompact.as_str(),
-                    reason,
+                    reason: reason.to_owned(),
                 },
-            ))),
-            HookDecision::Inject { context } => {
-                Ok((hook_scope, merge_instructions(instructions, Some(context))))
-            }
-            HookDecision::Continue => Ok((hook_scope, instructions)),
+            )));
         }
+        Ok((
+            hook_scope,
+            merge_instructions(instructions, outcome.context_text()),
+        ))
     }
 
     fn compact_tools(&self, resolved: &ResolvedSessionScope) -> Vec<ToolDefinition> {
@@ -164,14 +164,17 @@ impl CoreService {
             outcome,
             latency_ms,
         } = completion;
+        let payload = CompactPayload {
+            trigger: CompactionReason::Manual.as_str().to_owned(),
+            tokens_before: Some(outcome.tokens_before),
+            summary: Some(outcome.compaction.summary.clone()),
+            input_tokens: Some(outcome.summary_usage.input_tokens),
+            output_tokens: Some(outcome.summary_usage.output_tokens),
+        };
         let _ = self
             .harness
             .hooks
-            .evaluate_async(&HookContext::compact_post(
-                hook_scope,
-                CompactionReason::Manual.as_str(),
-                outcome.compaction.summary.clone(),
-            ))
+            .evaluate_async(&HookContext::compact_post(hook_scope, payload))
             .await;
         let _ = self
             .harness

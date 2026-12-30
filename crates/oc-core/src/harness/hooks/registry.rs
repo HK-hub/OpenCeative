@@ -1,20 +1,48 @@
-//! Hook 注册表与内置审计钩子。
+//! Hook 注册表：进程内监听器（阻塞/后台）、命令 Hook 与审计聚合。
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::time::Duration;
+
+use futures_util::future::join_all;
 
 use crate::harness::settings::SettingsProvider;
-use crate::harness::telemetry::TelemetrySink;
+use crate::harness::telemetry::{ATTR_TOOL, TelemetrySink};
 
 use super::command::CommandHookRunner;
-use super::ports::Hook;
-use super::types::{HookContext, HookDecision, HookEvent, HookPayload};
+use super::context::HookContext;
+use super::event::HookEvent;
+use super::listener::{EventListener, ListenerMode};
+use super::outcome::{HookOutcome, NamedHookOutcome, merge_outcomes};
+use super::scope::HookScope;
+use super::settings::{HookFailureMode, HooksSettings};
 
-/// Hook 注册表：共享、可运行期追加；按注册顺序求值，首个 `Block` 短路，
-/// 其余 `Inject` 上下文按注册顺序合并。
-#[derive(Clone, Default)]
+const EVENT_ATTR: &str = "event";
+const LISTENER_TIMEOUT_METRIC: &str = "hook.listener.timeout";
+const BACKGROUND_COMPLETED_METRIC: &str = "hook.background.completed";
+const BACKGROUND_TIMEOUT_METRIC: &str = "hook.background.timeout";
+
+/// Hook 注册表：共享、运行期可追加；阻塞监听器并发求值并按注册顺序确定性聚合，
+/// 后台监听器在 Tokio 任务中执行且不阻塞主流程。
+#[derive(Clone)]
 pub struct HookRegistry {
-    hooks: Arc<RwLock<Vec<Arc<dyn Hook>>>>,
+    listeners: Arc<RwLock<Vec<Arc<dyn EventListener>>>>,
     commands: Option<Arc<CommandHookRunner>>,
+    settings: Option<Arc<dyn SettingsProvider>>,
+    telemetry: Option<Arc<dyn TelemetrySink>>,
+    active_sessions: Arc<Mutex<BTreeMap<String, String>>>,
+}
+
+impl Default for HookRegistry {
+    fn default() -> Self {
+        Self {
+            listeners: Arc::new(RwLock::new(Vec::new())),
+            commands: None,
+            settings: None,
+            telemetry: None,
+            active_sessions: Arc::new(Mutex::new(BTreeMap::new())),
+        }
+    }
 }
 
 impl HookRegistry {
@@ -23,216 +51,243 @@ impl HookRegistry {
         Self::default()
     }
 
-    /// 内置注册表：仅包含审计钩子（记录四类事件计数）。
+    /// 内置注册表：包含审计监听器。
     pub fn builtin(telemetry: Arc<dyn TelemetrySink>) -> Self {
-        let registry = Self::empty();
+        let registry = Self {
+            telemetry: Some(Arc::clone(&telemetry)),
+            ..Self::default()
+        };
         registry.register(Arc::new(AuditHook { telemetry }));
         registry
     }
 
-    /// 内置注册表并启用配置化命令 Hook（读取热更新后的 `hooks.commands`）。
+    /// 内置注册表并启用配置化命令 Hook（读取热更新后的 `hooks.*` 配置）。
     pub fn builtin_with_settings(
         telemetry: Arc<dyn TelemetrySink>,
         settings: Arc<dyn SettingsProvider>,
     ) -> Self {
         let mut registry = Self::builtin(telemetry);
-        registry.commands = Some(Arc::new(CommandHookRunner::new(settings)));
+        registry.commands = Some(Arc::new(CommandHookRunner::new()));
+        registry.settings = Some(settings);
         registry
     }
 
-    /// 追加钩子；克隆出的注册表共享同一份列表。
-    pub fn register(&self, hook: Arc<dyn Hook>) {
-        self.hooks
+    /// 追加监听器；克隆出的注册表共享同一份列表。
+    pub fn register(&self, listener: Arc<dyn EventListener>) {
+        self.listeners
             .write()
             .unwrap_or_else(PoisonError::into_inner)
-            .push(hook);
+            .push(listener);
     }
 
-    /// 是否没有任何钩子。
+    /// 是否没有任何 Hook。
     pub fn is_empty(&self) -> bool {
         let in_process_empty = self
-            .hooks
+            .listeners
             .read()
-            .map(|hooks| hooks.is_empty())
+            .map(|listeners| listeners.is_empty())
             .unwrap_or(true);
         in_process_empty && self.commands.is_none()
     }
 
-    /// 依次求值：首个 `Block` 生效并带 `[hook名]` 前缀；否则合并全部 `Inject` 上下文。
-    pub fn evaluate(&self, context: &HookContext) -> HookDecision {
-        // 先克隆列表再调用钩子：不持锁执行用户代码，允许钩子运行期注册且避免重入死锁。
-        let hooks: Vec<Arc<dyn Hook>> = self
-            .hooks
-            .read()
-            .map(|hooks| hooks.clone())
-            .unwrap_or_default();
-        let mut contexts = Vec::new();
-        for hook in hooks {
-            match hook.on_event(context) {
-                HookDecision::Continue => {}
-                HookDecision::Block { reason } => {
-                    return HookDecision::Block {
-                        reason: format!("[{}] {reason}", hook.name()),
-                    };
+    /// 分发一次事件：阻塞监听器与命令 Hook 并发执行并聚合；后台监听器异步执行。
+    pub async fn evaluate_async(&self, context: &HookContext) -> HookOutcome {
+        self.note_session(context);
+        let hooks = self.hooks_settings();
+        let listeners = self.listeners_snapshot();
+        let mut pending = Vec::new();
+        for listener in listeners {
+            match listener.mode() {
+                ListenerMode::Blocking => {
+                    pending.push(self.dispatch_blocking(listener, context.clone(), hooks.clone()));
                 }
-                HookDecision::Inject { context } => {
-                    let text = context.trim();
-                    if !text.is_empty() {
-                        contexts.push(format!("[{}]\n{text}", hook.name()));
-                    }
+                ListenerMode::Background => {
+                    self.spawn_background(listener, context.clone(), hooks.clone());
                 }
             }
         }
-        if contexts.is_empty() {
-            HookDecision::Continue
-        } else {
-            HookDecision::Inject {
-                context: contexts.join("\n\n"),
+        let mut outcomes = join_all(pending).await;
+        if let Some(commands) = &self.commands {
+            outcomes.extend(commands.evaluate_async(context, &hooks).await);
+        }
+        let mut merged = merge_outcomes(outcomes);
+        merged.truncate_contexts(hooks.max_context_chars);
+        merged
+    }
+
+    /// 结束本进程内观察到的全部会话：逐会话触发 `SessionEnd` 并清空记录。
+    pub async fn end_active_sessions(&self, reason: &str) {
+        let sessions: Vec<(String, String)> = self
+            .active_sessions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .map(|(session_id, cwd)| (session_id.clone(), cwd.clone()))
+            .collect();
+        for (session_id, cwd) in sessions {
+            let scope = HookScope::new(session_id, "", "", cwd);
+            let _ = self
+                .evaluate_async(&HookContext::session_end(scope, reason))
+                .await;
+        }
+        self.active_sessions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear();
+    }
+
+    fn hooks_settings(&self) -> HooksSettings {
+        self.settings
+            .as_ref()
+            .map(|provider| provider.snapshot().as_ref().hooks.clone())
+            .unwrap_or_default()
+    }
+
+    fn listeners_snapshot(&self) -> Vec<Arc<dyn EventListener>> {
+        self.listeners
+            .read()
+            .map(|listeners| listeners.clone())
+            .unwrap_or_default()
+    }
+
+    fn note_session(&self, context: &HookContext) {
+        let scope = context.scope();
+        if scope.session_id().is_empty() {
+            return;
+        }
+        self.active_sessions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(scope.session_id().to_owned())
+            .or_insert_with(|| scope.cwd().to_owned());
+    }
+
+    async fn dispatch_blocking(
+        &self,
+        listener: Arc<dyn EventListener>,
+        context: HookContext,
+        hooks: HooksSettings,
+    ) -> NamedHookOutcome {
+        let name = listener.name().to_owned();
+        let timeout = Duration::from_millis(hooks.listener_timeout_ms);
+        match tokio::time::timeout(timeout, listener.on_event(&context)).await {
+            Ok(outcome) => NamedHookOutcome { name, outcome },
+            Err(_) => {
+                let event = context.event();
+                tracing::warn!(listener = %name, event = event.as_str(), "Hook 监听器执行超时");
+                self.counter(LISTENER_TIMEOUT_METRIC, event);
+                let outcome = match hooks.listener_failure_mode {
+                    HookFailureMode::Continue => HookOutcome::continue_(),
+                    HookFailureMode::Block => HookOutcome::block("监听器执行超时"),
+                };
+                NamedHookOutcome { name, outcome }
             }
         }
     }
 
-    /// 异步求值：进程内 Hook 求值后再执行配置化命令 Hook。
-    pub async fn evaluate_async(&self, context: &HookContext) -> HookDecision {
-        let mut contexts = Vec::new();
-        match self.evaluate(context) {
-            HookDecision::Continue => {}
-            HookDecision::Block { reason } => return HookDecision::Block { reason },
-            HookDecision::Inject { context } => contexts.push(context),
-        }
-        if let Some(commands) = &self.commands {
-            match commands.evaluate(context).await {
-                HookDecision::Continue => {}
-                HookDecision::Block { reason } => return HookDecision::Block { reason },
-                HookDecision::Inject { context } => contexts.push(context),
+    fn spawn_background(
+        &self,
+        listener: Arc<dyn EventListener>,
+        context: HookContext,
+        hooks: HooksSettings,
+    ) {
+        let Ok(handle) = tokio::runtime::Handle::try_current() else {
+            tracing::warn!(
+                listener = listener.name(),
+                "无 Tokio 运行时，跳过后台 Hook 监听器"
+            );
+            return;
+        };
+        let telemetry = self.telemetry.clone();
+        handle.spawn(async move {
+            let name = listener.name().to_owned();
+            let event = context.event();
+            let timeout = Duration::from_millis(hooks.listener_timeout_ms);
+            match tokio::time::timeout(timeout, listener.on_event(&context)).await {
+                Ok(outcome) => {
+                    if let Some(reason) = outcome.block_reason() {
+                        tracing::warn!(
+                            listener = %name,
+                            event = event.as_str(),
+                            %reason,
+                            "后台 Hook 返回阻断判定，按观察模式忽略"
+                        );
+                    }
+                    counter(telemetry.as_ref(), BACKGROUND_COMPLETED_METRIC, event);
+                }
+                Err(_) => {
+                    tracing::warn!(listener = %name, event = event.as_str(), "后台 Hook 执行超时");
+                    counter(telemetry.as_ref(), BACKGROUND_TIMEOUT_METRIC, event);
+                }
             }
-        }
-        if contexts.is_empty() {
-            HookDecision::Continue
-        } else {
-            HookDecision::Inject {
-                context: contexts.join("\n\n"),
-            }
-        }
+        });
+    }
+
+    fn counter(&self, metric: &'static str, event: HookEvent) {
+        counter(self.telemetry.as_ref(), metric, event);
     }
 }
 
-/// 内置审计钩子：记录四类 Hook 事件计数与低敏属性，不改变执行。
+fn counter(telemetry: Option<&Arc<dyn TelemetrySink>>, metric: &'static str, event: HookEvent) {
+    if let Some(telemetry) = telemetry {
+        telemetry.counter(metric, 1, &[(EVENT_ATTR, event.as_str())]);
+    }
+}
+
+/// 内置审计监听器：按事件记录计数与低敏属性，不改变执行。
 pub struct AuditHook {
     telemetry: Arc<dyn TelemetrySink>,
 }
 
-impl Hook for AuditHook {
-    fn name(&self) -> &'static str {
+impl AuditHook {
+    /// 创建审计监听器。
+    pub fn new(telemetry: Arc<dyn TelemetrySink>) -> Self {
+        Self { telemetry }
+    }
+}
+
+impl EventListener for AuditHook {
+    fn name(&self) -> &str {
         "audit"
     }
 
-    fn on_event(&self, context: &HookContext) -> HookDecision {
-        match context.event() {
-            HookEvent::SessionStart => {
-                self.telemetry.counter("hook.session.start", 1, &[]);
-            }
-            HookEvent::SessionEnd => {
-                self.telemetry.counter("hook.session.end", 1, &[]);
-            }
-            HookEvent::SubagentStart => {
-                self.telemetry.counter("hook.subagent.start", 1, &[]);
-            }
-            HookEvent::SubagentStop => {
-                self.telemetry.counter("hook.subagent.stop", 1, &[]);
-            }
-            HookEvent::UserPromptSubmit => {
-                self.telemetry.counter("hook.prompt.submit", 1, &[]);
-            }
-            HookEvent::PreToolUse => {
-                self.telemetry.counter(
-                    "hook.tool.pre",
-                    1,
-                    &[("tool", context.tool_name().unwrap_or(""))],
-                );
-            }
-            HookEvent::PostToolUse => {
-                self.telemetry.counter(
-                    "hook.tool.post",
-                    1,
-                    &[("tool", context.tool_name().unwrap_or(""))],
-                );
-            }
-            HookEvent::Stop => {
-                if let HookPayload::Stop { outcome, .. } = context.payload() {
-                    self.telemetry
-                        .counter("hook.stop", 1, &[("outcome", outcome.as_str())]);
-                }
-            }
-            HookEvent::PreCompact => {
-                self.telemetry.counter("hook.compact.pre", 1, &[]);
-            }
-            HookEvent::PostCompact => {
-                self.telemetry.counter("hook.compact.post", 1, &[]);
-            }
+    fn on_event<'a>(&'a self, context: &'a HookContext) -> super::HookFuture<'a, HookOutcome> {
+        let metric = audit_metric(context.event());
+        match context.tool_name() {
+            Some(tool) => self.telemetry.counter(metric, 1, &[(ATTR_TOOL, tool)]),
+            None => self.telemetry.counter(metric, 1, &[]),
         }
-        HookDecision::Continue
+        Box::pin(async { HookOutcome::continue_() })
     }
 }
 
-/// 记录事件序列并可配置阻断/上下文注入的测试与观测辅助钩子。
-pub struct RecordingHook {
-    name: &'static str,
-    events: Mutex<Vec<HookEvent>>,
-    block_on: Option<HookEvent>,
-    reason: String,
-    inject_on: Option<HookEvent>,
-    injected: String,
-}
-
-impl RecordingHook {
-    /// 创建记录型钩子；`block_on` 指定要阻断的事件。
-    pub fn new(name: &'static str, block_on: Option<HookEvent>, reason: impl Into<String>) -> Self {
-        Self {
-            name,
-            events: Mutex::new(Vec::new()),
-            block_on,
-            reason: reason.into(),
-            inject_on: None,
-            injected: String::new(),
-        }
-    }
-
-    /// 配置在指定事件上返回 `Inject` 上下文。
-    pub fn with_injection(mut self, event: HookEvent, context: impl Into<String>) -> Self {
-        self.inject_on = Some(event);
-        self.injected = context.into();
-        self
-    }
-
-    /// 已观察到的事件序列。
-    pub fn events(&self) -> Vec<HookEvent> {
-        self.events
-            .lock()
-            .map(|events| events.clone())
-            .unwrap_or_default()
-    }
-}
-
-impl Hook for RecordingHook {
-    fn name(&self) -> &'static str {
-        self.name
-    }
-
-    fn on_event(&self, context: &HookContext) -> HookDecision {
-        if let Ok(mut events) = self.events.lock() {
-            events.push(context.event());
-        }
-        if self.block_on == Some(context.event()) {
-            HookDecision::Block {
-                reason: self.reason.clone(),
-            }
-        } else if self.inject_on == Some(context.event()) {
-            HookDecision::Inject {
-                context: self.injected.clone(),
-            }
-        } else {
-            HookDecision::Continue
-        }
+fn audit_metric(event: HookEvent) -> &'static str {
+    match event {
+        HookEvent::SessionStart => "hook.session.start",
+        HookEvent::SessionReady => "hook.session.ready",
+        HookEvent::SessionEnd => "hook.session.end",
+        HookEvent::EnvironmentResolved => "hook.environment.resolved",
+        HookEvent::CwdChanged => "hook.cwd.changed",
+        HookEvent::UserPromptSubmit => "hook.prompt.submit",
+        HookEvent::TurnStart => "hook.turn.start",
+        HookEvent::PromptAssemble => "hook.prompt.assemble",
+        HookEvent::PromptAssembled => "hook.prompt.assembled",
+        HookEvent::ContextReady => "hook.context.ready",
+        HookEvent::ModelResolved => "hook.model.resolved",
+        HookEvent::PreModelRequest => "hook.model.pre",
+        HookEvent::PostModelRequest => "hook.model.post",
+        HookEvent::ModelRequestFailed => "hook.model.failed",
+        HookEvent::PreToolUse => "hook.tool.pre",
+        HookEvent::PostToolUse => "hook.tool.post",
+        HookEvent::PostToolUseFailure => "hook.tool.failure",
+        HookEvent::PostToolBatch => "hook.tool.batch",
+        HookEvent::PermissionRequest => "hook.permission.request",
+        HookEvent::PreCompact => "hook.compact.pre",
+        HookEvent::PostCompact => "hook.compact.post",
+        HookEvent::Stop => "hook.stop",
+        HookEvent::StopFailure => "hook.stop.failure",
+        HookEvent::Interrupt => "hook.interrupt",
+        HookEvent::SubagentStart => "hook.subagent.start",
+        HookEvent::SubagentStop => "hook.subagent.stop",
     }
 }

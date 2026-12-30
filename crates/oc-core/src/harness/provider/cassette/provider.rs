@@ -127,6 +127,10 @@ impl CassetteProvider {
 }
 
 impl ChatProvider for CassetteProvider {
+    fn provider_name(&self) -> &str {
+        "cassette"
+    }
+
     fn count_tokens(
         &self,
         request: ChatRequest,

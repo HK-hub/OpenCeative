@@ -14,7 +14,7 @@ use crate::constants::event_payload;
 use crate::harness::approval::{ApprovalGateway, SessionApprovalProxy};
 use crate::harness::clock::{Clock, SystemClock};
 use crate::harness::driver::AgentLoop;
-use crate::harness::hooks::{HookContext, HookDecision, HookScope};
+use crate::harness::hooks::{HookContext, HookScope};
 use crate::harness::settings::SettingsProvider;
 
 use super::child::{
@@ -131,14 +131,16 @@ impl DefaultSubagentManager {
             scope,
             format!("pending:{description}"),
             Some(profile.name.clone()),
+            profile.model.clone(),
+            None,
         );
-        match self.runtime.hooks.evaluate_async(&context).await {
-            HookDecision::Block { reason } => Err(SubagentError::InvalidRequest(format!(
+        let outcome = self.runtime.hooks.evaluate_async(&context).await;
+        if let Some(reason) = outcome.block_reason() {
+            return Err(SubagentError::InvalidRequest(format!(
                 "SubagentStart Hook 阻断子代理：{reason}"
-            ))),
-            HookDecision::Inject { context } => Ok(context),
-            HookDecision::Continue => Ok(String::new()),
+            )));
         }
+        Ok(outcome.context_text().unwrap_or_default())
     }
 
     fn resolve_profile(&self, name: &str) -> Result<SubagentProfile, SubagentError> {

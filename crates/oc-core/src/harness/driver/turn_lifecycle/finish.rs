@@ -10,7 +10,6 @@ use crate::constants::event_payload;
 use crate::domain::repositories::InboxPauseReason;
 use crate::domain::repositories::with_unit_of_work;
 use crate::harness::error::HarnessError;
-use crate::harness::hooks::StopOutcome;
 use crate::harness::inbox::pause_inbox_if_needed;
 use crate::harness::telemetry::{SpanHandle, SpanStatus};
 
@@ -80,8 +79,7 @@ impl StateMachineAgentLoop {
         )
         .await?;
         self.telemetry.counter(TURN_CANCELLED_METRIC, 1, &[]);
-        self.observe_stop_hooks(meta, cwd, StopOutcome::Cancelled, None)
-            .await;
+        self.observe_interrupt(meta, cwd).await;
         span.finish(SpanStatus::Error(CANCEL_SIGNAL.to_owned()));
         Ok(TurnStartResult {
             run_id: meta.run_id.to_owned(),
@@ -131,8 +129,7 @@ impl StateMachineAgentLoop {
         }
         self.telemetry
             .counter(TURN_FAILED_METRIC, 1, &[("reason", failure_code)]);
-        self.observe_stop_hooks(meta, cwd, StopOutcome::Failed, None)
-            .await;
+        self.observe_stop_failure(meta, cwd, failure_code).await;
         span.finish(SpanStatus::Error(failure_code.to_owned()));
         Err(error)
     }

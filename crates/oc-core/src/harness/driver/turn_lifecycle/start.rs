@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use oc_agent::AgentRun;
-use oc_protocol::{EventKind, MessageAttachment, MessageRole};
+use oc_protocol::{EventKind, MessageAttachment};
 use serde_json::json;
 
 use crate::constants::event_payload;
@@ -13,15 +13,14 @@ use crate::domain::repositories::{
 };
 use crate::harness::checkpoint::TurnCheckpointContext;
 use crate::harness::error::HarnessError;
-use crate::harness::hooks::{HookContext, HookDecision, HookEvent, HookScope};
 use crate::harness::settings::HarnessSettings;
 
 use super::super::state_machine::StateMachineAgentLoop;
 use super::super::support::phase_name;
 use super::super::types::TurnMeta;
+use super::start_hooks::TurnHookSummary;
 
 const TURN_STARTED_METRIC: &str = "turn.started";
-const SESSION_START_TRIGGER: &str = "start";
 const MISSING_USER_DRAFT_ERROR: &str = "用户输入缺少消息草稿";
 
 pub(super) struct StartTurnInput {
@@ -53,8 +52,14 @@ impl StateMachineAgentLoop {
         settings: &HarnessSettings,
     ) -> Result<Vec<String>, HarnessError> {
         let mut hook_context = Vec::new();
-        self.run_session_start_hook(meta, cwd, &mut hook_context)
+        let session_was_empty = self
+            .messages
+            .list_messages(meta.session_id)
+            .await?
+            .is_empty();
+        self.run_session_start_hook(meta, cwd, session_was_empty, settings, &mut hook_context)
             .await?;
+        let from_inbox = input.from_inbox;
         let top_level = input.top_level;
         let inputs = self.collect_user_inputs(meta, input).await?;
         let drafts = self
@@ -84,40 +89,16 @@ impl StateMachineAgentLoop {
         };
         self.persist_turn_start(start, settings.inbox.max_terminal_items)
             .await?;
+        let summary = TurnHookSummary {
+            session_was_empty,
+            from_inbox,
+            top_level,
+            settings,
+        };
+        self.emit_turn_start_hooks(meta, cwd, summary, &mut hook_context)
+            .await?;
         self.telemetry.counter(TURN_STARTED_METRIC, 1, &[]);
         Ok(hook_context)
-    }
-
-    async fn run_session_start_hook(
-        &self,
-        meta: TurnMeta<'_>,
-        cwd: &Path,
-        hook_context: &mut Vec<String>,
-    ) -> Result<(), HarnessError> {
-        if !self
-            .messages
-            .list_messages(meta.session_id)
-            .await?
-            .is_empty()
-        {
-            return Ok(());
-        }
-        let scope = HookScope::with_cwd(meta.session_id, meta.run_id, meta.turn_id, cwd);
-        match self
-            .hooks
-            .evaluate_async(&HookContext::session_start(scope, SESSION_START_TRIGGER))
-            .await
-        {
-            HookDecision::Block { reason } => Err(HarnessError::HookBlocked {
-                event: HookEvent::SessionStart.as_str(),
-                reason,
-            }),
-            HookDecision::Inject { context } => {
-                hook_context.push(context);
-                Ok(())
-            }
-            HookDecision::Continue => Ok(()),
-        }
     }
 
     async fn submit_user_prompts(
@@ -218,29 +199,6 @@ impl StateMachineAgentLoop {
                 tracing::warn!(code = error.failure_code(), "自动检查点捕获失败，turn 继续");
                 None
             }
-        }
-    }
-
-    async fn submit_user_prompt(
-        &self,
-        meta: TurnMeta<'_>,
-        prompt: String,
-        attachments: Vec<MessageAttachment>,
-        cwd: &Path,
-        hook_context: &mut Vec<String>,
-    ) -> Result<Option<MessageDraft>, HarnessError> {
-        let scope = HookScope::with_cwd(meta.session_id, meta.run_id, meta.turn_id, cwd);
-        let context = HookContext::user_prompt(scope, prompt.clone());
-        match self.hooks.evaluate_async(&context).await {
-            HookDecision::Block { reason } => Err(HarnessError::HookBlocked {
-                event: HookEvent::UserPromptSubmit.as_str(),
-                reason,
-            }),
-            HookDecision::Inject { context } => {
-                hook_context.push(context);
-                Ok(Some(user_draft(meta, prompt, attachments)))
-            }
-            HookDecision::Continue => Ok(Some(user_draft(meta, prompt, attachments))),
         }
     }
 
@@ -370,12 +328,4 @@ async fn persist_created_checkpoint(
         )
         .await?;
     Ok(())
-}
-
-fn user_draft(
-    meta: TurnMeta<'_>,
-    prompt: String,
-    attachments: Vec<MessageAttachment>,
-) -> MessageDraft {
-    MessageDraft::text(meta.session_id, MessageRole::User, prompt).with_attachments(attachments)
 }

@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use crate::harness::execution::CancelToken;
 use crate::harness::provider::{
-    ChatProvider, ChatRequest, ModelCapabilities, ProviderError, ProviderFuture, ProviderStream,
-    TokenCount,
+    ChatProvider, ChatRequest, ModelCapabilities, ProviderError, ProviderFuture, ProviderProtocol,
+    ProviderStream, TokenCount,
 };
 
 use super::super::keys::{ProviderIdentity, RateLimitDimension, RateLimitKey, rate_limit_keys};
@@ -41,6 +41,14 @@ impl RateLimitedProvider {
 }
 
 impl ChatProvider for RateLimitedProvider {
+    fn provider_name(&self) -> &str {
+        self.inner.provider_name()
+    }
+
+    fn protocol(&self) -> Option<ProviderProtocol> {
+        self.inner.protocol()
+    }
+
     fn count_tokens(
         &self,
         request: ChatRequest,

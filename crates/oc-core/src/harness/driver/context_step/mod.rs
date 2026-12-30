@@ -19,11 +19,14 @@ use tokio::sync::watch;
 use crate::harness::budget::{BudgetExceeded, BudgetKind};
 use crate::harness::compaction::CompactionSignal;
 use crate::harness::context::{
-    ContextBudgetInput, ContextProjection, ContextRequest, EnvironmentContext, ProjectInstructions,
+    ContextBudgetInput, ContextProjection, EnvironmentContext, ProjectInstructions,
     prune_tool_results,
 };
 use crate::harness::error::HarnessError;
 use crate::harness::goal::is_goal_tool;
+use crate::harness::hooks::{
+    ContextPayload, EnvironmentPayload, HookEvent, HookPayload, PromptPayload,
+};
 use crate::harness::memory::MemorySnippet;
 use crate::harness::provider::{ProviderError, ToolDefinition};
 use crate::harness::skills::SkillMetadata;
@@ -32,6 +35,7 @@ use crate::harness::tools::{
     select_visible_tools,
 };
 
+use super::hook_events::{hook_blocked, push_hook_context};
 use super::loop_runner::LoopState;
 use super::state_machine::StateMachineAgentLoop;
 
@@ -63,25 +67,15 @@ impl StateMachineAgentLoop {
     /// 准备模型上下文；每个模型步重新渲染系统提示词并按触发策略压缩一次。
     pub(super) async fn prepare_model_context(
         &self,
-        state: &LoopState<'_>,
+        state: &mut LoopState<'_>,
         cancel: watch::Receiver<bool>,
     ) -> Result<ModelTurnPacket, HarnessError> {
         let mut context = self.load_model_context(state).await?;
-        let system_prompt = self.assemble_system_prompt(state, &context);
-        let projection = self.context.assemble(&ContextRequest {
-            system_prompt: &system_prompt,
-            messages: &context.messages,
-            compaction: context.compaction.as_ref(),
-            tools: &context.tools,
-            memory: &context.memory,
-            skills: &context.skills,
-            omitted_skills: context.omitted_skills,
-            project_instructions: Some(&context.instructions),
-            environment: Some(&context.environment),
-            todos: &context.todos,
-            goal: context.goal.as_ref(),
-        });
-        let estimated_tokens = self
+        self.emit_environment_event(state, &context.environment)
+            .await;
+        let (system_prompt, _) = self.prepare_prompt_context(state, &context).await?;
+        let mut projection = self.project_context(&context, &system_prompt);
+        let mut estimated_tokens = self
             .exact_or_estimated_tokens(
                 state,
                 &projection,
@@ -106,11 +100,123 @@ impl StateMachineAgentLoop {
             .auto_compact
             .then(|| self.compaction_trigger.evaluate(signal))
             .flatten();
+        let mut compaction_applied = false;
         if let Some(reason) = trigger {
-            self.compact_context(state, &mut context, reason, cancel, &system_prompt)
+            compaction_applied = self
+                .compact_context(state, &mut context, reason, cancel.clone(), &system_prompt)
                 .await?;
+            if compaction_applied {
+                projection = self.project_context(&context, &system_prompt);
+                estimated_tokens = self
+                    .exact_or_estimated_tokens(
+                        state,
+                        &projection,
+                        &context.tools,
+                        &system_prompt,
+                        cancel,
+                    )
+                    .await?;
+            }
         }
-        Ok(self.project_model_context(&context, &system_prompt))
+        let packet = self.project_model_context(&context, &system_prompt);
+        let payload = ContextPayload {
+            message_count: packet.projection.messages.len(),
+            tool_count: context.tools.len(),
+            deferred_tool_count: context.deferred_tool_count,
+            estimated_tokens,
+            compaction_applied,
+            memory_count: context.memory.len(),
+            skill_count: context.skills.len(),
+        };
+        let outcome = self
+            .inject_hook(
+                state,
+                HookEvent::ContextReady,
+                HookPayload::Context(payload),
+            )
+            .await;
+        if let Some(error) = hook_blocked(HookEvent::ContextReady, &outcome) {
+            return Err(error);
+        }
+        Ok(packet)
+    }
+
+    async fn emit_environment_event(
+        &self,
+        state: &mut LoopState<'_>,
+        environment: &EnvironmentContext,
+    ) {
+        if state.environment_event_emitted {
+            return;
+        }
+        state.environment_event_emitted = true;
+        let payload = EnvironmentPayload {
+            workspace: environment.workspace.clone(),
+            platform: environment.platform.clone(),
+            shell: environment.shell.clone(),
+            date_utc: environment.date_utc.clone(),
+            git_branch: environment.git_branch.clone(),
+            git_dirty: environment.git_dirty,
+        };
+        let _ = self
+            .inject_hook(
+                state,
+                HookEvent::EnvironmentResolved,
+                HookPayload::Environment(payload),
+            )
+            .await;
+    }
+
+    async fn prepare_prompt_context(
+        &self,
+        state: &mut LoopState<'_>,
+        context: &ModelContext,
+    ) -> Result<(String, Vec<String>), HarnessError> {
+        let identity = state.settings.prompt_override.clone().unwrap_or_else(|| {
+            state
+                .settings
+                .prompts
+                .identity(&state.session.mode)
+                .to_owned()
+        });
+        let payload = PromptPayload {
+            template: state.settings.prompt_template.clone(),
+            mode: state.session.mode.clone(),
+            identity,
+            workspace: state.cwd.display().to_string(),
+            prompt_chars: 0,
+            injected_context_count: state.hook_context.len(),
+            tool_count: context.tools.len(),
+        };
+        let outcome = self
+            .observe_hook(
+                self.hook_scope(state),
+                HookEvent::PromptAssemble,
+                HookPayload::Prompt(payload.clone()),
+            )
+            .await;
+        if let Some(error) = hook_blocked(HookEvent::PromptAssemble, &outcome) {
+            return Err(error);
+        }
+        let extra = outcome.additional_context().to_vec();
+        let system_prompt = self.assemble_system_prompt(state, context, &extra);
+        let post_payload = PromptPayload {
+            prompt_chars: system_prompt.chars().count(),
+            injected_context_count: payload.injected_context_count + extra.len(),
+            ..payload
+        };
+        let post_outcome = self
+            .observe_hook(
+                self.hook_scope(state),
+                HookEvent::PromptAssembled,
+                HookPayload::Prompt(post_payload),
+            )
+            .await;
+        if let Some(error) = hook_blocked(HookEvent::PromptAssembled, &post_outcome) {
+            return Err(error);
+        }
+        push_hook_context(state, post_outcome.additional_context());
+        Ok((system_prompt, extra))
     }
 
     async fn exact_or_estimated_tokens(
@@ -166,7 +272,7 @@ impl StateMachineAgentLoop {
             return Ok(None);
         };
         let mut context = self.load_model_context(state).await?;
-        let system_prompt = self.assemble_system_prompt(state, &context);
+        let system_prompt = self.assemble_system_prompt(state, &context, &[]);
         let compacted = self
             .compact_context(state, &mut context, reason, cancel, &system_prompt)
             .await?;

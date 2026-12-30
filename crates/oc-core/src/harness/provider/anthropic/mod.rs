@@ -145,6 +145,14 @@ impl AnthropicMessagesProvider {
 }
 
 impl ChatProvider for AnthropicMessagesProvider {
+    fn provider_name(&self) -> &str {
+        "anthropic_messages"
+    }
+
+    fn protocol(&self) -> Option<ProviderProtocol> {
+        Some(ProviderProtocol::AnthropicMessages)
+    }
+
     fn count_tokens(
         &self,
         request: ChatRequest,

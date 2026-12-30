@@ -1,6 +1,6 @@
 //! 模型步系统提示词装配与上下文投影。
 
-use crate::harness::context::ContextRequest;
+use crate::harness::context::{ContextProjection, ContextRequest};
 use crate::harness::prompts::{PromptAssemblyInput, apply_environment};
 
 use super::super::loop_runner::LoopState;
@@ -13,6 +13,7 @@ impl StateMachineAgentLoop {
         &self,
         state: &LoopState<'_>,
         context: &ModelContext,
+        extra_contexts: &[String],
     ) -> String {
         let base = match &state.settings.prompt_override {
             Some(prompt) => prompt.clone(),
@@ -48,15 +49,25 @@ impl StateMachineAgentLoop {
                 self.prompt_assembler.assemble(&input).system_prompt
             }
         };
-        state.system_prompt(&base)
+        let mut prompt = state.system_prompt(&base);
+        let extras: Vec<&str> = extra_contexts
+            .iter()
+            .map(|context| context.trim())
+            .filter(|context| !context.is_empty())
+            .collect();
+        if !extras.is_empty() {
+            prompt.push_str(super::super::loop_runner::HOOK_CONTEXT_HEADER);
+            prompt.push_str(&extras.join("\n\n"));
+        }
+        prompt
     }
 
-    pub(super) fn project_model_context(
+    pub(super) fn project_context(
         &self,
         context: &ModelContext,
         system_prompt: &str,
-    ) -> ModelTurnPacket {
-        let projection = self.context.assemble(&ContextRequest {
+    ) -> ContextProjection {
+        self.context.assemble(&ContextRequest {
             system_prompt,
             messages: &context.messages,
             compaction: context.compaction.as_ref(),
@@ -68,7 +79,15 @@ impl StateMachineAgentLoop {
             environment: Some(&context.environment),
             todos: &context.todos,
             goal: context.goal.as_ref(),
-        });
+        })
+    }
+
+    pub(super) fn project_model_context(
+        &self,
+        context: &ModelContext,
+        system_prompt: &str,
+    ) -> ModelTurnPacket {
+        let projection = self.project_context(context, system_prompt);
         ModelTurnPacket {
             projection,
             tools: context.tools.clone(),

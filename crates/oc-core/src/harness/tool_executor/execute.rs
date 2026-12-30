@@ -1,12 +1,14 @@
 //! 执行阶段：解析执行环境、落实策略义务、调用工具并治理结果。
 
+use std::sync::Arc;
+use std::time::Instant;
+
 use crate::harness::error::HarnessError;
 use crate::harness::execution::{CancelToken, ExecutionEnvironment, ExecutionEnvironmentKind};
-use crate::harness::hooks::{HookContext, HookDecision, HookScope};
+use crate::harness::hooks::{HookContext, HookScope, ToolPayload};
 use crate::harness::policy::PolicyDecision;
 use crate::harness::tools::{ToolContext, ToolError, ToolExposure, ToolOutput};
 use oc_protocol::EventKind;
-use std::sync::Arc;
 
 use super::constants::{
     EXECUTION_ENVIRONMENT_PREFIX, OBLIGATION_ENVIRONMENT_PREFIX, STATUS_ERROR,
@@ -34,12 +36,16 @@ impl DefaultToolExecutor {
         if *cancel.borrow() {
             return Err(HarnessError::Cancelled);
         }
+        let pre_context = prepared.hook_context.clone();
         let environment = match self
             .resolve_environment(request, &prepared.decision, approval_id.clone())
             .await?
         {
             EnvironmentStage::Ready(environment) => environment,
-            EnvironmentStage::Finished(record) => return Ok(record),
+            EnvironmentStage::Finished(mut record) => {
+                record.hook_context = pre_context;
+                return Ok(record);
+            }
         };
         record_event_with_status(&self.deps, request, EventKind::ToolCallStarted, STATUS_OK)
             .await?;
@@ -53,9 +59,15 @@ impl DefaultToolExecutor {
             &request.turn_id,
             &request.cwd,
         );
-        let output = self
+        let (output, post_context) = self
             .run_with_hooks(request, &tool, arguments, &context, scope)
             .await?;
+        let mut hook_context = pre_context;
+        for item in post_context {
+            if !hook_context.contains(&item) {
+                hook_context.push(item);
+            }
+        }
         let status = if output.is_error {
             STATUS_ERROR
         } else {
@@ -66,6 +78,7 @@ impl DefaultToolExecutor {
             policy: prepared.decision,
             approval_id,
             status: status.to_owned(),
+            hook_context,
         })
     }
 
@@ -105,22 +118,38 @@ impl DefaultToolExecutor {
         arguments: serde_json::Value,
         context: &ToolContext,
         scope: HookScope,
-    ) -> Result<ToolOutput, HarnessError> {
-        let tool_name = tool.name().to_owned();
-        let pre = HookContext::tool_pre(scope.clone(), tool_name.clone(), arguments.clone());
-        let output = match self.deps.hooks.evaluate_async(&pre).await {
-            HookDecision::Block { reason } => {
-                ToolOutput::error(format!("工具被 Hook 阻断：{reason}"))
-            }
-            HookDecision::Continue | HookDecision::Inject { .. } => {
-                self.run_tool(request, tool, arguments.clone(), context)
-                    .await?
-            }
+    ) -> Result<(ToolOutput, Vec<String>), HarnessError> {
+        let started = Instant::now();
+        let mut output = self
+            .run_tool(request, tool, arguments.clone(), context)
+            .await?;
+        let duration_ms = Some(u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX));
+        let payload = ToolPayload::new(tool.name(), arguments)
+            .with_call(Some(request.call.id.clone()), Some(request.call_index));
+        let context = if output.is_error {
+            HookContext::tool_post_failure(
+                scope,
+                payload.with_error(output.content.clone(), duration_ms),
+            )
+        } else {
+            HookContext::tool_post(
+                scope,
+                payload.with_output(output.content.clone(), duration_ms),
+            )
         };
-        let post = HookContext::tool_post(scope, tool_name, arguments, output.content.clone());
-        // PostToolUse 仅用于观察：返回 Block 也不会回滚已发生的副作用。
-        let _ = self.deps.hooks.evaluate_async(&post).await;
-        Ok(output)
+        let outcome = self.deps.hooks.evaluate_async(&context).await;
+        if !output.is_error
+            && let Some(updated) = outcome.updated_output()
+        {
+            output.content = updated.to_owned();
+        }
+        // PostToolUse 阻断不回滚副作用，转为可见反馈附在工具结果后。
+        if let Some(reason) = outcome.block_reason() {
+            output
+                .content
+                .push_str(&format!("\n\n[Hook 反馈] {reason}"));
+        }
+        Ok((output, outcome.additional_context().to_vec()))
     }
 
     async fn run_tool(
@@ -198,6 +227,7 @@ impl DefaultToolExecutor {
             policy: decision.clone(),
             approval_id,
             status: STATUS_EXECUTION_ENVIRONMENT_ERROR.to_owned(),
+            hook_context: Vec::new(),
         }))
     }
 }

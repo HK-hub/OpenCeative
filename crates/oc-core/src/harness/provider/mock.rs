@@ -61,6 +61,10 @@ impl MockProvider {
 }
 
 impl ChatProvider for MockProvider {
+    fn provider_name(&self) -> &str {
+        "mock"
+    }
+
     fn count_tokens(
         &self,
         request: ChatRequest,

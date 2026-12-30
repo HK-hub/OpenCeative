@@ -5,7 +5,7 @@ use std::path::Component;
 
 use serde::{Deserialize, Serialize};
 
-use super::types::HookEvent;
+use super::event::HookEvent;
 
 /// 单个 Harness 允许配置的命令 Hook 数量上限。
 pub const MAX_HOOK_COMMANDS: usize = 32;
@@ -23,9 +23,53 @@ pub const MAX_HOOK_ID_CHARS: usize = 64;
 pub const MAX_HOOK_ARGV_ITEMS: usize = 64;
 /// Hook 单个参数最大字符数。
 pub const MAX_HOOK_ARG_CHARS: usize = 4_096;
+/// 进程内监听器默认超时（毫秒）。
+pub const DEFAULT_HOOK_LISTENER_TIMEOUT_MS: u64 = 10_000;
+/// 进程内监听器最大超时（毫秒）。
+pub const MAX_HOOK_LISTENER_TIMEOUT_MS: u64 = 600_000;
+/// Hook 附加注入上下文的默认单条字符上限。
+pub const DEFAULT_HOOK_MAX_CONTEXT_CHARS: usize = 16_000;
+/// Hook 附加注入上下文的最大字符上限。
+pub const MAX_HOOK_MAX_CONTEXT_CHARS: usize = 1_000_000;
+/// Stop Hook 反馈的默认字符上限。
+pub const DEFAULT_HOOK_STOP_FEEDBACK_MAX_CHARS: usize = 4_000;
+/// Stop Hook 反馈的最大字符上限。
+pub const MAX_HOOK_STOP_FEEDBACK_MAX_CHARS: usize = 100_000;
 
 const FAILURE_CONTINUE: &str = "continue";
 const FAILURE_BLOCK: &str = "block";
+const MODE_BLOCKING: &str = "blocking";
+const MODE_BACKGROUND: &str = "background";
+
+/// 监听器/命令 Hook 执行模式。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HookExecutionMode {
+    /// 阻塞式：参与本次事件决策与聚合。
+    #[default]
+    Blocking,
+    /// 后台式：作为后台任务执行，不阻塞主流程且结果不参与决策。
+    Background,
+}
+
+impl HookExecutionMode {
+    /// 解析配置字符串。
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim() {
+            MODE_BLOCKING => Some(Self::Blocking),
+            MODE_BACKGROUND => Some(Self::Background),
+            _ => None,
+        }
+    }
+
+    /// 稳定配置字符串。
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Blocking => MODE_BLOCKING,
+            Self::Background => MODE_BACKGROUND,
+        }
+    }
+}
 
 /// 命令 Hook 失败（超时、启动失败或非 0/2 退出码）时的策略。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -81,6 +125,8 @@ pub struct HookCommandConfig {
     pub failure_mode: HookFailureMode,
     /// stdout/stderr 保留的最大字节数。
     pub max_output_bytes: usize,
+    /// 执行模式：阻塞式参与决策；后台式不阻塞主流程。
+    pub mode: HookExecutionMode,
 }
 
 impl Default for HookCommandConfig {
@@ -96,6 +142,7 @@ impl Default for HookCommandConfig {
             env: BTreeMap::new(),
             failure_mode: HookFailureMode::Continue,
             max_output_bytes: DEFAULT_HOOK_MAX_OUTPUT_BYTES,
+            mode: HookExecutionMode::Blocking,
         }
     }
 }
@@ -187,11 +234,31 @@ impl HookCommandConfig {
 }
 
 /// Hook 配置集合。
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct HooksSettings {
     /// 命令 Hook 列表。
     pub commands: Vec<HookCommandConfig>,
+    /// 单条 Hook 注上下文的字符上限（超出截断）。
+    pub max_context_chars: usize,
+    /// 进程内监听器单次事件执行超时（毫秒）。
+    pub listener_timeout_ms: u64,
+    /// 进程内监听器超时后的处理策略。
+    pub listener_failure_mode: HookFailureMode,
+    /// Stop Hook 反馈注入模型前的最大字符数。
+    pub stop_feedback_max_chars: usize,
+}
+
+impl Default for HooksSettings {
+    fn default() -> Self {
+        Self {
+            commands: Vec::new(),
+            max_context_chars: DEFAULT_HOOK_MAX_CONTEXT_CHARS,
+            listener_timeout_ms: DEFAULT_HOOK_LISTENER_TIMEOUT_MS,
+            listener_failure_mode: HookFailureMode::Continue,
+            stop_feedback_max_chars: DEFAULT_HOOK_STOP_FEEDBACK_MAX_CHARS,
+        }
+    }
 }
 
 impl HooksSettings {
@@ -209,6 +276,24 @@ impl HooksSettings {
             if !seen.insert(command.id.as_str()) {
                 return Err(format!("命令 Hook id 重复：{}", command.id));
             }
+        }
+        if self.max_context_chars == 0 || self.max_context_chars > MAX_HOOK_MAX_CONTEXT_CHARS {
+            return Err(format!(
+                "hooks.max_context_chars 必须在 1..={MAX_HOOK_MAX_CONTEXT_CHARS} 范围内"
+            ));
+        }
+        if self.listener_timeout_ms == 0 || self.listener_timeout_ms > MAX_HOOK_LISTENER_TIMEOUT_MS
+        {
+            return Err(format!(
+                "hooks.listener_timeout_ms 必须在 1..={MAX_HOOK_LISTENER_TIMEOUT_MS} 范围内"
+            ));
+        }
+        if self.stop_feedback_max_chars == 0
+            || self.stop_feedback_max_chars > MAX_HOOK_STOP_FEEDBACK_MAX_CHARS
+        {
+            return Err(format!(
+                "hooks.stop_feedback_max_chars 必须在 1..={MAX_HOOK_STOP_FEEDBACK_MAX_CHARS} 范围内"
+            ));
         }
         Ok(())
     }

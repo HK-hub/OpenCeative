@@ -21,7 +21,7 @@ use super::state_machine::StateMachineAgentLoop;
 use super::types::TurnMeta;
 
 const TURN_COMPLETED_METRIC: &str = "turn.completed";
-const HOOK_CONTEXT_HEADER: &str = "\n\n# Harness Hook Context\n";
+pub(super) const HOOK_CONTEXT_HEADER: &str = "\n\n# Harness Hook Context\n";
 /// 只读发现原语：技能白名单收窄工具时仍允许发现/加载技能与延迟工具。
 const DISCOVERY_TOOLS: [&str; 3] = [
     oc_protocol::tools::LOAD_SKILL,
@@ -70,6 +70,8 @@ pub(super) struct LoopState<'a> {
     pub(super) steer_boundary_ready: bool,
     /// 子代理或显式模型策略；普通 turn 为 `None`。
     pub(super) model_policy: Option<ModelExecutionPolicy>,
+    /// 本 turn 是否已触发 `EnvironmentResolved` Hook。
+    pub(super) environment_event_emitted: bool,
 }
 
 impl LoopState<'_> {

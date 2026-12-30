@@ -11,6 +11,7 @@ mod goal_driver;
 mod inbox;
 mod request;
 mod start;
+mod start_hooks;
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -178,6 +179,14 @@ impl StateMachineAgentLoop {
         run: &mut AgentRun,
     ) -> (Result<TurnStartResult, HarnessError>, u32) {
         let cancel = request.cancel.clone();
+        let model = request
+            .model_policy
+            .as_ref()
+            .map(|policy| policy.model.clone())
+            .unwrap_or_else(|| request.settings.default_model.clone());
+        let cwd_context = self
+            .observe_cwd_changed(request.session, meta, request.cwd, &model)
+            .await;
         match self
             .start_turn(
                 meta,
@@ -194,7 +203,12 @@ impl StateMachineAgentLoop {
             )
             .await
         {
-            Ok(hook_context) => {
+            Ok(mut hook_context) => {
+                for context in cwd_context {
+                    if !hook_context.contains(&context) {
+                        hook_context.push(context);
+                    }
+                }
                 let recovery = RecoveryState::new(
                     request
                         .model_policy
@@ -219,6 +233,7 @@ impl StateMachineAgentLoop {
                     progress_tool_calls: 0,
                     steer_boundary_ready: false,
                     model_policy: request.model_policy.clone(),
+                    environment_event_emitted: false,
                 };
                 let outcome = self.run_loop(&mut state, run, cancel).await;
                 (outcome, state.progress_tool_calls)

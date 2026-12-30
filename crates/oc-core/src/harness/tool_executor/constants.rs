@@ -8,6 +8,7 @@ pub(super) const STATUS_UNKNOWN_TOOL: &str = "unknown_tool";
 pub(super) const STATUS_TOOL_NOT_ALLOWED: &str = "tool_not_allowed";
 pub(super) const STATUS_TOOL_DISABLED: &str = "tool_disabled";
 pub(super) const STATUS_INVALID_ARGUMENTS: &str = "invalid_arguments";
+pub(super) const STATUS_HOOK_BLOCKED: &str = "hook_blocked";
 pub(super) const STATUS_EXECUTION_ENVIRONMENT_ERROR: &str = "execution_environment_error";
 pub(super) const APPROVAL_DECISION_ALLOW: &str = "allow";
 pub(super) const APPROVAL_DECISION_ALLOW_SESSION: &str = "allow_session";

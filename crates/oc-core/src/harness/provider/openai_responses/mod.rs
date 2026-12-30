@@ -134,6 +134,14 @@ impl OpenAiResponsesProvider {
 }
 
 impl ChatProvider for OpenAiResponsesProvider {
+    fn provider_name(&self) -> &str {
+        "openai_responses"
+    }
+
+    fn protocol(&self) -> Option<ProviderProtocol> {
+        Some(ProviderProtocol::OpenAiResponses)
+    }
+
     fn count_tokens(
         &self,
         request: ChatRequest,

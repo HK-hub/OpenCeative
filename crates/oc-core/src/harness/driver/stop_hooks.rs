@@ -6,7 +6,7 @@ use oc_protocol::MessageRole;
 
 use crate::domain::models::MessageDraft;
 use crate::harness::error::HarnessError;
-use crate::harness::hooks::{HookContext, HookDecision, HookScope, StopOutcome};
+use crate::harness::hooks::{HookContext, HookScope, StopOutcome};
 
 use super::loop_runner::LoopState;
 use super::state_machine::StateMachineAgentLoop;
@@ -41,9 +41,13 @@ impl StateMachineAgentLoop {
             Some(final_response.to_owned()),
             stop_hook_active,
         );
-        let reason = match self.hooks.evaluate_async(&context).await {
-            HookDecision::Continue => return None,
-            HookDecision::Block { reason } | HookDecision::Inject { context: reason } => reason,
+        let outcome = self.hooks.evaluate_async(&context).await;
+        let reason = match outcome.block_reason() {
+            Some(reason) => reason.to_owned(),
+            None => match outcome.context_text() {
+                Some(context) => context,
+                None => return None,
+            },
         };
         let trimmed = reason.trim();
         if trimmed.is_empty() {
@@ -74,8 +78,11 @@ impl StateMachineAgentLoop {
         attempt: u32,
         feedback: &str,
     ) -> Result<(), HarnessError> {
-        let message =
-            self.format_stop_feedback(attempt, feedback, state.settings.max_tool_output_chars);
+        let message = self.format_stop_feedback(
+            attempt,
+            feedback,
+            state.settings.hooks.stop_feedback_max_chars,
+        );
         self.messages
             .append_message(MessageDraft::text(
                 state.session.id.clone(),
@@ -86,16 +93,22 @@ impl StateMachineAgentLoop {
         Ok(())
     }
 
-    /// 仅观察 Stop Hook（取消/失败路径不续跑）。
-    pub(super) async fn observe_stop_hooks(
+    /// 观察用户/调度器取消（不续跑）。
+    pub(super) async fn observe_interrupt(&self, meta: TurnMeta<'_>, cwd: &Path) {
+        let scope = HookScope::with_cwd(meta.session_id, meta.run_id, meta.turn_id, cwd);
+        let context = HookContext::interrupt(scope);
+        let _ = self.hooks.evaluate_async(&context).await;
+    }
+
+    /// 观察 turn 失败终止（不续跑）。
+    pub(super) async fn observe_stop_failure(
         &self,
         meta: TurnMeta<'_>,
         cwd: &Path,
-        outcome: StopOutcome,
-        last_assistant_message: Option<String>,
+        error_code: &str,
     ) {
         let scope = HookScope::with_cwd(meta.session_id, meta.run_id, meta.turn_id, cwd);
-        let context = HookContext::stop(scope, outcome, last_assistant_message, false);
+        let context = HookContext::stop_failure(scope, error_code);
         let _ = self.hooks.evaluate_async(&context).await;
     }
 

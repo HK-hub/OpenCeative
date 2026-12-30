@@ -3,7 +3,8 @@
 use std::sync::{Mutex, PoisonError};
 
 use oc_core::harness::{
-    ChatResponse, Hook, HookContext, HookDecision, HookPayload, ProviderToolCall, StopOutcome,
+    ChatResponse, EventListener, HookContext, HookFuture, HookOutcome, ProviderToolCall,
+    StopOutcome,
 };
 
 /// 构造一次工具调用响应。
@@ -64,30 +65,28 @@ impl StopProbe {
     }
 }
 
-impl Hook for StopProbe {
-    fn name(&self) -> &'static str {
+impl EventListener for StopProbe {
+    fn name(&self) -> &str {
         "stop-probe"
     }
 
-    fn on_event(&self, context: &HookContext) -> HookDecision {
-        let HookPayload::Stop {
-            outcome,
-            last_assistant_message,
-            stop_hook_active,
-        } = context.payload()
-        else {
-            return HookDecision::Continue;
+    fn on_event<'a>(&'a self, context: &'a HookContext) -> HookFuture<'a, HookOutcome> {
+        let Some(payload) = context.stop_payload() else {
+            return Box::pin(async { HookOutcome::continue_() });
         };
         self.seen
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .push((*outcome, *stop_hook_active, last_assistant_message.clone()));
-        if self.block_first && !*stop_hook_active {
-            HookDecision::Block {
-                reason: "请确认测试通过".to_owned(),
-            }
+            .push((
+                payload.outcome,
+                payload.stop_hook_active,
+                payload.last_assistant_message.clone(),
+            ));
+        let outcome = if self.block_first && !payload.stop_hook_active {
+            HookOutcome::block("请确认测试通过")
         } else {
-            HookDecision::Continue
-        }
+            HookOutcome::continue_()
+        };
+        Box::pin(async move { outcome })
     }
 }

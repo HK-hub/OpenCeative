@@ -7,6 +7,7 @@
 use std::collections::BTreeMap;
 
 use super::catalog::{ModelCapabilities, default_capabilities};
+use super::config::ProviderProtocol;
 use super::error::ProviderError;
 use super::metering::TokenCount;
 use super::types::{
@@ -16,6 +17,16 @@ use crate::harness::execution::CancelToken;
 
 /// 领域层依赖的模型 Provider 端口。
 pub trait ChatProvider: Send + Sync {
+    /// Provider 标识（诊断、Hook 与遥测；默认 `custom`）。
+    fn provider_name(&self) -> &str {
+        "custom"
+    }
+
+    /// Provider 协议；未绑定具体协议的包装器或测试替身返回 `None`。
+    fn protocol(&self) -> Option<ProviderProtocol> {
+        None
+    }
+
     /// 返回指定模型的能力声明。
     fn capabilities(&self, model: &str) -> ModelCapabilities {
         default_capabilities(model)

@@ -10,7 +10,7 @@ use crate::harness::compaction::{
     CompactionError, CompactionOutcome, CompactionReason, CompactionRequest,
 };
 use crate::harness::error::HarnessError;
-use crate::harness::hooks::{HookContext, HookDecision, HookScope};
+use crate::harness::hooks::{CompactPayload, HookContext};
 
 use super::super::loop_runner::LoopState;
 use super::super::state_machine::StateMachineAgentLoop;
@@ -42,12 +42,7 @@ impl StateMachineAgentLoop {
             context.tools.clone(),
             system_prompt,
         );
-        let hook_scope = HookScope::with_cwd(
-            &state.session.id,
-            state.meta.run_id,
-            state.meta.turn_id,
-            &state.cwd,
-        );
+        let hook_scope = self.hook_scope(state);
         let PreCompactGate::Allow(instructions) = self.pre_compact_gate(&hook_scope, reason).await
         else {
             return Ok(false);
@@ -68,13 +63,16 @@ impl StateMachineAgentLoop {
         self.record_compaction_result(state, &model, reason, &outcome, elapsed_ms(started))
             .await?;
         self.reload_compacted_context(state, context).await?;
+        let post_payload = CompactPayload {
+            trigger: reason.as_str().to_owned(),
+            tokens_before: Some(outcome.tokens_before),
+            summary: Some(outcome.compaction.summary.clone()),
+            input_tokens: Some(outcome.summary_usage.input_tokens),
+            output_tokens: Some(outcome.summary_usage.output_tokens),
+        };
         let _ = self
             .hooks
-            .evaluate_async(&HookContext::compact_post(
-                hook_scope,
-                reason.as_str(),
-                outcome.compaction.summary.clone(),
-            ))
+            .evaluate_async(&HookContext::compact_post(hook_scope, post_payload))
             .await;
         Ok(true)
     }
@@ -88,20 +86,18 @@ impl StateMachineAgentLoop {
 
     async fn pre_compact_gate(
         &self,
-        scope: &HookScope,
+        scope: &crate::harness::hooks::HookScope,
         reason: CompactionReason,
     ) -> PreCompactGate {
-        match self
+        let outcome = self
             .hooks
             .evaluate_async(&HookContext::compact_pre(scope.clone(), reason.as_str()))
-            .await
-        {
-            HookDecision::Block { reason } => {
-                tracing::warn!(reason = %reason, "PreCompact Hook 阻断压缩");
-                PreCompactGate::Block
-            }
-            HookDecision::Inject { context } => PreCompactGate::Allow(Some(context)),
-            HookDecision::Continue => PreCompactGate::Allow(None),
+            .await;
+        if let Some(reason) = outcome.block_reason() {
+            tracing::warn!(reason = %reason, "PreCompact Hook 阻断压缩");
+            PreCompactGate::Block
+        } else {
+            PreCompactGate::Allow(outcome.context_text())
         }
     }
 

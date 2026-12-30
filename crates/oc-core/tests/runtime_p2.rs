@@ -87,6 +87,7 @@ async fn command_hook_blocks_matching_tool_before_side_effect() {
                 timeout_ms: 5_000,
                 ..HookCommandConfig::default()
             }],
+            ..HooksSettings::default()
         },
         ..HarnessSettings::default()
     };
@@ -130,6 +131,7 @@ async fn command_hook_injects_context_on_user_prompt() {
                 command: print_json_command(r#"{"additionalContext":"命令Hook注入内容"}"#),
                 ..HookCommandConfig::default()
             }],
+            ..HooksSettings::default()
         },
         ..HarnessSettings::default()
     };

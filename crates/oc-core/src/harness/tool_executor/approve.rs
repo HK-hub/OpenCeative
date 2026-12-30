@@ -6,17 +6,18 @@ use crate::domain::models::ApprovalRecord;
 use crate::harness::approval::{ApprovalError, ApprovalPrompt, ApprovalScope};
 use crate::harness::error::HarnessError;
 use crate::harness::execution::CancelToken;
-use crate::harness::policy::{ApprovalRuleWriteRequest, PolicyAction, PolicyDecision, risk_label};
+use crate::harness::hooks::{HookContext, HookOutcome, HookScope, PermissionPayload};
+use crate::harness::policy::{ApprovalRuleWriteRequest, PolicyAction, risk_label};
 use crate::harness::tools::ToolOutput;
 
 use super::constants::{
     APPROVAL_DECISION_EXPIRED, APPROVAL_EXPIRED_MESSAGE, APPROVAL_SUMMARY_LIMIT, REJECTED_BY_USER,
-    STATUS_REJECTED,
+    STATUS_HOOK_BLOCKED, STATUS_REJECTED,
 };
 use super::digest::{arguments_digest, truncate_chars};
 use super::events::{approval_decision_label, record_approval_requested, record_approval_resolved};
 use super::executor::DefaultToolExecutor;
-use super::prepare::PreparedCall;
+use super::prepare::{CallStage, PreparedCall};
 use super::types::{ToolExecutionRecord, ToolExecutionRequest};
 
 /// 审批阶段结果：已授权（可选审批 ID）或用户拒绝/过期。
@@ -53,7 +54,32 @@ impl DefaultToolExecutor {
         if prepared.decision.action != PolicyAction::Ask {
             return Ok(ApprovalStage::Authorized(None));
         }
-        let pending = self.open_approval(request, prepared).await?;
+        if prepared.hook_allow {
+            return Ok(ApprovalStage::Authorized(None));
+        }
+        let scope = self.deps.approvals.approval_scope(&request.session_id);
+        let draft = self.build_approval_draft(request, prepared, scope.as_ref());
+        let hook_outcome = self.permission_hook(request, prepared, &draft).await;
+        if let Some(reason) = hook_outcome.block_reason() {
+            let CallStage::Finished(record) = self
+                .reject_before_policy(
+                    request,
+                    STATUS_HOOK_BLOCKED,
+                    format!("审批被 Hook 阻断：{reason}"),
+                    "Hook 阻断审批请求",
+                )
+                .await?
+            else {
+                return Err(HarnessError::Internal(
+                    "Hook 阻断审批未生成拒绝记录".to_owned(),
+                ));
+            };
+            return Ok(ApprovalStage::Finished(record));
+        }
+        if hook_outcome.is_allowed() {
+            return Ok(ApprovalStage::Authorized(None));
+        }
+        let pending = self.open_approval(request, prepared, draft).await?;
         let approval_session_id = pending.prompt.session_id.clone();
         match self
             .deps
@@ -93,12 +119,7 @@ impl DefaultToolExecutor {
             .await?;
         if decision == ApprovalDecision::Deny {
             return self
-                .reject_after_approval(
-                    request,
-                    &prepared.decision,
-                    approval_id.to_owned(),
-                    REJECTED_BY_USER,
-                )
+                .reject_after_approval(request, prepared, approval_id.to_owned(), REJECTED_BY_USER)
                 .await;
         }
         if matches!(
@@ -140,7 +161,7 @@ impl DefaultToolExecutor {
         .await?;
         self.reject_after_approval(
             request,
-            &prepared.decision,
+            prepared,
             approval_id.to_owned(),
             APPROVAL_EXPIRED_MESSAGE,
         )
@@ -151,9 +172,8 @@ impl DefaultToolExecutor {
         &self,
         request: &ToolExecutionRequest,
         prepared: &PreparedCall,
+        draft: ApprovalDraft,
     ) -> Result<PendingApproval, HarnessError> {
-        let scope = self.deps.approvals.approval_scope(&request.session_id);
-        let draft = self.build_approval_draft(request, prepared, scope.as_ref());
         self.persist_pending(request, prepared, &draft).await?;
         record_approval_requested(&self.deps, request, &draft).await?;
         let prompt = ApprovalPrompt {
@@ -175,6 +195,36 @@ impl DefaultToolExecutor {
         })
     }
 
+    async fn permission_hook(
+        &self,
+        request: &ToolExecutionRequest,
+        prepared: &PreparedCall,
+        draft: &ApprovalDraft,
+    ) -> HookOutcome {
+        let scope = HookScope::with_cwd(
+            &request.session_id,
+            &request.run_id,
+            &request.turn_id,
+            &request.cwd,
+        );
+        let scope = match &request.current_model_policy {
+            Some(policy) => scope.with_model(policy.model.clone()),
+            None => scope,
+        };
+        let payload = PermissionPayload {
+            tool_name: prepared.tool.name().to_owned(),
+            tool_input: prepared.arguments.clone(),
+            tool_use_id: Some(request.call.id.clone()),
+            risk: risk_label(draft.risk).to_owned(),
+            summary: draft.summary.clone(),
+            decision: None,
+        };
+        self.deps
+            .hooks
+            .evaluate_async(&HookContext::permission_request(scope, payload))
+            .await
+    }
+
     fn build_approval_draft(
         &self,
         request: &ToolExecutionRequest,
@@ -182,7 +232,9 @@ impl DefaultToolExecutor {
         scope: Option<&ApprovalScope>,
     ) -> ApprovalDraft {
         let id = self.deps.ids.new_id();
-        let digest = arguments_digest(&request.call.arguments);
+        let arguments_json = serde_json::to_string(&prepared.arguments)
+            .unwrap_or_else(|_| request.call.arguments.clone());
+        let digest = arguments_digest(&arguments_json);
         let ttl_ms = prepared
             .decision
             .obligations
@@ -205,7 +257,7 @@ impl DefaultToolExecutor {
         let summary = approval_summary(
             prepared.tool.name(),
             risk,
-            &request.call.arguments,
+            &arguments_json,
             origin_label.as_deref(),
         );
         ApprovalDraft {
@@ -255,7 +307,7 @@ impl DefaultToolExecutor {
     async fn reject_after_approval(
         &self,
         _request: &ToolExecutionRequest,
-        decision: &PolicyDecision,
+        prepared: &PreparedCall,
         approval_id: String,
         message: &str,
     ) -> Result<ApprovalStage, HarnessError> {
@@ -264,9 +316,10 @@ impl DefaultToolExecutor {
                 content: message.to_owned(),
                 is_error: true,
             },
-            policy: decision.clone(),
+            policy: prepared.decision.clone(),
             approval_id: Some(approval_id),
             status: STATUS_REJECTED.to_owned(),
+            hook_context: prepared.hook_context.clone(),
         }))
     }
 }

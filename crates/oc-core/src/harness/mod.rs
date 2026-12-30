@@ -156,9 +156,12 @@ pub use goal::{
     render_goal_context, render_goal_continuation,
 };
 pub use hooks::{
-    AuditHook, CommandHookRunner, Hook, HookCommandConfig, HookContext, HookDecision, HookEvent,
-    HookFailureMode, HookPayload, HookRegistry, HookScope, HooksSettings, RecordingHook,
-    StopOutcome,
+    AsyncEventListener, AuditHook, CommandHookRunner, CompactPayload, ContextPayload, CwdPayload,
+    EnvironmentPayload, EventListener, HookCommandConfig, HookContext, HookEvent, HookFuture,
+    HookOutcome, HookPayload, HookRegistry, HookScope, HookVerdict, HooksSettings, ListenerMode,
+    ModelPayload, NamedHookOutcome, PermissionPayload, PromptPayload, RecordingHook,
+    SessionPayload, StopOutcome, StopPayload, SubagentPayload, SyncEventListener,
+    ToolBatchItemPayload, ToolBatchPayload, ToolPayload, TurnPayload, UserPromptPayload,
 };
 pub use inbox::{
     DEFAULT_INBOX_MAX_ATTACHMENTS, DEFAULT_INBOX_MAX_CONTENT_CHARS,

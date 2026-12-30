@@ -60,4 +60,6 @@ pub struct ToolExecutionRecord {
     pub approval_id: Option<String>,
     /// 稳定状态文本。
     pub status: String,
+    /// 工具 Hook 注入的附加上下文（由 Loop 合并进系统提示词）。
+    pub hook_context: Vec<String>,
 }

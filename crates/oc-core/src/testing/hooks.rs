@@ -1,15 +1,23 @@
-//! Hook 体系白盒测试：求值顺序、阻断/注入语义、共享注册与审计计数。
+//! Hook 体系白盒测试：事件覆盖、求值聚合、同步/异步监听器、后台执行、共享注册与审计计数。
 
+use std::future::pending;
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde_json::json;
+use tokio::sync::Notify;
 
 use crate::harness::hooks::{
-    HookContext, HookDecision, HookEvent, HookPayload, HookRegistry, HookScope, RecordingHook,
-    StopOutcome,
+    AsyncEventListener, CompactPayload, ContextPayload, EnvironmentPayload, HookContext, HookEvent,
+    HookFailureMode, HookOutcome, HookPayload, HookRegistry, HookScope, HooksSettings,
+    PermissionPayload, PromptPayload, RecordingHook, SessionPayload, StopOutcome, ToolBatchPayload,
+    ToolPayload, TurnPayload, UserPromptPayload,
 };
 use crate::harness::settings::{HarnessSettings, HarnessSettingsError};
 use crate::harness::telemetry::InMemoryTelemetry;
+
+const WAIT_TIMEOUT: Duration = Duration::from_secs(1);
+const TIMEOUT_SETTING_MS: u64 = 25;
 
 fn scope() -> HookScope {
     HookScope::new("s1", "run-1", "turn-1", "/workspace")
@@ -18,40 +26,102 @@ fn scope() -> HookScope {
 fn context(event: HookEvent) -> HookContext {
     match event {
         HookEvent::SessionStart => HookContext::session_start(scope(), "start"),
+        HookEvent::SessionReady => {
+            HookContext::session_ready(scope(), SessionPayload::ready("test-model", "default", 0))
+        }
         HookEvent::SessionEnd => HookContext::session_end(scope(), "end"),
+        HookEvent::EnvironmentResolved => HookContext::environment_resolved(
+            scope(),
+            EnvironmentPayload {
+                workspace: "/workspace".to_owned(),
+                platform: "linux-x86_64".to_owned(),
+                shell: "bash".to_owned(),
+                date_utc: "2026-12-30".to_owned(),
+                git_branch: None,
+                git_dirty: None,
+            },
+        ),
+        HookEvent::CwdChanged => HookContext::cwd_changed(scope(), "/old", "test"),
+        HookEvent::UserPromptSubmit => HookContext::user_prompt(scope(), "检查项目"),
+        HookEvent::TurnStart => HookContext::turn_start(
+            scope(),
+            TurnPayload {
+                model: Some("test-model".to_owned()),
+                from_inbox: false,
+                top_level: true,
+            },
+        ),
+        HookEvent::PromptAssemble => HookContext::prompt_assemble(
+            scope(),
+            PromptPayload {
+                template: "default".to_owned(),
+                ..PromptPayload::default()
+            },
+        ),
+        HookEvent::PromptAssembled => HookContext::prompt_assembled(
+            scope(),
+            PromptPayload {
+                template: "default".to_owned(),
+                prompt_chars: 128,
+                ..PromptPayload::default()
+            },
+        ),
+        HookEvent::ContextReady => HookContext::context_ready(scope(), ContextPayload::default()),
+        HookEvent::ModelResolved => HookContext::model_resolved(scope(), Default::default()),
+        HookEvent::PreModelRequest => HookContext::pre_model_request(scope(), Default::default()),
+        HookEvent::PostModelRequest => HookContext::post_model_request(scope(), Default::default()),
+        HookEvent::ModelRequestFailed => {
+            HookContext::model_request_failed(scope(), Default::default())
+        }
+        HookEvent::PreToolUse => HookContext::tool_pre(
+            scope(),
+            ToolPayload::new("read_file", json!({"path": "a.txt"})),
+        ),
+        HookEvent::PostToolUse => HookContext::tool_post(
+            scope(),
+            ToolPayload::new("read_file", json!({"path": "a.txt"})).with_output("内容", None),
+        ),
+        HookEvent::PostToolUseFailure => HookContext::tool_post_failure(
+            scope(),
+            ToolPayload::new("read_file", json!({"path": "a.txt"})).with_error("失败", None),
+        ),
+        HookEvent::PostToolBatch => HookContext::tool_batch(scope(), ToolBatchPayload::default()),
+        HookEvent::PermissionRequest => HookContext::permission_request(
+            scope(),
+            PermissionPayload {
+                tool_name: "read_file".to_owned(),
+                tool_input: json!({"path": "a.txt"}),
+                ..PermissionPayload::default()
+            },
+        ),
+        HookEvent::PreCompact => HookContext::compact_pre(scope(), "manual"),
+        HookEvent::PostCompact => HookContext::compact_post(scope(), CompactPayload::new("manual")),
+        HookEvent::Stop => {
+            HookContext::stop(scope(), StopOutcome::Completed, Some("完成".into()), false)
+        }
+        HookEvent::StopFailure => HookContext::stop_failure(scope(), "provider_error"),
+        HookEvent::Interrupt => HookContext::interrupt(scope()),
         HookEvent::SubagentStart => {
-            HookContext::subagent_start(scope(), "child-1", Some("explore".to_owned()))
+            HookContext::subagent_start(scope(), "child-1", Some("explore".to_owned()), None, None)
         }
         HookEvent::SubagentStop => {
             HookContext::subagent_stop(scope(), "child-1", Some("explore".to_owned()), "completed")
         }
-        HookEvent::UserPromptSubmit => HookContext::user_prompt(scope(), "检查项目"),
-        HookEvent::PreToolUse => {
-            HookContext::tool_pre(scope(), "read_file", json!({"path": "a.txt"}))
-        }
-        HookEvent::PostToolUse => {
-            HookContext::tool_post(scope(), "read_file", json!({"path": "a.txt"}), "内容")
-        }
-        HookEvent::Stop => {
-            HookContext::stop(scope(), StopOutcome::Completed, Some("完成".into()), false)
-        }
-        HookEvent::PreCompact => HookContext::compact_pre(scope(), "manual"),
-        HookEvent::PostCompact => HookContext::compact_post(scope(), "manual", "摘要"),
     }
 }
 
-#[test]
-fn empty_registry_always_continues() {
+#[tokio::test]
+async fn empty_registry_always_continues() {
     let registry = HookRegistry::empty();
     assert!(registry.is_empty());
-    assert_eq!(
-        registry.evaluate(&context(HookEvent::PreToolUse)),
-        HookDecision::Continue
-    );
+    let outcome = registry
+        .evaluate_async(&context(HookEvent::PreToolUse))
+        .await;
+    assert_eq!(outcome, HookOutcome::continue_());
 }
 
-#[test]
-fn first_blocking_hook_short_circuits_with_prefixed_reason() {
+#[tokio::test]
+async fn first_blocking_hook_short_circuits_with_prefixed_reason() {
     let registry = HookRegistry::empty();
     registry.register(Arc::new(RecordingHook::new(
         "first",
@@ -59,53 +129,29 @@ fn first_blocking_hook_short_circuits_with_prefixed_reason() {
         "禁止读取",
     )));
     registry.register(Arc::new(RecordingHook::new("second", None, "")));
-    let decision = registry.evaluate(&context(HookEvent::PreToolUse));
+    let outcome = registry
+        .evaluate_async(&context(HookEvent::PreToolUse))
+        .await;
     assert_eq!(
-        decision,
-        HookDecision::Block {
-            reason: "[first] 禁止读取".to_owned()
-        }
+        outcome.block_reason(),
+        Some("[first] 禁止读取"),
+        "首个阻断结果应按注册顺序胜出"
     );
 }
 
-#[test]
-fn hooks_observe_every_event_without_blocking() {
+#[tokio::test]
+async fn hooks_observe_every_event_without_blocking() {
     let registry = HookRegistry::empty();
     let hook = Arc::new(RecordingHook::new("observer", None, ""));
     registry.register(hook.clone());
-    for event in [
-        HookEvent::SessionStart,
-        HookEvent::SessionEnd,
-        HookEvent::SubagentStart,
-        HookEvent::SubagentStop,
-        HookEvent::UserPromptSubmit,
-        HookEvent::PreToolUse,
-        HookEvent::PostToolUse,
-        HookEvent::Stop,
-        HookEvent::PreCompact,
-        HookEvent::PostCompact,
-    ] {
-        assert!(registry.evaluate(&context(event)).is_continue());
+    for event in HookEvent::ALL {
+        assert!(registry.evaluate_async(&context(event)).await.is_continue());
     }
-    assert_eq!(
-        hook.events(),
-        vec![
-            HookEvent::SessionStart,
-            HookEvent::SessionEnd,
-            HookEvent::SubagentStart,
-            HookEvent::SubagentStop,
-            HookEvent::UserPromptSubmit,
-            HookEvent::PreToolUse,
-            HookEvent::PostToolUse,
-            HookEvent::Stop,
-            HookEvent::PreCompact,
-            HookEvent::PostCompact,
-        ]
-    );
+    assert_eq!(hook.events(), HookEvent::ALL.to_vec());
 }
 
-#[test]
-fn inject_contexts_merge_in_registration_order_and_skip_blank() {
+#[tokio::test]
+async fn inject_contexts_merge_in_registration_order_and_skip_blank() {
     let registry = HookRegistry::empty();
     registry.register(Arc::new(
         RecordingHook::new("first", None, "")
@@ -118,17 +164,17 @@ fn inject_contexts_merge_in_registration_order_and_skip_blank() {
         RecordingHook::new("second", None, "")
             .with_injection(HookEvent::UserPromptSubmit, "上下文二"),
     ));
-    let decision = registry.evaluate(&context(HookEvent::UserPromptSubmit));
+    let outcome = registry
+        .evaluate_async(&context(HookEvent::UserPromptSubmit))
+        .await;
     assert_eq!(
-        decision,
-        HookDecision::Inject {
-            context: "[first]\n上下文一\n\n[second]\n上下文二".to_owned()
-        }
+        outcome.context_text().as_deref(),
+        Some("[first]\n上下文一\n\n[second]\n上下文二")
     );
 }
 
-#[test]
-fn cloned_registry_shares_runtime_registrations() {
+#[tokio::test]
+async fn cloned_registry_shares_runtime_registrations() {
     let registry = HookRegistry::empty();
     let clone = registry.clone();
     clone.register(Arc::new(RecordingHook::new(
@@ -137,16 +183,12 @@ fn cloned_registry_shares_runtime_registrations() {
         "继续完善",
     )));
     assert!(!registry.is_empty());
-    assert_eq!(
-        registry.evaluate(&context(HookEvent::Stop)),
-        HookDecision::Block {
-            reason: "[late] 继续完善".to_owned()
-        }
-    );
+    let outcome = registry.evaluate_async(&context(HookEvent::Stop)).await;
+    assert_eq!(outcome.block_reason(), Some("[late] 继续完善"));
 }
 
-#[test]
-fn audit_hook_counts_all_hook_events() {
+#[tokio::test]
+async fn audit_hook_counts_observed_events() {
     let telemetry = Arc::new(InMemoryTelemetry::new());
     let registry = HookRegistry::builtin(telemetry.clone());
     for event in [
@@ -157,7 +199,7 @@ fn audit_hook_counts_all_hook_events() {
         HookEvent::PreCompact,
         HookEvent::PostCompact,
     ] {
-        assert!(registry.evaluate(&context(event)).is_continue());
+        assert!(registry.evaluate_async(&context(event)).await.is_continue());
     }
     let snapshot = telemetry.snapshot();
     assert_eq!(snapshot.counter_total("hook.prompt.submit"), 1);
@@ -168,8 +210,8 @@ fn audit_hook_counts_all_hook_events() {
     assert_eq!(snapshot.counter_total("hook.compact.post"), 1);
 }
 
-#[test]
-fn contexts_expose_typed_payload_and_scope_accessors() {
+#[tokio::test]
+async fn contexts_expose_typed_payload_and_scope_accessors() {
     let prompt = context(HookEvent::UserPromptSubmit);
     assert_eq!(prompt.scope().session_id(), "s1");
     assert_eq!(prompt.scope().run_id(), "run-1");
@@ -177,22 +219,68 @@ fn contexts_expose_typed_payload_and_scope_accessors() {
     assert_eq!(prompt.scope().cwd(), "/workspace");
     assert_eq!(
         prompt.payload(),
-        &HookPayload::UserPrompt {
-            prompt: "检查项目".to_owned()
-        }
+        &HookPayload::UserPrompt(UserPromptPayload {
+            prompt: "检查项目".to_owned(),
+            attachment_count: 0,
+        })
     );
     let post = context(HookEvent::PostToolUse);
     assert_eq!(post.tool_name(), Some("read_file"));
     let stop = context(HookEvent::Stop);
     assert_eq!(stop.tool_name(), None);
-    assert!(matches!(
-        stop.payload(),
-        HookPayload::Stop {
-            outcome: StopOutcome::Completed,
-            stop_hook_active: false,
-            ..
-        }
-    ));
+    let payload = stop.stop_payload().expect("Stop 负载");
+    assert_eq!(payload.outcome, StopOutcome::Completed);
+    assert!(!payload.stop_hook_active);
+}
+
+#[tokio::test]
+async fn background_listener_does_not_block_main_flow() {
+    let registry = HookRegistry::empty();
+    let gate = Arc::new(Notify::new());
+    let finished = Arc::new(Notify::new());
+    let listener_gate = gate.clone();
+    let listener_finished = finished.clone();
+    let listener = AsyncEventListener::new("background", move |_context| {
+        let gate = listener_gate.clone();
+        let finished = listener_finished.clone();
+        Box::pin(async move {
+            gate.notified().await;
+            finished.notify_one();
+            HookOutcome::continue_()
+        })
+    })
+    .background();
+    registry.register(Arc::new(listener));
+    let outcome = tokio::time::timeout(
+        WAIT_TIMEOUT,
+        registry.evaluate_async(&context(HookEvent::SessionStart)),
+    )
+    .await
+    .expect("后台监听器不得阻塞主流程");
+    assert!(outcome.is_continue());
+    gate.notify_one();
+    tokio::time::timeout(WAIT_TIMEOUT, finished.notified())
+        .await
+        .expect("后台监听器应在放行后完成");
+}
+
+#[tokio::test]
+async fn blocking_listener_timeout_respects_block_failure_mode() {
+    let settings = HarnessSettings {
+        hooks: HooksSettings {
+            listener_timeout_ms: TIMEOUT_SETTING_MS,
+            listener_failure_mode: HookFailureMode::Block,
+            ..HooksSettings::default()
+        },
+        ..HarnessSettings::default()
+    };
+    let registry =
+        HookRegistry::builtin_with_settings(Arc::new(InMemoryTelemetry::new()), Arc::new(settings));
+    registry.register(Arc::new(AsyncEventListener::new("stalled", |_context| {
+        Box::pin(pending::<HookOutcome>())
+    })));
+    let outcome = registry.evaluate_async(&context(HookEvent::Stop)).await;
+    assert_eq!(outcome.block_reason(), Some("[stalled] 监听器执行超时"));
 }
 
 #[test]

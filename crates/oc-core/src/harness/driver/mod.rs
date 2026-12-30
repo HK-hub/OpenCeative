@@ -8,6 +8,7 @@
 mod assembly;
 mod context_step;
 mod error;
+mod hook_events;
 mod loop_runner;
 mod memory_extract;
 mod model_step;

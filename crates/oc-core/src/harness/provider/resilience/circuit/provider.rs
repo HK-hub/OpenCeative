@@ -12,7 +12,7 @@ use crate::harness::clock::Clock;
 use crate::harness::execution::CancelToken;
 use crate::harness::provider::{
     ChatProvider, ChatRequest, ModelCapabilities, ProviderError, ProviderEvent, ProviderFuture,
-    ProviderStream, TokenCount,
+    ProviderProtocol, ProviderStream, TokenCount,
 };
 
 use super::super::keys::{CircuitKey, ProviderIdentity};
@@ -44,6 +44,14 @@ impl CircuitBreakingProvider {
 }
 
 impl ChatProvider for CircuitBreakingProvider {
+    fn provider_name(&self) -> &str {
+        self.inner.provider_name()
+    }
+
+    fn protocol(&self) -> Option<ProviderProtocol> {
+        self.inner.protocol()
+    }
+
     fn count_tokens(
         &self,
         request: ChatRequest,

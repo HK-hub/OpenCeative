@@ -7,13 +7,15 @@ use serde_json::Value;
 
 use crate::harness::error::HarnessError;
 use crate::harness::goal::is_goal_tool;
+use crate::harness::hooks::{HookContext, HookScope, ToolPayload};
 use crate::harness::policy::{PolicyAction, PolicyDecision, PolicyInput};
 use crate::harness::tools::{Tool, ToolOutput};
 
 use super::constants::{
     DENIED_BY_POLICY, INVALID_ARGUMENTS_PREFIX, SCHEMA_INVALID_PREFIX, STATUS_DENIED,
-    STATUS_INVALID_ARGUMENTS, STATUS_TOOL_DISABLED, STATUS_TOOL_NOT_ALLOWED, STATUS_UNKNOWN_TOOL,
-    SUBAGENT_GOAL_DENIED, TOOL_DISABLED_SUFFIX, TOOL_NOT_ALLOWED_SUFFIX, UNKNOWN_TOOL_PREFIX,
+    STATUS_HOOK_BLOCKED, STATUS_INVALID_ARGUMENTS, STATUS_TOOL_DISABLED, STATUS_TOOL_NOT_ALLOWED,
+    STATUS_UNKNOWN_TOOL, SUBAGENT_GOAL_DENIED, TOOL_DISABLED_SUFFIX, TOOL_NOT_ALLOWED_SUFFIX,
+    UNKNOWN_TOOL_PREFIX,
 };
 use super::executor::DefaultToolExecutor;
 use super::types::{ToolExecutionRecord, ToolExecutionRequest};
@@ -23,6 +25,8 @@ pub(super) struct PreparedCall {
     pub(super) tool: Arc<dyn Tool>,
     pub(super) arguments: Value,
     pub(super) decision: PolicyDecision,
+    pub(super) hook_allow: bool,
+    pub(super) hook_context: Vec<String>,
 }
 
 /// 准备阶段结果：可继续执行或提前结束。
@@ -35,6 +39,15 @@ struct ArgumentRejection {
     status: &'static str,
     message: String,
     reason: String,
+}
+
+enum PreToolStage {
+    Ready {
+        arguments: Value,
+        allow: bool,
+        context: Vec<String>,
+    },
+    Rejected(CallStage),
 }
 
 impl DefaultToolExecutor {
@@ -76,6 +89,15 @@ impl DefaultToolExecutor {
                     .await;
             }
         };
+        let (arguments, hook_allow, hook_context) =
+            match self.run_pre_tool_hook(&tool, request, arguments).await? {
+                PreToolStage::Ready {
+                    arguments,
+                    allow,
+                    context,
+                } => (arguments, allow, context),
+                PreToolStage::Rejected(stage) => return Ok(stage),
+            };
         let decision = self.evaluate_policy(&tool, &arguments, request);
         if decision.action == PolicyAction::Deny {
             return self
@@ -91,7 +113,69 @@ impl DefaultToolExecutor {
             tool,
             arguments,
             decision,
+            hook_allow,
+            hook_context,
         }))
+    }
+
+    async fn run_pre_tool_hook(
+        &self,
+        tool: &Arc<dyn Tool>,
+        request: &ToolExecutionRequest,
+        arguments: Value,
+    ) -> Result<PreToolStage, HarnessError> {
+        let scope = HookScope::with_cwd(
+            &request.session_id,
+            &request.run_id,
+            &request.turn_id,
+            &request.cwd,
+        );
+        let scope = match &request.current_model_policy {
+            Some(policy) => scope.with_model(policy.model.clone()),
+            None => scope,
+        };
+        let payload = ToolPayload::new(tool.name(), arguments.clone())
+            .with_call(Some(request.call.id.clone()), Some(request.call_index));
+        let outcome = self
+            .deps
+            .hooks
+            .evaluate_async(&HookContext::tool_pre(scope, payload))
+            .await;
+        if let Some(reason) = outcome.block_reason() {
+            let stage = self
+                .reject_before_policy(
+                    request,
+                    STATUS_HOOK_BLOCKED,
+                    format!("工具被 Hook 阻断：{reason}"),
+                    "Hook 阻断工具调用",
+                )
+                .await?;
+            return Ok(PreToolStage::Rejected(stage));
+        }
+        let mut arguments = arguments;
+        if let Some(updated) = outcome.updated_input() {
+            if let Err(reason) = self
+                .deps
+                .validator
+                .validate(&tool.parameters_schema(), updated)
+            {
+                let stage = self
+                    .reject_before_policy(
+                        request,
+                        STATUS_INVALID_ARGUMENTS,
+                        format!("{SCHEMA_INVALID_PREFIX}{reason}"),
+                        format!("Hook 改写后的参数不符合 schema：{reason}"),
+                    )
+                    .await?;
+                return Ok(PreToolStage::Rejected(stage));
+            }
+            arguments = updated.clone();
+        }
+        Ok(PreToolStage::Ready {
+            arguments,
+            allow: outcome.is_allowed(),
+            context: outcome.additional_context().to_vec(),
+        })
     }
 
     fn check_arguments(
@@ -133,7 +217,7 @@ impl DefaultToolExecutor {
         self.deps.policy.evaluate(&input)
     }
 
-    async fn reject_before_policy(
+    pub(super) async fn reject_before_policy(
         &self,
         _request: &ToolExecutionRequest,
         status: &str,
@@ -148,6 +232,7 @@ impl DefaultToolExecutor {
             policy: PolicyDecision::deny(policy_reason),
             approval_id: None,
             status: status.to_owned(),
+            hook_context: Vec::new(),
         }))
     }
 }
