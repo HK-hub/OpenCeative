@@ -84,6 +84,8 @@ impl CoreService {
             objective: params.objective,
             max_turns: params.max_turns,
             token_budget: params.token_budget,
+            request_budget: params.request_budget,
+            active_time_budget_ms: params.active_time_budget_ms,
             settings: goal_settings,
         };
         match self

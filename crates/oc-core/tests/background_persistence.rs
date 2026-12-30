@@ -11,7 +11,8 @@ use oc_core::config_system::{
     EffectiveScope, KEY_TOOLS_BACKGROUND_AUTO_DELIVER,
 };
 use oc_core::harness::{
-    BackgroundSettings, BackgroundStatus, BackgroundTaskManager, BackgroundTaskSnapshot,
+    BackgroundCompletion, BackgroundCompletionSink, BackgroundFuture, BackgroundSettings,
+    BackgroundStatus, BackgroundTaskFinish, BackgroundTaskManager, BackgroundTaskSnapshot,
     DefaultBackgroundTaskManager, HarnessSettings, NativeExecutionEnvironment, SystemClock,
 };
 use oc_core::{CoreService, Repositories, RuntimeConfig};
@@ -77,6 +78,79 @@ fn start_request(
         args,
         cwd: std::env::current_dir().expect("当前目录"),
     }
+}
+
+struct RecordingSink {
+    delivered: Arc<std::sync::Mutex<Vec<String>>>,
+}
+
+impl BackgroundCompletionSink for RecordingSink {
+    fn on_completed(
+        &self,
+        completion: BackgroundCompletion,
+    ) -> BackgroundFuture<'_, Result<(), oc_core::harness::BackgroundError>> {
+        Box::pin(async move {
+            self.delivered
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(completion.snapshot.id);
+            Ok(())
+        })
+    }
+}
+
+#[tokio::test]
+async fn pending_terminal_completions_are_redelivered_once_after_restart() {
+    let root = temp_root("oc-background-redeliver");
+    let (repositories, session_id) = setup_session(&root).await;
+    let delivered = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let settings = HarnessSettings::default();
+    let manager = DefaultBackgroundTaskManager::new(
+        Arc::clone(&repositories.background_tasks),
+        Arc::new(settings),
+        Arc::new(SystemClock),
+        Some(Arc::new(RecordingSink {
+            delivered: Arc::clone(&delivered),
+        })),
+    );
+    let snapshot = BackgroundTaskSnapshot {
+        id: "replay-1".to_owned(),
+        session_id: session_id.clone(),
+        command: "echo done".to_owned(),
+        status: BackgroundStatus::Succeeded,
+        exit_code: Some(0),
+        started_at_ms: 1,
+        finished_at_ms: Some(2),
+        total_bytes: 4,
+        output_truncated: false,
+    };
+    repositories
+        .background_tasks
+        .insert_running(&snapshot)
+        .await
+        .expect("插入运行记录");
+    repositories
+        .background_tasks
+        .finish(&BackgroundTaskFinish {
+            id: snapshot.id.clone(),
+            status: BackgroundStatus::Succeeded,
+            exit_code: Some(0),
+            finished_at_ms: 2,
+            total_bytes: 4,
+            output_truncated: false,
+            output: Some(b"done".to_vec()),
+        })
+        .await
+        .expect("写回终态");
+    assert_eq!(manager.deliver_pending(10).await.expect("补投"), 1);
+    assert_eq!(
+        delivered
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_slice(),
+        ["replay-1"]
+    );
+    assert_eq!(manager.deliver_pending(10).await.expect("幂等补投"), 0);
 }
 
 async fn wait_terminal_record(

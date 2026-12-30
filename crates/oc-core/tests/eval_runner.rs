@@ -16,8 +16,8 @@ use oc_core::InMemoryEvalStoreFactory;
 use oc_core::harness::{
     CassetteEvalProviderFactory, CassetteId, CassetteStore, DefaultEvalRunner, EvalAssertions,
     EvalError, EvalRunner, EvalRunnerOptions, EvalScenario, EvalSettingsOverride,
-    EvalSloThresholds, EvalSuite, FileCassetteStore, FileScenarioLoader, InMemoryCassetteStore,
-    ScenarioLoader, render_markdown,
+    EvalSloThresholds, EvalSuite, EvalTrials, FileCassetteStore, FileScenarioLoader,
+    InMemoryCassetteStore, ScenarioLoader, render_markdown,
 };
 use serde_json::json;
 
@@ -45,6 +45,7 @@ fn simple_scenario(
         cassette: cassette.to_owned(),
         workspace_files: BTreeMap::from([("data.txt".to_owned(), "hello eval".to_owned())]),
         assertions,
+        trials: EvalTrials::default(),
     }
 }
 

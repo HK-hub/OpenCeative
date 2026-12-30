@@ -29,10 +29,12 @@ pub use types::{
     CronScheduleDto, CronScheduleResult, DEFAULT_CONFIG_ACTOR, Event, EventDesyncNotice, EventKind,
     EventNotification, EventSubscribeParams, EventSubscribeResult, GoalControlParams,
     GoalGetParams, GoalResult, GoalSetParams, GoalStatus, HealthResult, InitializeParams,
-    InitializeResult, ListEventsParams, ListEventsResult, MemoryDeleteParams, MemoryDeleteResult,
-    MemoryEntryDto, MemoryListParams, MemoryListResult, MessageAttachment, MessageAttachmentKind,
-    MessageNode, MessageReasoningBlock, MessageReasoningKind, MessageRole, ModeCapabilityPack,
-    ModeListResult, ModelCapabilitiesDto, ModelCostSummaryDto, ModelDescriptorDto, ModelListParams,
+    InitializeResult, ListEventsParams, ListEventsResult, McpElicitationActionDto,
+    McpElicitationDto, McpElicitationListResult, McpElicitationRespondParams,
+    McpElicitationRespondResult, MemoryDeleteParams, MemoryDeleteResult, MemoryEntryDto,
+    MemoryListParams, MemoryListResult, MessageAttachment, MessageAttachmentKind, MessageNode,
+    MessageReasoningBlock, MessageReasoningKind, MessageRole, ModeCapabilityPack, ModeListResult,
+    ModelCapabilitiesDto, ModelCostSummaryDto, ModelDescriptorDto, ModelListParams,
     ModelListResult, PendingQuestion, PermissionExplainParams, PermissionExplainResult,
     PluginDescriptor, Project, ProjectAddParams, ProjectListResult, PromptListResult,
     PromptPreviewParams, PromptPreviewResult, PromptTemplateDescriptor, QuestionListParams,
@@ -317,6 +319,10 @@ pub mod methods {
     pub const GOAL_RESUME: &str = "goal.resume";
     /// 清除会话目标。
     pub const GOAL_CLEAR: &str = "goal.clear";
+    /// 列出挂起中的 MCP Elicitation 请求。
+    pub const MCP_ELICITATION_LIST: &str = "mcp.elicitation.list";
+    /// 回答挂起中的 MCP Elicitation 请求。
+    pub const MCP_ELICITATION_RESPOND: &str = "mcp.elicitation.respond";
     /// 列出内置与自定义系统提示词模板。
     pub const PROMPT_LIST: &str = "prompt.list";
     /// 按模板与变量预览渲染后的系统提示词。

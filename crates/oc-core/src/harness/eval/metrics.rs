@@ -101,15 +101,24 @@ pub fn render_markdown(report: &EvalReport) -> String {
     let _ = writeln!(output);
     let _ = writeln!(
         output,
-        "| 场景 | 结果 | 模型调用 | 工具调用 | 输入 token | 输出 token | 成本 | 延迟(ms) | 失败原因 |"
+        "| 场景 | 结果 | 试验 | pass@k | 模型调用 | 工具调用 | 输入 token | 输出 token | 成本 | 延迟(ms) | 失败原因 |"
     );
-    let _ = writeln!(output, "|---|---|---|---|---|---|---|---|---|");
+    let _ = writeln!(output, "|---|---|---|---|---|---|---|---|---|---|---|");
     for result in &report.results {
         let status = if result.passed { "通过" } else { "失败" };
         let failures = table_cell(&result.failures.join("；"));
+        let trials = format!(
+            "{}/{}",
+            result.trial_summary.passed, result.trial_summary.trials
+        );
+        let pass_at_k = result
+            .trial_summary
+            .pass_at_k
+            .map(|value| format!("{:.2}", value))
+            .unwrap_or_else(|| "-".to_owned());
         let _ = writeln!(
             output,
-            "| {} | {status} | {} | {} | {} | {} | {} | {} | {failures} |",
+            "| {} | {status} | {trials} | {pass_at_k} | {} | {} | {} | {} | {} | {} | {failures} |",
             table_cell(&result.scenario_id),
             result.model_calls,
             result.tool_calls,

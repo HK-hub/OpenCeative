@@ -4,8 +4,9 @@ use serde::{Deserialize, Serialize};
 
 use super::constants::{
     DEFAULT_GOAL_BLOCKED_AFTER_TURNS, DEFAULT_GOAL_MAX_OBJECTIVE_CHARS, DEFAULT_GOAL_MAX_TURNS,
-    DEFAULT_GOAL_NO_PROGRESS_TURNS, MAX_GOAL_BLOCKED_AFTER_TURNS, MAX_GOAL_MAX_OBJECTIVE_CHARS,
-    MAX_GOAL_NO_PROGRESS_TURNS, MAX_GOAL_TURNS, MIN_GOAL_MAX_OBJECTIVE_CHARS, MIN_GOAL_TURNS,
+    DEFAULT_GOAL_NO_PROGRESS_TURNS, MAX_GOAL_ACTIVE_TIME_BUDGET_MS, MAX_GOAL_BLOCKED_AFTER_TURNS,
+    MAX_GOAL_MAX_OBJECTIVE_CHARS, MAX_GOAL_NO_PROGRESS_TURNS, MAX_GOAL_REQUEST_BUDGET,
+    MAX_GOAL_TURNS, MIN_GOAL_MAX_OBJECTIVE_CHARS, MIN_GOAL_TURNS,
 };
 use super::error::GoalSettingsError;
 
@@ -24,6 +25,10 @@ pub struct GoalSettings {
     pub blocked_after_turns: u32,
     /// 连续无进展轮数暂停阈值。
     pub no_progress_turns: u32,
+    /// 新目标默认模型请求预算；0 表示不限制。
+    pub max_requests: u64,
+    /// 新目标默认活跃时间预算（毫秒）；0 表示不限制。
+    pub max_active_time_ms: u64,
 }
 
 impl Default for GoalSettings {
@@ -35,6 +40,8 @@ impl Default for GoalSettings {
             max_objective_chars: DEFAULT_GOAL_MAX_OBJECTIVE_CHARS,
             blocked_after_turns: DEFAULT_GOAL_BLOCKED_AFTER_TURNS,
             no_progress_turns: DEFAULT_GOAL_NO_PROGRESS_TURNS,
+            max_requests: 0,
+            max_active_time_ms: 0,
         }
     }
 }
@@ -56,6 +63,12 @@ impl GoalSettings {
         }
         if self.no_progress_turns == 0 || self.no_progress_turns > MAX_GOAL_NO_PROGRESS_TURNS {
             return Err(GoalSettingsError::InvalidNoProgressTurns);
+        }
+        if self.max_requests > MAX_GOAL_REQUEST_BUDGET {
+            return Err(GoalSettingsError::InvalidMaxRequests);
+        }
+        if self.max_active_time_ms > MAX_GOAL_ACTIVE_TIME_BUDGET_MS {
+            return Err(GoalSettingsError::InvalidMaxActiveTime);
         }
         Ok(())
     }

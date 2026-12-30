@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 use crate::harness::provider::CassetteId;
 use crate::harness::settings::HarnessSettings;
 
+use super::trials::{EvalTrialSummary, EvalTrials};
+
 /// 场景标识最大字符数。
 pub const MAX_SCENARIO_ID_CHARS: usize = 64;
 /// 场景名称最大字符数。
@@ -53,6 +55,8 @@ pub struct EvalScenario {
     pub workspace_files: BTreeMap<String, String>,
     /// 声明式断言。
     pub assertions: EvalAssertions,
+    /// 重复试验、pass@k 与 judge 配置。
+    pub trials: EvalTrials,
 }
 
 impl EvalScenario {
@@ -103,6 +107,7 @@ impl EvalScenario {
         for file in &self.assertions.expected_files {
             validate_workspace_relative_path(&file.path)?;
         }
+        self.trials.validate()?;
         Ok(())
     }
 
@@ -189,7 +194,7 @@ pub struct EvalAssertions {
 }
 
 /// 单场景评测结果。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EvalScenarioResult {
     /// 场景标识。
     pub scenario_id: String,
@@ -215,6 +220,8 @@ pub struct EvalScenarioResult {
     pub cost_micros: u64,
     /// 场景墙钟耗时（毫秒）。
     pub latency_ms: u64,
+    /// 重复试验与 judge 汇总。
+    pub trial_summary: EvalTrialSummary,
 }
 
 impl EvalScenarioResult {
@@ -233,6 +240,12 @@ impl EvalScenarioResult {
             cache_write_tokens: 0,
             cost_micros: 0,
             latency_ms: 0,
+            trial_summary: EvalTrialSummary {
+                trials: scenario.trials.trials,
+                passed: 0,
+                pass_at_k: scenario.trials.pass_at_k.map(|_| 0.0),
+                judge: None,
+            },
         }
     }
 }
@@ -303,6 +316,9 @@ pub enum EvalError {
     /// SLO 阈值配置无效或报告未满足 SLO。
     #[error("评测 SLO 错误：{0}")]
     Slo(String),
+    /// judge 调用或解析失败。
+    #[error("评测 judge 失败：{0}")]
+    Judge(String),
 }
 
 /// 校验场景标识：非空、不超过上限且仅含 `[A-Za-z0-9_-]`。

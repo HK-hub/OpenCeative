@@ -13,7 +13,8 @@ use oc_core::config_system::{
 };
 use oc_core::harness::{
     AutoApprovalGateway, ChatProvider, Harness, HarnessSettings, MockProvider, OtelError,
-    OtelSettings, OtelSettingsError, UnconfiguredProvider, build_telemetry,
+    OtelSettings, OtelSettingsError, UnconfiguredProvider, build_telemetry, resolve_headers,
+    validate_headers,
 };
 use oc_core::{CoreService, Repositories, RuntimeConfig};
 use oc_protocol::ApprovalDecision;
@@ -36,6 +37,42 @@ async fn build_telemetry_is_disabled_by_default_and_rejects_invalid_configuratio
             OtelSettingsError::InvalidEndpoint
         ))
     ));
+}
+
+#[test]
+fn otel_headers_validate_and_resolve_credential_references() {
+    use std::collections::BTreeMap;
+
+    let mut headers = BTreeMap::new();
+    headers.insert("X-Tenant".to_owned(), "demo".to_owned());
+    validate_headers(&headers).expect("合法请求头");
+
+    let mut invalid = BTreeMap::new();
+    invalid.insert("Bad Header".to_owned(), "value".to_owned());
+    assert!(validate_headers(&invalid).is_err());
+    invalid.clear();
+    invalid.insert(
+        "Authorization".to_owned(),
+        "Bearer bad\r\nInjected".to_owned(),
+    );
+    assert!(validate_headers(&invalid).is_err());
+
+    let root = temp_root("oc-otel-header-cred");
+    let secret_path = root.join("secret.txt");
+    std::fs::write(&secret_path, "token-123").expect("写凭据文件");
+    let mut headers = BTreeMap::new();
+    headers.insert("X-Tenant".to_owned(), "demo".to_owned());
+    headers.insert(
+        "Authorization".to_owned(),
+        format!("credential:file/{}", secret_path.display()),
+    );
+    let credentials = oc_core::harness::FileCredentialProvider;
+    let resolved = resolve_headers(&headers, &credentials).expect("解析请求头");
+    assert_eq!(resolved.get("X-Tenant").map(String::as_str), Some("demo"));
+    assert_eq!(
+        resolved.get("Authorization").map(String::as_str),
+        Some("token-123")
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

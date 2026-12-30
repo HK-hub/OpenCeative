@@ -69,7 +69,15 @@ pub(super) fn spawn_monitor(parts: MonitorParts) {
             output: Some(output_bytes.clone()),
         };
         persist_terminal(&repository, &id, &finish).await;
-        maybe_deliver(completion, &settings, snapshot, &output_bytes).await;
+        maybe_deliver(
+            completion,
+            &settings,
+            &repository,
+            clock.now_ms(),
+            snapshot,
+            &output_bytes,
+        )
+        .await;
     });
 }
 
@@ -86,6 +94,8 @@ async fn persist_terminal(
 async fn maybe_deliver(
     completion: Option<Arc<dyn BackgroundCompletionSink>>,
     settings: &Arc<dyn SettingsProvider>,
+    repository: &Arc<dyn BackgroundTaskRepository>,
+    now_ms: u64,
     snapshot: BackgroundTaskSnapshot,
     output_bytes: &[u8],
 ) {
@@ -95,9 +105,19 @@ async fn maybe_deliver(
     let Some(sink) = completion else {
         return;
     };
+    let task_id = snapshot.id.clone();
     let completion = BackgroundCompletion {
         snapshot,
         output: String::from_utf8_lossy(output_bytes).into_owned(),
     };
-    sink.on_completed(completion).await;
+    match sink.on_completed(completion).await {
+        Ok(()) => {
+            if let Err(error) = repository.mark_delivered(&task_id, now_ms).await {
+                tracing::warn!(error = %error, "后台任务送达标记写入失败");
+            }
+        }
+        Err(error) => {
+            tracing::warn!(error = %error, "后台任务完成回灌失败，保留待重启补投");
+        }
+    }
 }

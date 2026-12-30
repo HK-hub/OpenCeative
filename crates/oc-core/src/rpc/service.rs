@@ -6,19 +6,16 @@ use super::state::CoreInitError;
 use crate::config::CoreConfig;
 use crate::config_system::{ConfigResolver, ConfigService, DefaultConfigValidator};
 use crate::domain::error::StoreError;
-use crate::domain::models::{CostQuery, OutboxEvent};
+use crate::domain::models::CostQuery;
 use crate::domain::projection::session_summary::ProjectionRebuildReport;
 use crate::domain::repositories::{Projection, Repositories};
-use crate::harness::background::BackgroundError;
-use crate::harness::cron::CronScheduler;
 use crate::harness::driver::{TurnCoordinator, TurnError};
 use crate::harness::mcp::{
-    DefaultMcpClientManager, McpClientManager, McpError, McpServerConfig, McpToolSyncHandle,
-    McpToolSyncService, ProviderMcpServerRequestHandler, RmcpSessionFactory,
+    DefaultMcpClientManager, McpClientManager, McpElicitationBroker, McpError, McpServerConfig,
+    McpToolSyncHandle, McpToolSyncService, ProviderMcpServerRequestHandler, RmcpSessionFactory,
 };
 use crate::harness::outbox::{
-    ConfigChangeNotifier, DefaultOutboxDispatcher, OutboxDispatchReport, OutboxDispatcher,
-    OutboxError, OutboxHandler,
+    ConfigChangeNotifier, DefaultOutboxDispatcher, OutboxDispatcher, OutboxHandler,
 };
 use crate::harness::provider::{CostError, CostSummary};
 use crate::harness::settings::{HarnessSettings, SettingsOverrides};
@@ -45,6 +42,7 @@ pub struct CoreService {
     pub(super) config_changes: Arc<ConfigChangeNotifier>,
     pub(super) outbox: Arc<dyn OutboxDispatcher>,
     pub(super) settings_reloader: Arc<dyn SettingsReloader>,
+    pub(super) mcp_elicitation: Arc<McpElicitationBroker>,
 }
 
 struct ServiceBootstrap {
@@ -193,6 +191,11 @@ impl CoreService {
             // 先完成设置发布再广播，确保订阅者收到 config.changed 后读取到新代际。
             vec![reload_handler, config_changes.clone()],
         )?);
+        let elicitation_timeout_ms = harness.current_settings().mcp.elicitation_timeout_ms;
+        let mcp_elicitation = Arc::new(McpElicitationBroker::new(
+            Arc::clone(&harness.clock),
+            elicitation_timeout_ms,
+        ));
         Ok(Self {
             config,
             harness,
@@ -203,6 +206,7 @@ impl CoreService {
             config_changes,
             outbox,
             settings_reloader: reloader,
+            mcp_elicitation,
         })
     }
 
@@ -231,23 +235,6 @@ impl CoreService {
             .await
     }
 
-    /// 执行启动期后台任务恢复：把上次进程遗留的 `running` 记录标记为 `interrupted`。
-    ///
-    /// 返回被标记的中断任务数量；不重新附着原进程，也不补投完成通知。
-    pub async fn recover_background_tasks(&self) -> Result<u64, BackgroundError> {
-        self.harness.background.recover_interrupted().await
-    }
-
-    /// 返回启动 Cron 调度 worker 所需的调度器句柄。
-    pub fn cron_scheduler(&self) -> Arc<dyn CronScheduler> {
-        Arc::clone(&self.harness.cron)
-    }
-
-    /// 订阅经 Outbox 投递的配置变更事件（进程内有界广播，不改变对外 RPC 协议）。
-    pub fn subscribe_config_changes(&self) -> tokio::sync::broadcast::Receiver<OutboxEvent> {
-        self.config_changes.subscribe()
-    }
-
     /// 手动触发一次运行期设置重载（与 Outbox `config.changed` 自动重载同一路径）。
     pub async fn reload_settings(&self) -> Result<SettingsReloadReport, crate::RuntimeConfigError> {
         self.settings_reloader.reload().await
@@ -268,21 +255,6 @@ impl CoreService {
         &self,
     ) -> tokio::sync::broadcast::Receiver<oc_protocol::TransientEventNotification> {
         self.harness.loop_runtime.transient_events.subscribe()
-    }
-
-    /// 执行一轮 Outbox 批处理（供测试、运维命令或兼容性验证手动触发）。
-    pub async fn dispatch_outbox_once(&self) -> Result<OutboxDispatchReport, OutboxError> {
-        self.outbox.dispatch_once().await
-    }
-
-    /// 返回 Outbox 分发器句柄（CLI worker 与扩展注册处理器使用）。
-    pub fn outbox_dispatcher(&self) -> Arc<dyn OutboxDispatcher> {
-        Arc::clone(&self.outbox)
-    }
-
-    /// 注册额外的 Outbox 主题处理器；处理器必须幂等。
-    pub fn register_outbox_handler(&self, handler: Arc<dyn OutboxHandler>) {
-        self.outbox.register_handler(handler);
     }
 
     /// 按过滤条件返回持久化模型调用账单汇总。
@@ -395,10 +367,13 @@ impl CoreService {
         let names: Vec<String> = enabled.iter().map(|server| server.name.clone()).collect();
         let settings = self.harness.current_settings().mcp.clone();
         let sampling_model = self.harness.current_settings().default_model.clone();
-        let server_requests = Arc::new(ProviderMcpServerRequestHandler::new(
-            Arc::clone(&self.harness.provider),
-            sampling_model,
-        ));
+        let server_requests = Arc::new(
+            ProviderMcpServerRequestHandler::new(
+                Arc::clone(&self.harness.provider),
+                sampling_model,
+            )
+            .with_elicitation(Arc::clone(&self.mcp_elicitation)),
+        );
         let manager: Arc<dyn McpClientManager> = Arc::new(
             DefaultMcpClientManager::new(
                 enabled,

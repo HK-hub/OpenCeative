@@ -30,6 +30,12 @@ pub(super) async fn create(tx: &DatabaseTransaction) -> Result<(), StoreError> {
         )
         .col(i64_optional(entities::session_goal::Column::TokenBudget))
         .col(i64_required(entities::session_goal::Column::TokensUsed))
+        .col(i64_optional(entities::session_goal::Column::RequestBudget))
+        .col(i64_required(entities::session_goal::Column::RequestsUsed))
+        .col(i64_optional(
+            entities::session_goal::Column::ActiveTimeBudgetMs,
+        ))
+        .col(i64_required(entities::session_goal::Column::ActiveTimeMs))
         .col(
             ColumnDef::new(entities::session_goal::Column::NoProgressTurns)
                 .integer()

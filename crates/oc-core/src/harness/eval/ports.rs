@@ -9,6 +9,7 @@ use crate::domain::repositories::Repositories;
 use crate::harness::execution::CancelToken;
 use crate::harness::provider::ChatProvider;
 
+use super::trials::EvalJudgeVerdict;
 use super::types::{EvalError, EvalReport, EvalScenario, EvalSuite};
 
 /// 评测异步结果类型。
@@ -52,4 +53,26 @@ pub trait EvalStoreFactory: Send + Sync {
 pub trait ScenarioLoader: Send + Sync {
     /// 从目录加载评测套件。
     fn load(&self, root: &Path) -> EvalFuture<'_, Result<EvalSuite, EvalError>>;
+}
+
+/// judge 请求：只暴露场景标识、评分标准与最终回复。
+pub struct EvalJudgeRequest<'a> {
+    /// 场景定义。
+    pub scenario: &'a EvalScenario,
+    /// 本次试验的最终回复。
+    pub final_response: &'a str,
+    /// 场景配置的评分标准。
+    pub rubric: &'a str,
+    /// 试验序号（从 1 开始）。
+    pub trial: u32,
+}
+
+/// LLM-as-judge 端口：返回通过与否及理由；实现必须把解析失败视为失败。
+pub trait EvalJudge: Send + Sync {
+    /// 对一次场景试验评分。
+    fn judge<'a>(
+        &'a self,
+        request: EvalJudgeRequest<'a>,
+        cancel: CancelToken,
+    ) -> EvalFuture<'a, Result<EvalJudgeVerdict, EvalError>>;
 }

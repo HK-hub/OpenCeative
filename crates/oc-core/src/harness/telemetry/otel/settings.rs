@@ -1,5 +1,7 @@
 //! OTel 导出配置：全部可调参数来自配置中心并在此校验。
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 /// 默认关闭遥测导出（默认不上传任何遥测）。
@@ -28,6 +30,10 @@ pub const MAX_OTEL_EXPORT_INTERVAL_MS: u64 = 600_000;
 pub const MAX_OTEL_NAME_CHARS: usize = 128;
 /// `gen_ai.provider.name` 最大字符数。
 pub const MAX_OTEL_PROVIDER_NAME_CHARS: usize = 64;
+/// OTLP 请求头最大数量。
+pub const MAX_OTEL_HEADERS: usize = 32;
+/// 单个 OTLP 请求头值最大字符数。
+pub const MAX_OTEL_HEADER_VALUE_CHARS: usize = 4_096;
 /// OTLP 端点最大字符数。
 const MAX_OTEL_ENDPOINT_CHARS: usize = 2_048;
 /// 采样比例上限（百分比）。
@@ -50,6 +56,9 @@ pub struct OtelSettings {
     pub export_timeout_ms: u64,
     /// 指标周期导出间隔（毫秒）。
     pub export_interval_ms: u64,
+    /// 附加到 OTLP HTTP 请求的头部（非密钥值；密钥使用 `credential:` 引用）。
+    #[serde(default)]
+    pub headers: BTreeMap<String, String>,
 }
 
 impl Default for OtelSettings {
@@ -62,6 +71,7 @@ impl Default for OtelSettings {
             sample_ratio_percent: DEFAULT_OTEL_SAMPLE_RATIO_PERCENT,
             export_timeout_ms: DEFAULT_OTEL_EXPORT_TIMEOUT_MS,
             export_interval_ms: DEFAULT_OTEL_EXPORT_INTERVAL_MS,
+            headers: BTreeMap::new(),
         }
     }
 }
@@ -91,6 +101,7 @@ impl OtelSettings {
         {
             return Err(OtelSettingsError::InvalidExportInterval);
         }
+        validate_headers(&self.headers)?;
         Ok(())
     }
 
@@ -98,6 +109,35 @@ impl OtelSettings {
     pub fn sample_ratio(&self) -> f64 {
         f64::from(self.sample_ratio_percent) / 100.0
     }
+}
+
+/// 校验 OTLP 请求头：名称必须是 HTTP token，值不得含 CR/LF 与控制字符。
+pub fn validate_headers(headers: &BTreeMap<String, String>) -> Result<(), OtelSettingsError> {
+    if headers.len() > MAX_OTEL_HEADERS {
+        return Err(OtelSettingsError::InvalidHeaders(format!(
+            "最多允许 {MAX_OTEL_HEADERS} 个请求头"
+        )));
+    }
+    for (name, value) in headers {
+        if name.is_empty()
+            || name.len() > 128
+            || !name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
+        {
+            return Err(OtelSettingsError::InvalidHeaders(format!(
+                "请求头名称无效：{name}"
+            )));
+        }
+        if value.chars().count() > MAX_OTEL_HEADER_VALUE_CHARS
+            || value.chars().any(char::is_control)
+        {
+            return Err(OtelSettingsError::InvalidHeaders(format!(
+                "请求头 {name} 的值含控制字符或超过上限"
+            )));
+        }
+    }
+    Ok(())
 }
 
 fn is_valid_endpoint(endpoint: &str) -> bool {
@@ -157,4 +197,7 @@ pub enum OtelSettingsError {
         "telemetry.otel.export_interval_ms 必须在 {MIN_OTEL_EXPORT_INTERVAL_MS}..={MAX_OTEL_EXPORT_INTERVAL_MS} 之间"
     )]
     InvalidExportInterval,
+    /// OTLP 请求头配置无效。
+    #[error("telemetry.otel.headers 无效：{0}")]
+    InvalidHeaders(String),
 }

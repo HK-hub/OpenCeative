@@ -5,6 +5,7 @@ mod cron;
 mod goal;
 mod harness;
 mod hooks;
+mod lease;
 mod mcp;
 mod memory;
 mod outbox;
@@ -29,6 +30,7 @@ pub(crate) fn baseline_seeds() -> Vec<SeedConfig> {
     seeds.extend(harness::seeds());
     seeds.extend(goal::seeds());
     seeds.extend(hooks::seeds());
+    seeds.extend(lease::seeds());
     seeds.extend(mcp::seeds());
     seeds.extend(memory::seeds());
     seeds.extend(outbox::seeds());

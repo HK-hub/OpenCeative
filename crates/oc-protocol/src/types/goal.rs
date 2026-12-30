@@ -20,6 +20,8 @@ pub enum GoalStatus {
     Complete,
     /// token 预算耗尽：等待用户恢复并开启新预算窗口。
     BudgetLimited,
+    /// 上游账户用量/配额耗尽：等待额度恢复或切换模型后恢复。
+    UsageLimited,
 }
 
 impl GoalStatus {
@@ -31,6 +33,7 @@ impl GoalStatus {
             Self::Blocked => "blocked",
             Self::Complete => "complete",
             Self::BudgetLimited => "budget_limited",
+            Self::UsageLimited => "usage_limited",
         }
     }
 
@@ -42,13 +45,17 @@ impl GoalStatus {
             "blocked" => Some(Self::Blocked),
             "complete" => Some(Self::Complete),
             "budget_limited" => Some(Self::BudgetLimited),
+            "usage_limited" => Some(Self::UsageLimited),
             _ => None,
         }
     }
 
     /// 是否为允许把目标恢复为 active 的状态。
     pub fn is_resumable(self) -> bool {
-        matches!(self, Self::Paused | Self::Blocked | Self::BudgetLimited)
+        matches!(
+            self,
+            Self::Paused | Self::Blocked | Self::BudgetLimited | Self::UsageLimited
+        )
     }
 }
 
@@ -70,6 +77,16 @@ pub struct SessionGoal {
     pub token_budget: Option<u64>,
     /// 当前激活窗口累计消耗的 token。
     pub tokens_used: u64,
+    /// 可选的当前窗口模型请求预算；`None` 表示不限制。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_budget: Option<u64>,
+    /// 当前激活窗口累计模型请求数。
+    pub requests_used: u64,
+    /// 可选的当前窗口活跃时间预算（毫秒）；`None` 表示不限制。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_time_budget_ms: Option<u64>,
+    /// 当前激活窗口累计活跃时间（毫秒）。
+    pub active_time_ms: u64,
     /// 连续无进展轮数。
     pub no_progress_turns: u32,
     /// 乐观并发版本号；每次变更递增。
@@ -107,6 +124,12 @@ pub struct GoalSetParams {
     /// 可选的 token 预算；省略表示不限制。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub token_budget: Option<u64>,
+    /// 可选的模型请求预算；省略表示不限制。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_budget: Option<u64>,
+    /// 可选的活跃时间预算（毫秒）；省略表示不限制。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_time_budget_ms: Option<u64>,
 }
 
 /// `goal.pause` / `goal.resume` / `goal.clear` 请求参数。

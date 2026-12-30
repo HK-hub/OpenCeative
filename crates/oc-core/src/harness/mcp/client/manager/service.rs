@@ -7,6 +7,7 @@ use std::sync::atomic::Ordering;
 
 use tokio::sync::Mutex as AsyncMutex;
 
+use crate::harness::clock::{Clock, SystemClock};
 use crate::harness::mcp::{
     McpConnectionInfo, McpError, McpPromptDescriptor, McpResourceDescriptor,
     McpResourceTemplateDescriptor, McpServerConfig, McpSettings, McpToolDescriptor,
@@ -28,7 +29,17 @@ pub struct DefaultMcpClientManager {
     pub(super) resource_templates:
         AsyncMutex<HashMap<String, Cached<Vec<McpResourceTemplateDescriptor>>>>,
     pub(super) prompts: AsyncMutex<HashMap<String, Cached<Vec<McpPromptDescriptor>>>>,
+    pub(super) clock: Arc<dyn Clock>,
+    pub(super) restarts: AsyncMutex<HashMap<String, RestartState>>,
 }
+
+/// 单服务器失败退避状态。
+pub(super) struct RestartState {
+    pub(super) failures: u32,
+    pub(super) next_retry_at_ms: u64,
+}
+
+const MAX_RESTART_BACKOFF_SHIFT: u32 = 8;
 
 impl DefaultMcpClientManager {
     /// 使用服务器配置与会话工厂创建管理器（默认 MCP 设置）。
@@ -42,6 +53,12 @@ impl DefaultMcpClientManager {
     /// 设置 MCP 目录刷新、分页与资源读取配置。
     pub fn with_settings(mut self, settings: McpSettings) -> Self {
         self.settings = settings;
+        self
+    }
+
+    /// 注入时钟（用于重启退避；默认系统时钟）。
+    pub fn with_clock(mut self, clock: Arc<dyn Clock>) -> Self {
+        self.clock = clock;
         self
     }
 
@@ -74,6 +91,8 @@ impl DefaultMcpClientManager {
             resources: AsyncMutex::new(HashMap::new()),
             resource_templates: AsyncMutex::new(HashMap::new()),
             prompts: AsyncMutex::new(HashMap::new()),
+            clock: Arc::new(SystemClock),
+            restarts: AsyncMutex::new(HashMap::new()),
         })
     }
 
@@ -110,6 +129,15 @@ impl DefaultMcpClientManager {
             .servers
             .get(server)
             .ok_or_else(|| McpError::NotConnected(server.to_owned()))?;
+        let now = self.clock.now_ms();
+        if let Some(state) = self.restarts.lock().await.get(server)
+            && now < state.next_retry_at_ms
+        {
+            return Err(McpError::Transport(format!(
+                "MCP 服务器 {server} 重启退避中，剩余 {}ms",
+                state.next_retry_at_ms.saturating_sub(now)
+            )));
+        }
         let mut sessions = self.sessions.lock().await;
         if sessions.contains_key(server) {
             return Ok(());
@@ -120,13 +148,39 @@ impl DefaultMcpClientManager {
             Arc::clone(&self.watch),
             self.settings.auto_refresh,
         ));
-        let session = self.factory.connect(config, sink).await?;
+        let session = match self.factory.connect(config, sink).await {
+            Ok(session) => {
+                self.restarts.lock().await.remove(server);
+                session
+            }
+            Err(error) => {
+                self.record_restart_failure(server, self.clock.now_ms())
+                    .await;
+                return Err(error);
+            }
+        };
         sessions.insert(server.to_owned(), session);
         drop(sessions);
         state.invalidate_all();
         self.watch.bump();
         self.clear_caches(server).await;
         Ok(())
+    }
+
+    async fn record_restart_failure(&self, server: &str, now_ms: u64) {
+        let mut restarts = self.restarts.lock().await;
+        let state = restarts.entry(server.to_owned()).or_insert(RestartState {
+            failures: 0,
+            next_retry_at_ms: 0,
+        });
+        state.failures = state.failures.saturating_add(1);
+        let shift = state
+            .failures
+            .saturating_sub(1)
+            .min(MAX_RESTART_BACKOFF_SHIFT);
+        let base = self.settings.restart_base_ms.saturating_mul(1_u64 << shift);
+        let delay = base.min(self.settings.restart_max_ms);
+        state.next_retry_at_ms = now_ms.saturating_add(delay);
     }
 
     pub(super) async fn session(&self, server: &str) -> Result<Arc<dyn McpSession>, McpError> {

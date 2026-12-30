@@ -5,7 +5,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sea_orm::sqlx::sqlite::SqliteJournalMode;
-use sea_orm::{ConnectOptions, Database, DatabaseConnection};
+use sea_orm::{
+    ConnectOptions, ConnectionTrait, Database, DatabaseBackend, DatabaseConnection, Statement,
+};
 
 use crate::domain::error::StoreError;
 use crate::domain::repositories::{
@@ -91,6 +93,32 @@ impl SqliteDatabase {
         &self.connection
     }
 
+    /// 使用 SQLite `VACUUM INTO` 导出一致性备份；目标已存在时拒绝覆盖。
+    pub async fn backup_to(&self, output: &Path) -> Result<(), StoreError> {
+        if output.exists() {
+            return Err(StoreError::InvalidData(format!(
+                "备份目标已存在：{}",
+                output.display()
+            )));
+        }
+        if let Some(parent) = output.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(parent)?;
+        }
+        let target = output.to_string_lossy().into_owned();
+        let statement = Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            "VACUUM INTO ?",
+            [target.into()],
+        );
+        self.connection
+            .execute_raw(statement)
+            .await
+            .map_err(|error| StoreError::Database(error.to_string()))?;
+        Ok(())
+    }
+
     /// 构造一组绑定到本数据库的仓储实现。
     pub fn repositories(&self) -> Repositories {
         let conn = SqliteConn::pool(self.connection.clone());
@@ -145,7 +173,12 @@ pub(crate) fn build_repositories(
         unit_of_work,
         session_summaries: Arc::new(SqliteSessionSummaryRepository::new(conn.clone()))
             as Arc<dyn SessionSummaryRepository>,
-        session_summary_projection: Arc::new(SqliteSessionSummaryProjection::new(conn))
+        session_summary_projection: Arc::new(SqliteSessionSummaryProjection::new(conn.clone()))
             as Arc<dyn crate::domain::repositories::Projection>,
+        runtime_leases: Arc::new(
+            crate::infrastructure::persistence::repositories::SqliteRuntimeLeaseRepository::new(
+                conn,
+            ),
+        ) as Arc<dyn crate::domain::repositories::RuntimeLeaseRepository>,
     }
 }

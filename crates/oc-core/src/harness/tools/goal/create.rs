@@ -20,6 +20,10 @@ struct CreateGoalArgs {
     max_turns: Option<u32>,
     #[serde(default)]
     token_budget: Option<u64>,
+    #[serde(default)]
+    request_budget: Option<u64>,
+    #[serde(default)]
+    active_time_budget_ms: Option<u64>,
 }
 
 /// 创建会话目标的工具。
@@ -40,7 +44,7 @@ impl Tool for CreateGoalTool {
     }
 
     fn description(&self) -> &str {
-        "仅在用户明确要求设定目标或确认长期任务目标时创建会话目标；已有未完成目标时必须先完成或清除。objective 为必填，可选 max_turns 与 token_budget。"
+        "仅在用户明确要求设定目标或确认长期任务目标时创建会话目标；已有未完成目标时必须先完成或清除。objective 为必填，可选 max_turns、token_budget、request_budget 与 active_time_budget_ms。"
     }
 
     fn parameters_schema(&self) -> Value {
@@ -61,6 +65,16 @@ impl Tool for CreateGoalTool {
                     "type": "integer",
                     "minimum": 1,
                     "description": "可选 token 预算；达到后目标进入 budget_limited"
+                },
+                "request_budget": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "可选模型请求预算；达到后目标进入 budget_limited"
+                },
+                "active_time_budget_ms": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "可选活跃时间预算（毫秒）；达到后目标进入 budget_limited"
                 }
             },
             "required": ["objective"],
@@ -92,6 +106,8 @@ impl Tool for CreateGoalTool {
                 objective: args.objective,
                 max_turns: args.max_turns,
                 token_budget: args.token_budget,
+                request_budget: args.request_budget,
+                active_time_budget_ms: args.active_time_budget_ms,
                 settings: context.settings.goal,
             };
             match self.goals.create_agent_goal(request).await {

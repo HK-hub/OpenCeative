@@ -27,6 +27,7 @@ use crate::harness::cron::{
 use crate::harness::provider::CostSummary;
 mod background;
 mod goal;
+mod lease;
 mod projection;
 mod question;
 mod registry;
@@ -38,6 +39,7 @@ mod worktree;
 
 pub use background::BackgroundTaskRepository;
 pub use goal::GoalRepository;
+pub use lease::{RuntimeLease, RuntimeLeaseRepository};
 pub use projection::{Projection, SessionSummaryRepository};
 pub use question::{QuestionRepository, QuestionTransition};
 pub use registry::Repositories;

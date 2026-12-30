@@ -1450,6 +1450,15 @@
     "GoalSetParams": {
       "description": "`goal.set` 请求参数。",
       "properties": {
+        "active_time_budget_ms": {
+          "description": "可选的活跃时间预算（毫秒）；省略表示不限制。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "client_id": {
           "description": "调用方客户端标识。",
           "type": "string"
@@ -1472,6 +1481,15 @@
         "objective": {
           "description": "目标描述；长度受 `goal.max_objective_chars` 约束。",
           "type": "string"
+        },
+        "request_budget": {
+          "description": "可选的模型请求预算；省略表示不限制。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
         },
         "session_id": {
           "description": "目标会话标识。",
@@ -1521,6 +1539,11 @@
         {
           "const": "budget_limited",
           "description": "token 预算耗尽：等待用户恢复并开启新预算窗口。",
+          "type": "string"
+        },
+        {
+          "const": "usage_limited",
+          "description": "上游账户用量/配额耗尽：等待额度恢复或切换模型后恢复。",
           "type": "string"
         }
       ]
@@ -2796,6 +2819,21 @@
     "SessionGoal": {
       "description": "会话级目标记录。",
       "properties": {
+        "active_time_budget_ms": {
+          "description": "可选的当前窗口活跃时间预算（毫秒）；`None` 表示不限制。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "active_time_ms": {
+          "description": "当前激活窗口累计活跃时间（毫秒）。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
         "created_at_ms": {
           "description": "创建时间，UTC Unix 毫秒。",
           "format": "uint64",
@@ -2828,6 +2866,21 @@
         "objective": {
           "description": "用户设定的目标描述。",
           "type": "string"
+        },
+        "request_budget": {
+          "description": "可选的当前窗口模型请求预算；`None` 表示不限制。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "requests_used": {
+          "description": "当前激活窗口累计模型请求数。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
         },
         "revision": {
           "description": "乐观并发版本号；每次变更递增。",
@@ -2874,6 +2927,8 @@
         "turn_count",
         "max_turns",
         "tokens_used",
+        "requests_used",
+        "active_time_ms",
         "no_progress_turns",
         "revision",
         "created_at_ms",

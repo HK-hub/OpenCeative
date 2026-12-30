@@ -18,16 +18,18 @@ use crate::harness::settings::HarnessSettings;
 use super::assertions::{AssertionInput, evaluate_assertions};
 use super::metrics::summarize;
 use super::ports::{
-    EvalFuture, EvalProviderFactory, EvalProviderHandle, EvalRunner, EvalStoreFactory,
+    EvalFuture, EvalJudge, EvalJudgeRequest, EvalProviderFactory, EvalProviderHandle, EvalRunner,
+    EvalStoreFactory,
 };
 use super::scenario_support::{
     build_loop, build_result, cleanup_workspace, count_tool_calls, create_session, elapsed_ms,
     load_events, prepare_workspace, store_error,
 };
+use super::trials::{EvalTrialSummary, pass_at_k};
 use super::types::{EvalError, EvalReport, EvalScenario, EvalScenarioResult, EvalSuite};
 
 /// 评测运行器选项。
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct EvalRunnerOptions {
     /// 基础 Harness 设置；场景在其上应用受控覆盖并执行完整校验。
     pub base_settings: HarnessSettings,
@@ -35,6 +37,8 @@ pub struct EvalRunnerOptions {
     pub workspace_root: Option<PathBuf>,
     /// 是否保留场景工作区目录用于排查失败原因。
     pub keep_workspaces: bool,
+    /// 可选 judge；场景配置 `judge_rubric` 时必须注入。
+    pub judge: Option<Arc<dyn EvalJudge>>,
 }
 
 impl Default for EvalRunnerOptions {
@@ -47,6 +51,7 @@ impl Default for EvalRunnerOptions {
             base_settings,
             workspace_root: None,
             keep_workspaces: false,
+            judge: None,
         }
     }
 }
@@ -72,6 +77,12 @@ impl DefaultEvalRunner {
         }
     }
 
+    /// 注入 LLM-as-judge 实现。
+    pub fn with_judge(mut self, judge: Arc<dyn EvalJudge>) -> Self {
+        self.options.judge = Some(judge);
+        self
+    }
+
     async fn run_scenario(
         &self,
         scenario: &EvalScenario,
@@ -85,25 +96,37 @@ impl DefaultEvalRunner {
         {
             return Ok(EvalScenarioResult::failed(scenario, error.to_string()));
         }
-        let prepared = match prepare_workspace(&self.options, scenario) {
-            Ok(prepared) => prepared,
-            Err(error) => return Ok(EvalScenarioResult::failed(scenario, error.to_string())),
-        };
-        let outcome = self
-            .execute_scenario(scenario, &prepared.workspace, settings, cancel)
-            .await;
-        let latency_ms = elapsed_ms(started);
-        if !self.options.keep_workspaces {
-            cleanup_workspace(&prepared.cleanup_root);
-        }
-        match outcome {
-            Ok(mut result) => {
-                result.latency_ms = latency_ms;
-                Ok(result)
+        let mut results = Vec::with_capacity(usize::try_from(scenario.trials.trials).unwrap_or(1));
+        for trial in 1..=scenario.trials.trials {
+            if *cancel.borrow() {
+                return Err(EvalError::Cancelled);
             }
-            Err(EvalError::Cancelled) => Err(EvalError::Cancelled),
-            Err(error) => Ok(EvalScenarioResult::failed(scenario, error.to_string())),
+            let prepared = match prepare_workspace(&self.options, scenario) {
+                Ok(prepared) => prepared,
+                Err(error) => {
+                    results.push(EvalScenarioResult::failed(scenario, error.to_string()));
+                    continue;
+                }
+            };
+            let outcome = self
+                .execute_scenario(
+                    scenario,
+                    &prepared.workspace,
+                    settings.clone(),
+                    cancel.clone(),
+                    trial,
+                )
+                .await;
+            if !self.options.keep_workspaces {
+                cleanup_workspace(&prepared.cleanup_root);
+            }
+            match outcome {
+                Ok(result) => results.push(result),
+                Err(EvalError::Cancelled) => return Err(EvalError::Cancelled),
+                Err(error) => results.push(EvalScenarioResult::failed(scenario, error.to_string())),
+            }
         }
+        Ok(aggregate_trials(scenario, results, elapsed_ms(started)))
     }
 
     async fn execute_scenario(
@@ -112,6 +135,7 @@ impl DefaultEvalRunner {
         workspace: &Path,
         settings: HarnessSettings,
         cancel: CancelToken,
+        trial: u32,
     ) -> Result<EvalScenarioResult, EvalError> {
         let EvalProviderHandle { provider, finalize } =
             self.provider_factory.create(scenario, workspace).await?;
@@ -139,12 +163,49 @@ impl DefaultEvalRunner {
             model_calls: &model_calls,
             tool_calls,
         });
+        let mut judge_verdict = None;
+        if let Some(rubric) = scenario.trials.judge_rubric.as_deref() {
+            match self.options.judge.as_deref() {
+                Some(judge) => {
+                    let final_response = outcome
+                        .as_ref()
+                        .map(|result| result.final_response.as_str())
+                        .unwrap_or_default();
+                    match judge
+                        .judge(
+                            EvalJudgeRequest {
+                                scenario,
+                                final_response,
+                                rubric,
+                                trial,
+                            },
+                            cancel.clone(),
+                        )
+                        .await
+                    {
+                        Ok(verdict) => {
+                            if !verdict.passed {
+                                failures.push(format!(
+                                    "judge 判定失败：{}",
+                                    verdict.reason.as_deref().unwrap_or("未给出理由")
+                                ));
+                            }
+                            judge_verdict = Some(verdict);
+                        }
+                        Err(error) => failures.push(format!("judge 调用失败：{error}")),
+                    }
+                }
+                None => failures.push("场景配置了 judge_rubric 但未注入 EvalJudge".to_owned()),
+            }
+        }
         if let Some(finalize) = finalize
             && let Err(error) = finalize()
         {
             failures.push(error.to_string());
         }
-        Ok(build_result(scenario, failures, &model_calls, tool_calls))
+        let mut result = build_result(scenario, failures, &model_calls, tool_calls);
+        result.trial_summary.judge = judge_verdict;
+        Ok(result)
     }
 }
 
@@ -164,6 +225,67 @@ impl EvalRunner for DefaultEvalRunner {
             }
             Ok(summarize(&suite.name, results))
         })
+    }
+}
+
+/// 把多次试验聚合为场景结果：任一次通过即场景通过，指标按次累加。
+fn aggregate_trials(
+    scenario: &EvalScenario,
+    results: Vec<EvalScenarioResult>,
+    latency_ms: u64,
+) -> EvalScenarioResult {
+    let trials = u32::try_from(results.len()).unwrap_or(u32::MAX);
+    let passed_trials =
+        u32::try_from(results.iter().filter(|result| result.passed).count()).unwrap_or(u32::MAX);
+    let mut failures = Vec::new();
+    for (index, result) in results.iter().enumerate() {
+        if result.passed {
+            continue;
+        }
+        for failure in &result.failures {
+            failures.push(format!("trial {}/{}：{failure}", index + 1, trials));
+        }
+    }
+    let sum = |field: fn(&EvalScenarioResult) -> u64| -> u64 {
+        results.iter().map(field).fold(0_u64, u64::saturating_add)
+    };
+    EvalScenarioResult {
+        scenario_id: scenario.id.clone(),
+        name: scenario.name.clone(),
+        passed: passed_trials > 0,
+        failures,
+        model_calls: u32::try_from(
+            results
+                .iter()
+                .map(|result| u64::from(result.model_calls))
+                .fold(0_u64, u64::saturating_add),
+        )
+        .unwrap_or(u32::MAX),
+        tool_calls: u32::try_from(
+            results
+                .iter()
+                .map(|result| u64::from(result.tool_calls))
+                .fold(0_u64, u64::saturating_add),
+        )
+        .unwrap_or(u32::MAX),
+        input_tokens: sum(|result| result.input_tokens),
+        output_tokens: sum(|result| result.output_tokens),
+        cache_read_tokens: sum(|result| result.cache_read_tokens),
+        cache_write_tokens: sum(|result| result.cache_write_tokens),
+        cost_micros: sum(|result| result.cost_micros),
+        latency_ms,
+        trial_summary: EvalTrialSummary {
+            trials,
+            passed: passed_trials,
+            pass_at_k: scenario
+                .trials
+                .pass_at_k
+                .map(|k| pass_at_k(trials, passed_trials, k)),
+            judge: results
+                .iter()
+                .rev()
+                .find_map(|result| result.trial_summary.judge.clone()),
+        },
     }
 }
 

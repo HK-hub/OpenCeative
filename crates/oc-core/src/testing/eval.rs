@@ -9,8 +9,9 @@ use crate::constants::event_payload;
 use crate::domain::models::{ModelCallKind, ModelCallRecord};
 use crate::harness::eval::{
     AssertionInput, EvalAssertions, EvalError, EvalScenario, EvalScenarioResult,
-    EvalSettingsOverride, EvalSloThresholds, ExpectedFile, evaluate_assertions, percentile_ms,
-    summarize, validate_scenario_id, validate_workspace_relative_path,
+    EvalSettingsOverride, EvalSloThresholds, EvalTrialSummary, EvalTrials, ExpectedFile,
+    evaluate_assertions, percentile_ms, summarize, validate_scenario_id,
+    validate_workspace_relative_path,
 };
 use crate::harness::provider::{
     CassetteRequestCanonicalizer, ChatMessage, ChatRequest, CostSource, IdentityCanonicalizer,
@@ -29,6 +30,7 @@ fn scenario(assertions: EvalAssertions) -> EvalScenario {
         cassette: "sample".to_owned(),
         workspace_files: BTreeMap::new(),
         assertions,
+        trials: EvalTrials::default(),
     }
 }
 
@@ -55,6 +57,12 @@ fn scenario_result(
         cache_write_tokens: 0,
         cost_micros: 10,
         latency_ms,
+        trial_summary: EvalTrialSummary {
+            trials: 1,
+            passed: u32::from(passed),
+            pass_at_k: None,
+            judge: None,
+        },
     }
 }
 

@@ -6,11 +6,11 @@ use serde::{Deserialize, Serialize};
 use crate::harness::background::BackgroundSettings;
 use crate::harness::cron::CronSettings;
 use crate::harness::execution::{
-    DEFAULT_PTY_CAPTURE_BYTES, DEFAULT_TERMINAL_COLS, DEFAULT_TERMINAL_ROWS, MAX_PTY_CAPTURE_BYTES,
-    MAX_TERMINAL_DIMENSION, MIN_PTY_CAPTURE_BYTES,
+    DEFAULT_PTY_CAPTURE_BYTES, DEFAULT_TERMINAL_COLS, DEFAULT_TERMINAL_ROWS,
 };
 use crate::harness::goal::GoalSettings;
 use crate::harness::hooks::HooksSettings;
+use crate::harness::lease::LeaseSettings;
 use crate::harness::mcp::McpSettings;
 use crate::harness::memory::MemorySettings;
 use crate::harness::outbox::OutboxSettings;
@@ -25,7 +25,7 @@ use crate::harness::skills::SkillSettings;
 use crate::harness::subagent::SubagentSettings;
 use crate::harness::team::TeamSettings;
 use crate::harness::telemetry::OtelSettings;
-use crate::harness::terminal::{MAX_TERMINAL_SHELL_PATH_CHARS, TerminalShell};
+use crate::harness::terminal::TerminalShell;
 use crate::harness::tools::ToolSearchSettings;
 use crate::harness::web::WebSearchSettings;
 use crate::harness::worktree::WorktreeSettings;
@@ -37,9 +37,7 @@ use super::constants::{
     DEFAULT_RESERVE_TOKENS, DEFAULT_STOP_HOOK_BLOCK_CAP, DEFAULT_TOOL_RESULT_KEEP_RECENT,
     DEFAULT_TOOL_RESULT_PRUNE_CHARS, DEFAULT_WEB_FETCH_MAX_BYTES, DEFAULT_WEB_FETCH_MAX_CHARS,
     DEFAULT_WEB_FETCH_MAX_REDIRECTS, DEFAULT_WEB_FETCH_TIMEOUT_MS, DEFAULT_WEB_FETCH_USER_AGENT,
-    MAX_COMPACTION_MODEL_CHARS, MAX_PARALLEL_TOOL_CALLS, MAX_STOP_HOOK_BLOCK_CAP,
-    MAX_TOOL_RESULT_KEEP_RECENT, MAX_TOOL_RESULT_PRUNE_CHARS, MAX_WEB_FETCH_REDIRECTS,
-    MAX_WEB_FETCH_USER_AGENT_LENGTH,
+    MAX_PARALLEL_TOOL_CALLS, MAX_STOP_HOOK_BLOCK_CAP,
 };
 use super::error::HarnessSettingsError;
 
@@ -146,6 +144,8 @@ pub struct HarnessSettings {
     pub tool_search: ToolSearchSettings,
     /// 会话目标（Goal）开关、预算与阈值。
     pub goal: GoalSettings,
+    /// 多进程 worker 租约 TTL 与续约间隔。
+    pub lease: LeaseSettings,
 }
 
 impl Default for HarnessSettings {
@@ -201,6 +201,7 @@ impl Default for HarnessSettings {
             question: QuestionSettings::default(),
             tool_search: ToolSearchSettings::default(),
             goal: GoalSettings::default(),
+            lease: LeaseSettings::default(),
         }
     }
 }
@@ -262,89 +263,7 @@ impl HarnessSettings {
             .validate()
             .map_err(HarnessSettingsError::Tools)?;
         self.goal.validate().map_err(HarnessSettingsError::Goal)?;
-        Ok(())
-    }
-
-    fn validate_command_settings(&self) -> Result<(), HarnessSettingsError> {
-        if self.command_timeout_ms == 0 {
-            return Err(HarnessSettingsError::ZeroCommandTimeout);
-        }
-        if self.command_pty_cols == 0 || self.command_pty_cols > MAX_TERMINAL_DIMENSION {
-            return Err(HarnessSettingsError::InvalidCommandPtyDimension("cols"));
-        }
-        if self.command_pty_rows == 0 || self.command_pty_rows > MAX_TERMINAL_DIMENSION {
-            return Err(HarnessSettingsError::InvalidCommandPtyDimension("rows"));
-        }
-        if self.command_pty_max_capture_bytes < MIN_PTY_CAPTURE_BYTES
-            || self.command_pty_max_capture_bytes > MAX_PTY_CAPTURE_BYTES
-        {
-            return Err(HarnessSettingsError::InvalidCommandPtyCaptureLimit);
-        }
-        if let Some(path) = &self.command_shell_path {
-            validate_command_shell_path(path)?;
-        }
-        Ok(())
-    }
-
-    fn validate_output_limits(&self) -> Result<(), HarnessSettingsError> {
-        if self.max_file_read_bytes == 0 {
-            return Err(HarnessSettingsError::ZeroFileReadLimit);
-        }
-        if self.max_tool_output_chars == 0 {
-            return Err(HarnessSettingsError::ZeroToolOutputLimit);
-        }
-        if self.max_list_entries == 0 {
-            return Err(HarnessSettingsError::ZeroListEntryLimit);
-        }
-        let effective_limit = self.effective_context_limit();
-        if effective_limit == 0 {
-            return Err(HarnessSettingsError::InvalidContextWindow);
-        }
-        if self.keep_recent_tokens == 0 || self.keep_recent_tokens >= effective_limit {
-            return Err(HarnessSettingsError::InvalidKeepRecentTokens);
-        }
-        if self.max_compaction_input_chars == 0 {
-            return Err(HarnessSettingsError::ZeroCompactionInputLimit);
-        }
-        if let Some(model) = &self.compaction_model
-            && (model.trim().is_empty()
-                || model.trim() != model
-                || model.chars().count() > MAX_COMPACTION_MODEL_CHARS
-                || model.chars().any(char::is_control))
-        {
-            return Err(HarnessSettingsError::InvalidCompactionModel);
-        }
-        if self.tool_result_keep_recent == 0
-            || self.tool_result_keep_recent > MAX_TOOL_RESULT_KEEP_RECENT
-        {
-            return Err(HarnessSettingsError::InvalidToolResultKeepRecent);
-        }
-        if self.tool_result_prune_chars > MAX_TOOL_RESULT_PRUNE_CHARS {
-            return Err(HarnessSettingsError::InvalidToolResultPruneChars);
-        }
-        Ok(())
-    }
-
-    fn validate_web_settings(&self) -> Result<(), HarnessSettingsError> {
-        if self.web_fetch_timeout_ms == 0 {
-            return Err(HarnessSettingsError::InvalidWebFetch("timeout_ms"));
-        }
-        if self.web_fetch_max_bytes == 0 {
-            return Err(HarnessSettingsError::InvalidWebFetch("max_bytes"));
-        }
-        if self.web_fetch_max_chars == 0 {
-            return Err(HarnessSettingsError::InvalidWebFetch("max_chars"));
-        }
-        if self.web_fetch_max_redirects > MAX_WEB_FETCH_REDIRECTS {
-            return Err(HarnessSettingsError::InvalidWebFetch("max_redirects"));
-        }
-        if self.web_fetch_user_agent.trim().is_empty()
-            || self.web_fetch_user_agent.len() > MAX_WEB_FETCH_USER_AGENT_LENGTH
-            || self.web_fetch_user_agent.contains(['\r', '\n'])
-        {
-            return Err(HarnessSettingsError::InvalidWebFetch("user_agent"));
-        }
-        self.web_search.validate()?;
+        self.lease.validate().map_err(HarnessSettingsError::Lease)?;
         Ok(())
     }
 
@@ -390,17 +309,4 @@ impl HarnessSettings {
             .assemble(&input)
             .system_prompt
     }
-}
-
-fn validate_command_shell_path(path: &str) -> Result<(), HarnessSettingsError> {
-    let trimmed = path.trim();
-    let invalid = trimmed.is_empty()
-        || trimmed.chars().count() > MAX_TERMINAL_SHELL_PATH_CHARS
-        || trimmed.chars().any(char::is_control)
-        || ((trimmed.contains('/') || trimmed.contains('\\'))
-            && !std::path::Path::new(trimmed).is_absolute());
-    if invalid {
-        return Err(HarnessSettingsError::InvalidCommandShellPath);
-    }
-    Ok(())
 }

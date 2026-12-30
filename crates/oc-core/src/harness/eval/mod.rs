@@ -6,23 +6,30 @@
 //! 延迟 p50/p95。
 
 mod assertions;
+mod judge;
 mod loader;
 mod metrics;
 mod ports;
 mod runner;
 mod scenario_support;
 mod slo;
+mod trials;
 mod types;
 
 pub use assertions::{AssertionInput, evaluate_assertions};
+pub use judge::{NoopEvalJudge, ProviderEvalJudge, parse_verdict};
 pub use loader::FileScenarioLoader;
 pub use metrics::{percentile_ms, render_markdown, summarize};
 pub use ports::{
-    EvalFuture, EvalProviderFactory, EvalProviderHandle, EvalRunner, EvalStoreFactory,
-    ScenarioLoader,
+    EvalFuture, EvalJudge, EvalJudgeRequest, EvalProviderFactory, EvalProviderHandle, EvalRunner,
+    EvalStoreFactory, ScenarioLoader,
 };
 pub use runner::{CassetteEvalProviderFactory, DefaultEvalRunner, EvalRunnerOptions};
 pub use slo::EvalSloThresholds;
+pub use trials::{
+    DEFAULT_EVAL_TRIALS, EvalJudgeVerdict, EvalTrialSummary, EvalTrials,
+    MAX_EVAL_JUDGE_RUBRIC_CHARS, MAX_EVAL_TRIALS, pass_at_k,
+};
 pub use types::{
     EvalAssertions, EvalError, EvalReport, EvalScenario, EvalScenarioResult, EvalSettingsOverride,
     EvalSuite, EvalSummary, ExpectedFile, validate_scenario_id, validate_workspace_relative_path,

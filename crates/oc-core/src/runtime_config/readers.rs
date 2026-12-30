@@ -90,6 +90,14 @@ pub(super) async fn bool_value(
         .ok_or_else(|| invalid_value(key, "期望布尔值"))
 }
 
+pub(super) async fn json_value(
+    resolver: &dyn ConfigResolver,
+    key: &str,
+    scope: &EffectiveScope,
+) -> Result<Value, RuntimeConfigError> {
+    resolve_value(resolver, key, scope).await
+}
+
 async fn resolve_value(
     resolver: &dyn ConfigResolver,
     key: &str,

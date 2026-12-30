@@ -15,6 +15,10 @@ pub struct GoalSetRequest {
     pub max_turns: Option<u32>,
     /// 可选 token 预算。
     pub token_budget: Option<u64>,
+    /// 可选模型请求预算。
+    pub request_budget: Option<u64>,
+    /// 可选活跃时间预算（毫秒）。
+    pub active_time_budget_ms: Option<u64>,
     /// 生效的 Goal 设置。
     pub settings: GoalSettings,
 }
@@ -41,6 +45,8 @@ pub enum GoalTurnOutcome {
     Failed,
     /// 被取消。
     Cancelled,
+    /// 上游账户用量/配额耗尽。
+    UsageLimited,
 }
 
 /// 一轮目标 turn 结束后的记账输入。
@@ -50,6 +56,10 @@ pub struct GoalTurnRecord {
     pub session_id: String,
     /// 本轮消耗的 token。
     pub tokens_used: u64,
+    /// 本轮模型请求数。
+    pub requests_used: u64,
+    /// 本轮活跃时间（毫秒）。
+    pub active_time_ms: u64,
     /// 本轮是否产生进展（执行过非 `get_goal` 工具）。
     pub progress: bool,
     /// 本轮结果分类。

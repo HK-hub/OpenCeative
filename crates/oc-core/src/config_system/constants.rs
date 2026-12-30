@@ -102,6 +102,14 @@ pub const KEY_GOAL_MAX_OBJECTIVE_CHARS: &str = "goal.max_objective_chars";
 pub const KEY_GOAL_BLOCKED_AFTER_TURNS: &str = "goal.blocked_after_turns";
 /// 配置键：连续无进展轮数达到该值后暂停目标。
 pub const KEY_GOAL_NO_PROGRESS_TURNS: &str = "goal.no_progress_turns";
+/// 配置键：新目标默认模型请求预算（0 表示不限制）。
+pub const KEY_GOAL_MAX_REQUESTS: &str = "goal.max_requests";
+/// 配置键：新目标默认活跃时间预算（毫秒，0 表示不限制）。
+pub const KEY_GOAL_MAX_ACTIVE_TIME_MS: &str = "goal.max_active_time_ms";
+/// 配置键：多进程 worker 租约 TTL（毫秒）。
+pub const KEY_LEASE_TTL_MS: &str = "runtime.lease_ttl_ms";
+/// 配置键：多进程 worker 租约续约间隔（毫秒）。
+pub const KEY_LEASE_RENEW_INTERVAL_MS: &str = "runtime.lease_renew_interval_ms";
 /// 配置键：单次 Agent run 最大模型调用次数。
 pub const KEY_AGENT_MAX_MODEL_CALLS: &str = "agent.max_model_calls";
 /// 配置键：单次 Agent run 最大工具调用次数。
@@ -260,6 +268,12 @@ pub const KEY_MCP_AUTO_REFRESH: &str = "mcp.auto_refresh";
 pub const KEY_MCP_MAX_LIST_PAGES: &str = "mcp.max_list_pages";
 /// 配置键：MCP 文本资源读取上限（字节）。
 pub const KEY_MCP_RESOURCE_MAX_BYTES: &str = "mcp.resource_max_bytes";
+/// 配置键：MCP Elicitation 等待用户响应超时（毫秒）。
+pub const KEY_MCP_ELICITATION_TIMEOUT_MS: &str = "mcp.elicitation_timeout_ms";
+/// 配置键：MCP 会话重启退避基准（毫秒）。
+pub const KEY_MCP_RESTART_BASE_MS: &str = "mcp.restart_base_ms";
+/// 配置键：MCP 会话重启退避上限（毫秒）。
+pub const KEY_MCP_RESTART_MAX_MS: &str = "mcp.restart_max_ms";
 /// 配置键：Provider 初始请求后的最大重试次数。
 pub const KEY_PROVIDER_RETRY_MAX_ATTEMPTS: &str = "provider.retry.max_attempts";
 /// 配置键：Provider 指数退避基础延迟毫秒数。
@@ -364,6 +378,8 @@ pub const KEY_TELEMETRY_OTEL_ENABLED: &str = "telemetry.otel.enabled";
 pub const KEY_TELEMETRY_OTEL_ENDPOINT: &str = "telemetry.otel.endpoint";
 /// 配置键：OTel 资源属性 `service.name`。
 pub const KEY_TELEMETRY_OTEL_SERVICE_NAME: &str = "telemetry.otel.service_name";
+/// 配置键：附加到 OTLP HTTP 请求的头部（对象；值可用 credential: 引用）。
+pub const KEY_TELEMETRY_OTEL_HEADERS: &str = "telemetry.otel.headers";
 /// 配置键：写入 `gen_ai.provider.name` 的 provider 标识。
 pub const KEY_TELEMETRY_OTEL_GENAI_PROVIDER_NAME: &str = "telemetry.otel.genai_provider_name";
 /// 配置键：根 span 采样比例（百分比 0..=100）。

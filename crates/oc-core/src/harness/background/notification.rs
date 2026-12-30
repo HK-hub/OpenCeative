@@ -15,6 +15,7 @@ use crate::harness::provider::ChatProvider;
 use crate::harness::settings::SettingsProvider;
 use crate::harness::tools::ToolRegistry;
 
+use super::error::BackgroundError;
 use super::ports::{BackgroundCompletionSink, BackgroundFuture};
 use super::types::BackgroundCompletion;
 
@@ -58,7 +59,10 @@ impl DefaultBackgroundCompletionSink {
 }
 
 impl BackgroundCompletionSink for DefaultBackgroundCompletionSink {
-    fn on_completed(&self, completion: BackgroundCompletion) -> BackgroundFuture<'_, ()> {
+    fn on_completed(
+        &self,
+        completion: BackgroundCompletion,
+    ) -> BackgroundFuture<'_, Result<(), BackgroundError>> {
         Box::pin(async move { deliver(&self.runtime, &completion).await })
     }
 }
@@ -90,7 +94,10 @@ pub(crate) fn format_notification(completion: &BackgroundCompletion, max_chars: 
 ///
 /// 会话已有活动 turn 时仅保留已写入消息，由当前 turn 下一次模型步读取；
 /// 会话不存在或唤醒失败只记录日志，不影响已持久化的后台任务记录。
-async fn deliver(runtime: &BackgroundRuntime, completion: &BackgroundCompletion) {
+async fn deliver(
+    runtime: &BackgroundRuntime,
+    completion: &BackgroundCompletion,
+) -> Result<(), BackgroundError> {
     let session_id = completion.snapshot.session_id.clone();
     let message = format_notification(
         completion,
@@ -107,14 +114,14 @@ async fn deliver(runtime: &BackgroundRuntime, completion: &BackgroundCompletion)
         .await
     {
         tracing::warn!(error = %error, session_id = %session_id, "后台任务完成通知写入会话失败");
-        return;
+        return Err(BackgroundError::Store(error.to_string()));
     }
     let (cancel_rx, guard) = match runtime.turns.try_start(&session_id) {
         Ok(started) => started,
-        Err(HarnessError::ActiveTurnExists) => return,
+        Err(HarnessError::ActiveTurnExists) => return Ok(()),
         Err(error) => {
             tracing::warn!(error = %error, session_id = %session_id, "后台任务通知无法登记会话 turn");
-            return;
+            return Ok(());
         }
     };
     let loop_impl = StateMachineAgentLoop::with_runtime(
@@ -133,6 +140,7 @@ async fn deliver(runtime: &BackgroundRuntime, completion: &BackgroundCompletion)
         tracing::warn!(error = %error, session_id = %session_id, "后台任务通知唤醒会话失败");
     }
     drop(guard);
+    Ok(())
 }
 
 fn truncate_chars(text: &str, max_chars: usize) -> String {

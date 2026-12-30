@@ -58,4 +58,12 @@ pub enum StoreError {
         /// 实际收到的事件序号。
         found: u64,
     },
+    /// 运行时租约被其他进程持有。
+    #[error("运行时租约 {name} 被 {owner_id} 持有")]
+    LeaseConflict {
+        /// 租约名称。
+        name: String,
+        /// 当前持有者标识。
+        owner_id: String,
+    },
 }

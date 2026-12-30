@@ -14,4 +14,7 @@ pub enum OtelError {
     /// 关闭刷出失败。
     #[error("OTel 关闭刷出失败：{0}")]
     Shutdown(String),
+    /// OTLP 请求头凭据解析失败。
+    #[error("OTel 请求头凭据解析失败：{0}")]
+    Credential(String),
 }

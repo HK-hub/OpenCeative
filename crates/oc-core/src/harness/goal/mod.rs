@@ -12,6 +12,7 @@
 mod constants;
 mod continuation;
 mod error;
+mod judge;
 mod manager;
 mod policy;
 mod ports;
@@ -29,9 +30,12 @@ pub use constants::{
 };
 pub use continuation::render_goal_continuation;
 pub use error::{GoalError, GoalSettingsError};
+pub use judge::{NoopGoalJudge, ProviderGoalJudge, parse_goal_verdict};
 pub use manager::DefaultGoalManager;
 pub use policy::ModelReportedContinuationPolicy;
-pub use ports::{GoalContinuationPolicy, GoalFuture, GoalManager};
+pub use ports::{
+    GoalContinuationPolicy, GoalFuture, GoalJudge, GoalJudgeContext, GoalJudgeVerdict, GoalManager,
+};
 pub use render::{escape_untrusted, render_goal_context};
 pub use settings::GoalSettings;
 pub use types::{

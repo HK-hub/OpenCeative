@@ -18,6 +18,7 @@ use crate::harness::settings::HarnessSettings;
 use crate::harness::tools::InMemoryToolRegistry;
 
 use super::runner::EvalRunnerOptions;
+use super::trials::EvalTrialSummary;
 use super::types::{EvalError, EvalScenario, EvalScenarioResult, validate_workspace_relative_path};
 
 /// 评测临时工作区目录前缀。
@@ -161,10 +162,11 @@ pub(super) fn build_result(
             .map(field)
             .fold(0_u64, u64::saturating_add)
     };
+    let passed = failures.is_empty();
     EvalScenarioResult {
         scenario_id: scenario.id.clone(),
         name: scenario.name.clone(),
-        passed: failures.is_empty(),
+        passed,
         failures,
         model_calls: u32::try_from(model_calls.len()).unwrap_or(u32::MAX),
         tool_calls,
@@ -174,6 +176,12 @@ pub(super) fn build_result(
         cache_write_tokens: sum(|record| record.cache_write_tokens),
         cost_micros: sum(|record| record.total_cost_micros),
         latency_ms: 0,
+        trial_summary: EvalTrialSummary {
+            trials: 1,
+            passed: u32::from(passed),
+            pass_at_k: None,
+            judge: None,
+        },
     }
 }
 

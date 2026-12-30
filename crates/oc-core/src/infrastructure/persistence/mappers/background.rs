@@ -42,5 +42,6 @@ pub(crate) fn background_task_to_model(
         total_bytes: ActiveValue::Set(to_i64(snapshot.total_bytes)),
         output_truncated: ActiveValue::Set(snapshot.output_truncated),
         output: ActiveValue::Set(None),
+        delivered_at_ms: ActiveValue::Set(None),
     }
 }

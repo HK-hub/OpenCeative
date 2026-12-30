@@ -11,6 +11,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 use super::ports::{EvalFuture, ScenarioLoader};
+use super::trials::EvalTrials;
 use super::types::{
     EvalAssertions, EvalError, EvalScenario, EvalSettingsOverride, EvalSuite, validate_scenario_id,
     validate_workspace_relative_path,
@@ -42,6 +43,12 @@ struct ScenarioManifest {
     settings: EvalSettingsOverride,
     #[serde(default)]
     assertions: EvalAssertions,
+    #[serde(default = "default_trials")]
+    trials: u32,
+    #[serde(default)]
+    pass_at_k: Option<u32>,
+    #[serde(default)]
+    judge_rubric: Option<String>,
 }
 
 /// 基于文件系统的场景加载器。
@@ -139,9 +146,18 @@ fn load_scenario(directory: &Path) -> Result<EvalScenario, EvalError> {
         cassette: manifest.cassette,
         workspace_files,
         assertions: manifest.assertions,
+        trials: EvalTrials {
+            trials: manifest.trials,
+            pass_at_k: manifest.pass_at_k,
+            judge_rubric: manifest.judge_rubric,
+        },
     };
     scenario.validate()?;
     Ok(scenario)
+}
+
+fn default_trials() -> u32 {
+    super::trials::DEFAULT_EVAL_TRIALS
 }
 
 fn read_json<T: DeserializeOwned>(path: &Path, what: &str) -> Result<T, EvalError> {

@@ -55,6 +55,8 @@ async fn goal_rpc_crud_events_and_controller_checks() {
             objective: "不应成功".to_owned(),
             max_turns: None,
             token_budget: None,
+            request_budget: None,
+            active_time_budget_ms: None,
         })
         .expect("参数"),
     )
@@ -77,6 +79,8 @@ async fn goal_rpc_crud_events_and_controller_checks() {
                 objective: "  完成 Goal 子系统  ".to_owned(),
                 max_turns: Some(20),
                 token_budget: Some(5_000),
+                request_budget: None,
+                active_time_budget_ms: None,
             })
             .expect("参数"),
         )
@@ -103,6 +107,8 @@ async fn goal_rpc_crud_events_and_controller_checks() {
                 objective: "替换后的目标".to_owned(),
                 max_turns: None,
                 token_budget: None,
+                request_budget: None,
+                active_time_budget_ms: None,
             })
             .expect("参数"),
         )
@@ -173,6 +179,8 @@ async fn goal_rpc_crud_events_and_controller_checks() {
             objective: "   ".to_owned(),
             max_turns: None,
             token_budget: None,
+            request_budget: None,
+            active_time_budget_ms: None,
         })
         .expect("参数"),
     )
@@ -276,6 +284,8 @@ async fn goal_persists_across_database_reopen() {
                 objective: "跨重启保留目标".to_owned(),
                 max_turns: Some(9),
                 token_budget: Some(900),
+                request_budget: None,
+                active_time_budget_ms: None,
             })
             .expect("参数"),
         )

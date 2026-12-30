@@ -8,5 +8,6 @@
 mod base_settings;
 mod pipeline;
 mod prompt_settings;
+mod telemetry_settings;
 mod tooling_settings;
 mod web_search;

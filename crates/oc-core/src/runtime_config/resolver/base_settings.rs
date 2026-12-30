@@ -8,18 +8,20 @@ use crate::config_system::{
     KEY_AGENT_MAX_WALL_TIME_MS, KEY_CRON_CATCH_UP, KEY_CRON_ENABLED, KEY_CRON_MAX_AGE_DAYS,
     KEY_CRON_MAX_CONCURRENT, KEY_CRON_MAX_SCHEDULES, KEY_CRON_POLL_INTERVAL_MS,
     KEY_GOAL_AUTO_CONTINUE, KEY_GOAL_BLOCKED_AFTER_TURNS, KEY_GOAL_ENABLED,
-    KEY_GOAL_MAX_OBJECTIVE_CHARS, KEY_GOAL_MAX_TURNS, KEY_GOAL_NO_PROGRESS_TURNS,
-    KEY_HARNESS_AUTO_COMPACT, KEY_HARNESS_COMPACTION_MODEL, KEY_HARNESS_CONTEXT_WINDOW_TOKENS,
-    KEY_HARNESS_DEFAULT_MODEL, KEY_HARNESS_EXACT_TOKEN_COUNTING, KEY_HARNESS_IDENTITY_PROMPT,
-    KEY_HARNESS_KEEP_RECENT_TOKENS, KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS,
-    KEY_HARNESS_MAX_PARALLEL_TOOL_CALLS, KEY_HARNESS_PARALLEL_TOOL_CALLS,
-    KEY_HARNESS_PROMPT_CACHE_ENABLED, KEY_HARNESS_PROMPT_TEMPLATE, KEY_HARNESS_RESERVE_TOKENS,
-    KEY_HARNESS_STOP_HOOK_BLOCK_CAP, KEY_HARNESS_TOOL_RESULT_KEEP_RECENT,
-    KEY_HARNESS_TOOL_RESULT_PRUNE_CHARS, KEY_HOOKS_COMMANDS, KEY_MCP_AUTO_REFRESH,
-    KEY_MCP_MAX_LIST_PAGES, KEY_MCP_RESOURCE_MAX_BYTES, KEY_MEMORY_AUTO_EXTRACT_ENABLED,
-    KEY_MEMORY_AUTO_EXTRACT_MAX_ITEMS, KEY_MEMORY_DECAY_HALF_LIFE_DAYS, KEY_MEMORY_ENABLED,
-    KEY_MEMORY_MAX_CONTENT_CHARS, KEY_MEMORY_RECALL_MAX_TOKENS, KEY_MEMORY_RECALL_TOP_K,
-    KEY_MEMORY_WRITE_ENABLED, KEY_OUTBOX_BATCH_SIZE, KEY_OUTBOX_ENABLED, KEY_OUTBOX_MAX_ATTEMPTS,
+    KEY_GOAL_MAX_ACTIVE_TIME_MS, KEY_GOAL_MAX_OBJECTIVE_CHARS, KEY_GOAL_MAX_REQUESTS,
+    KEY_GOAL_MAX_TURNS, KEY_GOAL_NO_PROGRESS_TURNS, KEY_HARNESS_AUTO_COMPACT,
+    KEY_HARNESS_COMPACTION_MODEL, KEY_HARNESS_CONTEXT_WINDOW_TOKENS, KEY_HARNESS_DEFAULT_MODEL,
+    KEY_HARNESS_EXACT_TOKEN_COUNTING, KEY_HARNESS_IDENTITY_PROMPT, KEY_HARNESS_KEEP_RECENT_TOKENS,
+    KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS, KEY_HARNESS_MAX_PARALLEL_TOOL_CALLS,
+    KEY_HARNESS_PARALLEL_TOOL_CALLS, KEY_HARNESS_PROMPT_CACHE_ENABLED, KEY_HARNESS_PROMPT_TEMPLATE,
+    KEY_HARNESS_RESERVE_TOKENS, KEY_HARNESS_STOP_HOOK_BLOCK_CAP,
+    KEY_HARNESS_TOOL_RESULT_KEEP_RECENT, KEY_HARNESS_TOOL_RESULT_PRUNE_CHARS, KEY_HOOKS_COMMANDS,
+    KEY_MCP_AUTO_REFRESH, KEY_MCP_ELICITATION_TIMEOUT_MS, KEY_MCP_MAX_LIST_PAGES,
+    KEY_MCP_RESOURCE_MAX_BYTES, KEY_MCP_RESTART_BASE_MS, KEY_MCP_RESTART_MAX_MS,
+    KEY_MEMORY_AUTO_EXTRACT_ENABLED, KEY_MEMORY_AUTO_EXTRACT_MAX_ITEMS,
+    KEY_MEMORY_DECAY_HALF_LIFE_DAYS, KEY_MEMORY_ENABLED, KEY_MEMORY_MAX_CONTENT_CHARS,
+    KEY_MEMORY_RECALL_MAX_TOKENS, KEY_MEMORY_RECALL_TOP_K, KEY_MEMORY_WRITE_ENABLED,
+    KEY_OUTBOX_BATCH_SIZE, KEY_OUTBOX_ENABLED, KEY_OUTBOX_MAX_ATTEMPTS,
     KEY_OUTBOX_POLL_INTERVAL_MS, KEY_OUTBOX_RETRY_BASE_DELAY_MS, KEY_OUTBOX_RETRY_MAX_DELAY_MS,
     KEY_PERMISSION_APPROVAL_TTL_MS, KEY_PERMISSION_MODE, KEY_PERMISSION_RULES,
     KEY_RECOVERY_ENABLED, KEY_RECOVERY_ESCALATED_MAX_OUTPUT_TOKENS, KEY_RECOVERY_FALLBACK_MODELS,
@@ -28,12 +30,8 @@ use crate::config_system::{
     KEY_RECOVERY_RETRY_MAX_DELAY_MS, KEY_RECOVERY_TOOL_FAILURE_THRESHOLD,
     KEY_TEAM_AUTO_CLAIM_TASKS, KEY_TEAM_ENABLED, KEY_TEAM_IDLE_POLL_MS, KEY_TEAM_MAX_MEMBERS,
     KEY_TEAM_MAX_MESSAGE_CHARS, KEY_TEAM_MAX_MODEL_CALLS, KEY_TEAM_PERMISSION_BUBBLING,
-    KEY_TEAM_PLAN_APPROVAL_TIMEOUT_MS, KEY_TEAM_SHUTDOWN_GRACE_MS, KEY_TELEMETRY_OTEL_ENABLED,
-    KEY_TELEMETRY_OTEL_ENDPOINT, KEY_TELEMETRY_OTEL_EXPORT_INTERVAL_MS,
-    KEY_TELEMETRY_OTEL_EXPORT_TIMEOUT_MS, KEY_TELEMETRY_OTEL_GENAI_PROVIDER_NAME,
-    KEY_TELEMETRY_OTEL_SAMPLE_RATIO_PERCENT, KEY_TELEMETRY_OTEL_SERVICE_NAME,
-    KEY_TOOLS_MAX_FILE_READ_BYTES, KEY_TOOLS_MAX_LIST_ENTRIES, KEY_TOOLS_MAX_TOOL_OUTPUT_CHARS,
-    KEY_WORKTREE_ENABLED,
+    KEY_TEAM_PLAN_APPROVAL_TIMEOUT_MS, KEY_TEAM_SHUTDOWN_GRACE_MS, KEY_TOOLS_MAX_FILE_READ_BYTES,
+    KEY_TOOLS_MAX_LIST_ENTRIES, KEY_TOOLS_MAX_TOOL_OUTPUT_CHARS, KEY_WORKTREE_ENABLED,
 };
 use crate::harness::cron::CronSettings;
 use crate::harness::goal::GoalSettings;
@@ -45,12 +43,13 @@ use crate::harness::policy::{PermissionMode, PermissionRuleConfig, PermissionSet
 use crate::harness::recovery::RecoverySettings;
 use crate::harness::settings::HarnessSettings;
 use crate::harness::team::TeamSettings;
-use crate::harness::telemetry::OtelSettings;
 use crate::harness::worktree::WorktreeSettings;
 use crate::runtime_config::readers::{
     bool_value, invalid_value, optional_string, string_list_value, string_value, u64_value,
     usize_value,
 };
+
+use super::telemetry_settings::{resolve_lease_settings, resolve_telemetry_settings};
 use crate::runtime_config::types::RuntimeConfigError;
 
 use super::prompt_settings::{resolve_prompt_settings, resolve_question_settings};
@@ -118,6 +117,7 @@ pub(super) async fn resolve_base_settings(
         question: resolve_question_settings(resolver, scope).await?,
         tool_search: resolve_tool_search_settings(resolver, scope).await?,
         goal: resolve_goal_settings(resolver, scope).await?,
+        lease: resolve_lease_settings(resolver, scope).await?,
         ..HarnessSettings::default()
     })
 }
@@ -141,6 +141,8 @@ async fn resolve_goal_settings(
         max_objective_chars: usize_value(resolver, KEY_GOAL_MAX_OBJECTIVE_CHARS, scope).await?,
         blocked_after_turns,
         no_progress_turns,
+        max_requests: u64_value(resolver, KEY_GOAL_MAX_REQUESTS, scope).await?,
+        max_active_time_ms: u64_value(resolver, KEY_GOAL_MAX_ACTIVE_TIME_MS, scope).await?,
     };
     settings
         .validate()
@@ -321,6 +323,9 @@ async fn resolve_mcp_settings(
         auto_refresh: bool_value(resolver, KEY_MCP_AUTO_REFRESH, scope).await?,
         max_list_pages: usize_value(resolver, KEY_MCP_MAX_LIST_PAGES, scope).await?,
         resource_max_bytes: usize_value(resolver, KEY_MCP_RESOURCE_MAX_BYTES, scope).await?,
+        elicitation_timeout_ms: u64_value(resolver, KEY_MCP_ELICITATION_TIMEOUT_MS, scope).await?,
+        restart_base_ms: u64_value(resolver, KEY_MCP_RESTART_BASE_MS, scope).await?,
+        restart_max_ms: u64_value(resolver, KEY_MCP_RESTART_MAX_MS, scope).await?,
     })
 }
 
@@ -340,30 +345,6 @@ async fn resolve_memory_settings(
         .map_err(|_| invalid_value(KEY_MEMORY_DECAY_HALF_LIFE_DAYS, "超出 u32 可表示范围"))?,
         auto_extract_enabled: bool_value(resolver, KEY_MEMORY_AUTO_EXTRACT_ENABLED, scope).await?,
         auto_extract_max_items: usize_value(resolver, KEY_MEMORY_AUTO_EXTRACT_MAX_ITEMS, scope)
-            .await?,
-    })
-}
-
-async fn resolve_telemetry_settings(
-    resolver: &dyn ConfigResolver,
-    scope: &EffectiveScope,
-) -> Result<OtelSettings, RuntimeConfigError> {
-    let sample_ratio_percent =
-        u64_value(resolver, KEY_TELEMETRY_OTEL_SAMPLE_RATIO_PERCENT, scope).await?;
-    Ok(OtelSettings {
-        enabled: bool_value(resolver, KEY_TELEMETRY_OTEL_ENABLED, scope).await?,
-        endpoint: string_value(resolver, KEY_TELEMETRY_OTEL_ENDPOINT, scope).await?,
-        service_name: string_value(resolver, KEY_TELEMETRY_OTEL_SERVICE_NAME, scope).await?,
-        genai_provider_name: string_value(resolver, KEY_TELEMETRY_OTEL_GENAI_PROVIDER_NAME, scope)
-            .await?,
-        sample_ratio_percent: u8::try_from(sample_ratio_percent).map_err(|_| {
-            invalid_value(
-                KEY_TELEMETRY_OTEL_SAMPLE_RATIO_PERCENT,
-                "超出 u8 可表示范围",
-            )
-        })?,
-        export_timeout_ms: u64_value(resolver, KEY_TELEMETRY_OTEL_EXPORT_TIMEOUT_MS, scope).await?,
-        export_interval_ms: u64_value(resolver, KEY_TELEMETRY_OTEL_EXPORT_INTERVAL_MS, scope)
             .await?,
     })
 }

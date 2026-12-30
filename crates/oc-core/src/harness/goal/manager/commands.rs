@@ -6,10 +6,12 @@ use crate::constants::goal_action;
 use crate::domain::error::StoreError;
 
 use super::super::constants::{
-    MAX_GOAL_REASON_CHARS, MAX_GOAL_TOKEN_BUDGET, MAX_GOAL_TURNS, REASON_COMPLETED,
-    REASON_PAUSED_BY_AGENT, REASON_USER_PAUSED,
+    MAX_GOAL_ACTIVE_TIME_BUDGET_MS, MAX_GOAL_REASON_CHARS, MAX_GOAL_REQUEST_BUDGET,
+    MAX_GOAL_TOKEN_BUDGET, MAX_GOAL_TURNS, REASON_COMPLETED, REASON_PAUSED_BY_AGENT,
+    REASON_USER_PAUSED,
 };
 use super::super::error::GoalError;
+use super::super::ports::GoalJudgeContext;
 use super::super::settings::GoalSettings;
 use super::super::types::{GoalAgentUpdateRequest, GoalSetRequest};
 use super::DefaultGoalManager;
@@ -27,6 +29,16 @@ impl DefaultGoalManager {
             validate_objective(&request.objective, request.settings.max_objective_chars)?;
         let max_turns = validate_max_turns(request.max_turns, &request.settings)?;
         let token_budget = validate_token_budget(request.token_budget)?;
+        let request_budget = validate_request_budget(
+            request
+                .request_budget
+                .or(Some(request.settings.max_requests).filter(|value| *value > 0)),
+        )?;
+        let active_time_budget_ms = validate_active_time_budget(
+            request
+                .active_time_budget_ms
+                .or(Some(request.settings.max_active_time_ms).filter(|value| *value > 0)),
+        )?;
         let existing = self.repository.get(&request.session_id).await?;
         if !replace_any
             && let Some(current) = &existing
@@ -48,6 +60,10 @@ impl DefaultGoalManager {
             max_turns,
             token_budget,
             tokens_used: 0,
+            request_budget,
+            requests_used: 0,
+            active_time_budget_ms,
+            active_time_ms: 0,
             no_progress_turns: 0,
             revision: 1,
             last_reason: None,
@@ -103,13 +119,38 @@ impl DefaultGoalManager {
         let default_reason = match request.status {
             GoalStatus::Complete => REASON_COMPLETED,
             GoalStatus::Paused | GoalStatus::Blocked => REASON_PAUSED_BY_AGENT,
-            GoalStatus::Active | GoalStatus::BudgetLimited => {
+            GoalStatus::Active | GoalStatus::BudgetLimited | GoalStatus::UsageLimited => {
                 return Err(GoalError::InvalidArguments(
                     "update_goal 仅允许 complete/blocked/paused".to_owned(),
                 ));
             }
         };
         let reason = normalize_reason(request.reason.as_deref(), default_reason)?;
+        if request.status == GoalStatus::Complete
+            && let Some(judge) = self.judge.as_ref()
+        {
+            let (_tx, cancel) = tokio::sync::watch::channel(false);
+            let verdict = judge
+                .judge(
+                    GoalJudgeContext {
+                        goal: &current,
+                        reason: &reason,
+                    },
+                    cancel,
+                )
+                .await
+                .map_err(|error| match error {
+                    GoalError::Store(error) => GoalError::Store(error),
+                    other => GoalError::Judge(other.to_string()),
+                })?;
+            if !verdict.passed {
+                return Err(GoalError::JudgeRejected(
+                    verdict
+                        .reason
+                        .unwrap_or_else(|| "judge 未给出理由".to_owned()),
+                ));
+            }
+        }
         let updated = SessionGoal {
             status: request.status,
             revision: current.revision.saturating_add(1),
@@ -160,12 +201,25 @@ impl DefaultGoalManager {
         if !current.status.is_resumable() {
             return Ok(None);
         }
-        let reset_tokens = current.status == GoalStatus::BudgetLimited;
+        let reset_usage = matches!(
+            current.status,
+            GoalStatus::BudgetLimited | GoalStatus::UsageLimited
+        );
         let updated = SessionGoal {
             status: GoalStatus::Active,
             turn_count: 0,
             no_progress_turns: 0,
-            tokens_used: if reset_tokens { 0 } else { current.tokens_used },
+            tokens_used: if reset_usage { 0 } else { current.tokens_used },
+            requests_used: if reset_usage {
+                0
+            } else {
+                current.requests_used
+            },
+            active_time_ms: if reset_usage {
+                0
+            } else {
+                current.active_time_ms
+            },
             revision: current.revision.saturating_add(1),
             last_reason: None,
             updated_at_ms: self.clock.now_ms(),
@@ -219,6 +273,30 @@ fn validate_token_budget(provided: Option<u64>) -> Result<Option<u64>, GoalError
         Some(value) if value > MAX_GOAL_TOKEN_BUDGET => Err(GoalError::InvalidArguments(format!(
             "token_budget 不能超过 {MAX_GOAL_TOKEN_BUDGET}"
         ))),
+        other => Ok(other),
+    }
+}
+
+fn validate_request_budget(provided: Option<u64>) -> Result<Option<u64>, GoalError> {
+    match provided {
+        Some(0) => Err(GoalError::InvalidArguments(
+            "request_budget 必须大于 0".to_owned(),
+        )),
+        Some(value) if value > MAX_GOAL_REQUEST_BUDGET => Err(GoalError::InvalidArguments(
+            format!("request_budget 不能超过 {MAX_GOAL_REQUEST_BUDGET}"),
+        )),
+        other => Ok(other),
+    }
+}
+
+fn validate_active_time_budget(provided: Option<u64>) -> Result<Option<u64>, GoalError> {
+    match provided {
+        Some(0) => Err(GoalError::InvalidArguments(
+            "active_time_budget_ms 必须大于 0".to_owned(),
+        )),
+        Some(value) if value > MAX_GOAL_ACTIVE_TIME_BUDGET_MS => Err(GoalError::InvalidArguments(
+            format!("active_time_budget_ms 不能超过 {MAX_GOAL_ACTIVE_TIME_BUDGET_MS}"),
+        )),
         other => Ok(other),
     }
 }

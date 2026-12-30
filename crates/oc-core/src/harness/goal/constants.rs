@@ -24,6 +24,10 @@ pub const DEFAULT_GOAL_NO_PROGRESS_TURNS: u32 = 3;
 pub const MAX_GOAL_NO_PROGRESS_TURNS: u32 = 20;
 /// token 预算允许的最大值，防止溢出与无意义配置。
 pub const MAX_GOAL_TOKEN_BUDGET: u64 = 1_000_000_000_000;
+/// 模型请求预算允许的最大值。
+pub const MAX_GOAL_REQUEST_BUDGET: u64 = 1_000_000;
+/// 活跃时间预算允许的最大值（7 天，毫秒）。
+pub const MAX_GOAL_ACTIVE_TIME_BUDGET_MS: u64 = 7 * 24 * 60 * 60 * 1_000;
 /// 状态原因最大字符数。
 pub const MAX_GOAL_REASON_CHARS: usize = 500;
 
@@ -39,6 +43,12 @@ pub const REASON_COMPLETED: &str = "completed";
 pub const REASON_PAUSED_BY_AGENT: &str = "paused_by_agent";
 /// token 预算耗尽原因。
 pub const REASON_BUDGET_TOKEN: &str = "budget_limited:token";
+/// 模型请求预算耗尽原因。
+pub const REASON_BUDGET_REQUESTS: &str = "budget_limited:requests";
+/// 活跃时间预算耗尽原因。
+pub const REASON_BUDGET_ACTIVE_TIME: &str = "budget_limited:active_time";
+/// 上游账户用量/配额耗尽原因。
+pub const REASON_USAGE_LIMITED: &str = "usage_limited:provider";
 /// 达到轮次上限原因。
 pub const REASON_MAX_TURNS: &str = "paused:max_turns";
 /// 连续无进展暂停原因。

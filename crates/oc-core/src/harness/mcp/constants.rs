@@ -20,6 +20,20 @@ pub const DEFAULT_MCP_RESOURCE_MAX_BYTES: usize = 1_048_576;
 pub const MIN_MCP_RESOURCE_MAX_BYTES: usize = 1_024;
 /// 资源读取上限最大值（字节）。
 pub const MAX_MCP_RESOURCE_MAX_BYTES: usize = 16 * 1024 * 1024;
+/// 默认 Elicitation 等待超时（毫秒，5 分钟）。
+pub const DEFAULT_MCP_ELICITATION_TIMEOUT_MS: u64 = 300_000;
+/// Elicitation 超时下界（毫秒）。
+pub const MIN_MCP_ELICITATION_TIMEOUT_MS: u64 = 1_000;
+/// Elicitation 超时上界（毫秒，1 小时）。
+pub const MAX_MCP_ELICITATION_TIMEOUT_MS: u64 = 3_600_000;
+/// 默认 MCP 会话重启退避基准（毫秒）。
+pub const DEFAULT_MCP_RESTART_BASE_MS: u64 = 500;
+/// MCP 会话重启退避基准下界（毫秒）。
+pub const MIN_MCP_RESTART_BASE_MS: u64 = 50;
+/// 默认 MCP 会话重启退避上限（毫秒）。
+pub const DEFAULT_MCP_RESTART_MAX_MS: u64 = 30_000;
+/// MCP 会话重启退避上限最大值（毫秒）。
+pub const MAX_MCP_RESTART_MAX_MS: u64 = 600_000;
 /// 订阅流重连的最小退避（毫秒）。
 pub(crate) const MCP_SUBSCRIPTION_RETRY_MIN_MS: u64 = 1_000;
 /// 订阅流重连的最大退避（毫秒）。

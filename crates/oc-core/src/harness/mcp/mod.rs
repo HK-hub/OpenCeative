@@ -15,6 +15,7 @@
 mod client;
 mod config;
 mod constants;
+mod elicitation;
 mod error;
 mod naming;
 mod server_requests;
@@ -38,6 +39,7 @@ pub use constants::{
     MAX_MCP_LIST_PAGES, MAX_MCP_RESOURCE_MAX_BYTES, MCP_MAX_MESSAGE_BYTES, MCP_TOOL_NAME_SEPARATOR,
     MCP_TOOL_PREFIX, MIN_MCP_RESOURCE_MAX_BYTES, STATELESS_PROTOCOL_VERSION,
 };
+pub use elicitation::{McpElicitationBroker, PendingElicitation};
 pub use error::McpError;
 pub use naming::mcp_tool_name;
 pub use server_requests::{

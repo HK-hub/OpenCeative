@@ -8,6 +8,8 @@ use serde_json::Value;
 
 use crate::harness::provider::{ChatMessage, ChatProvider, ChatRequest};
 
+use super::elicitation::McpElicitationBroker;
+
 /// 服务端采样请求（协议无关简化值对象）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct McpSamplingRequest {
@@ -123,6 +125,7 @@ impl McpServerRequestHandler for DenyMcpServerRequestHandler {
 pub struct ProviderMcpServerRequestHandler {
     provider: Arc<dyn ChatProvider>,
     model: String,
+    elicitation: Option<Arc<McpElicitationBroker>>,
 }
 
 impl ProviderMcpServerRequestHandler {
@@ -131,7 +134,14 @@ impl ProviderMcpServerRequestHandler {
         Self {
             provider,
             model: model.into(),
+            elicitation: None,
         }
+    }
+
+    /// 注入交互式 Elicitation 代理；未注入时保持安全默认 Decline。
+    pub fn with_elicitation(mut self, broker: Arc<McpElicitationBroker>) -> Self {
+        self.elicitation = Some(broker);
+        self
     }
 }
 
@@ -198,13 +208,17 @@ impl McpServerRequestHandler for ProviderMcpServerRequestHandler {
 
     fn elicit(
         &self,
-        _request: McpElicitationRequest,
+        request: McpElicitationRequest,
     ) -> McpServerRequestFuture<'_, McpElicitationResponse> {
-        Box::pin(async {
-            Ok(McpElicitationResponse {
-                action: McpElicitationAction::Decline,
-                content: None,
-            })
+        let broker = self.elicitation.clone();
+        Box::pin(async move {
+            let Some(broker) = broker else {
+                return Ok(McpElicitationResponse {
+                    action: McpElicitationAction::Decline,
+                    content: None,
+                });
+            };
+            Ok(broker.request(request).await)
         })
     }
 }

@@ -61,6 +61,7 @@ fn goal_status_round_trips_and_resumable_matrix() {
         GoalStatus::Blocked,
         GoalStatus::Complete,
         GoalStatus::BudgetLimited,
+        GoalStatus::UsageLimited,
     ] {
         assert_eq!(GoalStatus::parse(status.as_str()), Some(status));
     }
@@ -68,6 +69,7 @@ fn goal_status_round_trips_and_resumable_matrix() {
     assert!(GoalStatus::Paused.is_resumable());
     assert!(GoalStatus::Blocked.is_resumable());
     assert!(GoalStatus::BudgetLimited.is_resumable());
+    assert!(GoalStatus::UsageLimited.is_resumable());
     assert!(!GoalStatus::Active.is_resumable());
     assert!(!GoalStatus::Complete.is_resumable());
 }

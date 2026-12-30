@@ -33,7 +33,12 @@ async fn worker_executes_due_schedule_and_exits_on_shutdown() {
     .await;
     case.clock.advance_ms(MINUTE_MS);
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
-    let worker = tokio::spawn(run_cron_worker(Arc::clone(&case.scheduler), 5, shutdown_rx));
+    let worker = tokio::spawn(run_cron_worker(
+        Arc::clone(&case.scheduler),
+        5,
+        shutdown_rx,
+        None,
+    ));
 
     let repositories = case.repositories.clone();
     let schedule_id = schedule.id.clone();

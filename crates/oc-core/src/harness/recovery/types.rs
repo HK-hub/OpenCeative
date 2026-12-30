@@ -16,6 +16,8 @@ pub enum FailureKind {
     ContextOverflow,
     /// 限流（429）。
     RateLimited,
+    /// 上游账户用量/配额耗尽。
+    UsageLimited,
     /// 过载（529）。
     Overloaded,
     /// 瞬态网络/5xx。
@@ -59,6 +61,7 @@ impl FailureKind {
             Self::MaxOutputTokens => "max_output_tokens",
             Self::ContextOverflow => "context_overflow",
             Self::RateLimited => "rate_limited",
+            Self::UsageLimited => "usage_limited",
             Self::Overloaded => "overloaded",
             Self::Transient => "transient",
             Self::Timeout => "timeout",

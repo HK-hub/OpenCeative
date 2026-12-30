@@ -1,15 +1,20 @@
 //! OTel SDK provider 装配、OTLP/HTTP 导出与关闭刷出。
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
 use opentelemetry::metrics::MeterProvider as _;
 use opentelemetry::trace::TracerProvider as _;
 use opentelemetry::{KeyValue, Value};
-use opentelemetry_otlp::{MetricExporter, Protocol, SpanExporter, WithExportConfig};
+use opentelemetry_otlp::{
+    MetricExporter, Protocol, SpanExporter, WithExportConfig, WithHttpConfig,
+};
 use opentelemetry_sdk::Resource;
 use opentelemetry_sdk::metrics::{PeriodicReader, SdkMeterProvider, Temporality};
 use opentelemetry_sdk::trace::{BatchConfig, BatchSpanProcessor, Sampler, SdkTracerProvider};
+
+use crate::harness::credentials::{CompositeCredentialProvider, CredentialProvider, ExposeSecret};
 
 use super::super::TelemetrySink;
 use super::super::in_memory::InMemoryTelemetry;
@@ -83,11 +88,14 @@ fn build_providers(
 ) -> Result<(SdkTracerProvider, SdkMeterProvider), OtelError> {
     let resource = build_resource(settings);
     let timeout = Duration::from_millis(settings.export_timeout_ms);
+    let headers = resolve_headers(&settings.headers, &CompositeCredentialProvider::builtin())?;
+    let http_headers: HashMap<String, String> = headers.into_iter().collect();
     let span_exporter = SpanExporter::builder()
         .with_http()
         .with_endpoint(signal_endpoint(&settings.endpoint, TRACES_SIGNAL_PATH))
         .with_protocol(Protocol::HttpBinary)
         .with_timeout(timeout)
+        .with_headers(http_headers.clone())
         .build()
         .map_err(|error| OtelError::Exporter(error.to_string()))?;
     let batch = BatchSpanProcessor::builder(span_exporter)
@@ -105,6 +113,7 @@ fn build_providers(
         .with_endpoint(signal_endpoint(&settings.endpoint, METRICS_SIGNAL_PATH))
         .with_protocol(Protocol::HttpBinary)
         .with_timeout(timeout)
+        .with_headers(http_headers)
         .with_temporality(Temporality::Cumulative)
         .build()
         .map_err(|error| OtelError::Exporter(error.to_string()))?;
@@ -116,6 +125,27 @@ fn build_providers(
         .with_reader(reader)
         .build();
     Ok((tracer_provider, meter_provider))
+}
+
+/// 解析 OTLP 请求头：`credential:` 前缀通过凭据提供者解析，其余按字面值使用。
+pub fn resolve_headers(
+    headers: &std::collections::BTreeMap<String, String>,
+    credentials: &dyn CredentialProvider,
+) -> Result<HashMap<String, String>, OtelError> {
+    let mut resolved = HashMap::with_capacity(headers.len());
+    for (name, value) in headers {
+        let value = if value.starts_with("credential:") {
+            credentials
+                .resolve(value)
+                .map_err(|error| OtelError::Credential(format!("{name}：{error}")))?
+                .expose_secret()
+                .to_owned()
+        } else {
+            value.clone()
+        };
+        resolved.insert(name.clone(), value);
+    }
+    Ok(resolved)
 }
 
 fn build_resource(settings: &OtelSettings) -> Resource {

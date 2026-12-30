@@ -15,7 +15,7 @@ pub use in_memory::{FinishedSpan, HistogramSample, InMemoryTelemetry, TelemetryS
 pub use noop::NoopTelemetry;
 pub use otel::{
     OtelError, OtelGuard, OtelSettings, OtelSettingsError, OtelTelemetry, TelemetrySetup,
-    build_telemetry,
+    build_telemetry, resolve_headers, validate_headers,
 };
 
 /// span/指标属性键：会话标识；OTel 适配器映射为 `gen_ai.conversation.id`。

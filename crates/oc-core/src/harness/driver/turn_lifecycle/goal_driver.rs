@@ -5,6 +5,7 @@ use oc_protocol::{Session, TurnResultStatus, TurnStartResult};
 use crate::harness::error::HarnessError;
 use crate::harness::goal::GoalTurnDecision;
 use crate::harness::goal::{GoalTurnOutcome, GoalTurnRecord};
+use crate::harness::provider::ProviderError;
 use crate::harness::settings::HarnessSettings;
 
 use super::super::state_machine::StateMachineAgentLoop;
@@ -13,6 +14,8 @@ use super::super::state_machine::StateMachineAgentLoop;
 pub(super) struct SingleTurnOutcome {
     pub(super) result: Result<TurnStartResult, HarnessError>,
     pub(super) tokens_used: u64,
+    pub(super) requests_used: u64,
+    pub(super) active_time_ms: u64,
     pub(super) progress: bool,
 }
 
@@ -33,11 +36,16 @@ impl StateMachineAgentLoop {
                 TurnResultStatus::Cancelled => GoalTurnOutcome::Cancelled,
             },
             Err(HarnessError::HookBlocked { .. }) => return None,
+            Err(HarnessError::Provider(ProviderError::UsageLimited(_))) => {
+                GoalTurnOutcome::UsageLimited
+            }
             Err(_) => GoalTurnOutcome::Failed,
         };
         let record = GoalTurnRecord {
             session_id: session.id.clone(),
             tokens_used: outcome.tokens_used,
+            requests_used: outcome.requests_used,
+            active_time_ms: outcome.active_time_ms,
             progress: outcome.progress,
             outcome: outcome_kind,
             settings: settings.goal,

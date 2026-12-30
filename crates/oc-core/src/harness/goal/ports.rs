@@ -4,10 +4,12 @@ use std::future::Future;
 use std::pin::Pin;
 
 use oc_protocol::SessionGoal;
+use serde::{Deserialize, Serialize};
 
 use super::error::GoalError;
 use super::settings::GoalSettings;
 use super::types::{GoalAgentUpdateRequest, GoalSetRequest, GoalTurnDecision, GoalTurnRecord};
+use crate::harness::execution::CancelToken;
 
 /// 目标端口异步结果类型。
 pub type GoalFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -55,4 +57,32 @@ pub trait GoalManager: Send + Sync {
 pub trait GoalContinuationPolicy: Send + Sync {
     /// 根据记账结果与设置决定是否继续下一轮。
     fn should_continue(&self, decision: &GoalTurnDecision, settings: &GoalSettings) -> bool;
+}
+
+/// 目标完成判定请求。
+pub struct GoalJudgeContext<'a> {
+    /// 当前目标。
+    pub goal: &'a SessionGoal,
+    /// 模型报告完成时给出的理由。
+    pub reason: &'a str,
+}
+
+/// 独立 judge 结论。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GoalJudgeVerdict {
+    /// 是否认可目标已完成。
+    pub passed: bool,
+    /// 可选理由。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+/// 目标完成独立判定端口；实现必须在输出不可解析或调用失败时 fail closed。
+pub trait GoalJudge: Send + Sync {
+    /// 判定模型报告的 complete 是否可信。
+    fn judge<'a>(
+        &'a self,
+        context: GoalJudgeContext<'a>,
+        cancel: CancelToken,
+    ) -> GoalFuture<'a, Result<GoalJudgeVerdict, GoalError>>;
 }

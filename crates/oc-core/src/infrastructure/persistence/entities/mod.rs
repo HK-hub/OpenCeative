@@ -18,6 +18,7 @@ pub mod outbox_event;
 pub mod project;
 pub mod question_request;
 pub mod run_snapshot;
+pub mod runtime_lease;
 pub mod schema_migration;
 pub mod session;
 pub mod session_goal;

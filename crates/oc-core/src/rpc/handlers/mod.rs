@@ -8,6 +8,8 @@ mod controller;
 mod cron;
 mod events;
 mod goal;
+mod maintenance;
+mod mcp;
 mod memory;
 mod models;
 mod project;

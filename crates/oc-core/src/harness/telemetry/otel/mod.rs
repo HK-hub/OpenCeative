@@ -10,12 +10,13 @@ pub(crate) mod settings;
 mod sink;
 
 pub use error::OtelError;
-pub use exporter::{OtelGuard, TelemetrySetup, build_telemetry};
+pub use exporter::{OtelGuard, TelemetrySetup, build_telemetry, resolve_headers};
 pub use settings::{
     DEFAULT_OTEL_ENABLED, DEFAULT_OTEL_ENDPOINT, DEFAULT_OTEL_EXPORT_INTERVAL_MS,
     DEFAULT_OTEL_EXPORT_TIMEOUT_MS, DEFAULT_OTEL_GENAI_PROVIDER_NAME,
     DEFAULT_OTEL_SAMPLE_RATIO_PERCENT, DEFAULT_OTEL_SERVICE_NAME, MAX_OTEL_EXPORT_INTERVAL_MS,
-    MAX_OTEL_EXPORT_TIMEOUT_MS, MAX_OTEL_NAME_CHARS, MAX_OTEL_PROVIDER_NAME_CHARS,
-    MIN_OTEL_EXPORT_INTERVAL_MS, MIN_OTEL_EXPORT_TIMEOUT_MS, OtelSettings, OtelSettingsError,
+    MAX_OTEL_EXPORT_TIMEOUT_MS, MAX_OTEL_HEADER_VALUE_CHARS, MAX_OTEL_HEADERS, MAX_OTEL_NAME_CHARS,
+    MAX_OTEL_PROVIDER_NAME_CHARS, MIN_OTEL_EXPORT_INTERVAL_MS, MIN_OTEL_EXPORT_TIMEOUT_MS,
+    OtelSettings, OtelSettingsError, validate_headers,
 };
 pub use sink::OtelTelemetry;

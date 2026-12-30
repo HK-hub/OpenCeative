@@ -134,4 +134,7 @@ pub enum HarnessSettingsError {
     /// 会话目标（Goal）配置无效。
     #[error("会话目标配置无效：{0}")]
     Goal(#[from] crate::harness::goal::GoalSettingsError),
+    /// 运行时租约配置无效。
+    #[error("运行时租约配置无效：{0}")]
+    Lease(String),
 }

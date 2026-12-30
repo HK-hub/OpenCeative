@@ -5,7 +5,8 @@ use oc_protocol::{GoalStatus, SessionGoal};
 use crate::domain::error::StoreError;
 
 use super::super::constants::{
-    REASON_BUDGET_TOKEN, REASON_CANCELLED, REASON_MAX_TURNS, REASON_NO_PROGRESS, REASON_TURN_FAILED,
+    REASON_BUDGET_ACTIVE_TIME, REASON_BUDGET_REQUESTS, REASON_BUDGET_TOKEN, REASON_CANCELLED,
+    REASON_MAX_TURNS, REASON_NO_PROGRESS, REASON_TURN_FAILED, REASON_USAGE_LIMITED,
 };
 use super::super::error::GoalError;
 use super::super::types::{GoalTurnDecision, GoalTurnOutcome, GoalTurnRecord};
@@ -48,6 +49,8 @@ impl DefaultGoalManager {
 fn apply_turn_usage(goal: &SessionGoal, request: &GoalTurnRecord, now_ms: u64) -> SessionGoal {
     let turn_count = goal.turn_count.saturating_add(1);
     let tokens_used = goal.tokens_used.saturating_add(request.tokens_used);
+    let requests_used = goal.requests_used.saturating_add(request.requests_used);
+    let active_time_ms = goal.active_time_ms.saturating_add(request.active_time_ms);
     let no_progress_turns = if request.progress {
         0
     } else {
@@ -56,6 +59,10 @@ fn apply_turn_usage(goal: &SessionGoal, request: &GoalTurnRecord, now_ms: u64) -
     let (status, reason) = match request.outcome {
         GoalTurnOutcome::Cancelled => (GoalStatus::Paused, Some(REASON_CANCELLED.to_owned())),
         GoalTurnOutcome::Failed => (GoalStatus::Paused, Some(REASON_TURN_FAILED.to_owned())),
+        GoalTurnOutcome::UsageLimited => (
+            GoalStatus::UsageLimited,
+            Some(REASON_USAGE_LIMITED.to_owned()),
+        ),
         GoalTurnOutcome::Completed => {
             if goal
                 .token_budget
@@ -64,6 +71,22 @@ fn apply_turn_usage(goal: &SessionGoal, request: &GoalTurnRecord, now_ms: u64) -
                 (
                     GoalStatus::BudgetLimited,
                     Some(REASON_BUDGET_TOKEN.to_owned()),
+                )
+            } else if goal
+                .request_budget
+                .is_some_and(|budget| requests_used >= budget)
+            {
+                (
+                    GoalStatus::BudgetLimited,
+                    Some(REASON_BUDGET_REQUESTS.to_owned()),
+                )
+            } else if goal
+                .active_time_budget_ms
+                .is_some_and(|budget| active_time_ms >= budget)
+            {
+                (
+                    GoalStatus::BudgetLimited,
+                    Some(REASON_BUDGET_ACTIVE_TIME.to_owned()),
                 )
             } else if turn_count >= goal.max_turns {
                 (GoalStatus::Paused, Some(REASON_MAX_TURNS.to_owned()))
@@ -78,6 +101,8 @@ fn apply_turn_usage(goal: &SessionGoal, request: &GoalTurnRecord, now_ms: u64) -
         status,
         turn_count,
         tokens_used,
+        requests_used,
+        active_time_ms,
         no_progress_turns,
         revision: goal.revision.saturating_add(1),
         last_reason: reason,

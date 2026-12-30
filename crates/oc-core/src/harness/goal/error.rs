@@ -3,8 +3,9 @@
 use crate::domain::error::StoreError;
 
 use super::constants::{
-    MAX_GOAL_BLOCKED_AFTER_TURNS, MAX_GOAL_MAX_OBJECTIVE_CHARS, MAX_GOAL_NO_PROGRESS_TURNS,
-    MAX_GOAL_TURNS, MIN_GOAL_MAX_OBJECTIVE_CHARS, MIN_GOAL_TURNS,
+    MAX_GOAL_ACTIVE_TIME_BUDGET_MS, MAX_GOAL_BLOCKED_AFTER_TURNS, MAX_GOAL_MAX_OBJECTIVE_CHARS,
+    MAX_GOAL_NO_PROGRESS_TURNS, MAX_GOAL_REQUEST_BUDGET, MAX_GOAL_TURNS,
+    MIN_GOAL_MAX_OBJECTIVE_CHARS, MIN_GOAL_TURNS,
 };
 
 /// 会话目标设置校验失败原因。
@@ -24,6 +25,12 @@ pub enum GoalSettingsError {
     /// 无进展阈值越界。
     #[error("goal.no_progress_turns 必须在 1..={MAX_GOAL_NO_PROGRESS_TURNS} 之间")]
     InvalidNoProgressTurns,
+    /// 默认请求预算越界。
+    #[error("goal.max_requests 必须在 0..={MAX_GOAL_REQUEST_BUDGET} 之间")]
+    InvalidMaxRequests,
+    /// 默认活跃时间预算越界。
+    #[error("goal.max_active_time_ms 必须在 0..={MAX_GOAL_ACTIVE_TIME_BUDGET_MS} 之间")]
+    InvalidMaxActiveTime,
 }
 
 /// 目标领域操作错误。
@@ -66,4 +73,10 @@ pub enum GoalError {
         /// 配置门槛。
         required: u32,
     },
+    /// 独立 judge 调用或解析失败。
+    #[error("目标 judge 失败：{0}")]
+    Judge(String),
+    /// 独立 judge 拒绝模型报告的完成。
+    #[error("目标完成判定未通过：{0}")]
+    JudgeRejected(String),
 }

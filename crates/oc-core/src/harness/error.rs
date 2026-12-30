@@ -115,6 +115,7 @@ impl HarnessError {
                 ProviderErrorKind::Auth => "provider_auth",
                 ProviderErrorKind::InvalidRequest => "provider_invalid_request",
                 ProviderErrorKind::RateLimited => "provider_rate_limited",
+                ProviderErrorKind::UsageLimited => "provider_usage_limited",
                 ProviderErrorKind::CircuitOpen => "provider_circuit_open",
                 ProviderErrorKind::Overloaded => "provider_overloaded",
                 ProviderErrorKind::Timeout => "provider_timeout",

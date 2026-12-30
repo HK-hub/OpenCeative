@@ -1,13 +1,34 @@
 //! Goal 管理器白盒测试：创建/替换、blocked 门槛、记账暂停与恢复窗口。
 
+use std::sync::Arc;
+
 use oc_protocol::GoalStatus;
 
+use crate::harness::execution::CancelToken;
 use crate::harness::goal::{
-    DEFAULT_GOAL_MAX_TURNS, GoalAgentUpdateRequest, GoalError, GoalSetRequest, GoalSettings,
-    GoalTurnOutcome,
+    DEFAULT_GOAL_MAX_TURNS, GoalAgentUpdateRequest, GoalError, GoalFuture, GoalJudge,
+    GoalJudgeContext, GoalJudgeVerdict, GoalSetRequest, GoalSettings, GoalTurnOutcome,
 };
 
-use super::support::{SESSION, build_manager, set_request, turn};
+use super::support::{SESSION, build_manager, build_manager_with_judge, set_request, turn};
+
+struct RejectingJudge;
+
+impl GoalJudge for RejectingJudge {
+    fn judge<'a>(
+        &'a self,
+        context: GoalJudgeContext<'a>,
+        _cancel: CancelToken,
+    ) -> GoalFuture<'a, Result<GoalJudgeVerdict, GoalError>> {
+        Box::pin(async move {
+            let passed = context.reason.contains("已验证");
+            Ok(GoalJudgeVerdict {
+                passed,
+                reason: (!passed).then(|| "缺少验证证据".to_owned()),
+            })
+        })
+    }
+}
 
 #[tokio::test]
 async fn manager_creates_replaces_and_validates_goal() {
@@ -281,4 +302,97 @@ async fn manager_resume_opens_new_window_and_clear_removes_goal() {
     assert!(manager.clear(SESSION).await.expect("清除"));
     assert!(!manager.clear(SESSION).await.expect("再次清除"));
     assert!(manager.get(SESSION).await.expect("读取").is_none());
+}
+
+#[tokio::test]
+async fn manager_enforces_request_and_active_time_budgets_and_usage_limit() {
+    let settings = GoalSettings::default();
+
+    let (manager, _repo) = build_manager();
+    manager
+        .set_user_goal(GoalSetRequest {
+            request_budget: Some(2),
+            ..set_request("请求预算", settings)
+        })
+        .await
+        .expect("创建");
+    manager
+        .record_turn(turn(true, 1, GoalTurnOutcome::Completed, settings))
+        .await
+        .expect("第 1 轮");
+    let limited = manager
+        .record_turn(turn(true, 1, GoalTurnOutcome::Completed, settings))
+        .await
+        .expect("第 2 轮");
+    let goal = limited.goal.expect("目标");
+    assert_eq!(goal.status, GoalStatus::BudgetLimited);
+    assert_eq!(goal.requests_used, 2);
+    assert_eq!(goal.last_reason.as_deref(), Some("budget_limited:requests"));
+
+    let (manager, _repo) = build_manager();
+    manager
+        .set_user_goal(GoalSetRequest {
+            active_time_budget_ms: Some(15),
+            ..set_request("时间预算", settings)
+        })
+        .await
+        .expect("创建");
+    manager
+        .record_turn(turn(true, 1, GoalTurnOutcome::Completed, settings))
+        .await
+        .expect("第 1 轮");
+    let limited = manager
+        .record_turn(turn(true, 1, GoalTurnOutcome::Completed, settings))
+        .await
+        .expect("第 2 轮");
+    let goal = limited.goal.expect("目标");
+    assert_eq!(goal.status, GoalStatus::BudgetLimited);
+    assert_eq!(goal.active_time_ms, 20);
+    assert_eq!(
+        goal.last_reason.as_deref(),
+        Some("budget_limited:active_time")
+    );
+
+    let (manager, _repo) = build_manager();
+    manager
+        .set_user_goal(set_request("用量限制", settings))
+        .await
+        .expect("创建");
+    let limited = manager
+        .record_turn(turn(true, 1, GoalTurnOutcome::UsageLimited, settings))
+        .await
+        .expect("用量耗尽");
+    let goal = limited.goal.expect("目标");
+    assert_eq!(goal.status, GoalStatus::UsageLimited);
+    assert_eq!(goal.last_reason.as_deref(), Some("usage_limited:provider"));
+    assert!(!limited.continue_goal);
+}
+
+#[tokio::test]
+async fn manager_independent_judge_can_reject_completion() {
+    let settings = GoalSettings::default();
+    let (manager, _repo) = build_manager_with_judge(Some(Arc::new(RejectingJudge)));
+    manager
+        .set_user_goal(set_request("需要验证的目标", settings))
+        .await
+        .expect("创建");
+    let rejected = manager
+        .update_from_agent(GoalAgentUpdateRequest {
+            session_id: SESSION.to_owned(),
+            status: GoalStatus::Complete,
+            reason: Some("已经做完".to_owned()),
+            settings,
+        })
+        .await;
+    assert!(matches!(rejected, Err(GoalError::JudgeRejected(_))));
+    let accepted = manager
+        .update_from_agent(GoalAgentUpdateRequest {
+            session_id: SESSION.to_owned(),
+            status: GoalStatus::Complete,
+            reason: Some("已验证全部测试".to_owned()),
+            settings,
+        })
+        .await
+        .expect("judge 认可完成");
+    assert_eq!(accepted.status, GoalStatus::Complete);
 }

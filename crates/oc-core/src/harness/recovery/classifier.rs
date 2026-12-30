@@ -15,6 +15,7 @@ impl FailureClassifier for DefaultFailureClassifier {
         match error {
             HarnessError::Provider(error) => match error.kind() {
                 ProviderErrorKind::RateLimited => FailureKind::RateLimited,
+                ProviderErrorKind::UsageLimited => FailureKind::UsageLimited,
                 ProviderErrorKind::Overloaded => FailureKind::Overloaded,
                 ProviderErrorKind::CircuitOpen => FailureKind::CircuitOpen,
                 ProviderErrorKind::Transient => FailureKind::Transient,

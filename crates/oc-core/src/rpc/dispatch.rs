@@ -74,6 +74,10 @@ impl CoreService {
             methods::GOAL_PAUSE => self.handle_goal_pause(id, params).await,
             methods::GOAL_RESUME => self.handle_goal_resume(id, params).await,
             methods::GOAL_CLEAR => self.handle_goal_clear(id, params).await,
+            methods::MCP_ELICITATION_LIST => self.handle_mcp_elicitation_list(id).await,
+            methods::MCP_ELICITATION_RESPOND => {
+                self.handle_mcp_elicitation_respond(id, params).await
+            }
             methods::PROMPT_LIST => self.handle_prompt_list(id).await,
             methods::PROMPT_PREVIEW => self.handle_prompt_preview(id, params).await,
             methods::MEMORY_LIST => self.handle_memory_list(id, params).await,

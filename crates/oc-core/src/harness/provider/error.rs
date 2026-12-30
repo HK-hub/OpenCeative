@@ -16,6 +16,8 @@ pub enum ProviderErrorKind {
     InvalidRequest,
     /// 限流或配额不足。
     RateLimited,
+    /// 上游账户用量/配额已耗尽（不可重试，需等待额度恢复或切换账户）。
+    UsageLimited,
     /// 熔断器已打开，快速失败。
     CircuitOpen,
     /// Provider 过载（HTTP 529）。
@@ -60,6 +62,9 @@ pub enum ProviderError {
         /// `Retry-After` 解析出的等待毫秒数。
         retry_after_ms: Option<u64>,
     },
+    /// 上游账户用量/配额已耗尽；与瞬时限流不同，自动重试无意义。
+    #[error("Provider 账户用量或配额已耗尽：{0}")]
+    UsageLimited(String),
     /// 熔断器处于打开或半开探测饱和状态。
     #[error("Provider 熔断器已打开，建议等待 {retry_after_ms:?}ms")]
     CircuitOpen {
@@ -115,6 +120,7 @@ impl ProviderError {
             }
             Self::HttpStatus { .. } => ProviderErrorKind::InvalidRequest,
             Self::RateLimited { .. } => ProviderErrorKind::RateLimited,
+            Self::UsageLimited(_) => ProviderErrorKind::UsageLimited,
             Self::CircuitOpen { .. } => ProviderErrorKind::CircuitOpen,
             Self::Overloaded { .. } => ProviderErrorKind::Overloaded,
             Self::Timeout(_) => ProviderErrorKind::Timeout,
@@ -156,6 +162,7 @@ impl ProviderError {
             ProviderErrorKind::Auth => "auth",
             ProviderErrorKind::InvalidRequest => "invalid_request",
             ProviderErrorKind::RateLimited => "rate_limited",
+            ProviderErrorKind::UsageLimited => "usage_limited",
             ProviderErrorKind::CircuitOpen => "circuit_open",
             ProviderErrorKind::Overloaded => "overloaded",
             ProviderErrorKind::Timeout => "timeout",
@@ -179,6 +186,9 @@ impl ProviderError {
             ProviderErrorKind::RateLimited => Self::RateLimited {
                 retry_after_ms: None,
             },
+            ProviderErrorKind::UsageLimited => {
+                Self::UsageLimited("回放记录的账户用量耗尽".to_owned())
+            }
             ProviderErrorKind::CircuitOpen => Self::CircuitOpen {
                 retry_after_ms: None,
             },

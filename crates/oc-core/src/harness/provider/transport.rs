@@ -37,6 +37,14 @@ const CONTEXT_OVERFLOW_MARKERS: [&str; 13] = [
 ];
 const REDUCE_LENGTH_MARKER: &str = "reduce the length";
 const REDUCE_LENGTH_SUBJECTS: [&str; 4] = ["message", "messages", "input", "prompt"];
+const USAGE_LIMIT_MARKERS: [&str; 6] = [
+    "usage limit",
+    "usage_limit",
+    "insufficient_quota",
+    "quota exceeded",
+    "credit balance",
+    "billing hard limit",
+];
 const TOKEN_SUBJECT_MARKERS: [&str; 8] = [
     "input token",
     "input length",
@@ -281,6 +289,8 @@ pub(crate) fn classify_http_status(
 ) -> ProviderError {
     match status {
         401 | 403 => ProviderError::Auth(message),
+        402 => ProviderError::UsageLimited(message),
+        429 if is_usage_limited(&message) => ProviderError::UsageLimited(message),
         429 => ProviderError::RateLimited { retry_after_ms },
         529 => ProviderError::Overloaded {
             retry_after_ms,
@@ -291,6 +301,13 @@ pub(crate) fn classify_http_status(
         400 | 422 => ProviderError::InvalidRequest(message),
         _ => ProviderError::HttpStatus { status, message },
     }
+}
+
+pub(crate) fn is_usage_limited(message: &str) -> bool {
+    let lower = message.to_lowercase();
+    USAGE_LIMIT_MARKERS
+        .iter()
+        .any(|marker| lower.contains(marker))
 }
 
 pub(crate) fn is_context_overflow(message: &str) -> bool {

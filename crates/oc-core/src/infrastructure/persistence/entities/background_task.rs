@@ -16,6 +16,7 @@ pub struct Model {
     pub total_bytes: i64,
     pub output_truncated: bool,
     pub output: Option<Vec<u8>>,
+    pub delivered_at_ms: Option<i64>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

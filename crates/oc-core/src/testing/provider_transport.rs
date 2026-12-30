@@ -81,3 +81,25 @@ fn context_overflow_status_mapping_is_limited_to_client_payload_errors() {
         ProviderError::InvalidRequest(_)
     ));
 }
+
+#[test]
+fn usage_limit_bodies_are_distinct_from_transient_rate_limits() {
+    for message in [
+        "You have reached your usage limit for this billing period",
+        "insufficient_quota: quota exceeded",
+        "Your credit balance is too low",
+    ] {
+        assert!(matches!(
+            classify_http_status(429, Some(1_000), message.to_owned()),
+            ProviderError::UsageLimited(_)
+        ));
+    }
+    assert!(matches!(
+        classify_http_status(429, Some(1_000), "too many requests".to_owned()),
+        ProviderError::RateLimited { .. }
+    ));
+    assert!(matches!(
+        classify_http_status(402, None, "payment required".to_owned()),
+        ProviderError::UsageLimited(_)
+    ));
+}

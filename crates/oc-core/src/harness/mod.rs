@@ -21,6 +21,7 @@ pub mod eval;
 pub mod execution;
 pub mod goal;
 pub mod hooks;
+pub mod lease;
 pub mod mcp;
 pub mod memory;
 pub mod mode;
@@ -110,9 +111,11 @@ pub use driver::{
 pub use error::HarnessError;
 pub use eval::{
     AssertionInput, CassetteEvalProviderFactory, DefaultEvalRunner, EvalAssertions, EvalError,
-    EvalFuture, EvalProviderFactory, EvalProviderHandle, EvalReport, EvalRunner, EvalRunnerOptions,
-    EvalScenario, EvalScenarioResult, EvalSettingsOverride, EvalSloThresholds, EvalStoreFactory,
-    EvalSuite, EvalSummary, ExpectedFile, FileScenarioLoader, ScenarioLoader, evaluate_assertions,
+    EvalFuture, EvalJudge, EvalJudgeRequest, EvalJudgeVerdict, EvalProviderFactory,
+    EvalProviderHandle, EvalReport, EvalRunner, EvalRunnerOptions, EvalScenario,
+    EvalScenarioResult, EvalSettingsOverride, EvalSloThresholds, EvalStoreFactory, EvalSuite,
+    EvalSummary, EvalTrialSummary, EvalTrials, ExpectedFile, FileScenarioLoader, NoopEvalJudge,
+    ProviderEvalJudge, ScenarioLoader, evaluate_assertions, parse_verdict, pass_at_k,
     percentile_ms, render_markdown, summarize, validate_scenario_id,
     validate_workspace_relative_path,
 };
@@ -134,27 +137,34 @@ pub use execution::{
 pub use goal::{
     DEFAULT_GOAL_BLOCKED_AFTER_TURNS, DEFAULT_GOAL_MAX_OBJECTIVE_CHARS, DEFAULT_GOAL_MAX_TURNS,
     DEFAULT_GOAL_NO_PROGRESS_TURNS, DefaultGoalManager, GOAL_TOOLS, GoalAgentUpdateRequest,
-    GoalContinuationPolicy, GoalError, GoalFuture, GoalManager, GoalSetRequest, GoalSettings,
-    GoalSettingsError, GoalTurnDecision, GoalTurnOutcome, GoalTurnRecord, MAX_GOAL_TURNS,
-    ModelReportedContinuationPolicy, escape_untrusted, is_goal_tool, render_goal_context,
-    render_goal_continuation,
+    GoalContinuationPolicy, GoalError, GoalFuture, GoalJudge, GoalJudgeContext, GoalJudgeVerdict,
+    GoalManager, GoalSetRequest, GoalSettings, GoalSettingsError, GoalTurnDecision,
+    GoalTurnOutcome, GoalTurnRecord, MAX_GOAL_TURNS, ModelReportedContinuationPolicy,
+    NoopGoalJudge, ProviderGoalJudge, escape_untrusted, is_goal_tool, parse_goal_verdict,
+    render_goal_context, render_goal_continuation,
 };
 pub use hooks::{
     AuditHook, CommandHookRunner, Hook, HookCommandConfig, HookContext, HookDecision, HookEvent,
     HookFailureMode, HookPayload, HookRegistry, HookScope, HooksSettings, RecordingHook,
     StopOutcome,
 };
+pub use lease::{
+    DEFAULT_LEASE_RENEW_INTERVAL_MS, DEFAULT_LEASE_TTL_MS, LeaseGuard, LeaseSettings,
+    MAX_LEASE_RENEW_INTERVAL_MS, MAX_LEASE_TTL_MS, MIN_LEASE_RENEW_INTERVAL_MS, MIN_LEASE_TTL_MS,
+    WorkerLease,
+};
 pub use mcp::{
     DefaultMcpClientManager, DenyMcpServerRequestHandler, McpCatalogChangeSink, McpCatalogKind,
     McpClientCapabilities, McpClientManager, McpConnectionInfo, McpElicitationAction,
-    McpElicitationRequest, McpElicitationResponse, McpError, McpFuture, McpHandshakeMode,
-    McpOAuthConfig, McpPromptArgument, McpPromptDescriptor, McpPromptMessage, McpPromptResult,
-    McpProtocolEra, McpResourceContent, McpResourceDescriptor, McpResourceReadResult,
-    McpResourceTemplateDescriptor, McpSamplingMessage, McpSamplingRequest, McpSamplingResponse,
-    McpServerCapabilities, McpServerConfig, McpServerRequestHandler, McpSession, McpSessionFactory,
-    McpSessionOptions, McpSettings, McpToolAdapter, McpToolCallResult, McpToolDescriptor,
-    McpToolSyncHandle, McpToolSyncService, McpTransportConfig, ProviderMcpServerRequestHandler,
-    RmcpSession, RmcpSessionFactory, register_mcp_tools,
+    McpElicitationBroker, McpElicitationRequest, McpElicitationResponse, McpError, McpFuture,
+    McpHandshakeMode, McpOAuthConfig, McpPromptArgument, McpPromptDescriptor, McpPromptMessage,
+    McpPromptResult, McpProtocolEra, McpResourceContent, McpResourceDescriptor,
+    McpResourceReadResult, McpResourceTemplateDescriptor, McpSamplingMessage, McpSamplingRequest,
+    McpSamplingResponse, McpServerCapabilities, McpServerConfig, McpServerRequestHandler,
+    McpSession, McpSessionFactory, McpSessionOptions, McpSettings, McpToolAdapter,
+    McpToolCallResult, McpToolDescriptor, McpToolSyncHandle, McpToolSyncService,
+    McpTransportConfig, ProviderMcpServerRequestHandler, RmcpSession, RmcpSessionFactory,
+    register_mcp_tools,
 };
 pub use mode::{ModeCapability, ModeRegistry, builtin_modes};
 pub use outbox::{
@@ -266,7 +276,7 @@ pub use telemetry::{
     ATTR_MODEL, ATTR_SESSION_ID, ATTR_TOOL, FinishedSpan, HistogramSample, InMemoryTelemetry,
     NoopTelemetry, OtelError, OtelGuard, OtelSettings, OtelSettingsError, OtelTelemetry,
     SpanAttributes, SpanHandle, SpanSpec, SpanStatus, TelemetrySetup, TelemetrySink,
-    TelemetrySnapshot, build_telemetry,
+    TelemetrySnapshot, build_telemetry, resolve_headers, validate_headers,
 };
 pub use terminal::{
     HostPlatform, MAX_TERMINAL_SHELL_PATH_CHARS, ResolvedShell, ShellFlavor, ShellResolver,

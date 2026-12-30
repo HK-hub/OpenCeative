@@ -46,3 +46,4 @@
 | 0033 | Cron 暂停/恢复与工具结果事件原子性 | 已接受 |
 | 0034 | Web 搜索 Provider 冷却与同源重试 | 已接受 |
 | 0035 | 子目录指令按需动态加载 | 已接受 |
+| 0036 | 服务端剩余能力补齐批次（Eval trials/judge、Goal 预算与 judge、后台补投、运行时租约、MCP Elicitation、OTLP headers、数据库备份） | 已接受 |

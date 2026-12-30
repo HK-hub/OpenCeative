@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 mod config_cmd;
+mod db_cmd;
 mod eval_cmd;
 
 use std::path::PathBuf;
@@ -40,6 +41,8 @@ const RECOVERED_RUNS_MESSAGE: &str = "启动恢复：已安全终止未完成的
 const MCP_TOOLS_REGISTERED_MESSAGE: &str = "已注册 MCP 工具数量：";
 const BACKGROUND_RECOVERED_PREFIX: &str = "启动恢复：已标记中断的后台任务数量：";
 const BACKGROUND_RECOVERY_FAILED_PREFIX: &str = "后台任务恢复失败：";
+const BACKGROUND_DELIVERED_PREFIX: &str = "启动补投：已补投后台任务完成通知数量：";
+const BACKGROUND_DELIVERY_FAILED_PREFIX: &str = "后台任务通知补投失败：";
 const QUESTION_EXPIRED_PREFIX: &str = "启动恢复：已关闭超时问题组数量：";
 const QUESTION_RECOVERY_FAILED_PREFIX: &str = "问题恢复失败：";
 const MCP_INIT_FAILED_PREFIX: &str = "MCP 初始化失败：";
@@ -65,6 +68,8 @@ enum Command {
     Config(config_cmd::ConfigArgs),
     /// 离线回放评测套件并输出成功率/步数/token/成本/延迟报告。
     Eval(eval_cmd::EvalArgs),
+    /// 数据库维护（一致性备份导出）。
+    Db(db_cmd::DbArgs),
 }
 
 #[derive(Debug, Args)]
@@ -123,6 +128,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Command::Serve(args) => run_serve(args).await,
         Command::Config(args) => config_cmd::run(args).await,
         Command::Eval(args) => eval_cmd::run(args).await,
+        Command::Db(args) => db_cmd::run(args).await,
     }
 }
 
@@ -251,6 +257,11 @@ async fn report_background_recovery(service: &CoreService) {
         Ok(_) => {}
         Err(error) => eprintln!("{BACKGROUND_RECOVERY_FAILED_PREFIX}{error}"),
     }
+    match service.deliver_pending_background_tasks().await {
+        Ok(count) if count > 0 => eprintln!("{BACKGROUND_DELIVERED_PREFIX}{count}"),
+        Ok(_) => {}
+        Err(error) => eprintln!("{BACKGROUND_DELIVERY_FAILED_PREFIX}{error}"),
+    }
 }
 
 async fn attach_mcp(service: &CoreService, servers: &[McpServerConfig]) {
@@ -273,9 +284,16 @@ async fn run_server(
     let cron_worker = if cron.enabled {
         let scheduler = service.cron_scheduler();
         let worker_shutdown = shutdown_tx.subscribe();
+        let lease = service.worker_lease("worker.cron");
         // Worker 与 IPC 服务共享关闭信号；服务退出后会等待 worker 收尾。
         Some(tokio::spawn(async move {
-            run_cron_worker(scheduler, cron.poll_interval_ms, worker_shutdown).await;
+            run_cron_worker(
+                scheduler,
+                cron.poll_interval_ms,
+                worker_shutdown,
+                Some(lease),
+            )
+            .await;
         }))
     } else {
         None
@@ -283,8 +301,15 @@ async fn run_server(
     let outbox_worker = if outbox.enabled {
         let dispatcher = service.outbox_dispatcher();
         let worker_shutdown = shutdown_tx.subscribe();
+        let lease = service.worker_lease("worker.outbox");
         Some(tokio::spawn(async move {
-            run_outbox_worker(dispatcher, outbox.poll_interval_ms, worker_shutdown).await;
+            run_outbox_worker(
+                dispatcher,
+                outbox.poll_interval_ms,
+                worker_shutdown,
+                Some(lease),
+            )
+            .await;
         }))
     } else {
         None

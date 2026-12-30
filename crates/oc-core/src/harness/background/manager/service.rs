@@ -16,7 +16,8 @@ use super::super::buffer::OutputBuffer;
 use super::super::error::BackgroundError;
 use super::super::ports::{BackgroundCompletionSink, BackgroundFuture, BackgroundTaskManager};
 use super::super::types::{
-    BackgroundOutput, BackgroundStartRequest, BackgroundStatus, BackgroundTaskSnapshot,
+    BackgroundCompletion, BackgroundOutput, BackgroundStartRequest, BackgroundStatus,
+    BackgroundTaskSnapshot,
 };
 use super::entry::TaskEntry;
 use super::monitor::{MonitorParts, spawn_monitor};
@@ -305,6 +306,43 @@ impl BackgroundTaskManager for DefaultBackgroundTaskManager {
                 .mark_running_interrupted(self.clock.now_ms())
                 .await
                 .map_err(map_store_error)
+        })
+    }
+
+    fn deliver_pending(&self, limit: u32) -> BackgroundFuture<'_, Result<u64, BackgroundError>> {
+        Box::pin(async move {
+            if !self.settings.snapshot().background.auto_deliver {
+                return Ok(0);
+            }
+            let Some(sink) = self.completion.clone() else {
+                return Ok(0);
+            };
+            let records = self
+                .repository
+                .list_undelivered_terminal(limit)
+                .await
+                .map_err(map_store_error)?;
+            let mut delivered = 0_u64;
+            for record in records {
+                let completion = BackgroundCompletion {
+                    snapshot: record.snapshot.clone(),
+                    output: String::from_utf8_lossy(record.output.as_deref().unwrap_or(&[]))
+                        .into_owned(),
+                };
+                match sink.on_completed(completion).await {
+                    Ok(()) => {
+                        self.repository
+                            .mark_delivered(&record.snapshot.id, self.clock.now_ms())
+                            .await
+                            .map_err(map_store_error)?;
+                        delivered = delivered.saturating_add(1);
+                    }
+                    Err(error) => {
+                        tracing::warn!(error = %error, task_id = %record.snapshot.id, "后台任务补投失败");
+                    }
+                }
+            }
+            Ok(delivered)
         })
     }
 }

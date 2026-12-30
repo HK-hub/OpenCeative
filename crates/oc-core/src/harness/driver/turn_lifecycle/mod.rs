@@ -224,6 +224,8 @@ impl StateMachineAgentLoop {
                     return SingleTurnOutcome {
                         result: Err(error.into()),
                         tokens_used: 0,
+                        requests_used: 0,
+                        active_time_ms: 0,
                         progress: false,
                     };
                 }
@@ -277,10 +279,13 @@ impl StateMachineAgentLoop {
             .snapshot(&run_id, self.clock.now_ms())
             .usage
             .total_tokens;
+        let requests_used = u64::from(run.model_calls());
         self.budget.clear(&run_id);
         SingleTurnOutcome {
             result: outcome,
             tokens_used,
+            requests_used,
+            active_time_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
             progress: progress_tool_calls > 0,
         }
     }

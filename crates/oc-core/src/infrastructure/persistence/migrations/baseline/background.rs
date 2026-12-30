@@ -26,6 +26,7 @@ pub(super) async fn create(tx: &DatabaseTransaction) -> Result<(), StoreError> {
         i64_required(entities::background_task::Column::TotalBytes),
         boolean_required(entities::background_task::Column::OutputTruncated),
         blob_optional(entities::background_task::Column::Output),
+        i64_optional(entities::background_task::Column::DeliveredAtMs),
     ] {
         table.col(column);
     }

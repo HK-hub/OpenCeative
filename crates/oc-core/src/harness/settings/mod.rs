@@ -18,6 +18,7 @@ mod live;
 mod model;
 mod overrides;
 mod ports;
+mod validation;
 
 pub use crate::harness::web::{
     DEFAULT_WEB_SEARCH_MAX_RESULTS, DEFAULT_WEB_SEARCH_TIMEOUT_MS, MAX_WEB_SEARCH_RESULTS,

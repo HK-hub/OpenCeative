@@ -2,14 +2,15 @@
 
 use super::config::SeedConfig;
 use crate::config_system::{
-    KEY_MCP_AUTO_REFRESH, KEY_MCP_MAX_LIST_PAGES, KEY_MCP_RESOURCE_MAX_BYTES,
+    KEY_MCP_AUTO_REFRESH, KEY_MCP_ELICITATION_TIMEOUT_MS, KEY_MCP_MAX_LIST_PAGES,
+    KEY_MCP_RESOURCE_MAX_BYTES, KEY_MCP_RESTART_BASE_MS, KEY_MCP_RESTART_MAX_MS,
 };
 
 pub(super) fn seeds() -> Vec<SeedConfig> {
     SEEDS.to_vec()
 }
 
-const SEEDS: [SeedConfig; 3] = [
+const SEEDS: [SeedConfig; 6] = [
     SeedConfig {
         key: KEY_MCP_AUTO_REFRESH,
         category: "mcp",
@@ -38,6 +39,36 @@ const SEEDS: [SeedConfig; 3] = [
         default_value_json: "1048576",
         description: "单个 MCP 文本资源读取上限（字节，1024..=16777216），超限时截断并标注",
         constraints_json: r#"{"min":1024,"max":16777216}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_MCP_ELICITATION_TIMEOUT_MS,
+        category: "mcp",
+        tags_json: r#"["mcp","elicitation","timeout"]"#,
+        value_type: "integer",
+        default_value_json: "300000",
+        description: "MCP Elicitation 等待用户响应超时（毫秒，1000..=3600000）",
+        constraints_json: r#"{"min":1000,"max":3600000}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_MCP_RESTART_BASE_MS,
+        category: "mcp",
+        tags_json: r#"["mcp","restart","backoff"]"#,
+        value_type: "integer",
+        default_value_json: "500",
+        description: "MCP 会话失败后的重启退避基准（毫秒，50..=600000，且不超过 restart_max_ms）",
+        constraints_json: r#"{"min":50,"max":600000}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_MCP_RESTART_MAX_MS,
+        category: "mcp",
+        tags_json: r#"["mcp","restart","backoff"]"#,
+        value_type: "integer",
+        default_value_json: "30000",
+        description: "MCP 会话重启退避上限（毫秒，50..=600000）",
+        constraints_json: r#"{"min":50,"max":600000}"#,
         is_secret_ref: false,
     },
 ];

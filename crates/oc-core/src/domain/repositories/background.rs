@@ -23,4 +23,11 @@ pub trait BackgroundTaskRepository: Send + Sync {
     ) -> RepoFuture<'_, Result<Vec<BackgroundTaskRecord>, StoreError>>;
     /// 将遗留 `running` 记录批量标记为 `interrupted`，返回受影响行数。
     fn mark_running_interrupted(&self, now_ms: u64) -> RepoFuture<'_, Result<u64, StoreError>>;
+    /// 列出尚未回灌的终态任务（按启动时间排序，最多 `limit` 条）。
+    fn list_undelivered_terminal(
+        &self,
+        limit: u32,
+    ) -> RepoFuture<'_, Result<Vec<BackgroundTaskRecord>, StoreError>>;
+    /// 标记任务完成回灌已投递。
+    fn mark_delivered(&self, id: &str, now_ms: u64) -> RepoFuture<'_, Result<(), StoreError>>;
 }

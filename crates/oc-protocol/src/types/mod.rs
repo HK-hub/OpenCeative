@@ -11,6 +11,7 @@ mod cost;
 mod cron;
 mod event;
 mod goal;
+mod mcp;
 mod model;
 mod question;
 mod session;
@@ -52,6 +53,10 @@ pub use event::{
 };
 pub use goal::{
     GoalControlParams, GoalGetParams, GoalResult, GoalSetParams, GoalStatus, SessionGoal,
+};
+pub use mcp::{
+    McpElicitationActionDto, McpElicitationDto, McpElicitationListResult,
+    McpElicitationRespondParams, McpElicitationRespondResult,
 };
 pub use model::{ModelCapabilitiesDto, ModelDescriptorDto, ModelListParams, ModelListResult};
 pub use question::{

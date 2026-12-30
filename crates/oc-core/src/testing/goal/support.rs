@@ -8,7 +8,8 @@ use crate::domain::error::StoreError;
 use crate::domain::repositories::{GoalRepository, RepoFuture};
 use crate::harness::clock::{ManualClock, UuidIdGenerator};
 use crate::harness::goal::{
-    DefaultGoalManager, GoalManager, GoalSetRequest, GoalSettings, GoalTurnOutcome, GoalTurnRecord,
+    DefaultGoalManager, GoalJudge, GoalManager, GoalSetRequest, GoalSettings, GoalTurnOutcome,
+    GoalTurnRecord,
 };
 
 pub(super) const SESSION: &str = "session-goal";
@@ -94,12 +95,21 @@ impl GoalRepository for MemoryGoalRepository {
 }
 
 pub(super) fn build_manager() -> (Arc<dyn GoalManager>, Arc<MemoryGoalRepository>) {
+    build_manager_with_judge(None)
+}
+
+pub(super) fn build_manager_with_judge(
+    judge: Option<Arc<dyn GoalJudge>>,
+) -> (Arc<dyn GoalManager>, Arc<MemoryGoalRepository>) {
     let repository = Arc::new(MemoryGoalRepository::default());
-    let manager = DefaultGoalManager::new(
+    let mut manager = DefaultGoalManager::new(
         repository.clone(),
         Arc::new(ManualClock::new(NOW_MS)),
         Arc::new(UuidIdGenerator),
     );
+    if let Some(judge) = judge {
+        manager = manager.with_judge(judge);
+    }
     (Arc::new(manager), repository)
 }
 
@@ -109,6 +119,8 @@ pub(super) fn set_request(objective: &str, settings: GoalSettings) -> GoalSetReq
         objective: objective.to_owned(),
         max_turns: None,
         token_budget: None,
+        request_budget: None,
+        active_time_budget_ms: None,
         settings,
     }
 }
@@ -122,6 +134,8 @@ pub(super) fn turn(
     GoalTurnRecord {
         session_id: SESSION.to_owned(),
         tokens_used: tokens,
+        requests_used: 1,
+        active_time_ms: 10,
         progress,
         outcome,
         settings,
@@ -137,6 +151,10 @@ pub(super) fn sample_goal() -> SessionGoal {
         max_turns: 10,
         token_budget: Some(500),
         tokens_used: 120,
+        request_budget: Some(20),
+        requests_used: 3,
+        active_time_budget_ms: Some(60_000),
+        active_time_ms: 1_500,
         no_progress_turns: 1,
         revision: 3,
         last_reason: None,

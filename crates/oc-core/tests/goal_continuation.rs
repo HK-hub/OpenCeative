@@ -118,6 +118,8 @@ async fn goal_failure_and_cancel_pause_active_goal() {
             objective: "失败测试".to_owned(),
             max_turns: None,
             token_budget: None,
+            request_budget: None,
+            active_time_budget_ms: None,
             settings: GoalSettings::default(),
         })
         .await
@@ -156,6 +158,8 @@ async fn goal_failure_and_cancel_pause_active_goal() {
             objective: "取消测试".to_owned(),
             max_turns: None,
             token_budget: None,
+            request_budget: None,
+            active_time_budget_ms: None,
             settings: GoalSettings::default(),
         })
         .await
@@ -259,6 +263,8 @@ async fn paused_goal_context_is_injected_without_continuation() {
             objective: "暂停目标".to_owned(),
             max_turns: None,
             token_budget: None,
+            request_budget: None,
+            active_time_budget_ms: None,
             settings: GoalSettings::default(),
         })
         .await

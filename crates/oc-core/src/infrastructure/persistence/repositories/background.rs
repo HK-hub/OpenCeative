@@ -1,7 +1,7 @@
 //! SQLite 后台任务仓储：运行中插入、终态写回、查询与中断恢复。
 
 use sea_orm::sea_query::Expr;
-use sea_orm::{ActiveModelTrait, ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
+use sea_orm::{ActiveModelTrait, ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
 
 use crate::domain::error::StoreError;
 use crate::domain::repositories::{BackgroundTaskRepository, RepoFuture};
@@ -114,6 +114,46 @@ impl BackgroundTaskRepository for SqliteBackgroundTaskRepository {
                 .exec(&db)
                 .await?;
             Ok(result.rows_affected)
+        })
+    }
+
+    fn list_undelivered_terminal(
+        &self,
+        limit: u32,
+    ) -> RepoFuture<'_, Result<Vec<BackgroundTaskRecord>, StoreError>> {
+        let db = self.db.clone();
+        Box::pin(async move {
+            let models = entities::background_task::Entity::find()
+                .filter(
+                    entities::background_task::Column::Status
+                        .ne(BackgroundStatus::Running.as_str()),
+                )
+                .filter(entities::background_task::Column::DeliveredAtMs.is_null())
+                .order_by_asc(entities::background_task::Column::StartedAtMs)
+                .order_by_asc(entities::background_task::Column::Id)
+                .limit(u64::from(limit))
+                .all(&db)
+                .await?;
+            models
+                .into_iter()
+                .map(mappers::background_task_to_domain)
+                .collect()
+        })
+    }
+
+    fn mark_delivered(&self, id: &str, now_ms: u64) -> RepoFuture<'_, Result<(), StoreError>> {
+        let db = self.db.clone();
+        let id = id.to_owned();
+        Box::pin(async move {
+            entities::background_task::Entity::update_many()
+                .col_expr(
+                    entities::background_task::Column::DeliveredAtMs,
+                    Expr::value(mappers::to_i64(now_ms)),
+                )
+                .filter(entities::background_task::Column::Id.eq(id))
+                .exec(&db)
+                .await?;
+            Ok(())
         })
     }
 }

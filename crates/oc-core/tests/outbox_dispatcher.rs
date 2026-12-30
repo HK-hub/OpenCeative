@@ -301,7 +301,7 @@ async fn worker_dispatches_due_events_and_exits_on_shutdown() {
         .expect("创建分发器"),
     );
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
-    let worker = tokio::spawn(run_outbox_worker(dispatcher, 20, shutdown_rx));
+    let worker = tokio::spawn(run_outbox_worker(dispatcher, 20, shutdown_rx, None));
     for _ in 0..100 {
         if handler.seen() == vec![id] {
             break;

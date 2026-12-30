@@ -14,7 +14,7 @@ use crate::domain::repositories::GoalRepository;
 use crate::harness::clock::{Clock, IdGenerator};
 
 use super::error::GoalError;
-use super::ports::{GoalFuture, GoalManager};
+use super::ports::{GoalFuture, GoalJudge, GoalManager};
 use super::types::{GoalAgentUpdateRequest, GoalSetRequest, GoalTurnRecord};
 
 /// 默认目标管理服务：状态机与 CAS 持久化全部经 [`GoalRepository`] 端口。
@@ -22,6 +22,7 @@ pub struct DefaultGoalManager {
     pub(super) repository: Arc<dyn GoalRepository>,
     pub(super) clock: Arc<dyn Clock>,
     pub(super) ids: Arc<dyn IdGenerator>,
+    pub(super) judge: Option<Arc<dyn GoalJudge>>,
 }
 
 impl DefaultGoalManager {
@@ -35,7 +36,14 @@ impl DefaultGoalManager {
             repository,
             clock,
             ids,
+            judge: None,
         }
+    }
+
+    /// 注入独立完成判定 judge。
+    pub fn with_judge(mut self, judge: Arc<dyn GoalJudge>) -> Self {
+        self.judge = Some(judge);
+        self
     }
 }
 

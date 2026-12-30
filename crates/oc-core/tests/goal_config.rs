@@ -11,7 +11,8 @@ use common::{TEST_AUTH_TOKEN, initialized_state, setup_session, temp_root};
 use oc_core::CoreService;
 use oc_core::config_system::{
     ConfigFilter, ConfigScopeType, KEY_GOAL_AUTO_CONTINUE, KEY_GOAL_BLOCKED_AFTER_TURNS,
-    KEY_GOAL_ENABLED, KEY_GOAL_MAX_OBJECTIVE_CHARS, KEY_GOAL_MAX_TURNS, KEY_GOAL_NO_PROGRESS_TURNS,
+    KEY_GOAL_ENABLED, KEY_GOAL_MAX_ACTIVE_TIME_MS, KEY_GOAL_MAX_OBJECTIVE_CHARS,
+    KEY_GOAL_MAX_REQUESTS, KEY_GOAL_MAX_TURNS, KEY_GOAL_NO_PROGRESS_TURNS,
 };
 use oc_core::harness::{
     GoalSettings, Harness, HarnessSettings, MockProvider, PolicyAction, PolicyInput, PolicyScope,
@@ -46,7 +47,9 @@ async fn goal_config_seeds_and_scope_override_control_limits() {
             KEY_GOAL_AUTO_CONTINUE.to_owned(),
             KEY_GOAL_BLOCKED_AFTER_TURNS.to_owned(),
             KEY_GOAL_ENABLED.to_owned(),
+            KEY_GOAL_MAX_ACTIVE_TIME_MS.to_owned(),
             KEY_GOAL_MAX_OBJECTIVE_CHARS.to_owned(),
+            KEY_GOAL_MAX_REQUESTS.to_owned(),
             KEY_GOAL_MAX_TURNS.to_owned(),
             KEY_GOAL_NO_PROGRESS_TURNS.to_owned(),
         ]
@@ -91,6 +94,8 @@ async fn goal_config_seeds_and_scope_override_control_limits() {
                 objective: "使用项目作用域轮次上限".to_owned(),
                 max_turns: None,
                 token_budget: None,
+                request_budget: None,
+                active_time_budget_ms: None,
             })
             .expect("参数"),
         )
@@ -135,6 +140,8 @@ async fn goal_config_seeds_and_scope_override_control_limits() {
             objective: "不应创建".to_owned(),
             max_turns: None,
             token_budget: None,
+            request_budget: None,
+            active_time_budget_ms: None,
         })
         .expect("参数"),
     )

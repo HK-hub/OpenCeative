@@ -60,10 +60,15 @@ pub trait BackgroundTaskManager: Send + Sync {
     fn kill(&self, id: &str) -> bool;
     /// 将上次进程遗留的 `running` 任务标记为 `interrupted`，返回受影响数量。
     fn recover_interrupted(&self) -> BackgroundFuture<'_, Result<u64, BackgroundError>>;
+    /// 重新投递上次进程已终态但未确认送达的完成通知，返回成功投递数量。
+    fn deliver_pending(&self, limit: u32) -> BackgroundFuture<'_, Result<u64, BackgroundError>>;
 }
 
 /// 后台任务完成回灌端口：监视任务在终态持久化后调用。
 pub trait BackgroundCompletionSink: Send + Sync {
     /// 处理一次后台任务完成（注入会话消息并在空闲时唤醒 turn）。
-    fn on_completed(&self, completion: BackgroundCompletion) -> BackgroundFuture<'_, ()>;
+    fn on_completed(
+        &self,
+        completion: BackgroundCompletion,
+    ) -> BackgroundFuture<'_, Result<(), BackgroundError>>;
 }
