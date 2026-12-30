@@ -1,7 +1,10 @@
 //! 基于 `reqwest` 的安全网页抓取器：SSRF 防护、手动重定向校验、预算与 HTML 转换。
 
-use std::time::Duration;
+use std::num::NonZeroUsize;
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
+use lru::LruCache;
 use reqwest::Client;
 use reqwest::header::{ACCEPT, CONTENT_TYPE, LOCATION, USER_AGENT};
 
@@ -18,10 +21,20 @@ use super::types::{WebFetchError, WebFetchRequest, WebFetchResponse, WebFuture};
 const ACCEPT_VALUE: &str =
     "text/markdown, text/html;q=0.9, text/plain;q=0.8, application/json;q=0.6, */*;q=0.1";
 const REDIRECT_STATUSES: [u16; 5] = [301, 302, 303, 307, 308];
+const CACHE_CAPACITY: usize = 64;
+const CACHE_TTL: Duration = Duration::from_secs(15 * 60);
+const CACHE_KEY_SEPARATOR: char = '\u{1f}';
+
+#[derive(Clone)]
+struct CachedResponse {
+    stored_at: Instant,
+    response: WebFetchResponse,
+}
 
 /// 基于 reqwest 的默认网页抓取器。
 pub struct ReqwestWebFetcher {
     client: Result<Client, String>,
+    cache: Mutex<LruCache<String, CachedResponse>>,
 }
 
 impl Default for ReqwestWebFetcher {
@@ -36,12 +49,42 @@ impl ReqwestWebFetcher {
         let client = public_client_builder()
             .build()
             .map_err(|error| error.to_string());
-        Self { client }
+        Self {
+            client,
+            cache: new_cache(),
+        }
     }
 
     /// 使用外部客户端（测试或代理场景）；重定向仍由本适配器手动校验。
     pub fn with_client(client: Client) -> Self {
-        Self { client: Ok(client) }
+        Self {
+            client: Ok(client),
+            cache: new_cache(),
+        }
+    }
+
+    fn cached(&self, key: &str) -> Option<WebFetchResponse> {
+        let mut cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
+        let entry = cache.get(key)?;
+        if entry.stored_at.elapsed() <= CACHE_TTL {
+            return Some(entry.response.clone());
+        }
+        cache.pop(key);
+        None
+    }
+
+    fn store(&self, key: String, response: &WebFetchResponse) {
+        if response.status >= 400 {
+            return;
+        }
+        let entry = CachedResponse {
+            stored_at: Instant::now(),
+            response: response.clone(),
+        };
+        self.cache
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .put(key, entry);
     }
 
     async fn fetch_with_redirects(
@@ -91,16 +134,38 @@ impl WebFetcher for ReqwestWebFetcher {
                 .client
                 .as_ref()
                 .map_err(|error| WebFetchError::Client(error.clone()))?;
+            let key = cache_key(&request);
+            if let Some(response) = self.cached(&key) {
+                return Ok(response);
+            }
             let timeout_ms = request.timeout_ms.max(1);
             let operation = self.fetch_with_redirects(client, &request);
-            tokio::select! {
+            let response = tokio::select! {
                 _ = cancel.changed() => Err(WebFetchError::Cancelled),
                 result = tokio::time::timeout(Duration::from_millis(timeout_ms), operation) => {
                     result.map_err(|_| WebFetchError::Timeout)?
                 }
-            }
+            }?;
+            self.store(key, &response);
+            Ok(response)
         })
     }
+}
+
+fn new_cache() -> Mutex<LruCache<String, CachedResponse>> {
+    let capacity = NonZeroUsize::new(CACHE_CAPACITY).unwrap_or(NonZeroUsize::MIN);
+    Mutex::new(LruCache::new(capacity))
+}
+
+fn cache_key(request: &WebFetchRequest) -> String {
+    format!(
+        "{}{sep}{}{sep}{}{sep}{}",
+        request.url,
+        request.max_bytes,
+        request.max_chars,
+        request.max_redirects,
+        sep = CACHE_KEY_SEPARATOR
+    )
 }
 
 fn redirect_target(

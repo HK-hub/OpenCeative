@@ -7,7 +7,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::domain::repositories::SessionTodoRepository;
-use crate::harness::todo::{MAX_TODO_CONTENT_CHARS, MAX_TODO_ITEMS};
+use crate::harness::todo::{MAX_TODO_ACTIVE_FORM_CHARS, MAX_TODO_CONTENT_CHARS, MAX_TODO_ITEMS};
 
 use super::contract::{Tool, ToolContext, ToolError, ToolFuture, ToolOutput};
 use super::support::{check_cancelled, parse_arguments};
@@ -37,7 +37,7 @@ impl Tool for TodoWriteTool {
     }
 
     fn description(&self) -> &str {
-        "整体更新当前会话的待办清单；应包含全部未完成与已完成事项。"
+        "整体更新当前会话的待办清单；应包含全部未完成与已完成事项。进行中的事项建议提供 active_form（进行时描述，如“正在运行测试”）。"
     }
 
     fn parameters_schema(&self) -> Value {
@@ -50,7 +50,8 @@ impl Tool for TodoWriteTool {
                         "type": "object",
                         "properties": {
                             "content": {"type": "string"},
-                            "status": {"type": "string", "enum": ["pending", "in_progress", "completed"]}
+                            "status": {"type": "string", "enum": ["pending", "in_progress", "completed"]},
+                            "active_form": {"type": "string", "maxLength": MAX_TODO_ACTIVE_FORM_CHARS, "description": "进行时描述（可选，用于 in_progress 事项）"}
                         },
                         "required": ["content"],
                         "additionalProperties": false
@@ -85,7 +86,14 @@ impl Tool for TodoWriteTool {
             let items: Vec<Value> = args
                 .items
                 .iter()
-                .map(|item| json!({"content": item.content, "status": item.status.as_str()}))
+                .map(|item| {
+                    let mut value =
+                        json!({"content": item.content, "status": item.status.as_str()});
+                    if let Some(active_form) = &item.active_form {
+                        value["active_form"] = json!(active_form);
+                    }
+                    value
+                })
                 .collect();
             let pretty = serde_json::to_string_pretty(&items)
                 .map_err(|error| ToolError::Io(error.to_string()))?;
@@ -114,6 +122,14 @@ fn validate_items(items: &[TodoItem]) -> Result<(), ToolError> {
             return Err(ToolError::InvalidArguments(format!(
                 "单条待办内容不能超过 {MAX_TODO_CONTENT_CHARS} 个字符"
             )));
+        }
+        if let Some(active_form) = &item.active_form {
+            let trimmed = active_form.trim();
+            if trimmed.is_empty() || trimmed.chars().count() > MAX_TODO_ACTIVE_FORM_CHARS {
+                return Err(ToolError::InvalidArguments(format!(
+                    "单条待办 active_form 必须为 1..={MAX_TODO_ACTIVE_FORM_CHARS} 个字符"
+                )));
+            }
         }
     }
     Ok(())

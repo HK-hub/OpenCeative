@@ -241,6 +241,36 @@ async fn foreground_subagent_runs_in_isolated_child_session() {
 }
 
 #[tokio::test]
+async fn subagent_tool_model_override_applies_to_child_requests() {
+    let root = temp_root("oc-subagent-model-override");
+    let (repositories, parent_session_id) = setup_session(&root).await;
+    repositories
+        .controllers
+        .claim_controller(&parent_session_id, "client-a")
+        .await
+        .expect("认领父会话 controller");
+    let provider = Arc::new(MockProvider::new(vec![
+        tool_response(
+            "call_sub",
+            tools::SUBAGENT,
+            r#"{"description":"模型覆盖","prompt":"请回答 1","model":"custom-child-model"}"#,
+        ),
+        final_response("子代理完成"),
+        final_response("主代理完成"),
+    ]));
+    let harness = harness_for(provider.clone(), HarnessSettings::default(), &repositories).await;
+    let driver = StateMachineAgentLoop::from_harness(&harness);
+    let (_cancel_tx, cancel_rx) = watch::channel(false);
+    driver
+        .run_turn(&parent_session_id, "测试模型覆盖".to_owned(), cancel_rx)
+        .await
+        .expect("执行父 turn");
+    let requests = provider.recorded_requests();
+    assert_eq!(requests.len(), 3);
+    assert_eq!(requests[1].model, "custom-child-model");
+}
+
+#[tokio::test]
 async fn explore_profile_enforces_read_only_tools() {
     let root = temp_root("oc-subagent-explore");
     let (repositories, parent_session_id) = setup_session(&root).await;

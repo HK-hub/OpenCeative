@@ -2691,6 +2691,13 @@
     "TodoItem": {
       "description": "一条待办事项。",
       "properties": {
+        "active_form": {
+          "description": "进行中的进行时描述（用于 UI 展示与进度提示）。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "content": {
           "description": "待办内容。",
           "type": "string"

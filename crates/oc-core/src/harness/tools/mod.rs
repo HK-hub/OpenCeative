@@ -22,6 +22,7 @@ mod mcp;
 mod memory;
 mod move_file;
 mod read;
+mod read_spill;
 mod registry;
 mod subagent;
 pub(crate) mod support;
@@ -56,6 +57,7 @@ pub use mcp::{
 pub use memory::{ForgetTool, RememberTool};
 pub use move_file::MoveFileTool;
 pub use read::ReadFileTool;
+pub use read_spill::ReadSpillTool;
 pub use registry::{BuiltinToolDeps, InMemoryToolRegistry};
 pub use subagent::{SubagentKillTool, SubagentListTool, SubagentTool, SubagentWaitTool};
 pub use tasks::{

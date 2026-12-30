@@ -52,6 +52,7 @@ impl SessionTodoRepository for SqliteSessionTodoRepository {
                     position: ActiveValue::Set(position),
                     content: ActiveValue::Set(item.content.clone()),
                     status: ActiveValue::Set(item.status.as_str().to_owned()),
+                    active_form: ActiveValue::Set(item.active_form.clone()),
                     updated_at_ms: ActiveValue::Set(i64::try_from(now).unwrap_or(i64::MAX)),
                 }
                 .insert(&tx)
@@ -82,6 +83,7 @@ impl SessionTodoRepository for SqliteSessionTodoRepository {
                     Ok(TodoItem {
                         content: row.content,
                         status,
+                        active_form: row.active_form,
                     })
                 })
                 .collect()

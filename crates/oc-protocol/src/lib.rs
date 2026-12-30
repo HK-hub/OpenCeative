@@ -138,6 +138,8 @@ pub mod tools {
     pub const LOAD_SKILL: &str = "load_skill";
     /// 向用户发起结构化问题并等待回答。
     pub const ASK_USER_QUESTION: &str = "ask_user_question";
+    /// 按溢出引用分页读取被截断的完整工具输出。
+    pub const READ_SPILL: &str = "read_spill";
     /// 创建一条会话任务（可带依赖）。
     pub const TASK_CREATE: &str = "task_create";
     /// 更新任务状态。

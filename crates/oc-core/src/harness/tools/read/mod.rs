@@ -13,6 +13,7 @@ use super::support::{TRUNCATED_SUFFIX, check_cancelled, parse_arguments, resolve
 const DEFAULT_START_LINE: u64 = 1;
 const MAX_READ_LINE_SPAN: u64 = 2_000;
 const LINE_NUMBER_SEPARATOR: &str = "\t";
+const BINARY_SNIFF_BYTES: usize = 8_192;
 
 #[derive(Debug, Deserialize)]
 struct ReadFileArgs {
@@ -79,6 +80,9 @@ impl Tool for ReadFileTool {
             let (bytes, truncated) = self
                 .fs
                 .read_limited(&path, context.settings.max_file_read_bytes)?;
+            if bytes.iter().take(BINARY_SNIFF_BYTES).any(|byte| *byte == 0) {
+                return Err(ToolError::BinaryFile(args.path));
+            }
             let mut content = String::from_utf8_lossy(&bytes).into_owned();
             if truncated {
                 content.push_str(TRUNCATED_SUFFIX);

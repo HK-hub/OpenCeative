@@ -11,6 +11,7 @@ pub struct Model {
     pub position: i32,
     pub content: String,
     pub status: String,
+    pub active_form: Option<String>,
     pub updated_at_ms: i64,
 }
 

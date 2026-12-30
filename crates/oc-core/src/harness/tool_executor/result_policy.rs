@@ -14,6 +14,7 @@ const TRUNCATED_SUFFIX: &str = "\n...[输出已截断]";
 const SPILL_REFERENCE_PREFIX: &str = "\n...[输出已截断，完整内容引用：";
 const SPILL_REFERENCE_SUFFIX: &str = "]";
 const SPILL_ID_PREFIX: &str = "spill:";
+const SPILL_HINT_SUFFIX: &str = "（可用 read_spill 工具按 id 分页读取完整内容）";
 
 /// 默认结果治理：超限时写入 SpillStore 并返回摘要与引用。
 pub struct DefaultToolResultPolicy {
@@ -75,6 +76,7 @@ impl ToolResultPolicy for DefaultToolResultPolicy {
                 truncated.push_str(SPILL_ID_PREFIX);
                 truncated.push_str(&spill.id);
                 truncated.push_str(SPILL_REFERENCE_SUFFIX);
+                truncated.push_str(SPILL_HINT_SUFFIX);
             } else {
                 truncated.push_str(TRUNCATED_SUFFIX);
             }

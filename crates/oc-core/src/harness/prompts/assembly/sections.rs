@@ -110,6 +110,7 @@ fn render_tools_section(tools: &[ToolDefinition]) -> Option<String> {
     }
     let mut sorted: Vec<&ToolDefinition> = tools.iter().collect();
     sorted.sort_by(|left, right| left.name.cmp(&right.name));
+    let total = sorted.len();
     let mut rendered = String::from(
         "# 可用工具\n仅调用下列工具；参数必须符合各自 JSON Schema。独立只读工具可并行调用；变更类与命令类工具受策略与审批约束。\n",
     );
@@ -123,6 +124,12 @@ fn render_tools_section(tools: &[ToolDefinition]) -> Option<String> {
             rendered.push_str(&description);
         }
         rendered.push('\n');
+    }
+    if total > MAX_TOOLS_IN_PROMPT {
+        rendered.push_str(&format!(
+            "- …另有 {} 个工具未在提示词中列出（仍可通过工具定义调用）\n",
+            total - MAX_TOOLS_IN_PROMPT
+        ));
     }
     Some(rendered)
 }

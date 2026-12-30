@@ -14,10 +14,14 @@ const SKILL_BODY_HEADER: &str = "技能指令（来自 SKILL.md）：\n";
 const SKILL_DIR_HINT: &str = "\n\n技能目录（需要附属脚本或资料时用 read_file/grep 读取）：";
 const SKILL_ALLOWED_TOOLS_HINT: &str = "\n\n推荐工具白名单（frontmatter allowed-tools）：";
 const SKILL_RESOURCES_HEADER: &str = "\n\n技能附带资源（相对技能目录，可用 read_file 读取）：";
+const SKILL_ARGS_HEADER: &str = "\n\n调用参数（用户/任务提供，仅作为技能执行上下文）：\n";
+const MAX_SKILL_ARGS_CHARS: usize = 2_000;
 
 #[derive(Debug, Clone, Deserialize)]
 struct LoadSkillArgs {
     name: String,
+    #[serde(default)]
+    args: Option<String>,
 }
 
 /// Skill 按需加载工具。
@@ -38,13 +42,20 @@ impl Tool for LoadSkillTool {
     }
 
     fn description(&self) -> &str {
-        "按名称加载可用技能的完整指令；技能正文不会预先注入，需要时再调用。"
+        "按名称加载可用技能的完整指令；技能正文不会预先注入，需要时再调用。可选 args 传入本次任务的补充参数或上下文。"
     }
 
     fn parameters_schema(&self) -> Value {
         json!({
             "type": "object",
-            "properties": {"name": {"type": "string", "description": "技能索引中列出的技能名"}},
+            "properties": {
+                "name": {"type": "string", "description": "技能索引中列出的技能名"},
+                "args": {
+                    "type": "string",
+                    "maxLength": MAX_SKILL_ARGS_CHARS,
+                    "description": "可选：传给本次技能调用的参数或补充说明"
+                }
+            },
             "required": ["name"],
             "additionalProperties": false
         })
@@ -65,6 +76,19 @@ impl Tool for LoadSkillTool {
             let name = args.name.trim().to_owned();
             if name.is_empty() {
                 return Err(ToolError::InvalidArguments("技能名不能为空".to_owned()));
+            }
+            let skill_args = args
+                .args
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(str::to_owned);
+            if let Some(value) = &skill_args
+                && value.chars().count() > MAX_SKILL_ARGS_CHARS
+            {
+                return Err(ToolError::InvalidArguments(format!(
+                    "args 不能超过 {MAX_SKILL_ARGS_CHARS} 个字符"
+                )));
             }
             let catalog = Arc::clone(&self.catalog);
             let project_dir = context.cwd.clone();
@@ -91,6 +115,10 @@ impl Tool for LoadSkillTool {
                         for (key, value) in &document.metadata.metadata {
                             output.push_str(&format!("\n- {key}: {value}"));
                         }
+                    }
+                    if let Some(skill_args) = &skill_args {
+                        output.push_str(SKILL_ARGS_HEADER);
+                        output.push_str(skill_args);
                     }
                     append_resources(&mut output, &resources);
                     Ok(ToolOutput::success(output))

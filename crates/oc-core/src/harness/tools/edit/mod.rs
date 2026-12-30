@@ -144,25 +144,70 @@ fn apply_operations(
                 index + 1
             )));
         }
-        let matches = content.matches(&operation.old_string).count();
+        if operation.old_string == operation.new_string {
+            return Err(ToolError::InvalidArguments(format!(
+                "第 {} 个编辑的 old_string 与 new_string 相同，无需修改",
+                index + 1
+            )));
+        }
+        let active = if content.contains(&operation.old_string) {
+            operation.clone()
+        } else {
+            adapt_line_endings(&content, operation)
+        };
+        let matches = content.matches(&active.old_string).count();
         if matches == 0 {
             return Err(ToolError::InvalidArguments(format!(
                 "第 {} 个编辑未找到待替换文本：{path}",
                 index + 1
             )));
         }
-        if matches > 1 && !operation.replace_all {
+        if matches > 1 && !active.replace_all {
             return Err(ToolError::InvalidArguments(format!(
                 "第 {} 个编辑待替换文本出现 {matches} 次，请提供更多上下文或设置 replace_all=true：{path}",
                 index + 1
             )));
         }
-        content = if operation.replace_all {
-            content.replace(&operation.old_string, &operation.new_string)
+        content = if active.replace_all {
+            content.replace(&active.old_string, &active.new_string)
         } else {
-            content.replacen(&operation.old_string, &operation.new_string, 1)
+            content.replacen(&active.old_string, &active.new_string, 1)
         };
-        total = total.saturating_add(if operation.replace_all { matches } else { 1 });
+        total = total.saturating_add(if active.replace_all { matches } else { 1 });
     }
     Ok((content, total))
+}
+
+/// 仅当精确匹配失败时，按文件当前换行风格重写编辑文本（CRLF/LF 适配）。
+fn adapt_line_endings(content: &str, operation: &EditOperation) -> EditOperation {
+    let content_uses_crlf = content.contains("\r\n");
+    let old_uses_crlf = operation.old_string.contains("\r\n");
+    let new_uses_crlf = operation.new_string.contains("\r\n");
+    if content_uses_crlf && !old_uses_crlf && operation.old_string.contains('\n') {
+        return EditOperation {
+            old_string: to_crlf(&operation.old_string),
+            new_string: if new_uses_crlf {
+                operation.new_string.clone()
+            } else {
+                to_crlf(&operation.new_string)
+            },
+            replace_all: operation.replace_all,
+        };
+    }
+    if !content_uses_crlf && (old_uses_crlf || new_uses_crlf) {
+        return EditOperation {
+            old_string: to_lf(&operation.old_string),
+            new_string: to_lf(&operation.new_string),
+            replace_all: operation.replace_all,
+        };
+    }
+    operation.clone()
+}
+
+fn to_crlf(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\n', "\r\n")
+}
+
+fn to_lf(text: &str) -> String {
+    text.replace("\r\n", "\n")
 }

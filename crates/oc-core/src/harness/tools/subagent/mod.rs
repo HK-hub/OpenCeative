@@ -35,6 +35,8 @@ struct SubagentArgs {
     run_in_background: bool,
     #[serde(default)]
     fork_context: bool,
+    #[serde(default)]
+    model: Option<String>,
 }
 
 /// 子代理委派工具。
@@ -85,6 +87,11 @@ impl SubagentTool {
                 "fork_context": {
                     "type": "boolean",
                     "description": "true 时复制父会话已有消息到子会话作为上下文；默认 false（自包含 prompt）"
+                },
+                "model": {
+                    "type": "string",
+                    "maxLength": crate::harness::subagent::MAX_SUBAGENT_MODEL_CHARS,
+                    "description": "可选模型覆盖；省略时使用子代理类型配置的模型或父会话模型"
                 }
             },
             "required": ["description", "prompt"],
@@ -142,6 +149,7 @@ impl Tool for SubagentTool {
                     .unwrap_or_else(|| DEFAULT_SUBAGENT_TYPE.to_owned()),
                 run_in_background: args.run_in_background,
                 fork_context: args.fork_context,
+                model: args.model,
             };
             let launch = self
                 .manager

@@ -6,7 +6,7 @@ use sea_orm::sea_query::{ColumnDef, ForeignKey, ForeignKeyAction, Index, Table};
 use crate::domain::error::StoreError;
 use crate::infrastructure::persistence::entities;
 use crate::infrastructure::persistence::migrations::common::{
-    create_index, execute_ddl, i64_required, string_required,
+    create_index, execute_ddl, i64_required, string_optional, string_required,
 };
 
 pub(super) async fn create(tx: &DatabaseTransaction) -> Result<(), StoreError> {
@@ -25,6 +25,7 @@ pub(super) async fn create(tx: &DatabaseTransaction) -> Result<(), StoreError> {
         )
         .col(string_required(entities::session_todo::Column::Content))
         .col(string_required(entities::session_todo::Column::Status))
+        .col(string_optional(entities::session_todo::Column::ActiveForm))
         .col(i64_required(entities::session_todo::Column::UpdatedAtMs))
         .primary_key(
             Index::create()

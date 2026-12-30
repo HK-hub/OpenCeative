@@ -67,7 +67,10 @@ impl DefaultSubagentManager {
 
     async fn prepare(&self, request: &SubagentRequest) -> Result<PreparedSpawn, SubagentError> {
         validate_request(request)?;
-        let profile = self.resolve_profile(&request.subagent_type)?;
+        let mut profile = self.resolve_profile(&request.subagent_type)?;
+        if let Some(model) = &request.model {
+            profile.model = Some(model.trim().to_owned());
+        }
         let parent = self
             .runtime
             .repositories

@@ -5,8 +5,8 @@ use tokio::sync::OwnedSemaphorePermit;
 
 use super::super::child::ChildRunOutcome;
 use super::super::types::{
-    MAX_SUBAGENT_DESCRIPTION_CHARS, SubagentError, SubagentProfile, SubagentRequest,
-    SubagentSnapshot, SubagentStatus,
+    MAX_SUBAGENT_DESCRIPTION_CHARS, MAX_SUBAGENT_MODEL_CHARS, SubagentError, SubagentProfile,
+    SubagentRequest, SubagentSnapshot, SubagentStatus,
 };
 
 const EMPTY_DESCRIPTION: &str = "description 不能为空";
@@ -36,6 +36,17 @@ pub(super) fn validate_request(request: &SubagentRequest) -> Result<(), Subagent
     }
     if request.subagent_type.trim().is_empty() {
         return Err(SubagentError::InvalidRequest(EMPTY_TYPE.to_owned()));
+    }
+    if let Some(model) = &request.model {
+        let trimmed = model.trim();
+        if trimmed.is_empty()
+            || trimmed.chars().count() > MAX_SUBAGENT_MODEL_CHARS
+            || trimmed.chars().any(char::is_control)
+        {
+            return Err(SubagentError::InvalidRequest(format!(
+                "model 必须为 1..={MAX_SUBAGENT_MODEL_CHARS} 个不含控制字符的字符"
+            )));
+        }
     }
     Ok(())
 }

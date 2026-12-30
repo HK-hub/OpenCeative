@@ -6,6 +6,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::harness::execution::{ExecutionMode, TerminalSize};
+use crate::harness::settings::MAX_COMMAND_TIMEOUT_MS;
 
 use super::super::contract::{ToolContext, ToolError};
 use super::super::support::{parse_arguments, resolve_command_program, resolve_workspace_path};
@@ -28,6 +29,8 @@ pub(super) struct RunCommandArgs {
     cols: Option<u16>,
     #[serde(default)]
     rows: Option<u16>,
+    #[serde(default)]
+    timeout_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
@@ -44,6 +47,7 @@ pub(super) struct CommandInvocation {
     pub(super) cwd: PathBuf,
     pub(super) mode: ExecutionMode,
     pub(super) stdin: Option<String>,
+    pub(super) timeout_ms: u64,
 }
 
 pub(super) fn parse_and_validate(
@@ -67,9 +71,11 @@ fn validate_command(
         stdin,
         cols,
         rows,
+        timeout_ms,
     } = args;
     let cwd = resolve_cwd(context, cwd.as_deref())?;
     let mode = resolve_mode(context, mode, cols, rows)?;
+    let timeout_ms = resolve_timeout(context, timeout_ms)?;
     let (program, program_args) = resolve_command_program(context, program, command, extra_args)?;
     Ok(CommandInvocation {
         program,
@@ -77,7 +83,21 @@ fn validate_command(
         cwd,
         mode,
         stdin,
+        timeout_ms,
     })
+}
+
+fn resolve_timeout(context: &ToolContext, timeout_ms: Option<u64>) -> Result<u64, ToolError> {
+    match timeout_ms {
+        Some(0) => Err(ToolError::InvalidArguments(
+            "timeout_ms 必须大于 0".to_owned(),
+        )),
+        Some(value) if value > MAX_COMMAND_TIMEOUT_MS => Err(ToolError::InvalidArguments(format!(
+            "timeout_ms 不能超过 {MAX_COMMAND_TIMEOUT_MS}"
+        ))),
+        Some(value) => Ok(value),
+        None => Ok(context.settings.command_timeout_ms),
+    }
 }
 
 fn resolve_cwd(context: &ToolContext, cwd: Option<&str>) -> Result<PathBuf, ToolError> {

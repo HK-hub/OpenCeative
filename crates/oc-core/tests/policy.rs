@@ -151,3 +151,42 @@ fn pipeline_guardrails_and_obligations_are_applied() {
     assert_eq!(dangerous.action, PolicyAction::Deny);
     assert!(pipeline.guardrail_names().contains(&"dangerous_command"));
 }
+
+#[test]
+fn dangerous_command_guardrail_scans_shell_command_strings() {
+    let pipeline =
+        PolicyPipeline::builtin(Arc::new(RulePolicyEvaluator::new(default_code_rules())));
+    for command in [
+        "rm -rf /",
+        "sudo rm -r -f /*",
+        "shutdown -h now",
+        "cmd /c rmdir /s /q C:\\",
+        "powershell -Command Remove-Item -Recurse C:\\",
+        "dd if=/dev/zero of=/dev/sda",
+    ] {
+        let decision = pipeline.evaluate(&PolicyInput::new(
+            tools::RUN_COMMAND,
+            ApprovalRisk::High,
+            json!({"command": command}),
+            ".",
+            PolicyScope::default(),
+        ));
+        assert_eq!(
+            decision.action,
+            PolicyAction::Deny,
+            "command={command} decision={decision:?}"
+        );
+    }
+    let safe = pipeline.evaluate(&PolicyInput::new(
+        tools::RUN_COMMAND,
+        ApprovalRisk::High,
+        json!({"command": "git log --format=oneline -n 5"}),
+        ".",
+        PolicyScope::default(),
+    ));
+    assert_ne!(
+        safe.action,
+        PolicyAction::Deny,
+        "正常命令不得被危险护栏误杀：{safe:?}"
+    );
+}

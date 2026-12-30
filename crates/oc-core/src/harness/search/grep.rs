@@ -12,7 +12,8 @@ use crate::harness::execution::CancelToken;
 
 use super::types::{GrepLine, GrepRequest, GrepResult, SearchError};
 use super::walker::{
-    build_overrides, build_types, metadata_error, searcher_builder, truncate_line, walk_builder,
+    build_overrides_multi, build_types, metadata_error, searcher_builder, truncate_line,
+    walk_builder,
 };
 
 #[derive(Default)]
@@ -130,9 +131,9 @@ fn resolve_overrides(
     match request.glob.as_deref() {
         Some(pattern) if root_is_file => {
             let base = request.root.parent().unwrap_or(&request.root);
-            Ok(Some(build_overrides(base, pattern)?))
+            Ok(Some(build_overrides_multi(base, pattern)?))
         }
-        Some(pattern) => Ok(Some(build_overrides(&request.root, pattern)?)),
+        Some(pattern) => Ok(Some(build_overrides_multi(&request.root, pattern)?)),
         None => Ok(None),
     }
 }
@@ -158,7 +159,8 @@ fn build_matcher(request: &GrepRequest) -> Result<RegexMatcher, SearchError> {
     builder
         .fixed_strings(request.literal)
         .case_insensitive(!request.case_sensitive)
-        .multi_line(request.multiline);
+        .multi_line(request.multiline)
+        .dot_matches_new_line(request.multiline);
     builder
         .build(&request.pattern)
         .map_err(|error| SearchError::InvalidPattern(error.to_string()))
@@ -183,7 +185,12 @@ fn search_single_file(
     if overrides.is_some_and(|overrides| overrides.matched(&request.root, false).is_ignore()) {
         return Ok(());
     }
-    let mut searcher = searcher_builder(request.context, request.multiline).build();
+    let mut searcher = searcher_builder(
+        request.before_context,
+        request.after_context,
+        request.multiline,
+    )
+    .build();
     let mut sink = GrepSink {
         path: display_path,
         state: Arc::clone(state),
@@ -211,12 +218,13 @@ fn search_directory(
         builder.types(types);
     }
     let root = request.root.clone();
-    let context = request.context;
+    let before_context = request.before_context;
+    let after_context = request.after_context;
     let multiline = request.multiline;
     let walker_state = Arc::clone(state);
     let walker_cancel = cancel.clone();
     builder.build_parallel().run(|| {
-        let mut searcher = searcher_builder(context, multiline).build();
+        let mut searcher = searcher_builder(before_context, after_context, multiline).build();
         let matcher = matcher.clone();
         let root = root.clone();
         let state = Arc::clone(&walker_state);

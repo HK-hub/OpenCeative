@@ -47,6 +47,9 @@ pub struct TodoItem {
     /// 当前状态。
     #[serde(default)]
     pub status: TodoStatus,
+    /// 进行中的进行时描述（用于 UI 展示与进度提示）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_form: Option<String>,
 }
 
 /// `todo.list` 返回的当前会话待办清单。

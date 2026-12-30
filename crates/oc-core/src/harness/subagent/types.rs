@@ -10,6 +10,8 @@ pub const DEFAULT_SUBAGENT_TYPE: &str = "general-purpose";
 pub const MAX_SUBAGENT_DESCRIPTION_CHARS: usize = 200;
 /// 每个父会话在内存中保留的后台子代理终态条目上限。
 pub const MAX_RETAINED_SUBAGENTS_PER_PARENT: usize = 50;
+/// 子代理模型覆盖标识最大字符数。
+pub const MAX_SUBAGENT_MODEL_CHARS: usize = 256;
 
 /// 子代理类型定义：名称、说明、系统提示词模板与工具白名单。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -54,6 +56,8 @@ pub struct SubagentRequest {
     pub run_in_background: bool,
     /// 是否将父会话已有消息复制到子会话作为 fork 上下文。
     pub fork_context: bool,
+    /// 可选模型覆盖；`None` 表示使用 subagent profile 或父会话模型。
+    pub model: Option<String>,
 }
 
 /// 子代理运行状态。

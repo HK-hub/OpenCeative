@@ -96,6 +96,7 @@ fn register_builtin_tools(
         tasks: Some(Arc::clone(&parts.repositories.tasks)),
         background: Some(Arc::clone(background)),
         question: Some(Arc::clone(parts.questions) as Arc<dyn QuestionGateway>),
+        spills: Some(Arc::clone(&parts.repositories.spills)),
         todos: Arc::clone(&parts.repositories.todos),
         ..BuiltinToolDeps::default()
     });

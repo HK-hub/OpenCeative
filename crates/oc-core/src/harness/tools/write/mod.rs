@@ -62,13 +62,19 @@ impl Tool for WriteFileTool {
             check_cancelled(&context.cancel)?;
             let args: WriteFileArgs = parse_arguments(arguments)?;
             let path = resolve_workspace_path(&context.cwd, &args.path)?;
-            if self.fs.kind(&path)? == PathKind::Directory {
+            let kind = self.fs.kind(&path)?;
+            if kind == PathKind::Directory {
                 return Err(ToolError::IsDirectory(args.path));
             }
             let bytes = args.content.as_bytes();
-            self.fs.write(&path, bytes)?;
+            self.fs.write_atomic(&path, bytes)?;
+            let action = if kind == PathKind::File {
+                "覆盖已有文件"
+            } else {
+                "新建文件"
+            };
             Ok(ToolOutput {
-                content: format!("已写入 {} 字节：{}", bytes.len(), args.path),
+                content: format!("已写入 {} 字节：{}（{action}）", bytes.len(), args.path),
                 is_error: false,
             })
         })

@@ -68,6 +68,12 @@ impl Tool for RunCommandTool {
                     "minimum": 1,
                     "maximum": 4096,
                     "description": "PTY 行数（仅 pty 模式）"
+                },
+                "timeout_ms": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": crate::harness::settings::MAX_COMMAND_TIMEOUT_MS,
+                    "description": "可选单次命令超时毫秒数（默认使用配置 command_timeout_ms，上限 10 分钟）"
                 }
             },
             "oneOf": [
@@ -119,7 +125,7 @@ async fn run_process(
             program: invocation.program,
             args: invocation.args,
             cwd: invocation.cwd,
-            timeout_ms: Some(context.settings.command_timeout_ms),
+            timeout_ms: Some(invocation.timeout_ms),
             mode: invocation.mode,
             max_output_bytes: context.settings.command_pty_max_capture_bytes,
         })

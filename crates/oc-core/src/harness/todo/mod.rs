@@ -10,3 +10,5 @@ pub use render::render_todo_list;
 pub const MAX_TODO_ITEMS: usize = 100;
 /// 单条待办内容的最大字符数。
 pub const MAX_TODO_CONTENT_CHARS: usize = 500;
+/// 单条待办进行时描述的最大字符数。
+pub const MAX_TODO_ACTIVE_FORM_CHARS: usize = 200;

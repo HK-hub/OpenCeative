@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, RwLock};
 
+use crate::domain::repositories::SpillRepository;
 use crate::harness::background::BackgroundTaskManager;
 use crate::harness::memory::MemoryStore;
 use crate::harness::provider::ToolDefinition;
@@ -31,6 +32,7 @@ use super::load_skill::LoadSkillTool;
 use super::memory::{ForgetTool, RememberTool};
 use super::move_file::MoveFileTool;
 use super::read::ReadFileTool;
+use super::read_spill::ReadSpillTool;
 use super::tasks::{
     TaskClaimTool, TaskCreateTool, TaskDeleteTool, TaskGetTool, TaskListTool, TaskUpdateTool,
 };
@@ -61,6 +63,8 @@ pub struct BuiltinToolDeps {
     pub background: Option<Arc<dyn BackgroundTaskManager>>,
     /// 用户提问网关端口；为空时不注册 ask_user_question 工具。
     pub question: Option<Arc<dyn QuestionGateway>>,
+    /// 溢出内容仓储；为空时不注册 read_spill 工具。
+    pub spills: Option<Arc<dyn SpillRepository>>,
 }
 
 impl Default for BuiltinToolDeps {
@@ -76,6 +80,7 @@ impl Default for BuiltinToolDeps {
             todos: Arc::new(InMemorySessionTodoRepository::new()),
             background: None,
             question: None,
+            spills: None,
         }
     }
 }
@@ -125,6 +130,7 @@ impl InMemoryToolRegistry {
             todos,
             background,
             question,
+            spills,
         } = deps;
         let tools = base_tools(fs, search, web_fetcher, web_search, todos)
             .into_iter()
@@ -134,6 +140,7 @@ impl InMemoryToolRegistry {
                 tasks,
                 background,
                 question,
+                spills,
             }));
         for tool in tools {
             ToolRegistry::register(self, tool);
@@ -153,6 +160,7 @@ struct FeatureToolDeps {
     tasks: Option<Arc<dyn crate::domain::repositories::TaskRepository>>,
     background: Option<Arc<dyn BackgroundTaskManager>>,
     question: Option<Arc<dyn QuestionGateway>>,
+    spills: Option<Arc<dyn SpillRepository>>,
 }
 
 fn base_tools(
@@ -204,6 +212,9 @@ fn feature_tools(deps: FeatureToolDeps) -> Vec<Arc<dyn Tool>> {
     }
     if let Some(gateway) = deps.question {
         tools.push(Arc::new(AskUserQuestionTool::new(gateway)));
+    }
+    if let Some(spills) = deps.spills {
+        tools.push(Arc::new(ReadSpillTool::new(spills)));
     }
     tools
 }

@@ -116,7 +116,10 @@ async fn load_skill_tool_returns_body_and_directory_hint() {
     .expect("构造工具上下文");
     let tool = registry.get(tools::LOAD_SKILL).expect("load_skill 已注册");
     let output = tool
-        .execute(&context, serde_json::json!({"name": "deploy"}))
+        .execute(
+            &context,
+            serde_json::json!({"name": "deploy", "args": "staging 环境"}),
+        )
         .await
         .expect("执行 load_skill");
     assert!(!output.is_error, "加载失败：{}", output.content);
@@ -130,6 +133,11 @@ async fn load_skill_tool_returns_body_and_directory_hint() {
     assert!(
         output.content.contains("author: test"),
         "应透传 metadata：{}",
+        output.content
+    );
+    assert!(
+        output.content.contains("staging 环境"),
+        "应透传 args：{}",
         output.content
     );
 

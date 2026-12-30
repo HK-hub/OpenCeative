@@ -60,6 +60,9 @@ pub enum ToolError {
     /// 目标路径是目录。
     #[error("目标是目录：{0}")]
     IsDirectory(String),
+    /// 目标文件包含二进制内容，无法按文本读取。
+    #[error("目标不是可读取的文本文件（包含二进制内容）：{0}")]
+    BinaryFile(String),
     /// 文件系统操作失败。
     #[error("文件系统错误：{0}")]
     Io(String),

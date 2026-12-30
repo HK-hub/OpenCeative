@@ -27,7 +27,7 @@ async fn todo_write_persists_event_and_injects_next_model_step() {
         tool_response(
             "call_todo",
             tools::TODO_WRITE,
-            r#"{"items":[{"content":"检查实现","status":"in_progress"}]}"#,
+            r#"{"items":[{"content":"检查实现","status":"in_progress","active_form":"正在检查实现"}]}"#,
         ),
         final_response("完成"),
     ]));
@@ -71,6 +71,7 @@ async fn todo_write_persists_event_and_injects_next_model_step() {
         vec![TodoItem {
             content: "检查实现".to_owned(),
             status: TodoStatus::InProgress,
+            active_form: Some("正在检查实现".to_owned()),
         }]
     );
     let events = repositories
@@ -91,7 +92,9 @@ async fn todo_write_persists_event_and_injects_next_model_step() {
     assert!(requests[1].messages.iter().any(|message| {
         message.role == oc_core::harness::ChatRole::System
             && message.text().as_deref().is_some_and(|content| {
-                content.contains("当前会话待办") && content.contains("检查实现")
+                content.contains("当前会话待办")
+                    && content.contains("检查实现")
+                    && content.contains("正在检查实现")
             })
     }));
 
@@ -149,6 +152,7 @@ async fn todo_repository_survives_database_reopen() {
                 vec![TodoItem {
                     content: "重启后保留".to_owned(),
                     status: TodoStatus::Pending,
+                    active_form: None,
                 }],
             )
             .await

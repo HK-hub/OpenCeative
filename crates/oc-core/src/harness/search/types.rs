@@ -52,8 +52,10 @@ pub struct GrepRequest {
     pub case_sensitive: bool,
     /// 可选 include/exclude glob 过滤（ripgrep `--glob` 语义）。
     pub glob: Option<String>,
-    /// 匹配前后上下文行数。
-    pub context: usize,
+    /// 匹配前上下文行数。
+    pub before_context: usize,
+    /// 匹配后上下文行数。
+    pub after_context: usize,
     /// 返回行数上限（匹配行与上下文行合计）。
     pub limit: usize,
     /// 是否包含隐藏文件（`.git` 始终跳过，忽略文件始终生效）。

@@ -160,6 +160,24 @@ async fn reqwest_fetcher_converts_html_and_enforces_budgets() {
 }
 
 #[tokio::test]
+async fn reqwest_fetcher_caches_identical_success_responses() {
+    let server = HttpMockServer::start(|_request| html_response()).await;
+    let addr = server_addr(&server);
+    let fetcher = ReqwestWebFetcher::with_client(test_client("cache.test", addr));
+    let endpoint = format!("http://cache.test:{}/page", addr.port());
+    let first = fetcher
+        .fetch(public_fetch_request(&endpoint), watch::channel(false).1)
+        .await
+        .expect("首次抓取成功");
+    let second = fetcher
+        .fetch(public_fetch_request(&endpoint), watch::channel(false).1)
+        .await
+        .expect("缓存命中成功");
+    assert_eq!(first, second);
+    assert_eq!(server.requests().len(), 1, "相同请求应命中 15 分钟缓存");
+}
+
+#[tokio::test]
 async fn reqwest_fetcher_blocks_private_redirects_and_respects_limit() {
     let server = HttpMockServer::start(|_request| {
         MockHttpResponse::empty(302).with_header("Location", "http://127.0.0.1/secret")

@@ -21,6 +21,8 @@ struct GlobArgs {
     path: Option<String>,
     #[serde(default)]
     hidden: Option<bool>,
+    #[serde(default)]
+    limit: Option<usize>,
 }
 
 /// 文件路径 glob 工具。
@@ -50,7 +52,8 @@ impl Tool for GlobTool {
             "properties": {
                 "pattern": {"type": "string", "description": "glob 模式，如 src/**/*.rs 或 !**/*.min.js"},
                 "path": {"type": "string", "description": "可选工作区子目录，默认根目录"},
-                "hidden": {"type": "boolean", "description": "是否包含隐藏文件，默认 false"}
+                "hidden": {"type": "boolean", "description": "是否包含隐藏文件，默认 false"},
+                "limit": {"type": "integer", "minimum": 1, "description": "可选返回文件数上限，默认与最大列表条数一致"}
             },
             "required": ["pattern"],
             "additionalProperties": false
@@ -74,6 +77,14 @@ impl Tool for GlobTool {
             }
             let raw = args.path.as_deref().unwrap_or(DEFAULT_DIRECTORY);
             let root = resolve_workspace_path(&context.cwd, raw)?;
+            let max_entries = context.settings.max_list_entries.max(1);
+            let limit = match args.limit {
+                Some(0) => {
+                    return Err(ToolError::InvalidArguments("limit 必须大于 0".to_owned()));
+                }
+                Some(limit) => limit.min(max_entries),
+                None => max_entries,
+            };
             let result = self
                 .search
                 .glob(
@@ -81,7 +92,7 @@ impl Tool for GlobTool {
                         root,
                         pattern: args.pattern,
                         include_hidden: args.hidden.unwrap_or(false),
-                        limit: context.settings.max_list_entries,
+                        limit,
                     },
                     context.cancel.clone(),
                 )

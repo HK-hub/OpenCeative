@@ -19,7 +19,17 @@ pub fn render_todo_list(items: &[TodoItem]) -> String {
             TodoStatus::InProgress => IN_PROGRESS_MARK,
             TodoStatus::Completed => COMPLETED_MARK,
         };
-        output.push_str(&format!("- {mark} {}\n", item.content));
+        output.push_str(&format!("- {mark} {}", item.content));
+        if item.status == TodoStatus::InProgress
+            && let Some(active_form) = item
+                .active_form
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+        {
+            output.push_str(&format!("（进行中：{active_form}）"));
+        }
+        output.push('\n');
     }
     output
 }

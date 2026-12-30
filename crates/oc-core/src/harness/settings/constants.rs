@@ -4,6 +4,8 @@
 pub const DEFAULT_MODEL_ID: &str = "gpt-4o-mini";
 /// 单条本地命令的默认超时时间（毫秒）。
 pub const DEFAULT_COMMAND_TIMEOUT_MS: u64 = 120_000;
+/// 单次命令工具调用允许指定的最大超时时间（毫秒，10 分钟）。
+pub const MAX_COMMAND_TIMEOUT_MS: u64 = 600_000;
 /// 单次 `read_file` 默认最多读取的字节数。
 pub const DEFAULT_MAX_FILE_READ_BYTES: usize = 256 * 1024;
 /// 工具输出进入模型上下文前允许保留的最大字符数。
