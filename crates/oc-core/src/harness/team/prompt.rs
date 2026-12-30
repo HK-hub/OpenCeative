@@ -79,7 +79,8 @@ pub(crate) fn teammate_settings_provider(
 fn is_disallowed_tool(name: &str) -> bool {
     matches!(
         name,
-        tool_names::SPAWN_TEAMMATE
+        tool_names::ASK_USER_QUESTION
+            | tool_names::SPAWN_TEAMMATE
             | tool_names::SHUTDOWN_TEAMMATE
             | tool_names::PLAN_APPROVAL_RESPONSE
             | tool_names::SUBAGENT

@@ -93,6 +93,9 @@ pub enum ToolError {
     /// 团队创建、消息投递或 inbox 读取失败。
     #[error("团队工具错误：{0}")]
     Team(String),
+    /// 用户提问工具校验、等待或持久化失败。
+    #[error("用户提问错误：{0}")]
+    Question(String),
 }
 
 /// 工具执行上下文。
@@ -102,6 +105,14 @@ pub struct ToolContext {
     pub cwd: PathBuf,
     /// 当前会话标识；由执行器注入，单独构造时为空。
     pub session_id: Option<String>,
+    /// 当前 run 标识；由执行器注入，用于问题事件关联。
+    pub run_id: Option<String>,
+    /// 当前 turn 标识；由执行器注入，用于问题事件关联。
+    pub turn_id: Option<String>,
+    /// 当前工具调用标识；由执行器注入，用于问题恢复时补齐 tool result。
+    pub tool_call_id: Option<String>,
+    /// 发起调用时的 controller 租约 epoch；回答时必须匹配。
+    pub controller_epoch: Option<u64>,
     /// Harness 运行设置。
     pub settings: Arc<HarnessSettings>,
     /// 当前 turn 的取消信号。
@@ -127,6 +138,10 @@ impl ToolContext {
         Ok(Self {
             cwd,
             session_id: None,
+            run_id: None,
+            turn_id: None,
+            tool_call_id: None,
+            controller_epoch: None,
             settings,
             cancel,
             execution,
@@ -137,6 +152,29 @@ impl ToolContext {
     /// 注入当前会话标识。
     pub fn with_session_id(mut self, session_id: impl Into<String>) -> Self {
         self.session_id = Some(session_id.into());
+        self
+    }
+
+    /// 注入当前 run 与 turn 标识。
+    pub fn with_run_context(
+        mut self,
+        run_id: impl Into<String>,
+        turn_id: impl Into<String>,
+    ) -> Self {
+        self.run_id = Some(run_id.into());
+        self.turn_id = Some(turn_id.into());
+        self
+    }
+
+    /// 注入发起调用时的 controller 租约 epoch。
+    pub fn with_controller_epoch(mut self, epoch: Option<u64>) -> Self {
+        self.controller_epoch = epoch;
+        self
+    }
+
+    /// 注入当前工具调用标识。
+    pub fn with_tool_call_id(mut self, tool_call_id: impl Into<String>) -> Self {
+        self.tool_call_id = Some(tool_call_id.into());
         self
     }
 

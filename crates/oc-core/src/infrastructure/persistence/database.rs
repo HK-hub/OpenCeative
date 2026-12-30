@@ -11,9 +11,9 @@ use crate::domain::error::StoreError;
 use crate::domain::repositories::{
     ApprovalRepository, BackgroundTaskRepository, CompactionRepository, ConfigRepository,
     ControllerLeaseRepository, CronRepository, EventRepository, MessageRepository,
-    ModelCallRepository, OutboxRepository, ProjectRepository, Repositories, RunSnapshotRepository,
-    SessionRepository, SessionSummaryRepository, SessionTodoRepository, SpillRepository,
-    TeamRepository, TeamRequestRepository, UnitOfWorkFactory, WorktreeRepository,
+    ModelCallRepository, OutboxRepository, ProjectRepository, QuestionRepository, Repositories,
+    RunSnapshotRepository, SessionRepository, SessionSummaryRepository, SessionTodoRepository,
+    SpillRepository, TeamRepository, TeamRequestRepository, UnitOfWorkFactory, WorktreeRepository,
 };
 
 use super::connection::SqliteConn;
@@ -23,9 +23,10 @@ use super::repositories::{
     SqliteConfigRepository, SqliteControllerLeaseRepository, SqliteCronRepository,
     SqliteEventRepository, SqliteMemoryRetriever, SqliteMemoryStore, SqliteMessageRepository,
     SqliteModelCallRepository, SqliteOutboxRepository, SqliteProjectRepository,
-    SqliteRunSnapshotRepository, SqliteSessionRepository, SqliteSessionSummaryRepository,
-    SqliteSessionTodoRepository, SqliteSpillRepository, SqliteTaskRepository, SqliteTeamRepository,
-    SqliteTeamRequestRepository, SqliteWorktreeRepository,
+    SqliteQuestionRepository, SqliteRunSnapshotRepository, SqliteSessionRepository,
+    SqliteSessionSummaryRepository, SqliteSessionTodoRepository, SqliteSpillRepository,
+    SqliteTaskRepository, SqliteTeamRepository, SqliteTeamRequestRepository,
+    SqliteWorktreeRepository,
 };
 use super::unit_of_work::SqliteUnitOfWorkFactory;
 
@@ -136,6 +137,8 @@ pub(crate) fn build_repositories(
             as Arc<dyn WorktreeRepository>,
         approvals: Arc::new(SqliteApprovalRepository::new(conn.clone()))
             as Arc<dyn ApprovalRepository>,
+        questions: Arc::new(SqliteQuestionRepository::new(conn.clone()))
+            as Arc<dyn QuestionRepository>,
         model_calls: Arc::new(SqliteModelCallRepository::new(conn.clone()))
             as Arc<dyn ModelCallRepository>,
         unit_of_work,

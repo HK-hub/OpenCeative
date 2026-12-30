@@ -55,6 +55,8 @@ impl CoreService {
             methods::TURN_CANCEL => self.handle_turn_cancel(id, params).await,
             methods::APPROVAL_RESPOND => self.handle_approval_respond(id, params).await,
             methods::APPROVAL_LIST => self.handle_approval_list(id, params).await,
+            methods::QUESTION_LIST => self.handle_question_list(id, params).await,
+            methods::QUESTION_RESPOND => self.handle_question_respond(id, params).await,
             methods::PERMISSION_EXPLAIN => self.handle_permission_explain(id, params).await,
             methods::SESSION_COMPACT => self.handle_session_compact(id, params).await,
             methods::CONFIG_LIST => self.handle_config_list(id, params).await,

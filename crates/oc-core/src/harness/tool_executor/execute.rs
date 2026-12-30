@@ -51,6 +51,9 @@ impl DefaultToolExecutor {
         )
         .map_err(|error| HarnessError::ToolSetup(error.to_string()))?
         .with_session_id(request.session_id.clone())
+        .with_run_context(request.run_id.clone(), request.turn_id.clone())
+        .with_tool_call_id(request.call.id.clone())
+        .with_controller_epoch(request.controller_epoch)
         .with_shell_resolver(Arc::clone(&self.deps.shell_resolver));
         let PreparedCall {
             tool, arguments, ..

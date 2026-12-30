@@ -11,6 +11,7 @@ mod memory;
 mod models;
 mod project;
 mod prompt;
+mod question;
 mod session;
 mod skills;
 mod system;

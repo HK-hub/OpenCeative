@@ -211,6 +211,13 @@ impl CoreService {
         self.harness.turns.recover_turns().await
     }
 
+    /// 关闭启动前已超时的问题组；默认不超时的待回答问题继续保留供会话恢复。
+    pub async fn recover_questions(
+        &self,
+    ) -> Result<usize, crate::harness::question::QuestionError> {
+        self.harness.questions.expire_overdue().await
+    }
+
     /// 供 IPC 事件订阅泵读取游标之后的持久事件页。
     pub(crate) async fn list_events_page(
         &self,

@@ -14,12 +14,13 @@ use crate::harness::context::{
 };
 use crate::harness::cron::CronScheduler;
 use crate::harness::driver::TurnRegistry;
-use crate::harness::driver::{LoopRuntime, LoopRuntimeDeps};
+use crate::harness::driver::{AgentLoopDeps, LoopRuntime, LoopRuntimeDeps, StateMachineAgentLoop};
 use crate::harness::execution::ExecutionEnvironmentResolver;
 use crate::harness::hooks::HookRegistry;
 use crate::harness::mode::ModeRegistry;
 use crate::harness::policy::PolicyEvaluator;
 use crate::harness::provider::{ChatProvider, CostRecorder};
+use crate::harness::question::QuestionBroker;
 use crate::harness::settings::{
     HarnessSettings, HarnessSettingsError, LiveSettings, SettingsProvider,
 };
@@ -47,6 +48,8 @@ pub struct Harness {
     pub cron: Arc<dyn CronScheduler>,
     /// Agent Teams 管理端口。
     pub team: Arc<dyn TeamManager>,
+    /// 审批网关端口（供恢复会话等注入 turn 使用）。
+    pub approvals: Arc<dyn ApprovalGateway>,
     /// 策略评估器端口。
     pub policy: Arc<dyn PolicyEvaluator>,
     /// 工具执行器端口。
@@ -91,6 +94,8 @@ pub struct Harness {
     pub worktree: Arc<dyn WorktreeManager>,
     /// 后台任务管理端口。
     pub background: Arc<dyn BackgroundTaskManager>,
+    /// 共享用户提问代理（工具等待与 RPC 回答共用）。
+    pub questions: Arc<QuestionBroker>,
     /// 共享 Hook 注册表（普通 turn、注入 turn 与工具执行器共用）。
     pub hooks: Arc<HookRegistry>,
     /// OpenTelemetry 关闭句柄；未启用 OTel 导出时为 `None`。
@@ -120,6 +125,11 @@ impl Harness {
             modes: Arc::clone(&modes),
             agents,
         }));
+        let questions = Arc::new(QuestionBroker::new(
+            &repositories,
+            Arc::clone(&loop_runtime.clock),
+            Arc::clone(&loop_runtime.ids),
+        ));
         let environment_resolver = build_environment_resolver(&repositories);
         let policy = build_policy(Arc::clone(&provider_settings));
         let turns = build_turns(&repositories, &loop_runtime.clock);
@@ -140,7 +150,9 @@ impl Harness {
             hooks: &hooks,
             loop_runtime: &loop_runtime,
             skills: &skills,
+            questions: &questions,
         });
+        let approvals_gateway = Arc::clone(&approvals);
         let executor = build_executor(ExecutorAssembly {
             repositories: &repositories,
             tools: Arc::clone(&assembled.tools),
@@ -165,6 +177,8 @@ impl Harness {
             environment_resolver,
             loop_runtime,
             worktree,
+            questions,
+            approvals: approvals_gateway,
             hooks,
             telemetry_guard: telemetry_setup.guard,
         }))
@@ -177,6 +191,7 @@ impl Harness {
             tools: parts.tools,
             cron: parts.cron,
             team: parts.team,
+            approvals: parts.approvals,
             policy: parts.policy,
             executor: parts.executor,
             context: Arc::clone(&runtime.context),
@@ -199,6 +214,7 @@ impl Harness {
             loop_runtime: runtime,
             worktree: parts.worktree,
             background: parts.background,
+            questions: parts.questions,
             hooks: parts.hooks,
             telemetry_guard: parts.telemetry_guard,
         }
@@ -207,6 +223,46 @@ impl Harness {
     /// 返回当前生效设置快照；配置热加载成功后读取到新代际。
     pub fn current_settings(&self) -> Arc<HarnessSettings> {
         self.settings.snapshot()
+    }
+
+    /// 会话空闲时在后台启动注入 turn 续跑；忙碌时跳过（已写入的 tool result 会在当前或下一 turn 被读取）。
+    pub fn spawn_resume_turn(&self, session_id: impl Into<String>) {
+        let session_id = session_id.into();
+        let repositories = self.repositories.clone();
+        let provider = Arc::clone(&self.provider);
+        let tools = Arc::clone(&self.tools);
+        let policy = Arc::clone(&self.policy);
+        let approvals = Arc::clone(&self.approvals);
+        let settings = Arc::clone(&self.settings) as Arc<dyn SettingsProvider>;
+        let hooks = Arc::clone(&self.hooks);
+        let turns = Arc::clone(&self.turns);
+        let runtime = Arc::clone(&self.loop_runtime);
+        tokio::spawn(async move {
+            let (cancel_rx, guard) = match turns.try_start(&session_id) {
+                Ok(started) => started,
+                Err(crate::harness::error::HarnessError::ActiveTurnExists) => return,
+                Err(error) => {
+                    tracing::warn!(error = %error, session_id = %session_id, "问题恢复续跑无法登记会话 turn");
+                    return;
+                }
+            };
+            let loop_impl = StateMachineAgentLoop::with_runtime(
+                AgentLoopDeps {
+                    repositories,
+                    provider,
+                    tools,
+                    policy,
+                    approvals,
+                    settings,
+                    hooks,
+                },
+                runtime,
+            );
+            if let Err(error) = loop_impl.run_injected_turn(&session_id, cancel_rx).await {
+                tracing::warn!(error = %error, session_id = %session_id, "问题恢复续跑 turn 失败");
+            }
+            drop(guard);
+        });
     }
 }
 

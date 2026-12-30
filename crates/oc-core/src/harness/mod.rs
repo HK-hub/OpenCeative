@@ -26,6 +26,7 @@ pub mod outbox;
 pub mod policy;
 pub mod prompts;
 pub mod provider;
+pub mod question;
 pub mod recovery;
 pub mod search;
 pub mod session_scope;
@@ -189,6 +190,16 @@ pub use provider::{
     UnconfiguredProvider, WORKSPACE_PLACEHOLDER, aggregate_records, build_persistent_cost_recorder,
     build_rate_limiter, build_resilient_provider, collect_response, default_capabilities,
     rate_limit_keys,
+};
+pub use question::{
+    DEFAULT_QUESTION_TIMEOUT_MS, MAX_CUSTOM_ANSWER_CHARS, MAX_OPTION_CONTENT_CHARS,
+    MAX_OPTION_ID_CHARS, MAX_OPTION_TITLE_CHARS, MAX_OPTIONS_PER_QUESTION,
+    MAX_QUESTION_DESCRIPTION_CHARS, MAX_QUESTION_ID_CHARS, MAX_QUESTION_TIMEOUT_MS,
+    MAX_QUESTION_TITLE_CHARS, MAX_QUESTIONS, MAX_SUPPLEMENT_CHARS, MIN_QUESTION_TIMEOUT_MS,
+    QUESTION_STATUS_CANCELLED, QUESTION_STATUS_EXPIRED, QUESTION_STATUS_PENDING,
+    QUESTION_STATUS_RESOLVED, QUESTION_TIMEOUT_DISABLED_MS, QuestionBroker, QuestionError,
+    QuestionGateway, QuestionRecord, QuestionRequest, QuestionResolveOutcome, QuestionSettings,
+    QuestionSettingsError, QuestionStatus, validate_answers, validate_questions,
 };
 pub use recovery::{
     DEFAULT_ESCALATED_MAX_OUTPUT_TOKENS, DefaultFailureClassifier, DefaultRecoveryPolicy,

@@ -58,5 +58,8 @@ pub(super) fn overlay_explicit(base: &mut HarnessSettings, resolved: &HarnessSet
         web_fetch_user_agent,
         web_search,
         permission,
+        hooks,
+        prompts,
+        question,
     );
 }

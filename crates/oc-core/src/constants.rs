@@ -15,13 +15,14 @@ pub const MAX_EVENT_PAGE_LIMIT: u32 = 1_000;
 pub const OS_SANDBOX_AVAILABLE: bool = false;
 
 /// Core 在握手阶段声明支持的能力列表。
-pub const SUPPORTED_CAPABILITIES: [&str; 9] = [
+pub const SUPPORTED_CAPABILITIES: [&str; 10] = [
     capabilities::EVENTS_CURSOR,
     capabilities::CONTROLLER_LEASE,
     capabilities::PROJECT_MANAGE,
     capabilities::SESSION_MANAGE,
     capabilities::AGENT_TURN,
     capabilities::TOOL_APPROVAL,
+    capabilities::TOOL_QUESTION,
     capabilities::CONTEXT_COMPACTION,
     capabilities::CONFIG_MANAGE,
     capabilities::COST_LEDGER,
@@ -46,6 +47,8 @@ pub(crate) mod event_kind {
     pub(crate) const SUBAGENT_STARTED: &str = "subagent_started";
     pub(crate) const SUBAGENT_COMPLETED: &str = "subagent_completed";
     pub(crate) const TODO_UPDATED: &str = "todo_updated";
+    pub(crate) const QUESTION_REQUESTED: &str = "question_requested";
+    pub(crate) const QUESTION_RESOLVED: &str = "question_resolved";
 }
 
 pub(crate) mod event_payload {
@@ -87,6 +90,12 @@ pub(crate) mod event_payload {
     pub(crate) const MODE: &str = "mode";
     pub(crate) const AGENT_PROFILE: &str = "agent_profile";
     pub(crate) const ITEMS: &str = "items";
+    pub(crate) const QUESTION_ID: &str = "question_id";
+    pub(crate) const QUESTIONS: &str = "questions";
+    pub(crate) const ANSWERS: &str = "answers";
+    pub(crate) const SUPPLEMENT: &str = "supplement";
+    pub(crate) const EXPIRES_AT_MS: &str = "expires_at_ms";
+    pub(crate) const CREATED_AT_MS: &str = "created_at_ms";
 }
 
 pub(crate) mod message_role {

@@ -23,6 +23,7 @@ use crate::harness::memory::{
     MemoryRetriever, ProviderMemoryExtractor,
 };
 use crate::harness::mode::ModeRegistry;
+use crate::harness::prompts::{PromptAssembler, TemplatePromptAssembler};
 use crate::harness::provider::{ChatProvider, CostRecorder, build_persistent_cost_recorder};
 use crate::harness::recovery::{
     DefaultFailureClassifier, DefaultRecoveryPolicy, FailureClassifier, RecoveryPolicy,
@@ -65,6 +66,8 @@ pub struct LoopRuntime {
     pub budget_planner: Arc<dyn ContextBudgetPlanner>,
     /// Prompt Cache 策略。
     pub prompt_cache: Arc<dyn PromptCacheStrategy>,
+    /// 系统提示词分节装配器（每模型步按需重算变化 section）。
+    pub prompt_assembler: Arc<dyn PromptAssembler>,
     /// 压缩引擎。
     pub compaction: Arc<dyn CompactionEngine>,
     /// 自动压缩触发策略。
@@ -159,6 +162,7 @@ impl LoopRuntime {
             estimator,
             budget_planner: Arc::new(DefaultContextBudgetPlanner),
             prompt_cache: Arc::new(DefaultPromptCacheStrategy),
+            prompt_assembler: Arc::new(TemplatePromptAssembler::new()),
             compaction,
             compaction_trigger: Arc::new(ThresholdCompactionTrigger),
             budget: Arc::new(InMemoryBudgetManager::default()),

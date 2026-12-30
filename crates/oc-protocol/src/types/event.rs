@@ -44,6 +44,10 @@ pub enum EventKind {
     SubagentCompleted,
     /// 会话待办清单已整体更新。
     TodoUpdated,
+    /// 模型通过 `ask_user_question` 请求用户回答问题。
+    QuestionRequested,
+    /// 用户已回答或问题组已过期/取消。
+    QuestionResolved,
 }
 
 /// 会话事件流中的只追加事件。

@@ -36,3 +36,4 @@
 | 0023 | 核心 Harness 运行时统一、会话作用域与事件流升级 | 已接受 |
 | 0024 | Harness P1 能力补齐（工具、压缩、子代理、恢复与任务后台） | 已接受 |
 | 0025 | Harness P2 能力补齐（流式、Provider 多模态/搜索、记忆、Hook/审批/Skill、Worktree、MCP） | 已接受 |
+| 0026 | AskUserQuestion 工具与系统提示词分节装配 | 已接受 |

@@ -112,6 +112,7 @@ fn apply_kind(summary: &mut SessionSummary, event: &Event) {
         EventKind::SubagentStarted => increment(&mut summary.subagents_started),
         EventKind::SubagentCompleted => increment(&mut summary.subagents_completed),
         EventKind::TodoUpdated => {}
+        EventKind::QuestionRequested | EventKind::QuestionResolved => {}
     }
 }
 

@@ -26,6 +26,30 @@ pub const KEY_HARNESS_DEFAULT_MODEL: &str = "harness.default_model";
 pub const KEY_HARNESS_PROMPT_TEMPLATE: &str = "harness.prompt_template";
 /// 配置键：用户身份/偏好提示词。
 pub const KEY_HARNESS_IDENTITY_PROMPT: &str = "harness.identity_prompt";
+/// 配置键：code 模式内置身份提示词。
+pub const KEY_PROMPT_IDENTITY_CODE: &str = "prompt.identity.code";
+/// 配置键：work 模式内置身份提示词。
+pub const KEY_PROMPT_IDENTITY_WORK: &str = "prompt.identity.work";
+/// 配置键：design 模式内置身份提示词。
+pub const KEY_PROMPT_IDENTITY_DESIGN: &str = "prompt.identity.design";
+/// 配置键：team 模式内置身份提示词。
+pub const KEY_PROMPT_IDENTITY_TEAM: &str = "prompt.identity.team";
+/// 配置键：general 内置身份提示词。
+pub const KEY_PROMPT_IDENTITY_GENERAL: &str = "prompt.identity.general";
+/// 配置键：code 模式系统提示词装配模板。
+pub const KEY_PROMPT_ASSEMBLY_CODE: &str = "prompt.assembly.code";
+/// 配置键：work 模式系统提示词装配模板。
+pub const KEY_PROMPT_ASSEMBLY_WORK: &str = "prompt.assembly.work";
+/// 配置键：design 模式系统提示词装配模板。
+pub const KEY_PROMPT_ASSEMBLY_DESIGN: &str = "prompt.assembly.design";
+/// 配置键：team 模式系统提示词装配模板。
+pub const KEY_PROMPT_ASSEMBLY_TEAM: &str = "prompt.assembly.team";
+/// 配置键：general 系统提示词装配模板。
+pub const KEY_PROMPT_ASSEMBLY_GENERAL: &str = "prompt.assembly.general";
+/// 配置键：是否启用 ask_user_question 交互工具。
+pub const KEY_QUESTION_ENABLED: &str = "question.enabled";
+/// 配置键：ask_user_question 等待用户回答的超时（毫秒）。
+pub const KEY_QUESTION_TIMEOUT_MS: &str = "question.timeout_ms";
 /// 配置键：模型上下文窗口 token 上限。
 pub const KEY_HARNESS_CONTEXT_WINDOW_TOKENS: &str = "harness.context_window_tokens";
 /// 配置键：输出预留 token 数。

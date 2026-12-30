@@ -7,6 +7,7 @@ use crate::harness::background::{
     DefaultBackgroundCompletionSink, DefaultBackgroundTaskManager,
 };
 use crate::harness::cron::{CronRuntime, CronScheduler, DefaultCronScheduler};
+use crate::harness::question::QuestionGateway;
 use crate::harness::skills::SkillCatalog;
 use crate::harness::subagent::{
     DefaultSubagentManager, SubagentManager, SubagentRegistry, SubagentRuntime,
@@ -94,6 +95,7 @@ fn register_builtin_tools(
         skills,
         tasks: Some(Arc::clone(&parts.repositories.tasks)),
         background: Some(Arc::clone(background)),
+        question: Some(Arc::clone(parts.questions) as Arc<dyn QuestionGateway>),
         todos: Arc::clone(&parts.repositories.todos),
         ..BuiltinToolDeps::default()
     });

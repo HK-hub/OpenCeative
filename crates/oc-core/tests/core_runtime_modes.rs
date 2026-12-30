@@ -110,7 +110,10 @@ async fn mode_and_profile_drive_prompt_tools_and_scoped_model() {
         .filter_map(|message| message.text())
         .collect::<Vec<_>>()
         .join("\n");
-    assert!(system_text.contains("设计助手"), "应使用 design 模板");
+    assert!(
+        system_text.contains("设计智能体"),
+        "应按 design 模式装配身份：{system_text}"
+    );
 }
 
 #[tokio::test]

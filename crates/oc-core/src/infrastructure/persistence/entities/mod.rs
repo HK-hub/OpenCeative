@@ -16,6 +16,7 @@ pub mod message;
 pub mod model_call;
 pub mod outbox_event;
 pub mod project;
+pub mod question_request;
 pub mod run_snapshot;
 pub mod schema_migration;
 pub mod session;

@@ -22,23 +22,16 @@ use crate::config_system::{
     KEY_RECOVERY_ENABLED, KEY_RECOVERY_ESCALATED_MAX_OUTPUT_TOKENS, KEY_RECOVERY_FALLBACK_MODELS,
     KEY_RECOVERY_MAX_OUTPUT_CONTINUATIONS, KEY_RECOVERY_MAX_STREAM_RETRIES,
     KEY_RECOVERY_OVERLOAD_FALLBACK_THRESHOLD, KEY_RECOVERY_RETRY_BASE_DELAY_MS,
-    KEY_RECOVERY_RETRY_MAX_DELAY_MS, KEY_RECOVERY_TOOL_FAILURE_THRESHOLD, KEY_SKILLS_ENABLED,
-    KEY_SKILLS_MAX_TOKENS, KEY_SUBAGENT_ENABLED, KEY_SUBAGENT_MAX_CONCURRENT,
-    KEY_SUBAGENT_MAX_DEPTH, KEY_SUBAGENT_MAX_MODEL_CALLS, KEY_SUBAGENT_MAX_WAIT_MS,
+    KEY_RECOVERY_RETRY_MAX_DELAY_MS, KEY_RECOVERY_TOOL_FAILURE_THRESHOLD,
     KEY_TEAM_AUTO_CLAIM_TASKS, KEY_TEAM_ENABLED, KEY_TEAM_IDLE_POLL_MS, KEY_TEAM_MAX_MEMBERS,
     KEY_TEAM_MAX_MESSAGE_CHARS, KEY_TEAM_MAX_MODEL_CALLS, KEY_TEAM_PERMISSION_BUBBLING,
     KEY_TEAM_PLAN_APPROVAL_TIMEOUT_MS, KEY_TEAM_SHUTDOWN_GRACE_MS, KEY_TELEMETRY_OTEL_ENABLED,
     KEY_TELEMETRY_OTEL_ENDPOINT, KEY_TELEMETRY_OTEL_EXPORT_INTERVAL_MS,
     KEY_TELEMETRY_OTEL_EXPORT_TIMEOUT_MS, KEY_TELEMETRY_OTEL_GENAI_PROVIDER_NAME,
     KEY_TELEMETRY_OTEL_SAMPLE_RATIO_PERCENT, KEY_TELEMETRY_OTEL_SERVICE_NAME,
-    KEY_TOOLS_BACKGROUND_AUTO_DELIVER, KEY_TOOLS_BACKGROUND_MAX_CONCURRENT,
-    KEY_TOOLS_BACKGROUND_MAX_OUTPUT_BYTES, KEY_TOOLS_BACKGROUND_MAX_WAIT_MS,
-    KEY_TOOLS_COMMAND_PTY_COLS, KEY_TOOLS_COMMAND_PTY_MAX_CAPTURE_BYTES,
-    KEY_TOOLS_COMMAND_PTY_ROWS, KEY_TOOLS_COMMAND_SHELL, KEY_TOOLS_COMMAND_SHELL_PATH,
-    KEY_TOOLS_COMMAND_TIMEOUT_MS, KEY_TOOLS_MAX_FILE_READ_BYTES, KEY_TOOLS_MAX_LIST_ENTRIES,
-    KEY_TOOLS_MAX_TOOL_OUTPUT_CHARS, KEY_WORKTREE_ENABLED,
+    KEY_TOOLS_MAX_FILE_READ_BYTES, KEY_TOOLS_MAX_LIST_ENTRIES, KEY_TOOLS_MAX_TOOL_OUTPUT_CHARS,
+    KEY_WORKTREE_ENABLED,
 };
-use crate::harness::background::BackgroundSettings;
 use crate::harness::cron::CronSettings;
 use crate::harness::hooks::HooksSettings;
 use crate::harness::mcp::McpSettings;
@@ -47,26 +40,20 @@ use crate::harness::outbox::OutboxSettings;
 use crate::harness::policy::{PermissionMode, PermissionRuleConfig, PermissionSettings};
 use crate::harness::recovery::RecoverySettings;
 use crate::harness::settings::HarnessSettings;
-use crate::harness::skills::SkillSettings;
-use crate::harness::subagent::SubagentSettings;
 use crate::harness::team::TeamSettings;
 use crate::harness::telemetry::OtelSettings;
-use crate::harness::terminal::TerminalShell;
 use crate::harness::worktree::WorktreeSettings;
 use crate::runtime_config::readers::{
-    bool_value, invalid_value, optional_string, string_list_value, string_value, u16_value,
-    u64_value, usize_value,
+    bool_value, invalid_value, optional_string, string_list_value, string_value, u64_value,
+    usize_value,
 };
 use crate::runtime_config::types::RuntimeConfigError;
 
-struct CommandSettings {
-    shell: TerminalShell,
-    timeout_ms: u64,
-    cols: u16,
-    rows: u16,
-    max_capture_bytes: usize,
-    shell_path: Option<String>,
-}
+use super::prompt_settings::{resolve_prompt_settings, resolve_question_settings};
+use super::tooling_settings::{
+    resolve_background_settings, resolve_command_settings, resolve_skills_settings,
+    resolve_subagent_settings,
+};
 
 pub(super) async fn resolve_base_settings(
     resolver: &dyn ConfigResolver,
@@ -119,6 +106,8 @@ pub(super) async fn resolve_base_settings(
         memory: resolve_memory_settings(resolver, scope).await?,
         permission: resolve_permission_settings(resolver, scope).await?,
         hooks: resolve_hooks_settings(resolver, scope).await?,
+        prompts: resolve_prompt_settings(resolver, scope).await?,
+        question: resolve_question_settings(resolver, scope).await?,
         ..HarnessSettings::default()
     })
 }
@@ -227,28 +216,6 @@ async fn resolve_recovery_settings(
     })
 }
 
-async fn resolve_command_settings(
-    resolver: &dyn ConfigResolver,
-    scope: &EffectiveScope,
-) -> Result<CommandSettings, RuntimeConfigError> {
-    let shell_raw = string_value(resolver, KEY_TOOLS_COMMAND_SHELL, scope).await?;
-    let shell = TerminalShell::parse(&shell_raw).ok_or_else(|| {
-        invalid_value(
-            KEY_TOOLS_COMMAND_SHELL,
-            format!("不支持的终端 shell：{shell_raw}"),
-        )
-    })?;
-    Ok(CommandSettings {
-        shell,
-        timeout_ms: u64_value(resolver, KEY_TOOLS_COMMAND_TIMEOUT_MS, scope).await?,
-        cols: u16_value(resolver, KEY_TOOLS_COMMAND_PTY_COLS, scope).await?,
-        rows: u16_value(resolver, KEY_TOOLS_COMMAND_PTY_ROWS, scope).await?,
-        max_capture_bytes: usize_value(resolver, KEY_TOOLS_COMMAND_PTY_MAX_CAPTURE_BYTES, scope)
-            .await?,
-        shell_path: optional_string(resolver, KEY_TOOLS_COMMAND_SHELL_PATH, scope).await?,
-    })
-}
-
 async fn resolve_agent_settings(
     resolver: &dyn ConfigResolver,
     scope: &EffectiveScope,
@@ -264,36 +231,6 @@ async fn resolve_agent_settings(
         max_output_tokens: u64_value(resolver, KEY_AGENT_MAX_OUTPUT_TOKENS, scope).await?,
         max_cost_micros: u64_value(resolver, KEY_AGENT_MAX_COST_MICROS, scope).await?,
         max_wall_time_ms: u64_value(resolver, KEY_AGENT_MAX_WALL_TIME_MS, scope).await?,
-    })
-}
-
-async fn resolve_background_settings(
-    resolver: &dyn ConfigResolver,
-    scope: &EffectiveScope,
-) -> Result<BackgroundSettings, RuntimeConfigError> {
-    Ok(BackgroundSettings {
-        max_output_bytes: usize_value(resolver, KEY_TOOLS_BACKGROUND_MAX_OUTPUT_BYTES, scope)
-            .await?,
-        max_concurrent: usize_value(resolver, KEY_TOOLS_BACKGROUND_MAX_CONCURRENT, scope).await?,
-        max_wait_ms: u64_value(resolver, KEY_TOOLS_BACKGROUND_MAX_WAIT_MS, scope).await?,
-        auto_deliver: bool_value(resolver, KEY_TOOLS_BACKGROUND_AUTO_DELIVER, scope).await?,
-    })
-}
-
-async fn resolve_subagent_settings(
-    resolver: &dyn ConfigResolver,
-    scope: &EffectiveScope,
-) -> Result<SubagentSettings, RuntimeConfigError> {
-    Ok(SubagentSettings {
-        enabled: bool_value(resolver, KEY_SUBAGENT_ENABLED, scope).await?,
-        max_depth: u32::try_from(u64_value(resolver, KEY_SUBAGENT_MAX_DEPTH, scope).await?)
-            .map_err(|_| invalid_value(KEY_SUBAGENT_MAX_DEPTH, "超出 u32 可表示范围"))?,
-        max_concurrent: usize_value(resolver, KEY_SUBAGENT_MAX_CONCURRENT, scope).await?,
-        max_model_calls: u32::try_from(
-            u64_value(resolver, KEY_SUBAGENT_MAX_MODEL_CALLS, scope).await?,
-        )
-        .map_err(|_| invalid_value(KEY_SUBAGENT_MAX_MODEL_CALLS, "超出 u32 可表示范围"))?,
-        max_wait_ms: u64_value(resolver, KEY_SUBAGENT_MAX_WAIT_MS, scope).await?,
     })
 }
 
@@ -348,16 +285,6 @@ async fn resolve_mcp_settings(
         auto_refresh: bool_value(resolver, KEY_MCP_AUTO_REFRESH, scope).await?,
         max_list_pages: usize_value(resolver, KEY_MCP_MAX_LIST_PAGES, scope).await?,
         resource_max_bytes: usize_value(resolver, KEY_MCP_RESOURCE_MAX_BYTES, scope).await?,
-    })
-}
-
-async fn resolve_skills_settings(
-    resolver: &dyn ConfigResolver,
-    scope: &EffectiveScope,
-) -> Result<SkillSettings, RuntimeConfigError> {
-    Ok(SkillSettings {
-        enabled: bool_value(resolver, KEY_SKILLS_ENABLED, scope).await?,
-        max_tokens: u64_value(resolver, KEY_SKILLS_MAX_TOKENS, scope).await?,
     })
 }
 

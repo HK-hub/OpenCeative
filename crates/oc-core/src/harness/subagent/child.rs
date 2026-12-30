@@ -60,7 +60,8 @@ pub(crate) fn effective_allowed_tools(
 fn is_delegation_tool(name: &str) -> bool {
     matches!(
         name,
-        tool_names::SUBAGENT
+        tool_names::ASK_USER_QUESTION
+            | tool_names::SUBAGENT
             | tool_names::SUBAGENT_LIST
             | tool_names::SUBAGENT_WAIT
             | tool_names::SUBAGENT_KILL

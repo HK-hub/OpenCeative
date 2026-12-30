@@ -182,8 +182,6 @@ impl StateMachineAgentLoop {
                     meta,
                     pending_tool_calls: Vec::new(),
                     completed_tool_calls: Vec::new(),
-                    base_system_prompt: settings
-                        .render_system_prompt(&effective_cwd.to_string_lossy()),
                     hook_context,
                     cwd: effective_cwd.clone(),
                     settings,

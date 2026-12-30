@@ -28,6 +28,8 @@ pub(crate) fn event_kind_to_str(kind: EventKind) -> &'static str {
         EventKind::SubagentStarted => event_kind::SUBAGENT_STARTED,
         EventKind::SubagentCompleted => event_kind::SUBAGENT_COMPLETED,
         EventKind::TodoUpdated => event_kind::TODO_UPDATED,
+        EventKind::QuestionRequested => event_kind::QUESTION_REQUESTED,
+        EventKind::QuestionResolved => event_kind::QUESTION_RESOLVED,
     }
 }
 
@@ -51,6 +53,8 @@ pub(crate) fn parse_event_kind(value: &str) -> Option<EventKind> {
         event_kind::SUBAGENT_STARTED => Some(EventKind::SubagentStarted),
         event_kind::SUBAGENT_COMPLETED => Some(EventKind::SubagentCompleted),
         event_kind::TODO_UPDATED => Some(EventKind::TodoUpdated),
+        event_kind::QUESTION_REQUESTED => Some(EventKind::QuestionRequested),
+        event_kind::QUESTION_RESOLVED => Some(EventKind::QuestionResolved),
         _ => None,
     }
 }

@@ -11,6 +11,7 @@ mod core;
 mod cron;
 mod memory;
 mod projection;
+mod question;
 mod run_state;
 mod runtime;
 mod task;
@@ -27,6 +28,7 @@ use super::seeds::{baseline_seeds, seed_configs};
 pub(super) async fn migrate(tx: &DatabaseTransaction) -> Result<(), StoreError> {
     core::create(tx).await?;
     conversation::create(tx).await?;
+    question::create(tx).await?;
     projection::create(tx).await?;
     memory::create(tx).await?;
     billing::create(tx).await?;

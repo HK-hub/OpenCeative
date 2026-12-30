@@ -6,6 +6,7 @@ use std::sync::{Arc, RwLock};
 use crate::harness::background::BackgroundTaskManager;
 use crate::harness::memory::MemoryStore;
 use crate::harness::provider::ToolDefinition;
+use crate::harness::question::QuestionGateway;
 use crate::harness::search::{RipgrepSearch, SearchBackend};
 use crate::harness::skills::SkillCatalog;
 use crate::harness::todo::InMemorySessionTodoRepository;
@@ -13,6 +14,7 @@ use crate::harness::web::{
     CompositeWebSearchBackend, ReqwestWebFetcher, WebFetcher, WebSearchBackend,
 };
 
+use super::ask_user_question::AskUserQuestionTool;
 use super::background::{
     BackgroundKillTool, BackgroundListTool, BackgroundOutputTool, BackgroundStartTool,
     BackgroundWaitTool,
@@ -57,6 +59,8 @@ pub struct BuiltinToolDeps {
     pub todos: Arc<dyn crate::domain::repositories::SessionTodoRepository>,
     /// 后台任务管理端口；为空时不注册 background_* 工具。
     pub background: Option<Arc<dyn BackgroundTaskManager>>,
+    /// 用户提问网关端口；为空时不注册 ask_user_question 工具。
+    pub question: Option<Arc<dyn QuestionGateway>>,
 }
 
 impl Default for BuiltinToolDeps {
@@ -71,6 +75,7 @@ impl Default for BuiltinToolDeps {
             tasks: None,
             todos: Arc::new(InMemorySessionTodoRepository::new()),
             background: None,
+            question: None,
         }
     }
 }
@@ -119,6 +124,7 @@ impl InMemoryToolRegistry {
             tasks,
             todos,
             background,
+            question,
         } = deps;
         let tools = base_tools(fs, search, web_fetcher, web_search, todos)
             .into_iter()
@@ -127,6 +133,7 @@ impl InMemoryToolRegistry {
                 skills,
                 tasks,
                 background,
+                question,
             }));
         for tool in tools {
             ToolRegistry::register(self, tool);
@@ -145,6 +152,7 @@ struct FeatureToolDeps {
     skills: Option<Arc<dyn SkillCatalog>>,
     tasks: Option<Arc<dyn crate::domain::repositories::TaskRepository>>,
     background: Option<Arc<dyn BackgroundTaskManager>>,
+    question: Option<Arc<dyn QuestionGateway>>,
 }
 
 fn base_tools(
@@ -193,6 +201,9 @@ fn feature_tools(deps: FeatureToolDeps) -> Vec<Arc<dyn Tool>> {
         tools.push(Arc::new(BackgroundOutputTool::new(Arc::clone(&manager))));
         tools.push(Arc::new(BackgroundKillTool::new(Arc::clone(&manager))));
         tools.push(Arc::new(BackgroundWaitTool::new(manager)));
+    }
+    if let Some(gateway) = deps.question {
+        tools.push(Arc::new(AskUserQuestionTool::new(gateway)));
     }
     tools
 }

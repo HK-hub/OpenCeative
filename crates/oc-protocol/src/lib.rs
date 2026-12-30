@@ -17,30 +17,33 @@ pub use schema::{ProtocolSchema, schema_bundle};
 pub use types::{
     AgentListResult, AgentProfileDescriptor, AgentRunStep, ApprovalDecision, ApprovalListParams,
     ApprovalListResult, ApprovalRequest, ApprovalRespondParams, ApprovalRespondResult,
-    ApprovalRisk, BackgroundKillParams, BackgroundKillResult, BackgroundListParams,
-    BackgroundListResult, BackgroundOutputParams, BackgroundOutputResult, BackgroundTaskDto,
-    ClientInfo, Compaction, ConfigDefinitionDto, ConfigGetParams, ConfigHistoryEntryDto,
-    ConfigHistoryParams, ConfigHistoryResult, ConfigListParams, ConfigListResult,
-    ConfigResolvedDto, ConfigSetParams, ConfigUnsetParams, ConfigUnsetResult, ConfigValueDto,
-    ControllerClaimParams, ControllerClaimResult, ControllerMutationResult,
-    ControllerReleaseParams, ControllerTransferParams, CreateSessionParams, CronDeleteParams,
-    CronDeleteResult, CronListParams, CronListResult, CronRunNowParams, CronRunNowResult,
-    CronScheduleDto, DEFAULT_CONFIG_ACTOR, Event, EventDesyncNotice, EventKind, EventNotification,
+    ApprovalRisk, AskQuestionAnswer, AskQuestionItem, AskQuestionOption, AskUserQuestionResult,
+    BackgroundKillParams, BackgroundKillResult, BackgroundListParams, BackgroundListResult,
+    BackgroundOutputParams, BackgroundOutputResult, BackgroundTaskDto, ClientInfo, Compaction,
+    ConfigDefinitionDto, ConfigGetParams, ConfigHistoryEntryDto, ConfigHistoryParams,
+    ConfigHistoryResult, ConfigListParams, ConfigListResult, ConfigResolvedDto, ConfigSetParams,
+    ConfigUnsetParams, ConfigUnsetResult, ConfigValueDto, ControllerClaimParams,
+    ControllerClaimResult, ControllerMutationResult, ControllerReleaseParams,
+    ControllerTransferParams, CreateSessionParams, CronDeleteParams, CronDeleteResult,
+    CronListParams, CronListResult, CronRunNowParams, CronRunNowResult, CronScheduleDto,
+    DEFAULT_CONFIG_ACTOR, Event, EventDesyncNotice, EventKind, EventNotification,
     EventSubscribeParams, EventSubscribeResult, HealthResult, InitializeParams, InitializeResult,
     ListEventsParams, ListEventsResult, MemoryDeleteParams, MemoryDeleteResult, MemoryEntryDto,
     MemoryListParams, MemoryListResult, MessageAttachment, MessageAttachmentKind, MessageNode,
     MessageReasoningBlock, MessageReasoningKind, MessageRole, ModeCapabilityPack, ModeListResult,
     ModelCapabilitiesDto, ModelCostSummaryDto, ModelDescriptorDto, ModelListParams,
-    ModelListResult, PermissionExplainParams, PermissionExplainResult, PluginDescriptor, Project,
-    ProjectAddParams, ProjectListResult, PromptListResult, PromptPreviewParams,
-    PromptPreviewResult, PromptTemplateDescriptor, RuntimeCostParams, RuntimeCostResult,
-    RuntimeStatus, Session, SessionCompactParams, SessionCompactResult, SessionController,
-    SessionCreateResult, SessionIdParams, SessionListResult, SessionSummary, SessionSummaryResult,
-    SkillDescriptor, SkillListParams, SkillListResult, SkillLoadParams, SkillLoadResult,
-    TaskDeleteParams, TaskDeleteResult, TaskItemDto, TaskListParams, TaskListResult, TodoItem,
-    TodoListResult, TodoStatus, ToolCall, ToolCallSpec, ToolStatus, ToolTicket, TransientEvent,
-    TransientEventNotification, TurnCancelParams, TurnCancelResult, TurnResultStatus,
-    TurnStartParams, TurnStartResult, TurnSubmitResult, WorktreeRef,
+    ModelListResult, PendingQuestion, PermissionExplainParams, PermissionExplainResult,
+    PluginDescriptor, Project, ProjectAddParams, ProjectListResult, PromptListResult,
+    PromptPreviewParams, PromptPreviewResult, PromptTemplateDescriptor, QuestionListParams,
+    QuestionListResult, QuestionRespondParams, QuestionRespondResult, QuestionSelectionMode,
+    RuntimeCostParams, RuntimeCostResult, RuntimeStatus, Session, SessionCompactParams,
+    SessionCompactResult, SessionController, SessionCreateResult, SessionIdParams,
+    SessionListResult, SessionSummary, SessionSummaryResult, SkillDescriptor, SkillListParams,
+    SkillListResult, SkillLoadParams, SkillLoadResult, TaskDeleteParams, TaskDeleteResult,
+    TaskItemDto, TaskListParams, TaskListResult, TodoItem, TodoListResult, TodoStatus, ToolCall,
+    ToolCallSpec, ToolStatus, ToolTicket, TransientEvent, TransientEventNotification,
+    TurnCancelParams, TurnCancelResult, TurnResultStatus, TurnStartParams, TurnStartResult,
+    TurnSubmitResult, WorktreeRef,
 };
 
 /// 在 `initialize` 握手阶段协商的协议版本标识。
@@ -91,6 +94,8 @@ pub mod capabilities {
     pub const AGENT_TURN: &str = "agent.turn";
     /// 客户端可以响应工具审批请求。
     pub const TOOL_APPROVAL: &str = "tool.approval";
+    /// 客户端可以接收并回答 `ask_user_question` 交互问题。
+    pub const TOOL_QUESTION: &str = "tool.question";
     /// Core 支持将长会话压缩为追加式摘要事件。
     pub const CONTEXT_COMPACTION: &str = "context.compaction";
     /// 客户端可读写数据库配置中心。
@@ -131,6 +136,8 @@ pub mod tools {
     pub const FORGET: &str = "forget";
     /// 按名称加载 Skill 完整指令（渐进式披露第二层）。
     pub const LOAD_SKILL: &str = "load_skill";
+    /// 向用户发起结构化问题并等待回答。
+    pub const ASK_USER_QUESTION: &str = "ask_user_question";
     /// 创建一条会话任务（可带依赖）。
     pub const TASK_CREATE: &str = "task_create";
     /// 更新任务状态。
@@ -249,6 +256,10 @@ pub mod methods {
     pub const TURN_CANCEL: &str = "turn.cancel";
     /// 响应待处理工具审批请求。
     pub const APPROVAL_RESPOND: &str = "approval.respond";
+    /// 列出当前待回答的用户问题组。
+    pub const QUESTION_LIST: &str = "question.list";
+    /// 提交用户问题组答案。
+    pub const QUESTION_RESPOND: &str = "question.respond";
     /// 列出会话待处理审批请求。
     pub const APPROVAL_LIST: &str = "approval.list";
     /// 解释一次工具调用的权限决策。

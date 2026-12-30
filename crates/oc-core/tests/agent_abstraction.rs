@@ -99,8 +99,8 @@ async fn default_react_agent_exposes_all_builtin_tools_and_settings_prompt() {
         .find(|content| content.contains("OpenCreative"))
         .expect("应存在模板渲染出的系统提示词");
     assert!(
-        rendered.contains("编码助手"),
-        "默认应渲染 code 模板：{rendered}"
+        rendered.contains("编码智能体"),
+        "默认应装配 code 模式身份：{rendered}"
     );
 }
 

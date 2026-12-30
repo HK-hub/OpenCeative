@@ -6,6 +6,7 @@
 //! 新增工具必须新建独立目录并在 `registry` 注册，
 //! 禁止把多个工具塞进同一个文件。
 
+mod ask_user_question;
 mod background;
 mod command;
 mod contract;
@@ -31,6 +32,7 @@ mod web;
 mod worktree;
 mod write;
 
+pub use ask_user_question::AskUserQuestionTool;
 pub use background::{
     BackgroundKillTool, BackgroundListTool, BackgroundOutputTool, BackgroundStartTool,
     BackgroundWaitTool,

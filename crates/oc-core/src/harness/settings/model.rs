@@ -15,8 +15,10 @@ use crate::harness::memory::MemorySettings;
 use crate::harness::outbox::OutboxSettings;
 use crate::harness::policy::PermissionSettings;
 use crate::harness::prompts::{
-    DEFAULT_PROMPT_TEMPLATE, PromptVariables, builtin_registry, compose,
+    DEFAULT_PROMPT_TEMPLATE, PromptAssembler, PromptSettings, PromptVariables,
+    TemplatePromptAssembler, apply_environment, identity_type_for_style, plain_assembly_input,
 };
+use crate::harness::question::QuestionSettings;
 use crate::harness::recovery::RecoverySettings;
 use crate::harness::skills::SkillSettings;
 use crate::harness::subagent::SubagentSettings;
@@ -128,6 +130,10 @@ pub struct HarnessSettings {
     pub permission: PermissionSettings,
     /// 配置化命令 Hook。
     pub hooks: HooksSettings,
+    /// 五模式身份提示词与装配模板。
+    pub prompts: PromptSettings,
+    /// 用户提问工具开关与等待超时。
+    pub question: QuestionSettings,
 }
 
 impl Default for HarnessSettings {
@@ -177,6 +183,8 @@ impl Default for HarnessSettings {
             web_search: WebSearchSettings::default(),
             permission: PermissionSettings::default(),
             hooks: HooksSettings::default(),
+            prompts: PromptSettings::default(),
+            question: QuestionSettings::default(),
         }
     }
 }
@@ -228,6 +236,12 @@ impl HarnessSettings {
             .validate()
             .map_err(HarnessSettingsError::Permission)?;
         self.hooks.validate().map_err(HarnessSettingsError::Hooks)?;
+        self.prompts
+            .validate()
+            .map_err(HarnessSettingsError::Prompt)?;
+        self.question
+            .validate()
+            .map_err(HarnessSettingsError::Question)?;
         Ok(())
     }
 
@@ -312,25 +326,41 @@ impl HarnessSettings {
             .saturating_sub(self.reserve_tokens)
     }
 
-    /// 渲染生效的系统提示词：显式覆盖优先，否则按 `prompt_template` 渲染并追加身份提示词。
+    /// 渲染无运行上下文的系统提示词：显式覆盖优先，否则按模板推断模式并装配。
     pub fn render_system_prompt(&self, workspace: &str) -> String {
+        let identity_type = identity_type_for_style(&self.prompt_template);
+        self.render_system_prompt_for_mode(identity_type.id(), workspace)
+    }
+
+    /// 按指定模式渲染无工具/Skill 上下文的系统提示词（用于团队/压缩等辅助场景）。
+    pub fn render_system_prompt_for_mode(&self, mode: &str, workspace: &str) -> String {
         if let Some(prompt) = &self.prompt_override {
             return prompt.clone();
         }
-        let registry = builtin_registry();
-        let Some(template) = registry
-            .get(&self.prompt_template)
-            .or_else(|| registry.get(DEFAULT_PROMPT_TEMPLATE))
-        else {
-            return self.identity_prompt.clone();
-        };
-        let variables = PromptVariables {
+        let mut input = plain_assembly_input(
+            "settings-preview",
+            mode,
+            self.prompts.identity(mode),
+            &self.prompt_template,
+            self.prompts.assembly_template(mode),
+            &self.identity_prompt,
+            workspace,
+        );
+        let environment = crate::harness::context::EnvironmentContext {
             workspace: workspace.to_owned(),
             platform: PromptVariables::detect_platform().to_owned(),
-            identity: self.identity_prompt.clone(),
-            date: PromptVariables::today_utc(),
+            shell: self
+                .command_shell_path
+                .clone()
+                .unwrap_or_else(|| self.command_shell.as_str().to_owned()),
+            date_utc: PromptVariables::today_utc(),
+            git_branch: None,
+            git_dirty: None,
         };
-        compose(template, &variables)
+        apply_environment(&mut input, &environment);
+        TemplatePromptAssembler::new()
+            .assemble(&input)
+            .system_prompt
     }
 }
 

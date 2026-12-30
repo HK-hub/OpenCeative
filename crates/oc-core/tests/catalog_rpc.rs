@@ -44,6 +44,7 @@ async fn prompt_list_and_preview_rpc_work() {
                     template_id: "code".to_owned(),
                     workspace: "/workspace/demo".to_owned(),
                     identity: Some("你是测试角色".to_owned()),
+                    mode: None,
                 },
             )
             .expect("prompt.preview"),
@@ -64,6 +65,7 @@ async fn prompt_list_and_preview_rpc_work() {
                     template_id: "missing".to_owned(),
                     workspace: "/workspace".to_owned(),
                     identity: None,
+                    mode: None,
                 },
             )
             .expect("missing preview"),

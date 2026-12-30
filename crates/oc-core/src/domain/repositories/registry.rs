@@ -5,9 +5,10 @@ use std::sync::Arc;
 use crate::domain::repositories::{
     ApprovalRepository, BackgroundTaskRepository, CompactionRepository, ConfigRepository,
     ControllerLeaseRepository, CronRepository, EventRepository, MessageRepository,
-    ModelCallRepository, OutboxRepository, ProjectRepository, Projection, RunSnapshotRepository,
-    SessionRepository, SessionSummaryRepository, SessionTodoRepository, SpillRepository,
-    TaskRepository, TeamRepository, TeamRequestRepository, UnitOfWorkFactory, WorktreeRepository,
+    ModelCallRepository, OutboxRepository, ProjectRepository, Projection, QuestionRepository,
+    RunSnapshotRepository, SessionRepository, SessionSummaryRepository, SessionTodoRepository,
+    SpillRepository, TaskRepository, TeamRepository, TeamRequestRepository, UnitOfWorkFactory,
+    WorktreeRepository,
 };
 use crate::harness::memory::{MemoryRetriever, MemoryStore};
 
@@ -36,6 +37,8 @@ pub struct Repositories {
     pub outbox: Arc<dyn OutboxRepository>,
     /// 审批记录仓储。
     pub approvals: Arc<dyn ApprovalRepository>,
+    /// 用户问题组仓储。
+    pub questions: Arc<dyn QuestionRepository>,
     /// 会话任务仓储（s12 任务板）。
     pub tasks: Arc<dyn TaskRepository>,
     /// 会话待办清单仓储。

@@ -17,6 +17,8 @@ const READ_ONLY_TOOLS: [&str; 6] = [
     tools::TODO_WRITE,
     tools::LOAD_SKILL,
 ];
+/// 用户交互工具：只发起问答、不产生副作用，默认放行。
+const INTERACTION_TOOLS: [&str; 1] = [tools::ASK_USER_QUESTION];
 const MUTATING_TOOLS: [&str; 5] = [
     tools::WRITE_FILE,
     tools::EDIT_FILE,
@@ -77,8 +79,9 @@ const MCP_METADATA_TOOLS: [&str; 3] = [
 const MCP_CONTENT_TOOLS: [&str; 2] = [tools::READ_MCP_RESOURCE, tools::GET_MCP_PROMPT];
 
 /// 默认规则分组：工具集合、处置动作与中文说明；数组顺序即规则生成顺序。
-const DEFAULT_RULE_GROUPS: [(&[&str], PolicyAction, &str); 16] = [
+const DEFAULT_RULE_GROUPS: [(&[&str], PolicyAction, &str); 17] = [
     (&READ_ONLY_TOOLS, PolicyAction::Allow, "只读工具"),
+    (&INTERACTION_TOOLS, PolicyAction::Allow, "用户交互工具"),
     (&MUTATING_TOOLS, PolicyAction::Ask, "变更型工具"),
     (&MEMORY_TOOLS, PolicyAction::Allow, "本地记忆工具"),
     (&TASK_TOOLS, PolicyAction::Allow, "本地任务板工具"),

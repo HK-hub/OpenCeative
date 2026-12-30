@@ -13,6 +13,7 @@ use crate::harness::execution::ExecutionEnvironmentResolver;
 use crate::harness::hooks::HookRegistry;
 use crate::harness::policy::PolicyEvaluator;
 use crate::harness::provider::ChatProvider;
+use crate::harness::question::QuestionBroker;
 use crate::harness::settings::{LiveSettings, SettingsProvider};
 use crate::harness::skills::SkillCatalog;
 use crate::harness::team::TeamManager;
@@ -34,6 +35,7 @@ pub(super) struct ToolAssembly<'a> {
     pub(super) hooks: &'a Arc<HookRegistry>,
     pub(super) loop_runtime: &'a Arc<LoopRuntime>,
     pub(super) skills: &'a Arc<dyn SkillCatalog>,
+    pub(super) questions: &'a Arc<QuestionBroker>,
 }
 
 /// 工具执行器装配所需依赖。
@@ -63,6 +65,8 @@ pub(super) struct HarnessAssembled {
     pub(super) loop_runtime: Arc<LoopRuntime>,
     pub(super) worktree: Arc<dyn WorktreeManager>,
     pub(super) background: Arc<dyn BackgroundTaskManager>,
+    pub(super) questions: Arc<QuestionBroker>,
+    pub(super) approvals: Arc<dyn ApprovalGateway>,
     pub(super) hooks: Arc<HookRegistry>,
     pub(super) telemetry_guard: Option<OtelGuard>,
 }

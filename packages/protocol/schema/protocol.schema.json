@@ -1044,6 +1044,16 @@
           "const": "todo_updated",
           "description": "会话待办清单已整体更新。",
           "type": "string"
+        },
+        {
+          "const": "question_requested",
+          "description": "模型通过 `ask_user_question` 请求用户回答问题。",
+          "type": "string"
+        },
+        {
+          "const": "question_resolved",
+          "description": "用户已回答或问题组已过期/取消。",
+          "type": "string"
         }
       ]
     },
@@ -1827,6 +1837,14 @@
         "identity": {
           "default": null,
           "description": "用户身份/偏好提示词。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mode": {
+          "default": null,
+          "description": "可选模式（code/work/design/team/general）；省略时按模板推断。",
           "type": [
             "string",
             "null"

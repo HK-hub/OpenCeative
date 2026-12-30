@@ -34,6 +34,9 @@ pub struct PromptPreviewParams {
     /// 用户身份/偏好提示词。
     #[serde(default)]
     pub identity: Option<String>,
+    /// 可选模式（code/work/design/team/general）；省略时按模板推断。
+    #[serde(default)]
+    pub mode: Option<String>,
 }
 
 /// `prompt.preview` 返回结果。

@@ -20,6 +20,7 @@ use crate::harness::context::{
 use crate::harness::error::HarnessError;
 use crate::harness::hooks::{HookContext, HookDecision, HookScope};
 use crate::harness::memory::MemorySnippet;
+use crate::harness::prompts::{PromptAssemblyInput, apply_environment};
 use crate::harness::provider::{ProviderError, ToolDefinition};
 use crate::harness::skills::SkillMetadata;
 
@@ -58,8 +59,8 @@ impl StateMachineAgentLoop {
         state: &LoopState<'_>,
         cancel: watch::Receiver<bool>,
     ) -> Result<ModelTurnPacket, HarnessError> {
-        let system_prompt = state.system_prompt();
         let mut context = self.load_model_context(state).await?;
+        let system_prompt = self.assemble_system_prompt(state, &context);
         let projection = self.context.assemble(&ContextRequest {
             system_prompt: &system_prompt,
             messages: &context.messages,
@@ -155,8 +156,8 @@ impl StateMachineAgentLoop {
         let Some(reason) = reason.flatten() else {
             return Ok(None);
         };
-        let system_prompt = state.system_prompt();
         let mut context = self.load_model_context(state).await?;
+        let system_prompt = self.assemble_system_prompt(state, &context);
         let compacted = self
             .compact_context(state, &mut context, reason, cancel, &system_prompt)
             .await?;
@@ -179,6 +180,9 @@ impl StateMachineAgentLoop {
         if let Some(allowed) = state.effective_allowed_tools() {
             tools.retain(|definition| allowed.contains(&definition.name));
         }
+        if !state.settings.question.enabled {
+            tools.retain(|definition| definition.name != oc_protocol::tools::ASK_USER_QUESTION);
+        }
         let memory = self.recall_memory(state, &messages).await;
         let skills = self.recall_skills(state, &messages).await;
         let instructions = self.recall_instructions(state).await;
@@ -194,6 +198,43 @@ impl StateMachineAgentLoop {
             environment,
             todos,
         })
+    }
+
+    /// 按会话模式装配本模型步系统提示词；显式覆盖（子代理/Agent 定义）优先。
+    fn assemble_system_prompt(&self, state: &LoopState<'_>, context: &ModelContext) -> String {
+        let base = match &state.settings.prompt_override {
+            Some(prompt) => prompt.clone(),
+            None => {
+                let mut input = PromptAssemblyInput {
+                    session_id: state.session.id.clone(),
+                    mode: state.session.mode.clone(),
+                    identity: state
+                        .settings
+                        .prompts
+                        .identity(&state.session.mode)
+                        .to_owned(),
+                    style_template: state.settings.prompt_template.clone(),
+                    assembly_template: state
+                        .settings
+                        .prompts
+                        .assembly_template(&state.session.mode)
+                        .to_owned(),
+                    user_identity: state.settings.identity_prompt.clone(),
+                    workspace: state.cwd.display().to_string(),
+                    platform: String::new(),
+                    shell: String::new(),
+                    date: String::new(),
+                    git_branch: None,
+                    git_dirty: None,
+                    tools: context.tools.clone(),
+                    skills: context.skills.clone(),
+                    project_instructions: Some(context.instructions.clone()),
+                };
+                apply_environment(&mut input, &context.environment);
+                self.prompt_assembler.assemble(&input).system_prompt
+            }
+        };
+        state.system_prompt(&base)
     }
 
     fn project_model_context(

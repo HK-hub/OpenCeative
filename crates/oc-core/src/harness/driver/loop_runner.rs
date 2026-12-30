@@ -37,8 +37,6 @@ pub(super) struct LoopState<'a> {
     pub(super) pending_tool_calls: Vec<ProviderToolCall>,
     /// 本步已完成的调用 id；快照据此过滤未完成项。
     pub(super) completed_tool_calls: Vec<String>,
-    /// 本 turn 的基础系统提示词（按模板 + 身份 + 工作区渲染）。
-    pub(super) base_system_prompt: String,
     /// UserPromptSubmit Hook 注入的附加上下文。
     pub(super) hook_context: Vec<String>,
     /// 本 turn 生效的工作目录（会话 cwd 或 worktree cwd 覆盖）。
@@ -56,9 +54,9 @@ pub(super) struct LoopState<'a> {
 }
 
 impl LoopState<'_> {
-    /// 组装本模型步生效的系统提示词：基础提示词 + Hook 注入上下文。
-    pub(super) fn system_prompt(&self) -> String {
-        let mut prompt = self.base_system_prompt.clone();
+    /// 组装本模型步生效的系统提示词：装配结果 + Hook 注入上下文。
+    pub(super) fn system_prompt(&self, base: &str) -> String {
+        let mut prompt = base.to_owned();
         for context in &self.hook_context {
             prompt.push_str(HOOK_CONTEXT_HEADER);
             prompt.push_str(context);

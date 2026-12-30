@@ -40,6 +40,8 @@ const RECOVERED_RUNS_MESSAGE: &str = "启动恢复：已安全终止未完成的
 const MCP_TOOLS_REGISTERED_MESSAGE: &str = "已注册 MCP 工具数量：";
 const BACKGROUND_RECOVERED_PREFIX: &str = "启动恢复：已标记中断的后台任务数量：";
 const BACKGROUND_RECOVERY_FAILED_PREFIX: &str = "后台任务恢复失败：";
+const QUESTION_EXPIRED_PREFIX: &str = "启动恢复：已关闭超时问题组数量：";
+const QUESTION_RECOVERY_FAILED_PREFIX: &str = "问题恢复失败：";
 const MCP_INIT_FAILED_PREFIX: &str = "MCP 初始化失败：";
 const TELEMETRY_SHUTDOWN_FAILED_PREFIX: &str = "遥测关闭刷出失败：";
 const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -235,6 +237,11 @@ async fn report_recovery(service: &CoreService) {
         && !report.recovered.is_empty()
     {
         eprintln!("{RECOVERED_RUNS_MESSAGE}{}", report.recovered.len());
+    }
+    match service.recover_questions().await {
+        Ok(count) if count > 0 => eprintln!("{QUESTION_EXPIRED_PREFIX}{count}"),
+        Ok(_) => {}
+        Err(error) => eprintln!("{QUESTION_RECOVERY_FAILED_PREFIX}{error}"),
     }
 }
 

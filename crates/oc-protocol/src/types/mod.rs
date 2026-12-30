@@ -11,6 +11,7 @@ mod cost;
 mod cron;
 mod event;
 mod model;
+mod question;
 mod session;
 mod session_summary;
 mod system;
@@ -49,6 +50,11 @@ pub use event::{
     TransientEventNotification,
 };
 pub use model::{ModelCapabilitiesDto, ModelDescriptorDto, ModelListParams, ModelListResult};
+pub use question::{
+    AskQuestionAnswer, AskQuestionItem, AskQuestionOption, AskUserQuestionResult, PendingQuestion,
+    QuestionListParams, QuestionListResult, QuestionRespondParams, QuestionRespondResult,
+    QuestionSelectionMode,
+};
 pub use session::{
     ControllerClaimParams, ControllerClaimResult, ControllerMutationResult,
     ControllerReleaseParams, ControllerTransferParams, CreateSessionParams, Session,
