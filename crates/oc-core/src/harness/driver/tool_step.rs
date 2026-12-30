@@ -26,7 +26,11 @@ use crate::harness::tool_executor::{
 use super::loop_runner::LoopState;
 use super::state_machine::StateMachineAgentLoop;
 
+mod instruction_hints;
+
 const MISSING_PROVIDER_CALL: &str = "工具 ticket 缺少对应的 Provider 调用";
+/// 单个 turn 最多跟踪的嵌套指令目录数。
+const MAX_TRACKED_INSTRUCTION_DIRS: usize = 16;
 
 impl StateMachineAgentLoop {
     pub(super) async fn tool_step(
@@ -151,6 +155,7 @@ impl StateMachineAgentLoop {
         if call.name != oc_protocol::tools::GET_GOAL {
             state.progress_tool_calls = state.progress_tool_calls.saturating_add(1);
         }
+        self.record_instruction_hints(state, &call.arguments).await;
         self.activate_skill_if_loaded(state, &call, is_error).await;
         let fingerprint = format!("{}:{}", call.name, arguments_digest(&call.arguments));
         run.record_tool_result(ToolResult {
@@ -250,6 +255,25 @@ impl StateMachineAgentLoop {
             },
         )
         .await
+    }
+
+    async fn record_instruction_hints(&self, state: &mut LoopState<'_>, arguments: &str) {
+        if state.instruction_dirs.len() >= MAX_TRACKED_INSTRUCTION_DIRS {
+            return;
+        }
+        let cwd = state.cwd.clone();
+        let arguments = arguments.to_owned();
+        let dirs = tokio::task::spawn_blocking(move || {
+            instruction_hints::collect_instruction_dirs(&cwd, &arguments)
+        })
+        .await
+        .unwrap_or_default();
+        for dir in dirs {
+            if state.instruction_dirs.len() >= MAX_TRACKED_INSTRUCTION_DIRS {
+                break;
+            }
+            state.instruction_dirs.insert(dir);
+        }
     }
 
     async fn finish_tool_outcome(

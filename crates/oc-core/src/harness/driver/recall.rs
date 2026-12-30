@@ -118,7 +118,10 @@ impl StateMachineAgentLoop {
     pub(super) async fn recall_instructions(&self, state: &LoopState<'_>) -> ProjectInstructions {
         let loader: Arc<dyn ProjectInstructionsLoader> = Arc::clone(&self.instructions_loader);
         let workspace = state.cwd.clone();
-        match tokio::task::spawn_blocking(move || loader.load(&workspace)).await {
+        let extra_dirs: Vec<std::path::PathBuf> = state.instruction_dirs.iter().cloned().collect();
+        match tokio::task::spawn_blocking(move || loader.load_with_dirs(&workspace, &extra_dirs))
+            .await
+        {
             Ok(instructions) => instructions,
             Err(error) => {
                 tracing::warn!(error = %error, "项目指令加载任务失败，本轮跳过");

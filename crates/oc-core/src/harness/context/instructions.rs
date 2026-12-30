@@ -62,6 +62,14 @@ impl ProjectInstructions {
 pub trait ProjectInstructionsLoader: Send + Sync {
     /// 同步读取指定工作区的项目指令；实现不得因单个文件失败而报错。
     fn load(&self, workspace: &Path) -> ProjectInstructions;
+
+    /// 在基础指令之外追加指定子目录（必须位于工作区内）的指令文件。
+    ///
+    /// 默认实现忽略子目录参数，保持自定义加载器兼容；`FileProjectInstructionsLoader`
+    /// 覆写为按目录加载嵌套 `AGENTS.override.md/AGENTS.md/CLAUDE.md` 并去重。
+    fn load_with_dirs(&self, workspace: &Path, _extra_dirs: &[PathBuf]) -> ProjectInstructions {
+        self.load(workspace)
+    }
 }
 
 /// 文件系统实现：每个目录按优先级取第一个文件，受预算限制并使用元数据指纹缓存。
@@ -104,8 +112,18 @@ struct CacheEntry {
 
 impl ProjectInstructionsLoader for FileProjectInstructionsLoader {
     fn load(&self, workspace: &Path) -> ProjectInstructions {
+        self.load_inner(workspace, &[])
+    }
+
+    fn load_with_dirs(&self, workspace: &Path, extra_dirs: &[PathBuf]) -> ProjectInstructions {
+        self.load_inner(workspace, extra_dirs)
+    }
+}
+
+impl FileProjectInstructionsLoader {
+    fn load_inner(&self, workspace: &Path, extra_dirs: &[PathBuf]) -> ProjectInstructions {
         let user_file = self.user_dir.as_deref().and_then(find_instruction_file);
-        let files = discover_files(workspace, user_file);
+        let files = discover_files(workspace, user_file, extra_dirs);
         let fingerprint = files
             .iter()
             .map(|file| {
@@ -126,9 +144,7 @@ impl ProjectInstructionsLoader for FileProjectInstructionsLoader {
         self.store(workspace, fingerprint, instructions.clone());
         instructions
     }
-}
 
-impl FileProjectInstructionsLoader {
     fn cached(
         &self,
         workspace: &Path,
@@ -162,7 +178,11 @@ impl FileProjectInstructionsLoader {
     }
 }
 
-fn discover_files(workspace: &Path, user_file: Option<PathBuf>) -> Vec<PathBuf> {
+fn discover_files(
+    workspace: &Path,
+    user_file: Option<PathBuf>,
+    extra_dirs: &[PathBuf],
+) -> Vec<PathBuf> {
     let mut directories = collect_directories(workspace);
     directories.reverse();
     let mut seen = BTreeSet::new();
@@ -182,7 +202,36 @@ fn discover_files(workspace: &Path, user_file: Option<PathBuf>) -> Vec<PathBuf> 
             files.push(canonical);
         }
     }
+    append_nested_instruction_files(workspace, extra_dirs, &mut seen, &mut files);
     files
+}
+
+fn append_nested_instruction_files(
+    workspace: &Path,
+    extra_dirs: &[PathBuf],
+    seen: &mut BTreeSet<PathBuf>,
+    files: &mut Vec<PathBuf>,
+) {
+    let Ok(workspace_root) = std::fs::canonicalize(workspace) else {
+        return;
+    };
+    let mut sorted_dirs = extra_dirs.to_vec();
+    sorted_dirs.sort();
+    for directory in sorted_dirs {
+        let Ok(canonical_dir) = std::fs::canonicalize(&directory) else {
+            continue;
+        };
+        if canonical_dir == workspace_root || !canonical_dir.starts_with(&workspace_root) {
+            continue;
+        }
+        let Some(file) = find_instruction_file(&canonical_dir) else {
+            continue;
+        };
+        let canonical = std::fs::canonicalize(&file).unwrap_or(file);
+        if seen.insert(canonical.clone()) {
+            files.push(canonical);
+        }
+    }
 }
 
 fn read_documents(files: &[PathBuf]) -> ProjectInstructions {

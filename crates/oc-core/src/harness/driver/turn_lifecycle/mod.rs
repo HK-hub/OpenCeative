@@ -254,6 +254,7 @@ impl StateMachineAgentLoop {
                     settings: Arc::clone(settings),
                     recovery,
                     allowed_tools,
+                    instruction_dirs: std::collections::BTreeSet::new(),
                     transient_seq: 0,
                     active_skills: Vec::new(),
                     tool_activation: Arc::new(crate::harness::tools::InMemoryToolActivation::new()),

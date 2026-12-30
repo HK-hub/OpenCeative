@@ -5,14 +5,17 @@ mod common;
 use std::fs;
 use std::sync::Arc;
 
-use common::harness_support::final_response;
-use common::temp_root;
+use common::goal_support::{build_harness, system_text};
+use common::harness_support::{final_response, tool_response};
+use common::{setup_session, temp_root};
 use oc_core::harness::context::{
     EnvironmentContextProvider, FileProjectInstructionsLoader, ProjectInstructionsLoader,
     SystemEnvironmentContextProvider,
 };
-use oc_core::harness::{AutoApprovalGateway, ChatProvider, HarnessSettings, MockProvider};
-use oc_protocol::ApprovalDecision;
+use oc_core::harness::{
+    AutoApprovalGateway, ChatProvider, HarnessSettings, MockProvider, StateMachineAgentLoop,
+};
+use oc_protocol::{ApprovalDecision, tools};
 
 #[test]
 fn loader_orders_root_to_workspace_and_honors_override_priority() {
@@ -167,4 +170,45 @@ async fn harness_turn_injects_project_instructions_and_environment() {
     assert!(system.contains("仓库约定：回答必须包含 MAGIC"));
     assert!(system.contains("当前运行环境"));
     assert!(system.contains("当前 UTC 日期"));
+}
+
+#[tokio::test]
+async fn nested_subdirectory_instructions_are_loaded_on_demand() {
+    let root = temp_root("oc-instructions-nested");
+    let (repositories, session_id) = setup_session(&root).await;
+    let project_dir = root.join("project");
+    let nested = project_dir.join("src");
+    fs::create_dir_all(&nested).expect("创建子目录");
+    fs::write(nested.join("AGENTS.md"), "子目录约定：回答必须包含 NESTED").expect("写入嵌套指令");
+    fs::write(nested.join("lib.rs"), "pub fn demo() {}").expect("写入源文件");
+    let provider = Arc::new(MockProvider::new(vec![
+        tool_response("call-read", tools::READ_FILE, r#"{"path":"src/lib.rs"}"#),
+        final_response("完成"),
+    ]));
+    let harness = build_harness(
+        &repositories,
+        Arc::clone(&provider),
+        HarnessSettings::default(),
+    );
+    let driver = StateMachineAgentLoop::from_harness(&harness);
+    let (_tx, rx) = tokio::sync::watch::channel(false);
+    driver
+        .run_turn(&session_id, "阅读源码".to_owned(), rx)
+        .await
+        .expect("turn 完成");
+    let requests = provider.recorded_requests();
+    assert_eq!(requests.len(), 2);
+    assert!(
+        !system_text(&requests[0]).contains("子目录约定：回答必须包含 NESTED"),
+        "未访问子目录前不应注入嵌套指令"
+    );
+    let second = system_text(&requests[1]);
+    assert!(
+        second.contains("子目录约定：回答必须包含 NESTED"),
+        "{second}"
+    );
+    assert!(
+        second.contains("src") && second.contains("AGENTS.md"),
+        "{second}"
+    );
 }

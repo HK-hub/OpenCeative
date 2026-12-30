@@ -55,6 +55,8 @@ pub(super) struct LoopState<'a> {
     pub(super) recovery: RecoveryState,
     /// 本 turn 生效的模式/画像工具白名单；`None` 表示不限制。
     pub(super) allowed_tools: Option<Vec<String>>,
+    /// 本 turn 工具访问过的子目录集合，用于按需加载嵌套指令文件。
+    pub(super) instruction_dirs: std::collections::BTreeSet<PathBuf>,
     /// 本 turn 瞬时事件序号（仅排序/去重，不落库）。
     pub(super) transient_seq: u64,
     /// 本轮已加载的 Skill；用于收窄模型可见工具与执行前校验。
