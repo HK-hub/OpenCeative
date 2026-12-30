@@ -9,19 +9,21 @@ use crate::{
     ConfigHistoryParams, ConfigHistoryResult, ConfigListParams, ConfigListResult,
     ConfigResolvedDto, ConfigSetParams, ConfigUnsetParams, ConfigUnsetResult, ConfigValueDto,
     ControllerClaimParams, ControllerClaimResult, ControllerMutationResult,
-    ControllerReleaseParams, ControllerTransferParams, CreateSessionParams, Event,
-    EventDesyncNotice, EventNotification, EventSubscribeParams, EventSubscribeResult,
-    GoalControlParams, GoalGetParams, GoalResult, GoalSetParams, GoalStatus, HealthResult,
-    InitializeParams, InitializeResult, ListEventsParams, ListEventsResult, MemoryDeleteParams,
-    MemoryDeleteResult, MemoryEntryDto, MemoryListParams, MemoryListResult, MessageNode,
-    ModeCapabilityPack, ModeListResult, ModelCostSummaryDto, PluginDescriptor, Project,
-    ProjectAddParams, ProjectListResult, PromptListResult, PromptPreviewParams,
-    PromptPreviewResult, PromptTemplateDescriptor, RpcNotification, RpcRequest, RpcResponse,
-    RuntimeCostParams, RuntimeCostResult, Session, SessionCompactParams, SessionCompactResult,
-    SessionCreateResult, SessionForkParams, SessionGoal, SessionIdParams, SessionListResult,
-    SessionSummary, SessionSummaryResult, TaskDeleteParams, TaskDeleteResult, TaskItemDto,
-    TaskListParams, TaskListResult, TodoItem, TodoListResult, TodoStatus, ToolCall, ToolTicket,
-    TurnCancelParams, TurnCancelResult, TurnStartParams, TurnStartResult, TurnSubmitResult,
+    ControllerReleaseParams, ControllerTransferParams, CreateSessionParams, CronControlParams,
+    CronDeleteParams, CronDeleteResult, CronListParams, CronListResult, CronRunNowParams,
+    CronRunNowResult, CronScheduleDto, CronScheduleResult, Event, EventDesyncNotice,
+    EventNotification, EventSubscribeParams, EventSubscribeResult, GoalControlParams,
+    GoalGetParams, GoalResult, GoalSetParams, GoalStatus, HealthResult, InitializeParams,
+    InitializeResult, ListEventsParams, ListEventsResult, MemoryDeleteParams, MemoryDeleteResult,
+    MemoryEntryDto, MemoryListParams, MemoryListResult, MessageNode, ModeCapabilityPack,
+    ModeListResult, ModelCostSummaryDto, PluginDescriptor, Project, ProjectAddParams,
+    ProjectListResult, PromptListResult, PromptPreviewParams, PromptPreviewResult,
+    PromptTemplateDescriptor, RpcNotification, RpcRequest, RpcResponse, RuntimeCostParams,
+    RuntimeCostResult, Session, SessionCompactParams, SessionCompactResult, SessionCreateResult,
+    SessionForkParams, SessionGoal, SessionIdParams, SessionListResult, SessionSummary,
+    SessionSummaryResult, TaskDeleteParams, TaskDeleteResult, TaskItemDto, TaskListParams,
+    TaskListResult, TodoItem, TodoListResult, TodoStatus, ToolCall, ToolTicket, TurnCancelParams,
+    TurnCancelResult, TurnStartParams, TurnStartResult, TurnSubmitResult,
 };
 
 /// 包含全部公开协议 DTO 的聚合 Schema 根。
@@ -128,6 +130,24 @@ pub struct ProtocolSchema {
     pub session_compact_params: SessionCompactParams,
     /// `session.compact` 返回结果。
     pub session_compact_result: SessionCompactResult,
+    /// Cron 调度快照。
+    pub cron_schedule: CronScheduleDto,
+    /// `cron.list` 请求参数。
+    pub cron_list_params: CronListParams,
+    /// `cron.list` 返回结果。
+    pub cron_list_result: CronListResult,
+    /// `cron.delete` 请求参数。
+    pub cron_delete_params: CronDeleteParams,
+    /// `cron.delete` 返回结果。
+    pub cron_delete_result: CronDeleteResult,
+    /// `cron.run_now` 请求参数。
+    pub cron_run_now_params: CronRunNowParams,
+    /// `cron.run_now` 返回结果。
+    pub cron_run_now_result: CronRunNowResult,
+    /// `cron.pause` / `cron.resume` 请求参数。
+    pub cron_control_params: CronControlParams,
+    /// `cron.pause` / `cron.resume` 返回结果。
+    pub cron_schedule_result: CronScheduleResult,
     /// 待办事项状态。
     pub todo_status: TodoStatus,
     /// 一条会话待办事项。

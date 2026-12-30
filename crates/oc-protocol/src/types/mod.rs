@@ -42,8 +42,8 @@ pub use config::{
 };
 pub use cost::{ModelCostSummaryDto, RuntimeCostParams, RuntimeCostResult};
 pub use cron::{
-    CronDeleteParams, CronDeleteResult, CronListParams, CronListResult, CronRunNowParams,
-    CronRunNowResult, CronScheduleDto,
+    CronControlParams, CronDeleteParams, CronDeleteResult, CronListParams, CronListResult,
+    CronRunNowParams, CronRunNowResult, CronScheduleDto, CronScheduleResult,
 };
 pub use event::{
     Event, EventDesyncNotice, EventKind, EventNotification, EventSubscribeParams,

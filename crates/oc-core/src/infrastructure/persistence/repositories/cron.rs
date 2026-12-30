@@ -115,6 +115,71 @@ impl CronRepository for SqliteCronRepository {
         })
     }
 
+    fn pause_schedule(
+        &self,
+        session_id: &str,
+        id: &str,
+        now_ms: u64,
+    ) -> RepoFuture<'_, Result<bool, StoreError>> {
+        let db = self.db.clone();
+        let session_id = session_id.to_owned();
+        let id = id.to_owned();
+        Box::pin(async move {
+            let result = entities::cron_schedule::Entity::update_many()
+                .col_expr(
+                    entities::cron_schedule::Column::Status,
+                    Expr::value(CronStatus::Paused.as_str()),
+                )
+                .col_expr(
+                    entities::cron_schedule::Column::NextRunAtMs,
+                    Expr::value(Option::<i64>::None),
+                )
+                .col_expr(
+                    entities::cron_schedule::Column::UpdatedAtMs,
+                    Expr::value(mappers::to_i64(now_ms)),
+                )
+                .filter(entities::cron_schedule::Column::Id.eq(id))
+                .filter(entities::cron_schedule::Column::SessionId.eq(session_id))
+                .filter(entities::cron_schedule::Column::Status.eq(CronStatus::Active.as_str()))
+                .exec(&db)
+                .await?;
+            Ok(result.rows_affected > 0)
+        })
+    }
+
+    fn resume_schedule(
+        &self,
+        session_id: &str,
+        id: &str,
+        next_run_at_ms: u64,
+        now_ms: u64,
+    ) -> RepoFuture<'_, Result<bool, StoreError>> {
+        let db = self.db.clone();
+        let session_id = session_id.to_owned();
+        let id = id.to_owned();
+        Box::pin(async move {
+            let result = entities::cron_schedule::Entity::update_many()
+                .col_expr(
+                    entities::cron_schedule::Column::Status,
+                    Expr::value(CronStatus::Active.as_str()),
+                )
+                .col_expr(
+                    entities::cron_schedule::Column::NextRunAtMs,
+                    Expr::value(Some(mappers::to_i64(next_run_at_ms))),
+                )
+                .col_expr(
+                    entities::cron_schedule::Column::UpdatedAtMs,
+                    Expr::value(mappers::to_i64(now_ms)),
+                )
+                .filter(entities::cron_schedule::Column::Id.eq(id))
+                .filter(entities::cron_schedule::Column::SessionId.eq(session_id))
+                .filter(entities::cron_schedule::Column::Status.eq(CronStatus::Paused.as_str()))
+                .exec(&db)
+                .await?;
+            Ok(result.rows_affected > 0)
+        })
+    }
+
     fn count_active_schedules(&self) -> RepoFuture<'_, Result<u64, StoreError>> {
         let db = self.db.clone();
         Box::pin(async move {

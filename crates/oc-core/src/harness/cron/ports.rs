@@ -25,6 +25,20 @@ pub trait CronScheduler: Send + Sync {
         schedule_id: &str,
     ) -> CronFuture<'_, Result<bool, CronError>>;
 
+    /// 暂停指定会话拥有的活跃任务；已暂停返回原任务（幂等），已完成返回 `InvalidState`。
+    fn pause(
+        &self,
+        session_id: &str,
+        schedule_id: &str,
+    ) -> CronFuture<'_, Result<CronSchedule, CronError>>;
+
+    /// 恢复指定会话拥有的已暂停任务并从当前时间重新计算下一次触发；已活跃返回原任务（幂等）。
+    fn resume(
+        &self,
+        session_id: &str,
+        schedule_id: &str,
+    ) -> CronFuture<'_, Result<CronSchedule, CronError>>;
+
     /// 立即在该任务绑定的会话中执行一次注入 turn（不改变计划时间）。
     fn run_now(
         &self,

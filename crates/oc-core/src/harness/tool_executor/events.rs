@@ -46,14 +46,6 @@ pub(super) async fn record_event_with_status(
     .await
 }
 
-pub(super) async fn record_completed(
-    deps: &ToolExecutorDeps,
-    request: &ToolExecutionRequest,
-    status: &str,
-) -> Result<(), HarnessError> {
-    record_event_with_status(deps, request, EventKind::ToolCallCompleted, status).await
-}
-
 pub(super) async fn record_approval_requested(
     deps: &ToolExecutorDeps,
     request: &ToolExecutionRequest,

@@ -323,6 +323,21 @@ pub trait CronRepository: Send + Sync {
         session_id: &str,
         id: &str,
     ) -> RepoFuture<'_, Result<bool, StoreError>>;
+    /// 暂停指定会话拥有的活跃调度（`status=active` → `paused`，清空下一次触发时间）。
+    fn pause_schedule(
+        &self,
+        session_id: &str,
+        id: &str,
+        now_ms: u64,
+    ) -> RepoFuture<'_, Result<bool, StoreError>>;
+    /// 恢复指定会话拥有的已暂停调度（`status=paused` → `active`，写入新的触发时间）。
+    fn resume_schedule(
+        &self,
+        session_id: &str,
+        id: &str,
+        next_run_at_ms: u64,
+        now_ms: u64,
+    ) -> RepoFuture<'_, Result<bool, StoreError>>;
     /// 统计当前活跃调度数。
     fn count_active_schedules(&self) -> RepoFuture<'_, Result<u64, StoreError>>;
     /// 按触发时间升序列出到期活跃调度，最多返回 `limit` 条。

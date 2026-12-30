@@ -1,8 +1,9 @@
 //! Cron 定时任务管理 RPC。
 
 use oc_protocol::{
-    CronDeleteParams, CronDeleteResult, CronListParams, CronListResult, CronRunNowParams,
-    CronRunNowResult, CronScheduleDto, JsonRpcErrorCode, RequestId, RpcResponse,
+    CronControlParams, CronDeleteParams, CronDeleteResult, CronListParams, CronListResult,
+    CronRunNowParams, CronRunNowResult, CronScheduleDto, CronScheduleResult, JsonRpcErrorCode,
+    RequestId, RpcResponse,
 };
 use serde_json::Value;
 
@@ -97,6 +98,57 @@ impl CoreService {
         }
     }
 
+    pub(in crate::rpc) async fn handle_cron_pause(
+        &self,
+        id: RequestId,
+        params: Option<Value>,
+    ) -> RpcResponse {
+        self.handle_cron_control(id, params, false).await
+    }
+
+    pub(in crate::rpc) async fn handle_cron_resume(
+        &self,
+        id: RequestId,
+        params: Option<Value>,
+    ) -> RpcResponse {
+        self.handle_cron_control(id, params, true).await
+    }
+
+    async fn handle_cron_control(
+        &self,
+        id: RequestId,
+        params: Option<Value>,
+        resume: bool,
+    ) -> RpcResponse {
+        let params: CronControlParams = match parse_params(id.clone(), params) {
+            Ok(params) => params,
+            Err(response) => return *response,
+        };
+        if let Err(response) = self.require_session(id.clone(), &params.session_id).await {
+            return *response;
+        }
+        let result = if resume {
+            self.harness
+                .cron
+                .resume(&params.session_id, &params.schedule_id)
+                .await
+        } else {
+            self.harness
+                .cron
+                .pause(&params.session_id, &params.schedule_id)
+                .await
+        };
+        match result {
+            Ok(schedule) => rpc_success(
+                id,
+                &CronScheduleResult {
+                    schedule: schedule_dto(&schedule),
+                },
+            ),
+            Err(error) => cron_error_response(id, error),
+        }
+    }
+
     async fn require_session(
         &self,
         id: RequestId,
@@ -145,6 +197,7 @@ fn cron_error_response(id: RequestId, error: CronError) -> RpcResponse {
         | CronError::InvalidTimezone(_)
         | CronError::InvalidPrompt(_)
         | CronError::InvalidName(_)
+        | CronError::InvalidState(_)
         | CronError::TooManySchedules(_) => {
             rpc_error(id, JsonRpcErrorCode::INVALID_PARAMS, error.to_string())
         }

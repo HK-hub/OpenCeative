@@ -24,27 +24,27 @@ pub use types::{
     ConfigHistoryResult, ConfigListParams, ConfigListResult, ConfigResolvedDto, ConfigSetParams,
     ConfigUnsetParams, ConfigUnsetResult, ConfigValueDto, ControllerClaimParams,
     ControllerClaimResult, ControllerMutationResult, ControllerReleaseParams,
-    ControllerTransferParams, CreateSessionParams, CronDeleteParams, CronDeleteResult,
-    CronListParams, CronListResult, CronRunNowParams, CronRunNowResult, CronScheduleDto,
-    DEFAULT_CONFIG_ACTOR, Event, EventDesyncNotice, EventKind, EventNotification,
-    EventSubscribeParams, EventSubscribeResult, GoalControlParams, GoalGetParams, GoalResult,
-    GoalSetParams, GoalStatus, HealthResult, InitializeParams, InitializeResult, ListEventsParams,
-    ListEventsResult, MemoryDeleteParams, MemoryDeleteResult, MemoryEntryDto, MemoryListParams,
-    MemoryListResult, MessageAttachment, MessageAttachmentKind, MessageNode, MessageReasoningBlock,
-    MessageReasoningKind, MessageRole, ModeCapabilityPack, ModeListResult, ModelCapabilitiesDto,
-    ModelCostSummaryDto, ModelDescriptorDto, ModelListParams, ModelListResult, PendingQuestion,
-    PermissionExplainParams, PermissionExplainResult, PluginDescriptor, Project, ProjectAddParams,
-    ProjectListResult, PromptListResult, PromptPreviewParams, PromptPreviewResult,
-    PromptTemplateDescriptor, QuestionListParams, QuestionListResult, QuestionRespondParams,
-    QuestionRespondResult, QuestionSelectionMode, RuntimeCostParams, RuntimeCostResult,
-    RuntimeStatus, Session, SessionCompactParams, SessionCompactResult, SessionController,
-    SessionCreateResult, SessionForkParams, SessionGoal, SessionIdParams, SessionListResult,
-    SessionSummary, SessionSummaryResult, SkillDescriptor, SkillListParams, SkillListResult,
-    SkillLoadParams, SkillLoadResult, TaskDeleteParams, TaskDeleteResult, TaskItemDto,
-    TaskListParams, TaskListResult, TodoItem, TodoListResult, TodoStatus, ToolCall, ToolCallSpec,
-    ToolStatus, ToolTicket, TransientEvent, TransientEventNotification, TurnCancelParams,
-    TurnCancelResult, TurnResultStatus, TurnStartParams, TurnStartResult, TurnSubmitResult,
-    WorktreeRef,
+    ControllerTransferParams, CreateSessionParams, CronControlParams, CronDeleteParams,
+    CronDeleteResult, CronListParams, CronListResult, CronRunNowParams, CronRunNowResult,
+    CronScheduleDto, CronScheduleResult, DEFAULT_CONFIG_ACTOR, Event, EventDesyncNotice, EventKind,
+    EventNotification, EventSubscribeParams, EventSubscribeResult, GoalControlParams,
+    GoalGetParams, GoalResult, GoalSetParams, GoalStatus, HealthResult, InitializeParams,
+    InitializeResult, ListEventsParams, ListEventsResult, MemoryDeleteParams, MemoryDeleteResult,
+    MemoryEntryDto, MemoryListParams, MemoryListResult, MessageAttachment, MessageAttachmentKind,
+    MessageNode, MessageReasoningBlock, MessageReasoningKind, MessageRole, ModeCapabilityPack,
+    ModeListResult, ModelCapabilitiesDto, ModelCostSummaryDto, ModelDescriptorDto, ModelListParams,
+    ModelListResult, PendingQuestion, PermissionExplainParams, PermissionExplainResult,
+    PluginDescriptor, Project, ProjectAddParams, ProjectListResult, PromptListResult,
+    PromptPreviewParams, PromptPreviewResult, PromptTemplateDescriptor, QuestionListParams,
+    QuestionListResult, QuestionRespondParams, QuestionRespondResult, QuestionSelectionMode,
+    RuntimeCostParams, RuntimeCostResult, RuntimeStatus, Session, SessionCompactParams,
+    SessionCompactResult, SessionController, SessionCreateResult, SessionForkParams, SessionGoal,
+    SessionIdParams, SessionListResult, SessionSummary, SessionSummaryResult, SkillDescriptor,
+    SkillListParams, SkillListResult, SkillLoadParams, SkillLoadResult, TaskDeleteParams,
+    TaskDeleteResult, TaskItemDto, TaskListParams, TaskListResult, TodoItem, TodoListResult,
+    TodoStatus, ToolCall, ToolCallSpec, ToolStatus, ToolTicket, TransientEvent,
+    TransientEventNotification, TurnCancelParams, TurnCancelResult, TurnResultStatus,
+    TurnStartParams, TurnStartResult, TurnSubmitResult, WorktreeRef,
 };
 
 /// 在 `initialize` 握手阶段协商的协议版本标识。
@@ -213,6 +213,10 @@ pub mod tools {
     pub const CRON_LIST: &str = "cron_list";
     /// 删除当前会话的一条定时任务。
     pub const CRON_DELETE: &str = "cron_delete";
+    /// 暂停当前会话的一条定时任务。
+    pub const CRON_PAUSE: &str = "cron_pause";
+    /// 恢复当前会话的一条已暂停定时任务。
+    pub const CRON_RESUME: &str = "cron_resume";
     /// 在当前 lead 会话下创建一个持久队友。
     pub const SPAWN_TEAMMATE: &str = "spawn_teammate";
     /// 向团队成员发送一条邮箱消息。
@@ -335,6 +339,10 @@ pub mod methods {
     pub const CRON_DELETE: &str = "cron.delete";
     /// 立即执行一次 Cron 任务。
     pub const CRON_RUN_NOW: &str = "cron.run_now";
+    /// 暂停 Cron 定时任务。
+    pub const CRON_PAUSE: &str = "cron.pause";
+    /// 恢复已暂停的 Cron 定时任务。
+    pub const CRON_RESUME: &str = "cron.resume";
     /// 列出会话后台任务。
     pub const BACKGROUND_LIST: &str = "background.list";
     /// 读取后台任务输出。

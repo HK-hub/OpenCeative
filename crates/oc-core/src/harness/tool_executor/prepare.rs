@@ -15,7 +15,6 @@ use super::constants::{
     STATUS_INVALID_ARGUMENTS, STATUS_TOOL_DISABLED, STATUS_TOOL_NOT_ALLOWED, STATUS_UNKNOWN_TOOL,
     SUBAGENT_GOAL_DENIED, TOOL_DISABLED_SUFFIX, TOOL_NOT_ALLOWED_SUFFIX, UNKNOWN_TOOL_PREFIX,
 };
-use super::events::record_completed;
 use super::executor::DefaultToolExecutor;
 use super::types::{ToolExecutionRecord, ToolExecutionRequest};
 
@@ -136,12 +135,11 @@ impl DefaultToolExecutor {
 
     async fn reject_before_policy(
         &self,
-        request: &ToolExecutionRequest,
+        _request: &ToolExecutionRequest,
         status: &str,
         message: String,
         policy_reason: impl Into<String>,
     ) -> Result<CallStage, HarnessError> {
-        record_completed(&self.deps, request, status).await?;
         Ok(CallStage::Finished(ToolExecutionRecord {
             output: ToolOutput {
                 content: message,

@@ -29,6 +29,9 @@ pub enum CronError {
     /// 定时任务不存在或不属于该会话。
     #[error("定时任务不存在：{0}")]
     NotFound(String),
+    /// 任务当前状态不允许该操作（例如暂停已完成任务或恢复已过期任务）。
+    #[error("定时任务状态不允许该操作：{0}")]
+    InvalidState(String),
     /// 存储层错误。
     #[error("存储错误：{0}")]
     Store(String),

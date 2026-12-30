@@ -20,7 +20,7 @@ pub struct CronScheduleDto {
     pub prompt: String,
     /// 是否周期任务。
     pub recurring: bool,
-    /// 状态（active/done）。
+    /// 状态（active/paused/done）。
     pub status: String,
     /// 下一次触发时间。
     pub next_run_at_ms: Option<u64>,
@@ -68,6 +68,22 @@ pub struct CronDeleteParams {
 pub struct CronDeleteResult {
     /// 是否删除。
     pub deleted: bool,
+}
+
+/// `cron.pause` / `cron.resume` 请求参数。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CronControlParams {
+    /// 会话标识。
+    pub session_id: String,
+    /// 调度标识。
+    pub schedule_id: String,
+}
+
+/// `cron.pause` / `cron.resume` 返回结果。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CronScheduleResult {
+    /// 操作后的调度快照。
+    pub schedule: CronScheduleDto,
 }
 
 /// `cron.run_now` 请求参数。

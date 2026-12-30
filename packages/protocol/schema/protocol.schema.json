@@ -891,6 +891,271 @@
       ],
       "type": "object"
     },
+    "CronControlParams": {
+      "description": "`cron.pause` / `cron.resume` 请求参数。",
+      "properties": {
+        "schedule_id": {
+          "description": "调度标识。",
+          "type": "string"
+        },
+        "session_id": {
+          "description": "会话标识。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "schedule_id"
+      ],
+      "type": "object"
+    },
+    "CronDeleteParams": {
+      "description": "`cron.delete` 请求参数。",
+      "properties": {
+        "schedule_id": {
+          "description": "调度标识。",
+          "type": "string"
+        },
+        "session_id": {
+          "description": "会话标识。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "schedule_id"
+      ],
+      "type": "object"
+    },
+    "CronDeleteResult": {
+      "description": "`cron.delete` 返回结果。",
+      "properties": {
+        "deleted": {
+          "description": "是否删除。",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "deleted"
+      ],
+      "type": "object"
+    },
+    "CronListParams": {
+      "description": "`cron.list` 请求参数。",
+      "properties": {
+        "session_id": {
+          "description": "会话标识。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id"
+      ],
+      "type": "object"
+    },
+    "CronListResult": {
+      "description": "`cron.list` 返回结果。",
+      "properties": {
+        "schedules": {
+          "description": "调度列表。",
+          "items": {
+            "$ref": "#/$defs/CronScheduleDto"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "schedules"
+      ],
+      "type": "object"
+    },
+    "CronRunNowParams": {
+      "description": "`cron.run_now` 请求参数。",
+      "properties": {
+        "client_id": {
+          "description": "调用方客户端标识。",
+          "type": "string"
+        },
+        "lease_epoch": {
+          "description": "controller 租约 epoch。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "schedule_id": {
+          "description": "调度标识。",
+          "type": "string"
+        },
+        "session_id": {
+          "description": "会话标识。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "schedule_id",
+        "client_id",
+        "lease_epoch"
+      ],
+      "type": "object"
+    },
+    "CronRunNowResult": {
+      "description": "`cron.run_now` 返回结果。",
+      "properties": {
+        "error": {
+          "description": "失败原因。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "run_id": {
+          "description": "关联 run 标识。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "description": "执行状态（succeeded/failed/cancelled/skipped_busy）。",
+          "type": "string"
+        },
+        "turn_id": {
+          "description": "关联 turn 标识。",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "type": "object"
+    },
+    "CronScheduleDto": {
+      "description": "定时任务快照。",
+      "properties": {
+        "created_at_ms": {
+          "description": "创建时间。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cron_expression": {
+          "description": "5 字段 cron 表达式。",
+          "type": "string"
+        },
+        "expires_at_ms": {
+          "description": "过期时间。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "调度标识。",
+          "type": "string"
+        },
+        "last_error": {
+          "description": "最近失败原因。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "last_outcome": {
+          "description": "最近结果。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "last_run_at_ms": {
+          "description": "最近完成时间。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "任务名称。",
+          "type": "string"
+        },
+        "next_run_at_ms": {
+          "description": "下一次触发时间。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "prompt": {
+          "description": "注入提示词。",
+          "type": "string"
+        },
+        "recurring": {
+          "description": "是否周期任务。",
+          "type": "boolean"
+        },
+        "run_count": {
+          "description": "累计执行次数。",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "session_id": {
+          "description": "绑定会话。",
+          "type": "string"
+        },
+        "status": {
+          "description": "状态（active/paused/done）。",
+          "type": "string"
+        },
+        "timezone": {
+          "description": "IANA 时区。",
+          "type": "string"
+        },
+        "updated_at_ms": {
+          "description": "更新时间。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "session_id",
+        "name",
+        "cron_expression",
+        "timezone",
+        "prompt",
+        "recurring",
+        "status",
+        "run_count",
+        "created_at_ms",
+        "updated_at_ms"
+      ],
+      "type": "object"
+    },
+    "CronScheduleResult": {
+      "description": "`cron.pause` / `cron.resume` 返回结果。",
+      "properties": {
+        "schedule": {
+          "$ref": "#/$defs/CronScheduleDto",
+          "description": "操作后的调度快照。"
+        }
+      },
+      "required": [
+        "schedule"
+      ],
+      "type": "object"
+    },
     "Event": {
       "description": "会话事件流中的只追加事件。",
       "properties": {
@@ -3431,6 +3696,42 @@
       "$ref": "#/$defs/CreateSessionParams",
       "description": "`session.create` 请求参数。"
     },
+    "cron_control_params": {
+      "$ref": "#/$defs/CronControlParams",
+      "description": "`cron.pause` / `cron.resume` 请求参数。"
+    },
+    "cron_delete_params": {
+      "$ref": "#/$defs/CronDeleteParams",
+      "description": "`cron.delete` 请求参数。"
+    },
+    "cron_delete_result": {
+      "$ref": "#/$defs/CronDeleteResult",
+      "description": "`cron.delete` 返回结果。"
+    },
+    "cron_list_params": {
+      "$ref": "#/$defs/CronListParams",
+      "description": "`cron.list` 请求参数。"
+    },
+    "cron_list_result": {
+      "$ref": "#/$defs/CronListResult",
+      "description": "`cron.list` 返回结果。"
+    },
+    "cron_run_now_params": {
+      "$ref": "#/$defs/CronRunNowParams",
+      "description": "`cron.run_now` 请求参数。"
+    },
+    "cron_run_now_result": {
+      "$ref": "#/$defs/CronRunNowResult",
+      "description": "`cron.run_now` 返回结果。"
+    },
+    "cron_schedule": {
+      "$ref": "#/$defs/CronScheduleDto",
+      "description": "Cron 调度快照。"
+    },
+    "cron_schedule_result": {
+      "$ref": "#/$defs/CronScheduleResult",
+      "description": "`cron.pause` / `cron.resume` 返回结果。"
+    },
     "event": {
       "$ref": "#/$defs/Event",
       "description": "只追加的会话事件。"
@@ -3730,6 +4031,15 @@
     "approval_respond_result",
     "session_compact_params",
     "session_compact_result",
+    "cron_schedule",
+    "cron_list_params",
+    "cron_list_result",
+    "cron_delete_params",
+    "cron_delete_result",
+    "cron_run_now_params",
+    "cron_run_now_result",
+    "cron_control_params",
+    "cron_schedule_result",
     "todo_status",
     "todo_item",
     "todo_list_result",

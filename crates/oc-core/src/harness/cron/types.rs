@@ -20,6 +20,7 @@ pub const MAX_CRON_ERROR_CHARS: usize = 500;
 pub const MAX_CRON_PROMPT_PREVIEW_CHARS: usize = 60;
 
 const STATUS_ACTIVE: &str = "active";
+const STATUS_PAUSED: &str = "paused";
 const STATUS_DONE: &str = "done";
 const RUN_STATUS_RUNNING: &str = "running";
 const RUN_STATUS_SUCCEEDED: &str = "succeeded";
@@ -40,6 +41,8 @@ const OUTCOME_EXPIRED: &str = "expired";
 pub enum CronStatus {
     /// 活跃，等待下一次触发。
     Active,
+    /// 已暂停：不参与调度，可由用户恢复并重新计算下一次触发时间。
+    Paused,
     /// 已完成、一次性触发结束或已过期。
     Done,
 }
@@ -49,6 +52,7 @@ impl CronStatus {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Active => STATUS_ACTIVE,
+            Self::Paused => STATUS_PAUSED,
             Self::Done => STATUS_DONE,
         }
     }
@@ -57,6 +61,7 @@ impl CronStatus {
     pub fn parse(raw: &str) -> Option<Self> {
         match raw {
             STATUS_ACTIVE => Some(Self::Active),
+            STATUS_PAUSED => Some(Self::Paused),
             STATUS_DONE => Some(Self::Done),
             _ => None,
         }

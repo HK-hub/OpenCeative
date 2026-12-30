@@ -14,9 +14,7 @@ use super::constants::{
     STATUS_REJECTED,
 };
 use super::digest::{arguments_digest, truncate_chars};
-use super::events::{
-    approval_decision_label, record_approval_requested, record_approval_resolved, record_completed,
-};
+use super::events::{approval_decision_label, record_approval_requested, record_approval_resolved};
 use super::executor::DefaultToolExecutor;
 use super::prepare::PreparedCall;
 use super::types::{ToolExecutionRecord, ToolExecutionRequest};
@@ -256,12 +254,11 @@ impl DefaultToolExecutor {
 
     async fn reject_after_approval(
         &self,
-        request: &ToolExecutionRequest,
+        _request: &ToolExecutionRequest,
         decision: &PolicyDecision,
         approval_id: String,
         message: &str,
     ) -> Result<ApprovalStage, HarnessError> {
-        record_completed(&self.deps, request, STATUS_REJECTED).await?;
         Ok(ApprovalStage::Finished(ToolExecutionRecord {
             output: ToolOutput {
                 content: message.to_owned(),

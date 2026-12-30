@@ -6,11 +6,12 @@
 
 use futures_util::stream::{self, StreamExt};
 use oc_agent::{AgentRun, ToolResult};
-use oc_protocol::ToolTicket;
+use oc_protocol::{EventKind, ToolTicket};
 use std::sync::Arc;
 use tokio::sync::watch;
 
 use crate::config_system::EffectiveScope;
+use crate::constants::event_payload;
 use crate::domain::models::{MessageDraft, RunSnapshot};
 use crate::domain::repositories::with_unit_of_work;
 use crate::harness::error::HarnessError;
@@ -163,8 +164,15 @@ impl StateMachineAgentLoop {
         }
         let pending = pending_tool_calls(state);
         let snapshot = self.build_snapshot(state.meta, run, pending);
+        let event = serde_json::json!({
+            event_payload::RUN_ID: state.meta.run_id,
+            event_payload::TURN_ID: state.meta.turn_id,
+            event_payload::TOOL_CALL_ID: call.id.as_str(),
+            event_payload::TOOL_NAME: call.name.as_str(),
+            event_payload::STATUS: record.status.as_str(),
+        });
         let draft = MessageDraft::tool(state.session.id.clone(), record.output.content, call.id);
-        self.persist_tool_result(draft, snapshot).await?;
+        self.persist_tool_result(draft, snapshot, event).await?;
         self.finish_tool_outcome(state, &call.name, failure_attempts)
             .await
     }
@@ -226,11 +234,17 @@ impl StateMachineAgentLoop {
         &self,
         draft: MessageDraft,
         snapshot: RunSnapshot,
+        event: serde_json::Value,
     ) -> Result<(), HarnessError> {
+        let session_id = draft.session_id.clone();
         with_unit_of_work(
             &*self.unit_of_work,
             async |repos| -> Result<(), HarnessError> {
                 repos.messages.append_message(draft).await?;
+                repos
+                    .events
+                    .append_event(&session_id, EventKind::ToolCallCompleted, event)
+                    .await?;
                 repos.run_snapshots.save(snapshot).await?;
                 Ok(())
             },

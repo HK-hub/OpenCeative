@@ -52,7 +52,7 @@ pub use command::RunCommandTool;
 pub use contract::{
     Tool, ToolCapabilities, ToolContext, ToolError, ToolFuture, ToolOutput, ToolRegistry, ToolSpec,
 };
-pub use cron::{CronCreateTool, CronDeleteTool, CronListTool};
+pub use cron::{CronCreateTool, CronDeleteTool, CronListTool, CronPauseTool, CronResumeTool};
 pub use delete::DeleteFileTool;
 pub use edit::EditFileTool;
 pub use fs::{DirEntryInfo, PathKind, StdWorkspaceFs, WorkspaceFs};

@@ -12,7 +12,7 @@ use super::constants::{
     EXECUTION_ENVIRONMENT_PREFIX, OBLIGATION_ENVIRONMENT_PREFIX, STATUS_ERROR,
     STATUS_EXECUTION_ENVIRONMENT_ERROR, STATUS_OK, TOOL_FAILED_PREFIX,
 };
-use super::events::{record_completed, record_event_with_status};
+use super::events::record_event_with_status;
 use super::executor::DefaultToolExecutor;
 use super::prepare::PreparedCall;
 use super::types::{ToolExecutionRecord, ToolExecutionRequest};
@@ -88,7 +88,6 @@ impl DefaultToolExecutor {
         } else {
             STATUS_OK
         };
-        record_completed(&self.deps, request, status).await?;
         Ok(ToolExecutionRecord {
             output,
             policy: prepared.decision,
@@ -159,12 +158,11 @@ impl DefaultToolExecutor {
 
     async fn environment_failure(
         &self,
-        request: &ToolExecutionRequest,
+        _request: &ToolExecutionRequest,
         decision: &PolicyDecision,
         approval_id: Option<String>,
         message: String,
     ) -> Result<EnvironmentStage, HarnessError> {
-        record_completed(&self.deps, request, STATUS_EXECUTION_ENVIRONMENT_ERROR).await?;
         Ok(EnvironmentStage::Finished(ToolExecutionRecord {
             output: ToolOutput {
                 content: message,

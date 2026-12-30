@@ -45,6 +45,25 @@ pub(super) fn render_list(schedules: &[CronSchedule]) -> String {
     rendered
 }
 
+pub(super) fn render_paused(schedule: &CronSchedule) -> String {
+    format!(
+        "已暂停定时任务：id={} status={} name=\"{}\"",
+        schedule.id,
+        schedule.status.as_str(),
+        sanitize_display(&schedule.name),
+    )
+}
+
+pub(super) fn render_resumed(schedule: &CronSchedule) -> String {
+    format!(
+        "已恢复定时任务：id={} status={} name=\"{}\"\n下次触发：{}",
+        schedule.id,
+        schedule.status.as_str(),
+        sanitize_display(&schedule.name),
+        format_time(schedule.next_run_at_ms, &schedule.timezone),
+    )
+}
+
 fn render_line(schedule: &CronSchedule) -> String {
     let outcome = schedule
         .last_outcome

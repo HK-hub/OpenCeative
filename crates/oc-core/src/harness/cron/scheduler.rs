@@ -1,5 +1,6 @@
 //! 默认 Cron 调度器：校验创建、CAS 认领、注入 turn、状态回写与过期处理。
 
+mod controls;
 mod execution;
 
 use std::sync::Arc;
@@ -209,6 +210,22 @@ impl CronScheduler for DefaultCronScheduler {
                 .delete_schedule(&session_id, &schedule_id)
                 .await?)
         })
+    }
+
+    fn pause(
+        &self,
+        session_id: &str,
+        schedule_id: &str,
+    ) -> CronFuture<'_, Result<CronSchedule, CronError>> {
+        controls::pause(self, session_id, schedule_id)
+    }
+
+    fn resume(
+        &self,
+        session_id: &str,
+        schedule_id: &str,
+    ) -> CronFuture<'_, Result<CronSchedule, CronError>> {
+        controls::resume(self, session_id, schedule_id)
     }
 
     fn run_now(
