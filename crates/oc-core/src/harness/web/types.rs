@@ -147,6 +147,10 @@ pub struct WebSearchAutoRequest {
     pub strategy: WebSearchAutoStrategy,
     /// 按配置顺序排列的候选目标。
     pub targets: Vec<WebSearchTarget>,
+    /// 单个 provider 失败后的冷却时间（毫秒）；0 表示关闭冷却。
+    pub cooldown_ms: u64,
+    /// 同一 provider 内的额外重试次数（不影响 fallback 到下一个 provider）。
+    pub max_retries: u32,
 }
 
 /// 一次 Web 搜索请求。

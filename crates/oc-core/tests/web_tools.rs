@@ -467,6 +467,7 @@ fn auto_search_settings() -> HarnessSettings {
             auto: WebSearchAutoSettings {
                 strategy: WebSearchAutoStrategy::RoundRobin,
                 order: vec![WebSearchProviderId::Tavily, WebSearchProviderId::DuckDuckGo],
+                ..WebSearchAutoSettings::default()
             },
             ..WebSearchSettings::default()
         },

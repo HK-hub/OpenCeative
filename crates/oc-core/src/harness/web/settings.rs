@@ -17,6 +17,14 @@ pub const DEFAULT_WEB_SEARCH_MAX_RESULTS: usize = 10;
 /// 默认 Web 搜索选择（具体 DuckDuckGo，免密钥）。
 pub const DEFAULT_WEB_SEARCH_PROVIDER: WebSearchSelection =
     WebSearchSelection::Provider(WebSearchProviderId::DuckDuckGo);
+/// auto 模式 provider 失败后的默认冷却时间（毫秒）。
+pub const DEFAULT_WEB_SEARCH_AUTO_COOLDOWN_MS: u64 = 60_000;
+/// auto 模式 provider 冷却时间上限（毫秒，1 小时）。
+pub const MAX_WEB_SEARCH_AUTO_COOLDOWN_MS: u64 = 3_600_000;
+/// auto 模式同一 provider 的默认额外重试次数。
+pub const DEFAULT_WEB_SEARCH_AUTO_MAX_RETRIES: u32 = 1;
+/// auto 模式同一 provider 的额外重试次数上限。
+pub const MAX_WEB_SEARCH_AUTO_MAX_RETRIES: u32 = 3;
 
 /// Web 搜索选择：指定具体 provider 或显式开启 auto。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,6 +94,10 @@ pub struct WebSearchAutoSettings {
     pub strategy: WebSearchAutoStrategy,
     /// 候选 provider 顺序（不允许为空或重复）。
     pub order: Vec<WebSearchProviderId>,
+    /// 单个 provider 失败后的冷却时间（毫秒）；0 表示关闭冷却。
+    pub cooldown_ms: u64,
+    /// 同一 provider 内的额外重试次数。
+    pub max_retries: u32,
 }
 
 impl Default for WebSearchAutoSettings {
@@ -93,6 +105,8 @@ impl Default for WebSearchAutoSettings {
         Self {
             strategy: WebSearchAutoStrategy::Ordered,
             order: WebSearchProviderId::ALL.to_vec(),
+            cooldown_ms: DEFAULT_WEB_SEARCH_AUTO_COOLDOWN_MS,
+            max_retries: DEFAULT_WEB_SEARCH_AUTO_MAX_RETRIES,
         }
     }
 }
@@ -194,6 +208,12 @@ impl WebSearchSettings {
         if self.auto.order.is_empty() {
             return Err(WebSearchSettingsError::EmptyAutoOrder);
         }
+        if self.auto.cooldown_ms > MAX_WEB_SEARCH_AUTO_COOLDOWN_MS {
+            return Err(WebSearchSettingsError::InvalidAutoCooldown);
+        }
+        if self.auto.max_retries > MAX_WEB_SEARCH_AUTO_MAX_RETRIES {
+            return Err(WebSearchSettingsError::InvalidAutoMaxRetries);
+        }
         let mut seen = std::collections::BTreeSet::new();
         for id in &self.auto.order {
             if !seen.insert(*id) {
@@ -234,6 +254,12 @@ pub enum WebSearchSettingsError {
     /// auto 候选顺序包含重复 provider。
     #[error("auto.order 包含重复 provider：{0}")]
     DuplicateAutoProvider(WebSearchProviderId),
+    /// auto 冷却时间超过上限。
+    #[error("auto.cooldown_ms 不能超过 {MAX_WEB_SEARCH_AUTO_COOLDOWN_MS}")]
+    InvalidAutoCooldown,
+    /// auto 同源重试次数超过上限。
+    #[error("auto.max_retries 不能超过 {MAX_WEB_SEARCH_AUTO_MAX_RETRIES}")]
+    InvalidAutoMaxRetries,
     /// 端点 URL 非法或指向非公网地址。
     #[error("{0} 的 base_url 非法或不是公网 http(s) 地址")]
     InvalidBaseUrl(WebSearchProviderId),

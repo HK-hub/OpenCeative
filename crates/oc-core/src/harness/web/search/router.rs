@@ -2,12 +2,14 @@
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use reqwest::Client;
 use uuid::Uuid;
 
+use crate::harness::clock::{Clock, SystemClock};
 use crate::harness::credentials::{CompositeCredentialProvider, CredentialProvider};
 use crate::harness::execution::CancelToken;
 
@@ -30,6 +32,8 @@ use super::tavily::TavilySearchProvider;
 pub struct CompositeWebSearchBackend {
     providers: BTreeMap<WebSearchProviderId, Arc<dyn WebSearchProvider>>,
     round_robin: AtomicUsize,
+    clock: Arc<dyn Clock>,
+    cooldowns: Mutex<BTreeMap<WebSearchProviderId, u64>>,
 }
 
 impl Default for CompositeWebSearchBackend {
@@ -80,11 +84,24 @@ impl CompositeWebSearchBackend {
         Self {
             providers,
             round_robin: AtomicUsize::new(0),
+            clock: Arc::new(SystemClock),
+            cooldowns: Mutex::new(BTreeMap::new()),
         }
     }
 
     /// 从显式 provider 列表构造路由；重复 id 返回 `DuplicateProvider`。
     pub fn from_providers<I>(providers: I) -> Result<Self, WebSearchError>
+    where
+        I: IntoIterator<Item = Arc<dyn WebSearchProvider>>,
+    {
+        Self::from_providers_with_clock(providers, Arc::new(SystemClock))
+    }
+
+    /// 使用显式时钟构造路由（测试或自定义时钟场景）。
+    pub fn from_providers_with_clock<I>(
+        providers: I,
+        clock: Arc<dyn Clock>,
+    ) -> Result<Self, WebSearchError>
     where
         I: IntoIterator<Item = Arc<dyn WebSearchProvider>>,
     {
@@ -98,6 +115,8 @@ impl CompositeWebSearchBackend {
         Ok(Self {
             providers: registered,
             round_robin: AtomicUsize::new(0),
+            clock,
+            cooldowns: Mutex::new(BTreeMap::new()),
         })
     }
 
@@ -137,13 +156,49 @@ impl CompositeWebSearchBackend {
         if candidates.is_empty() {
             return Err(WebSearchError::NoAvailableProvider);
         }
+        let now = self.clock.now_ms();
+        let mut usable: Vec<_> = candidates
+            .iter()
+            .filter(|(id, _, _)| !self.is_cooling(*id, now))
+            .cloned()
+            .collect();
+        if usable.is_empty() {
+            // 所有候选都处于冷却时退化为软冷却：仍按原候选顺序尝试，避免完全不可用。
+            usable = candidates;
+        }
         let start = match auto.strategy {
             WebSearchAutoStrategy::Ordered => 0,
             WebSearchAutoStrategy::RoundRobin => self.round_robin.fetch_add(1, Ordering::Relaxed),
-            WebSearchAutoStrategy::Random => random_start(candidates.len()),
-        } % candidates.len();
-        candidates.rotate_left(start);
-        run_candidates(&request, candidates, cancel).await
+            WebSearchAutoStrategy::Random => random_start(usable.len()),
+        } % usable.len();
+        usable.rotate_left(start);
+        run_candidates(&request, usable, cancel, self).await
+    }
+
+    fn is_cooling(&self, id: WebSearchProviderId, now_ms: u64) -> bool {
+        self.cooldowns
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(&id)
+            .is_some_and(|until| *until > now_ms)
+    }
+
+    fn record_cooldown(&self, id: WebSearchProviderId, cooldown_ms: u64) {
+        if cooldown_ms == 0 {
+            return;
+        }
+        let until = self.clock.now_ms().saturating_add(cooldown_ms);
+        self.cooldowns
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(id, until);
+    }
+
+    fn clear_cooldown(&self, id: WebSearchProviderId) {
+        self.cooldowns
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(&id);
     }
 }
 
@@ -180,29 +235,52 @@ async fn run_candidates(
         WebSearchTarget,
     )>,
     cancel: CancelToken,
+    backend: &CompositeWebSearchBackend,
 ) -> Result<WebSearchResponse, WebSearchError> {
     let deadline = tokio::time::Instant::now() + Duration::from_millis(request.timeout_ms.max(1));
     let total = candidates.len();
+    let (cooldown_ms, max_retries) = request
+        .auto
+        .as_ref()
+        .map_or((0, 0), |auto| (auto.cooldown_ms, auto.max_retries));
     let mut failures = Vec::with_capacity(total);
     let mut last_error = None;
     for (id, provider, target) in candidates {
-        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
-        if remaining.is_zero() {
-            failures.push(format!("{id}: 搜索总超时已耗尽"));
-            break;
-        }
-        let mut attempt = request_for_target(request, &target);
-        attempt.timeout_ms = u64::try_from(remaining.as_millis())
-            .unwrap_or(u64::MAX)
-            .max(1);
-        match provider.search(attempt, cancel.clone()).await {
-            Ok(response) => return Ok(response),
-            Err(WebSearchError::Cancelled) => return Err(WebSearchError::Cancelled),
-            Err(WebSearchError::Timeout) => return Err(WebSearchError::Timeout),
-            Err(error) => {
-                failures.push(format!("{id}: {error}"));
-                last_error = Some(error);
+        let attempts = max_retries.saturating_add(1);
+        for attempt in 0..attempts {
+            let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+            if remaining.is_zero() {
+                failures.push(format!("{id}: 搜索总超时已耗尽"));
+                break;
             }
+            let mut attempt_request = request_for_target(request, &target);
+            attempt_request.timeout_ms = u64::try_from(remaining.as_millis())
+                .unwrap_or(u64::MAX)
+                .max(1);
+            match provider.search(attempt_request, cancel.clone()).await {
+                Ok(response) => {
+                    backend.clear_cooldown(id);
+                    return Ok(response);
+                }
+                Err(WebSearchError::Cancelled) => return Err(WebSearchError::Cancelled),
+                Err(WebSearchError::Timeout) => return Err(WebSearchError::Timeout),
+                Err(error) => {
+                    let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+                    if attempt + 1 < attempts && !remaining.is_zero() {
+                        continue;
+                    }
+                    backend.record_cooldown(id, cooldown_ms);
+                    failures.push(format!("{id}: {error}"));
+                    last_error = Some(error);
+                    break;
+                }
+            }
+        }
+        if deadline
+            .saturating_duration_since(tokio::time::Instant::now())
+            .is_zero()
+        {
+            break;
         }
     }
     if total == 1

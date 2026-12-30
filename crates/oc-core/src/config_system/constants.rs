@@ -210,6 +210,10 @@ pub const KEY_TOOLS_WEB_SEARCH_MAX_RESULTS: &str = "tools.web_search.max_results
 pub const KEY_TOOLS_WEB_SEARCH_AUTO_STRATEGY: &str = "tools.web_search.auto.strategy";
 /// 配置键：auto 模式候选 provider 顺序。
 pub const KEY_TOOLS_WEB_SEARCH_AUTO_ORDER: &str = "tools.web_search.auto.order";
+/// 配置键：auto 模式 provider 失败后的冷却时间（毫秒，0 表示关闭）。
+pub const KEY_TOOLS_WEB_SEARCH_AUTO_COOLDOWN_MS: &str = "tools.web_search.auto.cooldown_ms";
+/// 配置键：auto 模式同一 provider 的额外重试次数。
+pub const KEY_TOOLS_WEB_SEARCH_AUTO_MAX_RETRIES: &str = "tools.web_search.auto.max_retries";
 /// 配置键：DuckDuckGo 搜索端点。
 pub const KEY_TOOLS_WEB_SEARCH_DUCKDUCKGO_BASE_URL: &str = "tools.web_search.duckduckgo.base_url";
 /// 配置键：Brave 搜索端点。

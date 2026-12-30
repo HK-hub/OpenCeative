@@ -56,7 +56,12 @@ pub fn auto_search_request(
         credential_ref: None,
         timeout_ms: 5_000,
         user_agent: "OpenCreative-Test".to_owned(),
-        auto: Some(WebSearchAutoRequest { strategy, targets }),
+        auto: Some(WebSearchAutoRequest {
+            strategy,
+            targets,
+            cooldown_ms: 0,
+            max_retries: 0,
+        }),
     }
 }
 

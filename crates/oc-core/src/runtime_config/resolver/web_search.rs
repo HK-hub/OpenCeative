@@ -3,7 +3,8 @@
 use crate::config_system::{
     ConfigResolver, EffectiveScope, KEY_TOOLS_WEB_FETCH_MAX_BYTES, KEY_TOOLS_WEB_FETCH_MAX_CHARS,
     KEY_TOOLS_WEB_FETCH_MAX_REDIRECTS, KEY_TOOLS_WEB_FETCH_TIMEOUT_MS,
-    KEY_TOOLS_WEB_FETCH_USER_AGENT, KEY_TOOLS_WEB_SEARCH_AUTO_ORDER,
+    KEY_TOOLS_WEB_FETCH_USER_AGENT, KEY_TOOLS_WEB_SEARCH_AUTO_COOLDOWN_MS,
+    KEY_TOOLS_WEB_SEARCH_AUTO_MAX_RETRIES, KEY_TOOLS_WEB_SEARCH_AUTO_ORDER,
     KEY_TOOLS_WEB_SEARCH_AUTO_STRATEGY, KEY_TOOLS_WEB_SEARCH_BRAVE_API_KEY,
     KEY_TOOLS_WEB_SEARCH_BRAVE_BASE_URL, KEY_TOOLS_WEB_SEARCH_DUCKDUCKGO_BASE_URL,
     KEY_TOOLS_WEB_SEARCH_EXA_API_KEY, KEY_TOOLS_WEB_SEARCH_EXA_BASE_URL,
@@ -60,13 +61,24 @@ pub(super) async fn resolve_web_search_settings(
     let provider = resolve_selection(resolver, scope).await?;
     let strategy = resolve_strategy(resolver, scope).await?;
     let order = resolve_auto_order(resolver, scope).await?;
+    let cooldown_ms = u64_value(resolver, KEY_TOOLS_WEB_SEARCH_AUTO_COOLDOWN_MS, scope).await?;
+    let max_retries =
+        u32::try_from(u64_value(resolver, KEY_TOOLS_WEB_SEARCH_AUTO_MAX_RETRIES, scope).await?)
+            .map_err(|_| {
+                invalid_value(KEY_TOOLS_WEB_SEARCH_AUTO_MAX_RETRIES, "超出 u32 可表示范围")
+            })?;
     let duckduckgo = resolve_duckduckgo(resolver, scope).await?;
     let api = resolve_api_providers(resolver, scope).await?;
     Ok(WebSearchSettings {
         provider,
         timeout_ms: u64_value(resolver, KEY_TOOLS_WEB_SEARCH_TIMEOUT_MS, scope).await?,
         max_results: usize_value(resolver, KEY_TOOLS_WEB_SEARCH_MAX_RESULTS, scope).await?,
-        auto: WebSearchAutoSettings { strategy, order },
+        auto: WebSearchAutoSettings {
+            strategy,
+            order,
+            cooldown_ms,
+            max_retries,
+        },
         duckduckgo,
         brave: api.brave,
         tavily: api.tavily,

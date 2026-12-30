@@ -142,6 +142,8 @@ fn build_search_request(
                 Some(WebSearchAutoRequest {
                     strategy: search.auto.strategy,
                     targets,
+                    cooldown_ms: search.auto.cooldown_ms,
+                    max_retries: search.auto.max_retries,
                 }),
             )
         }

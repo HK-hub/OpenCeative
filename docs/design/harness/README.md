@@ -80,6 +80,7 @@
 | 22 | [Harness 运行时差距补齐](./22-Harness运行时差距补齐.md) | 工具调用期拒绝可恢复、空响应恢复接线、用户级全局指令、嵌套配置按字段深度 overlay | 已实施（2026-12-30，方案 A） |
 | 23 | [会话分叉（Session Fork）](./23-会话分叉（Session%20Fork）.md) | `session.fork` RPC、事务内复制消息/待办/worktree、血缘事件与 controller 校验 | 已实施（2026-12-30） |
 | 24 | [Cron 控制与工具结果原子性](./24-Cron控制与工具结果原子性.md) | `cron_pause/cron_resume` 工具与 `cron.pause/resume` RPC、`Paused` 状态、工具结果与 `ToolCallCompleted` 同事务 | 已实施（2026-12-30） |
+| 25 | [Web 搜索冷却与同源重试](./25-Web搜索冷却与同源重试.md) | auto 模式 provider 失败冷却、同源重试、软回退与配置化 | 已实施（2026-12-30） |
 
 ## 统一方案模板
 

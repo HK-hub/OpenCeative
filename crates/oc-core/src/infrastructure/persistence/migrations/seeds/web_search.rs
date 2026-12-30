@@ -2,6 +2,7 @@
 
 use super::config::SeedConfig;
 use crate::config_system::{
+    KEY_TOOLS_WEB_SEARCH_AUTO_COOLDOWN_MS, KEY_TOOLS_WEB_SEARCH_AUTO_MAX_RETRIES,
     KEY_TOOLS_WEB_SEARCH_AUTO_ORDER, KEY_TOOLS_WEB_SEARCH_AUTO_STRATEGY,
     KEY_TOOLS_WEB_SEARCH_BRAVE_API_KEY, KEY_TOOLS_WEB_SEARCH_BRAVE_BASE_URL,
     KEY_TOOLS_WEB_SEARCH_DUCKDUCKGO_BASE_URL, KEY_TOOLS_WEB_SEARCH_EXA_API_KEY,
@@ -19,7 +20,7 @@ pub(super) fn seeds() -> Vec<SeedConfig> {
     SEEDS.to_vec()
 }
 
-const SEEDS: [SeedConfig; 16] = [
+const SEEDS: [SeedConfig; 18] = [
     SeedConfig {
         key: KEY_TOOLS_WEB_SEARCH_PROVIDER,
         category: "tools",
@@ -68,6 +69,26 @@ const SEEDS: [SeedConfig; 16] = [
         default_value_json: DEFAULT_AUTO_ORDER_JSON,
         description: "auto 模式候选 provider 顺序（不可为空或重复）",
         constraints_json: "{}",
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_TOOLS_WEB_SEARCH_AUTO_COOLDOWN_MS,
+        category: "tools",
+        tags_json: r#"["tools","web","search","auto","cooldown"]"#,
+        value_type: "duration_ms",
+        default_value_json: "60000",
+        description: "auto 模式 provider 失败后的冷却时间（毫秒，0 表示关闭；冷却期内优先跳过该 provider）",
+        constraints_json: r#"{"min":0,"max":3600000}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_TOOLS_WEB_SEARCH_AUTO_MAX_RETRIES,
+        category: "tools",
+        tags_json: r#"["tools","web","search","auto","retry"]"#,
+        value_type: "integer",
+        default_value_json: "1",
+        description: "auto 模式同一 provider 内的额外重试次数（0..=3，失败后再切换候选）",
+        constraints_json: r#"{"min":0,"max":3}"#,
         is_secret_ref: false,
     },
     SeedConfig {
