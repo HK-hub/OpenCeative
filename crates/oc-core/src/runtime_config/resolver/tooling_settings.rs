@@ -2,19 +2,23 @@
 
 use crate::config_system::{
     ConfigResolver, EffectiveScope, KEY_SKILLS_ENABLED, KEY_SKILLS_MAX_TOKENS,
-    KEY_SUBAGENT_ENABLED, KEY_SUBAGENT_MAX_CONCURRENT, KEY_SUBAGENT_MAX_DEPTH,
-    KEY_SUBAGENT_MAX_MODEL_CALLS, KEY_SUBAGENT_MAX_WAIT_MS, KEY_TOOLS_BACKGROUND_AUTO_DELIVER,
+    KEY_SKILLS_SEARCH_DEFAULT_LIMIT, KEY_SKILLS_SEARCH_ENABLED, KEY_SUBAGENT_ENABLED,
+    KEY_SUBAGENT_MAX_CONCURRENT, KEY_SUBAGENT_MAX_DEPTH, KEY_SUBAGENT_MAX_MODEL_CALLS,
+    KEY_SUBAGENT_MAX_WAIT_MS, KEY_TOOLS_ALWAYS_LOAD_TOOLS, KEY_TOOLS_BACKGROUND_AUTO_DELIVER,
     KEY_TOOLS_BACKGROUND_MAX_CONCURRENT, KEY_TOOLS_BACKGROUND_MAX_OUTPUT_BYTES,
     KEY_TOOLS_BACKGROUND_MAX_WAIT_MS, KEY_TOOLS_COMMAND_PTY_COLS,
     KEY_TOOLS_COMMAND_PTY_MAX_CAPTURE_BYTES, KEY_TOOLS_COMMAND_PTY_ROWS, KEY_TOOLS_COMMAND_SHELL,
-    KEY_TOOLS_COMMAND_SHELL_PATH, KEY_TOOLS_COMMAND_TIMEOUT_MS,
+    KEY_TOOLS_COMMAND_SHELL_PATH, KEY_TOOLS_COMMAND_TIMEOUT_MS, KEY_TOOLS_DEFERRED_TOOLS,
+    KEY_TOOLS_TOOL_SEARCH_DEFAULT_LIMIT, KEY_TOOLS_TOOL_SEARCH_ENABLED,
 };
 use crate::harness::background::BackgroundSettings;
 use crate::harness::skills::SkillSettings;
 use crate::harness::subagent::SubagentSettings;
 use crate::harness::terminal::TerminalShell;
+use crate::harness::tools::ToolSearchSettings;
 use crate::runtime_config::readers::{
-    bool_value, invalid_value, optional_string, string_value, u16_value, u64_value, usize_value,
+    bool_value, invalid_value, optional_string, string_list_value, string_value, u16_value,
+    u64_value, usize_value,
 };
 use crate::runtime_config::types::RuntimeConfigError;
 
@@ -86,5 +90,19 @@ pub(super) async fn resolve_skills_settings(
     Ok(SkillSettings {
         enabled: bool_value(resolver, KEY_SKILLS_ENABLED, scope).await?,
         max_tokens: u64_value(resolver, KEY_SKILLS_MAX_TOKENS, scope).await?,
+        search_enabled: bool_value(resolver, KEY_SKILLS_SEARCH_ENABLED, scope).await?,
+        search_default_limit: usize_value(resolver, KEY_SKILLS_SEARCH_DEFAULT_LIMIT, scope).await?,
+    })
+}
+
+pub(super) async fn resolve_tool_search_settings(
+    resolver: &dyn ConfigResolver,
+    scope: &EffectiveScope,
+) -> Result<ToolSearchSettings, RuntimeConfigError> {
+    Ok(ToolSearchSettings {
+        enabled: bool_value(resolver, KEY_TOOLS_TOOL_SEARCH_ENABLED, scope).await?,
+        deferred_tools: string_list_value(resolver, KEY_TOOLS_DEFERRED_TOOLS, scope).await?,
+        always_load_tools: string_list_value(resolver, KEY_TOOLS_ALWAYS_LOAD_TOOLS, scope).await?,
+        default_limit: usize_value(resolver, KEY_TOOLS_TOOL_SEARCH_DEFAULT_LIMIT, scope).await?,
     })
 }

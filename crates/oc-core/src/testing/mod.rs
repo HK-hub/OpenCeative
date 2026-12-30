@@ -6,6 +6,7 @@ mod compaction_trigger;
 mod context_budget;
 mod context_prune;
 mod cron;
+mod discovery;
 mod eval;
 mod hooks;
 mod ipc_backpressure;

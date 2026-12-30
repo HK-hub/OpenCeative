@@ -1,5 +1,6 @@
 //! 工具统一契约：执行结果、错误、上下文、能力声明、`Tool` 与 `ToolRegistry` 接口。
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -15,6 +16,9 @@ use crate::harness::execution::ExecutionEnvironment;
 use crate::harness::provider::ToolDefinition;
 use crate::harness::settings::HarnessSettings;
 use crate::harness::terminal::{ShellResolver, SystemShellResolver};
+
+use super::activation::{InMemoryToolActivation, ToolActivation};
+use super::catalog::{ToolCatalog, ToolExposure};
 
 /// 工具执行返回的 boxed future。
 pub type ToolFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -127,6 +131,12 @@ pub struct ToolContext {
     pub shell_resolver: Arc<dyn ShellResolver>,
     /// 时钟端口；工具需要当前时间时必须经此读取。
     pub clock: Arc<dyn Clock>,
+    /// 当前 turn 生效的工具白名单；`None` 表示不限制。
+    pub allowed_tools: Option<Arc<BTreeSet<String>>>,
+    /// 工具目录端口；发现工具据此判断延迟/已注册工具。
+    pub tool_catalog: Option<Arc<dyn ToolCatalog>>,
+    /// 当前 turn 的延迟工具激活状态。
+    pub tool_activation: Arc<dyn ToolActivation>,
 }
 
 impl ToolContext {
@@ -153,6 +163,9 @@ impl ToolContext {
             execution,
             shell_resolver: Arc::new(SystemShellResolver::default()),
             clock: Arc::new(SystemClock),
+            allowed_tools: None,
+            tool_catalog: None,
+            tool_activation: Arc::new(InMemoryToolActivation::new()),
         })
     }
 
@@ -196,6 +209,24 @@ impl ToolContext {
         self.clock = clock;
         self
     }
+
+    /// 注入当前 turn 的工具白名单。
+    pub fn with_allowed_tools(mut self, allowed: Option<Arc<BTreeSet<String>>>) -> Self {
+        self.allowed_tools = allowed;
+        self
+    }
+
+    /// 注入工具目录端口。
+    pub fn with_tool_catalog(mut self, catalog: Arc<dyn ToolCatalog>) -> Self {
+        self.tool_catalog = Some(catalog);
+        self
+    }
+
+    /// 注入当前 turn 的延迟工具激活状态。
+    pub fn with_tool_activation(mut self, activation: Arc<dyn ToolActivation>) -> Self {
+        self.tool_activation = activation;
+        self
+    }
 }
 
 /// 工具能力声明，供调度器与策略决定并发/权限。
@@ -236,6 +267,14 @@ pub trait Tool: Send + Sync {
     fn parameters_schema(&self) -> Value;
     /// 默认风险等级。
     fn risk(&self) -> ApprovalRisk;
+    /// 默认暴露方式；MCP 适配器等延迟工具覆写为 [`ToolExposure::Deferred`]。
+    fn exposure(&self) -> ToolExposure {
+        ToolExposure::Eager
+    }
+    /// 供发现工具检索匹配的短关键词（可选）。
+    fn search_hint(&self) -> Option<&str> {
+        None
+    }
     /// 工具能力声明；默认按风险推断。
     fn capabilities(&self) -> ToolCapabilities {
         match self.risk() {

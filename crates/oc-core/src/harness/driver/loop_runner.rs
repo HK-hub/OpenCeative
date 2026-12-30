@@ -14,12 +14,19 @@ use crate::harness::error::HarnessError;
 use crate::harness::provider::ProviderToolCall;
 use crate::harness::recovery::RecoveryState;
 use crate::harness::settings::HarnessSettings;
+use crate::harness::tools::ToolActivation;
 
 use super::state_machine::StateMachineAgentLoop;
 use super::types::TurnMeta;
 
 const TURN_COMPLETED_METRIC: &str = "turn.completed";
 const HOOK_CONTEXT_HEADER: &str = "\n\n# Harness Hook Context\n";
+/// 只读发现原语：技能白名单收窄工具时仍允许发现/加载技能与延迟工具。
+const DISCOVERY_TOOLS: [&str; 3] = [
+    oc_protocol::tools::LOAD_SKILL,
+    oc_protocol::tools::SKILL_SEARCH,
+    oc_protocol::tools::TOOL_SEARCH,
+];
 
 /// 已加载 Skill 的工具约束作用域。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,6 +59,8 @@ pub(super) struct LoopState<'a> {
     pub(super) transient_seq: u64,
     /// 本轮已加载的 Skill；用于收窄模型可见工具与执行前校验。
     pub(super) active_skills: Vec<ActiveSkillScope>,
+    /// 本 turn 的延迟工具激活集合；turn 结束自动释放（方案 B，不持久化）。
+    pub(super) tool_activation: Arc<dyn ToolActivation>,
 }
 
 impl LoopState<'_> {
@@ -80,7 +89,10 @@ impl LoopState<'_> {
         prompt
     }
 
-    /// 计算本轮生效的工具白名单：模式白名单 ∩ 已加载 Skill 白名单并集。
+    /// 计算本轮生效的工具白名单：模式/画像白名单 ∩ 已加载 Skill 白名单并集。
+    ///
+    /// 发现原语（`load_skill`/`skill_search`/`tool_search`）始终保留；它们只读，
+    /// 且搜索结果仍按本白名单过滤，不会暴露白名单外的工具或技能正文。
     pub(super) fn effective_allowed_tools(&self) -> Option<Vec<String>> {
         let restricted: Vec<&ActiveSkillScope> = self
             .active_skills
@@ -94,10 +106,12 @@ impl LoopState<'_> {
             .iter()
             .flat_map(|skill| skill.allowed_tools.iter().cloned())
             .collect();
-        allowed.insert(oc_protocol::tools::LOAD_SKILL.to_owned());
+        for tool in DISCOVERY_TOOLS {
+            allowed.insert(tool.to_owned());
+        }
         if let Some(mode_allowed) = &self.allowed_tools {
             allowed.retain(|tool| {
-                mode_allowed.contains(tool) || tool == oc_protocol::tools::LOAD_SKILL
+                mode_allowed.contains(tool) || DISCOVERY_TOOLS.contains(&tool.as_str())
             });
         }
         Some(allowed.into_iter().collect())

@@ -14,6 +14,7 @@ pub mod compaction;
 pub mod context;
 pub mod credentials;
 pub mod cron;
+pub mod discovery;
 pub mod driver;
 pub mod error;
 pub mod eval;
@@ -271,9 +272,12 @@ pub use tool_executor::{
 };
 pub use tool_schema::{JsonSchemaValidator, ToolSchemaValidator};
 pub use tools::{
-    BackgroundWaitTool, BuiltinToolDeps, DirEntryInfo, InMemoryToolRegistry, PathKind,
-    StdWorkspaceFs, TaskDeleteTool, Tool, ToolCapabilities, ToolContext, ToolError, ToolFuture,
-    ToolOutput, ToolRegistry, ToolSpec, WorkspaceFs, register_mcp_resource_tools,
+    BackgroundWaitTool, BuiltinToolDeps, DirEntryInfo, InMemoryToolActivation,
+    InMemoryToolRegistry, PathKind, RegistryToolCatalog, SkillSearchTool, StdWorkspaceFs,
+    TaskDeleteTool, Tool, ToolActivation, ToolCapabilities, ToolCatalog, ToolCatalogEntry,
+    ToolContext, ToolError, ToolExposure, ToolExposurePolicy, ToolFuture, ToolOutput, ToolRegistry,
+    ToolSearchSettings, ToolSearchTool, ToolSource, ToolSpec, WorkspaceFs,
+    register_mcp_resource_tools,
 };
 pub use web::{
     BraveSearchProvider, CompositeWebSearchBackend, DuckDuckGoSearchProvider, ExaSearchProvider,

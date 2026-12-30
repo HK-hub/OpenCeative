@@ -9,7 +9,7 @@ use crate::harness::memory::{
     DefaultMemoryRanker, ExponentialMemoryDecay, MemoryQuery, MemoryRanker, MemorySnippet,
     query_terms, recall_scopes, to_snippets, within_token_budget,
 };
-use crate::harness::skills::{SkillMetadata, within_token_budget as skills_budget};
+use crate::harness::skills::{SkillIndexSelection, within_token_budget as skills_budget};
 
 use super::loop_runner::LoopState;
 use super::state_machine::StateMachineAgentLoop;
@@ -80,10 +80,10 @@ impl StateMachineAgentLoop {
         &self,
         state: &LoopState<'_>,
         _messages: &[MessageNode],
-    ) -> Vec<SkillMetadata> {
+    ) -> SkillIndexSelection {
         let settings = state.settings.skills;
         if !settings.enabled {
-            return Vec::new();
+            return SkillIndexSelection::default();
         }
         let catalog = Arc::clone(&self.skills);
         let project_dir = std::path::PathBuf::from(&state.session.cwd);
@@ -93,11 +93,11 @@ impl StateMachineAgentLoop {
             Ok(Ok(skills)) => skills,
             Ok(Err(error)) => {
                 tracing::warn!(error = %error, "技能目录扫描失败，本轮跳过技能索引");
-                return Vec::new();
+                return SkillIndexSelection::default();
             }
             Err(error) => {
                 tracing::warn!(error = %error, "技能目录扫描任务失败");
-                return Vec::new();
+                return SkillIndexSelection::default();
             }
         };
         // disable-model-invocation 技能不由模型自动发现；仅保留可由模型加载的技能。
@@ -108,9 +108,9 @@ impl StateMachineAgentLoop {
         let bounded = skills_budget(skills, settings.max_tokens, |text| {
             self.estimator.estimate_text(text)
         });
-        if !bounded.is_empty() {
+        if !bounded.skills.is_empty() {
             self.telemetry
-                .counter(SKILLS_ACTIVE_METRIC, bounded.len() as u64, &[]);
+                .counter(SKILLS_ACTIVE_METRIC, bounded.skills.len() as u64, &[]);
         }
         bounded
     }

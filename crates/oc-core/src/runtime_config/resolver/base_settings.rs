@@ -53,7 +53,7 @@ use crate::runtime_config::types::RuntimeConfigError;
 use super::prompt_settings::{resolve_prompt_settings, resolve_question_settings};
 use super::tooling_settings::{
     resolve_background_settings, resolve_command_settings, resolve_skills_settings,
-    resolve_subagent_settings,
+    resolve_subagent_settings, resolve_tool_search_settings,
 };
 
 pub(super) async fn resolve_base_settings(
@@ -113,6 +113,7 @@ pub(super) async fn resolve_base_settings(
         hooks: resolve_hooks_settings(resolver, scope).await?,
         prompts: resolve_prompt_settings(resolver, scope).await?,
         question: resolve_question_settings(resolver, scope).await?,
+        tool_search: resolve_tool_search_settings(resolver, scope).await?,
         ..HarnessSettings::default()
     })
 }

@@ -35,8 +35,12 @@ pub struct PromptAssemblyInput {
     pub git_dirty: Option<bool>,
     /// 当前可见工具声明。
     pub tools: Vec<ToolDefinition>,
+    /// 尚未加载的延迟工具数量（用于 tools section 提示）。
+    pub deferred_tool_count: usize,
     /// 当前可见 Skill 索引。
     pub skills: Vec<SkillMetadata>,
+    /// 因预算未列入技能索引的技能数量。
+    pub omitted_skills: usize,
     /// 项目指令。
     pub project_instructions: Option<ProjectInstructions>,
 }
@@ -91,7 +95,9 @@ pub fn plain_assembly_input(
         git_branch: None,
         git_dirty: None,
         tools: Vec::new(),
+        deferred_tool_count: 0,
         skills: Vec::new(),
+        omitted_skills: 0,
         project_instructions: None,
     }
 }

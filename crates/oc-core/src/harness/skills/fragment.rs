@@ -24,6 +24,9 @@ impl ContextFragmentProvider for SkillIndexFragment {
         if request.skills.is_empty() {
             return Vec::new();
         }
-        vec![ChatMessage::system(render_skill_index(request.skills))]
+        vec![ChatMessage::system(render_skill_index(
+            request.skills,
+            request.omitted_skills,
+        ))]
     }
 }

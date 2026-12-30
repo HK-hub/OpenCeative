@@ -6,7 +6,7 @@ use oc_protocol::ApprovalRisk;
 use serde_json::Value;
 
 use crate::harness::tools::{
-    Tool, ToolCapabilities, ToolContext, ToolError, ToolFuture, ToolOutput,
+    Tool, ToolCapabilities, ToolContext, ToolError, ToolExposure, ToolFuture, ToolOutput,
 };
 
 use super::McpError;
@@ -66,6 +66,10 @@ impl Tool for McpToolAdapter {
 
     fn risk(&self) -> ApprovalRisk {
         ApprovalRisk::Medium
+    }
+
+    fn exposure(&self) -> ToolExposure {
+        ToolExposure::Deferred
     }
 
     fn capabilities(&self) -> ToolCapabilities {

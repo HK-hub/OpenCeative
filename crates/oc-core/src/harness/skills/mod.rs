@@ -14,6 +14,11 @@ mod types;
 pub use catalog::{FileSkillCatalog, SkillCatalog, SkillRoot, home_dir};
 pub use error::SkillError;
 pub use fragment::SkillIndexFragment;
-pub use render::{SKILL_INDEX_HEADER, render_skill_index, within_token_budget};
-pub use settings::{DEFAULT_SKILL_MAX_TOKENS, SkillSettings};
+pub use render::{
+    SKILL_INDEX_HEADER, SkillIndexSelection, render_skill_index, within_token_budget,
+};
+pub use settings::{
+    DEFAULT_SKILL_MAX_TOKENS, DEFAULT_SKILL_SEARCH_ENABLED, DEFAULT_SKILL_SEARCH_LIMIT,
+    MAX_SKILL_SEARCH_LIMIT, SkillSettings,
+};
 pub use types::{SkillDocument, SkillMetadata, SkillResources, SkillScope};

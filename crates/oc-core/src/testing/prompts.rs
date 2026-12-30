@@ -155,6 +155,7 @@ fn sample_input() -> PromptAssemblyInput {
             description: "读取文件".to_owned(),
             parameters: serde_json::json!({"type": "object"}),
         }],
+        deferred_tool_count: 0,
         skills: vec![SkillMetadata {
             name: "review".to_owned(),
             description: "代码审查流程".to_owned(),
@@ -168,6 +169,7 @@ fn sample_input() -> PromptAssemblyInput {
             model: None,
             disable_model_invocation: false,
         }],
+        omitted_skills: 0,
         project_instructions: Some(crate::harness::context::ProjectInstructions {
             documents: vec![crate::harness::context::InstructionDocument {
                 path: "D:/ws/AGENTS.md".to_owned(),

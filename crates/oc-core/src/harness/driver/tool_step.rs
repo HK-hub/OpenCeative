@@ -6,7 +6,7 @@
 
 use futures_util::stream::{self, StreamExt};
 use oc_agent::{AgentRun, ToolResult};
-use oc_protocol::{Session, ToolTicket};
+use oc_protocol::ToolTicket;
 use std::sync::Arc;
 use tokio::sync::watch;
 
@@ -24,7 +24,6 @@ use crate::harness::tool_executor::{
 
 use super::loop_runner::LoopState;
 use super::state_machine::StateMachineAgentLoop;
-use super::types::TurnMeta;
 
 const MISSING_PROVIDER_CALL: &str = "工具 ticket 缺少对应的 Provider 调用";
 
@@ -94,8 +93,7 @@ impl StateMachineAgentLoop {
             .get(ticket.call_index as usize)
             .cloned()
             .ok_or_else(|| HarnessError::Internal(MISSING_PROVIDER_CALL.to_owned()))?;
-        let request =
-            self.build_tool_request(state.session, state.meta, &state.cwd, &ticket, &call);
+        let request = self.build_tool_request(state, &ticket, &call);
         let record = self.executor.execute(request, cancel).await?;
         self.apply_tool_result(state, run, ticket, call, record)
             .await
@@ -117,8 +115,7 @@ impl StateMachineAgentLoop {
                 .get(ticket.call_index as usize)
                 .cloned()
                 .ok_or_else(|| HarnessError::Internal(MISSING_PROVIDER_CALL.to_owned()))?;
-            let request =
-                self.build_tool_request(state.session, state.meta, &state.cwd, &ticket, &call);
+            let request = self.build_tool_request(state, &ticket, &call);
             prepared.push((ticket, call, request));
         }
         // `buffered` 保证并发上限与输出顺序：结果顺序始终与 batch 顺序一致。
@@ -263,12 +260,15 @@ impl StateMachineAgentLoop {
 
     fn build_tool_request(
         &self,
-        session: &Session,
-        meta: TurnMeta<'_>,
-        cwd: &std::path::Path,
+        state: &LoopState<'_>,
         ticket: &ToolTicket,
         call: &ProviderToolCall,
     ) -> ToolExecutionRequest {
+        let session = state.session;
+        let meta = state.meta;
+        let allowed_tools = state
+            .effective_allowed_tools()
+            .map(|names| Arc::new(names.into_iter().collect::<std::collections::BTreeSet<_>>()));
         let policy_scope = PolicyScope {
             project_id: Some(session.project_id.clone()),
             mode: Some(session.mode.clone()),
@@ -283,7 +283,7 @@ impl StateMachineAgentLoop {
         };
         ToolExecutionRequest {
             session_id: session.id.clone(),
-            cwd: cwd.to_path_buf(),
+            cwd: state.cwd.clone(),
             run_id: meta.run_id.to_owned(),
             turn_id: meta.turn_id.to_owned(),
             call_index: ticket.call_index,
@@ -294,6 +294,8 @@ impl StateMachineAgentLoop {
                 .controller
                 .as_ref()
                 .map(|controller| controller.lease_epoch),
+            allowed_tools,
+            tool_activation: Arc::clone(&state.tool_activation),
         }
     }
 }

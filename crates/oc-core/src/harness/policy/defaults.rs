@@ -9,7 +9,7 @@ use super::rules::PolicyRule;
 use super::types::PolicyAction;
 
 const DEFAULT_PRIORITY: i32 = 0;
-const READ_ONLY_TOOLS: [&str; 8] = [
+const READ_ONLY_TOOLS: [&str; 10] = [
     tools::READ_FILE,
     tools::LIST_DIR,
     tools::GLOB,
@@ -18,6 +18,8 @@ const READ_ONLY_TOOLS: [&str; 8] = [
     tools::LOAD_SKILL,
     tools::READ_SPILL,
     tools::MEMORY_SEARCH,
+    tools::TOOL_SEARCH,
+    tools::SKILL_SEARCH,
 ];
 /// 用户交互工具：只发起问答、不产生副作用，默认放行。
 const INTERACTION_TOOLS: [&str; 1] = [tools::ASK_USER_QUESTION];

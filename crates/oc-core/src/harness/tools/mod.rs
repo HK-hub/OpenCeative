@@ -6,8 +6,10 @@
 //! 新增工具必须新建独立目录并在 `registry` 注册，
 //! 禁止把多个工具塞进同一个文件。
 
+mod activation;
 mod ask_user_question;
 mod background;
+mod catalog;
 mod command;
 mod contract;
 mod cron;
@@ -24,19 +26,26 @@ mod move_file;
 mod read;
 mod read_spill;
 mod registry;
+mod skill_search;
 mod subagent;
 pub(crate) mod support;
 mod tasks;
 mod team;
 mod todo;
+mod tool_search;
 mod web;
 mod worktree;
 mod write;
 
+pub use activation::{InMemoryToolActivation, ToolActivation};
 pub use ask_user_question::AskUserQuestionTool;
 pub use background::{
     BackgroundKillTool, BackgroundListTool, BackgroundOutputTool, BackgroundStartTool,
     BackgroundWaitTool,
+};
+pub use catalog::{
+    RegistryToolCatalog, ToolCatalog, ToolCatalogEntry, ToolExposure, ToolExposurePolicy,
+    ToolSource, filter_allowed_entries, select_visible_tools,
 };
 pub use command::RunCommandTool;
 pub use contract::{
@@ -59,6 +68,7 @@ pub use move_file::MoveFileTool;
 pub use read::ReadFileTool;
 pub use read_spill::ReadSpillTool;
 pub use registry::{BuiltinToolDeps, InMemoryToolRegistry};
+pub use skill_search::SkillSearchTool;
 pub use subagent::{SubagentKillTool, SubagentListTool, SubagentTool, SubagentWaitTool};
 pub use tasks::{
     TaskClaimTool, TaskCreateTool, TaskDeleteTool, TaskGetTool, TaskListTool, TaskUpdateTool,
@@ -68,6 +78,7 @@ pub use team::{
     ShutdownTeammateTool, SpawnTeammateTool, SubmitPlanTool, TeamListTool,
 };
 pub use todo::TodoWriteTool;
+pub use tool_search::{ToolSearchSettings, ToolSearchTool};
 pub use web::{WebFetchTool, WebSearchTool};
 pub use worktree::{
     CleanupWorktreesTool, CreateWorktreePrTool, CreateWorktreeTool, KeepWorktreeTool,

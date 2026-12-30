@@ -7,6 +7,7 @@ use crate::harness::background::{
     DefaultBackgroundCompletionSink, DefaultBackgroundTaskManager,
 };
 use crate::harness::cron::{CronRuntime, CronScheduler, DefaultCronScheduler};
+use crate::harness::discovery::Bm25TextRanker;
 use crate::harness::question::QuestionGateway;
 use crate::harness::skills::SkillCatalog;
 use crate::harness::subagent::{
@@ -17,9 +18,9 @@ use crate::harness::tools::{
     BuiltinToolDeps, CheckInboxTool, CleanupWorktreesTool, CreateWorktreePrTool,
     CreateWorktreeTool, CronCreateTool, CronDeleteTool, CronListTool, InMemoryToolRegistry,
     KeepWorktreeTool, MergeWorktreeTool, PlanApprovalResponseTool, RemoveWorktreeTool,
-    SendMessageTool, ShutdownResponseTool, ShutdownTeammateTool, SpawnTeammateTool,
-    SubagentKillTool, SubagentListTool, SubagentTool, SubagentWaitTool, SubmitPlanTool,
-    TeamListTool, ToolRegistry,
+    SendMessageTool, ShutdownResponseTool, ShutdownTeammateTool, SkillSearchTool,
+    SpawnTeammateTool, SubagentKillTool, SubagentListTool, SubagentTool, SubagentWaitTool,
+    SubmitPlanTool, TeamListTool, ToolRegistry, ToolSearchTool,
 };
 use crate::harness::worktree::WorktreeManager;
 
@@ -102,6 +103,16 @@ fn register_builtin_tools(
         todos: Arc::clone(&parts.repositories.todos),
         ..BuiltinToolDeps::default()
     });
+    let snapshot = parts.settings.snapshot();
+    if snapshot.tool_search.enabled {
+        registry.register(Arc::new(ToolSearchTool::new(Arc::new(Bm25TextRanker))));
+    }
+    if snapshot.skills.enabled && snapshot.skills.search_enabled {
+        registry.register(Arc::new(SkillSearchTool::new(
+            Arc::clone(parts.skills),
+            Arc::new(Bm25TextRanker),
+        )));
+    }
 }
 
 fn build_cron_scheduler(

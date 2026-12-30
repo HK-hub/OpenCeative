@@ -1,5 +1,6 @@
 //! 系统提示词模板列表与完整分节装配预览 RPC。
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -17,7 +18,11 @@ use crate::harness::prompts::{
     PromptAssembler, PromptAssemblyInput, PromptIdentityType, PromptVariables,
     TemplatePromptAssembler, apply_environment, builtin_registry, identity_type_for_style,
 };
-use crate::harness::skills::within_token_budget;
+use crate::harness::skills::{SkillIndexSelection, within_token_budget};
+use crate::harness::tools::{
+    InMemoryToolActivation, RegistryToolCatalog, ToolCatalog, ToolExposurePolicy,
+    filter_allowed_entries, select_visible_tools,
+};
 
 use super::super::response::{parse_params, rpc_error, rpc_success};
 use super::super::service::CoreService;
@@ -76,11 +81,11 @@ impl CoreService {
             workspace.clone(),
         )
         .await;
-        let skills = self.preview_skills(&settings, workspace_path.clone()).await;
+        let skill_index = self.preview_skills(&settings, workspace_path.clone()).await;
         let instructions = load_instructions(workspace_path)
             .await
             .unwrap_or_else(ProjectInstructions::default);
-        let tools = self.preview_tools(mode, &settings);
+        let (tools, deferred_tool_count) = self.preview_tools(mode, &settings);
         let mut input = PromptAssemblyInput {
             session_id: PREVIEW_SESSION_ID.to_owned(),
             mode: mode.to_owned(),
@@ -97,7 +102,9 @@ impl CoreService {
             git_branch: None,
             git_dirty: None,
             tools,
-            skills,
+            deferred_tool_count,
+            skills: skill_index.skills,
+            omitted_skills: skill_index.omitted,
             project_instructions: Some(instructions),
         };
         apply_environment(&mut input, &environment);
@@ -111,31 +118,39 @@ impl CoreService {
         &self,
         mode: &str,
         settings: &crate::harness::settings::HarnessSettings,
-    ) -> Vec<crate::harness::provider::ToolDefinition> {
-        let mut tools = self.harness.tools.definitions();
-        if let Some(capability) = self.harness.modes.get(mode)
-            && let Some(allowed) = &capability.allowed_tools
-        {
-            tools.retain(|definition| allowed.contains(&definition.name));
-        }
+    ) -> (Vec<crate::harness::provider::ToolDefinition>, usize) {
+        let catalog = RegistryToolCatalog::new(Arc::clone(&self.harness.tools));
+        let allowed: Option<BTreeSet<String>> = self
+            .harness
+            .modes
+            .get(mode)
+            .and_then(|capability| capability.allowed_tools.clone())
+            .map(|names| names.into_iter().collect());
+        let mut entries = filter_allowed_entries(catalog.entries(), allowed.as_ref());
         if !settings.question.enabled {
-            tools.retain(|definition| definition.name != oc_protocol::tools::ASK_USER_QUESTION);
+            entries.retain(|entry| entry.definition.name != oc_protocol::tools::ASK_USER_QUESTION);
         }
-        tools
+        let Ok(policy) = ToolExposurePolicy::from_settings(&settings.tool_search) else {
+            return (
+                entries.into_iter().map(|entry| entry.definition).collect(),
+                0,
+            );
+        };
+        select_visible_tools(entries, &policy, &InMemoryToolActivation::new())
     }
 
     async fn preview_skills(
         &self,
         settings: &Arc<crate::harness::settings::HarnessSettings>,
         workspace: PathBuf,
-    ) -> Vec<crate::harness::skills::SkillMetadata> {
+    ) -> SkillIndexSelection {
         if !settings.skills.enabled {
-            return Vec::new();
+            return SkillIndexSelection::default();
         }
         let catalog = Arc::clone(&self.harness.loop_runtime.skills);
         let listed = tokio::task::spawn_blocking(move || catalog.list(&workspace)).await;
         let Ok(Ok(skills)) = listed else {
-            return Vec::new();
+            return SkillIndexSelection::default();
         };
         let estimator = Arc::clone(&self.harness.estimator);
         within_token_budget(skills, settings.skills.max_tokens, |text| {

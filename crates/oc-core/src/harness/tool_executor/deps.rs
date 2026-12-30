@@ -13,7 +13,7 @@ use crate::harness::settings::SettingsProvider;
 use crate::harness::telemetry::TelemetrySink;
 use crate::harness::terminal::ShellResolver;
 use crate::harness::tool_schema::ToolSchemaValidator;
-use crate::harness::tools::ToolRegistry;
+use crate::harness::tools::{ToolCatalog, ToolRegistry};
 
 use super::ports::ToolResultPolicy;
 
@@ -21,6 +21,8 @@ use super::ports::ToolResultPolicy;
 pub struct ToolExecutorDeps {
     /// 工具注册表。
     pub tools: Arc<dyn ToolRegistry>,
+    /// 工具目录（用于发现工具与延迟策略）。
+    pub tool_catalog: Arc<dyn ToolCatalog>,
     /// 策略评估器（通常为 Pipeline）。
     pub policy: Arc<dyn PolicyEvaluator>,
     /// 审批网关。

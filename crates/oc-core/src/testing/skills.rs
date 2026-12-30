@@ -90,7 +90,7 @@ fn index_rendering_lists_name_and_description_only() {
 
     let catalog = FileSkillCatalog::default();
     let listed = catalog.list(&project_root).expect("列出");
-    let rendered = render_skill_index(&listed);
+    let rendered = render_skill_index(&listed, 0);
     assert!(rendered.starts_with(SKILL_INDEX_HEADER));
     assert!(rendered.contains("deploy：部署流程"));
     assert!(
@@ -112,5 +112,6 @@ fn budget_trims_index_entries() {
     let listed = catalog.list(&project_root).expect("列出");
     let estimate = |text: &str| text.chars().count() as u64;
     let bounded = within_token_budget(listed, 30, estimate);
-    assert_eq!(bounded.len(), 1, "预算不足时至少保留第一条");
+    assert_eq!(bounded.skills.len(), 1, "预算不足时至少保留第一条");
+    assert_eq!(bounded.omitted, 2, "其余技能应统计为省略");
 }

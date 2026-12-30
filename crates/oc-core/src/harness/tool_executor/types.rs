@@ -1,13 +1,15 @@
 //! 工具执行请求、记录与异步结果类型。
 
+use std::collections::BTreeSet;
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
+use std::sync::Arc;
 
 use crate::config_system::EffectiveScope;
 use crate::harness::policy::{PolicyDecision, PolicyScope};
 use crate::harness::provider::ProviderToolCall;
-use crate::harness::tools::ToolOutput;
+use crate::harness::tools::{ToolActivation, ToolOutput};
 
 /// 工具执行管线异步结果类型。
 pub type ToolExecutionFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -33,6 +35,10 @@ pub struct ToolExecutionRequest {
     pub effective_scope: EffectiveScope,
     /// 审批绑定的 controller 租约 epoch。
     pub controller_epoch: Option<u64>,
+    /// 当前 turn 生效的工具白名单；`None` 表示不限制。
+    pub allowed_tools: Option<Arc<BTreeSet<String>>>,
+    /// 当前 turn 的延迟工具激活状态。
+    pub tool_activation: Arc<dyn ToolActivation>,
 }
 
 /// 一次工具执行的完整记录。

@@ -2,12 +2,14 @@
 
 use super::config::SeedConfig;
 use crate::config_system::{
-    KEY_TOOLS_BACKGROUND_AUTO_DELIVER, KEY_TOOLS_BACKGROUND_MAX_CONCURRENT,
-    KEY_TOOLS_BACKGROUND_MAX_OUTPUT_BYTES, KEY_TOOLS_BACKGROUND_MAX_WAIT_MS,
-    KEY_TOOLS_COMMAND_PTY_COLS, KEY_TOOLS_COMMAND_PTY_MAX_CAPTURE_BYTES,
-    KEY_TOOLS_COMMAND_PTY_ROWS, KEY_TOOLS_COMMAND_SHELL, KEY_TOOLS_COMMAND_SHELL_PATH,
-    KEY_TOOLS_COMMAND_TIMEOUT_MS, KEY_TOOLS_MAX_FILE_READ_BYTES, KEY_TOOLS_MAX_LIST_ENTRIES,
-    KEY_TOOLS_MAX_TOOL_OUTPUT_CHARS, KEY_TOOLS_WEB_FETCH_MAX_BYTES, KEY_TOOLS_WEB_FETCH_MAX_CHARS,
+    KEY_TOOLS_ALWAYS_LOAD_TOOLS, KEY_TOOLS_BACKGROUND_AUTO_DELIVER,
+    KEY_TOOLS_BACKGROUND_MAX_CONCURRENT, KEY_TOOLS_BACKGROUND_MAX_OUTPUT_BYTES,
+    KEY_TOOLS_BACKGROUND_MAX_WAIT_MS, KEY_TOOLS_COMMAND_PTY_COLS,
+    KEY_TOOLS_COMMAND_PTY_MAX_CAPTURE_BYTES, KEY_TOOLS_COMMAND_PTY_ROWS, KEY_TOOLS_COMMAND_SHELL,
+    KEY_TOOLS_COMMAND_SHELL_PATH, KEY_TOOLS_COMMAND_TIMEOUT_MS, KEY_TOOLS_DEFERRED_TOOLS,
+    KEY_TOOLS_MAX_FILE_READ_BYTES, KEY_TOOLS_MAX_LIST_ENTRIES, KEY_TOOLS_MAX_TOOL_OUTPUT_CHARS,
+    KEY_TOOLS_TOOL_SEARCH_DEFAULT_LIMIT, KEY_TOOLS_TOOL_SEARCH_ENABLED,
+    KEY_TOOLS_WEB_FETCH_MAX_BYTES, KEY_TOOLS_WEB_FETCH_MAX_CHARS,
     KEY_TOOLS_WEB_FETCH_MAX_REDIRECTS, KEY_TOOLS_WEB_FETCH_TIMEOUT_MS,
     KEY_TOOLS_WEB_FETCH_USER_AGENT,
 };
@@ -16,7 +18,7 @@ pub(super) fn seeds() -> Vec<SeedConfig> {
     SEEDS.to_vec()
 }
 
-const SEEDS: [SeedConfig; 18] = [
+const SEEDS: [SeedConfig; 22] = [
     SeedConfig {
         key: KEY_TOOLS_COMMAND_TIMEOUT_MS,
         category: "tools",
@@ -195,6 +197,46 @@ const SEEDS: [SeedConfig; 18] = [
         default_value_json: "true",
         description: "后台任务完成后是否自动向所属会话注入 <background-task-result> 并在空闲时唤醒 turn",
         constraints_json: "{}",
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_TOOLS_TOOL_SEARCH_ENABLED,
+        category: "tools",
+        tags_json: r#"["tools","discovery","tool_search"]"#,
+        value_type: "boolean",
+        default_value_json: "true",
+        description: "是否启用延迟工具与 tool_search 工具",
+        constraints_json: "{}",
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_TOOLS_DEFERRED_TOOLS,
+        category: "tools",
+        tags_json: r#"["tools","discovery","deferred"]"#,
+        value_type: "string_list",
+        default_value_json: r#"["mcp__*"]"#,
+        description: "延迟工具名称 glob 模式列表（默认仅延迟 MCP 工具；最多 64 项，每项最多 128 字符）",
+        constraints_json: r#"{"max_items":64}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_TOOLS_ALWAYS_LOAD_TOOLS,
+        category: "tools",
+        tags_json: r#"["tools","discovery","eager"]"#,
+        value_type: "string_list",
+        default_value_json: "[]",
+        description: "强制立即加载的工具名称 glob 模式列表（优先级高于延迟模式）",
+        constraints_json: r#"{"max_items":64}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_TOOLS_TOOL_SEARCH_DEFAULT_LIMIT,
+        category: "tools",
+        tags_json: r#"["tools","discovery","tool_search","limit"]"#,
+        value_type: "integer",
+        default_value_json: "5",
+        description: "tool_search 默认返回的延迟工具数量（1..=20）",
+        constraints_json: r#"{"min":1,"max":20}"#,
         is_secret_ref: false,
     },
 ];

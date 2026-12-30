@@ -8,7 +8,9 @@ use std::sync::Arc;
 
 use common::harness_support::final_response;
 use common::{setup_session, temp_root};
-use oc_core::config_system::ConfigFilter;
+use oc_core::config_system::{
+    ConfigFilter, KEY_SKILLS_SEARCH_DEFAULT_LIMIT, KEY_SKILLS_SEARCH_ENABLED,
+};
 use oc_core::harness::{
     AgentLoopDeps, AutoApprovalGateway, BuiltinToolDeps, ChatProvider, FileSkillCatalog,
     HarnessSettings, HookRegistry, InMemoryToolRegistry, MockProvider, NativeExecutionEnvironment,
@@ -252,5 +254,11 @@ async fn skill_config_seeds_are_queryable() {
         })
         .await
         .expect("查询技能配置");
-    assert_eq!(definitions.len(), 2, "应有 2 条技能配置种子");
+    assert_eq!(definitions.len(), 4, "应有 4 条技能配置种子");
+    let keys: Vec<&str> = definitions
+        .iter()
+        .map(|definition| definition.config_key.as_str())
+        .collect();
+    assert!(keys.contains(&KEY_SKILLS_SEARCH_ENABLED));
+    assert!(keys.contains(&KEY_SKILLS_SEARCH_DEFAULT_LIMIT));
 }

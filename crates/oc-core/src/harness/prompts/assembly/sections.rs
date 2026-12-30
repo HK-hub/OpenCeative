@@ -26,6 +26,9 @@ pub const SECTION_NAMES: [&str; 8] = [
 
 const MAX_TOOL_DESCRIPTION_CHARS: usize = 160;
 const MAX_TOOLS_IN_PROMPT: usize = 64;
+const DEFERRED_TOOLS_HINT_PREFIX: &str = "\n- 另有 ";
+const DEFERRED_TOOLS_HINT_MIDDLE: &str = " 个延迟工具未列出；可使用 ";
+const DEFERRED_TOOLS_HINT_SUFFIX: &str = " 按关键词或 select:<name> 查找并激活。\n";
 
 /// 判断占位符名称是否为已知 section。
 pub fn is_known_section(name: &str) -> bool {
@@ -42,8 +45,8 @@ pub(super) fn fingerprint(name: &str, input: &PromptAssemblyInput) -> u64 {
             &input.platform,
             &input.date,
         ]),
-        "tools" => hash_tools(&input.tools),
-        "skills" => hash_skills(&input.skills),
+        "tools" => hash_tools(&input.tools, input.deferred_tool_count),
+        "skills" => hash_skills(&input.skills, input.omitted_skills),
         "workspace" => hash_parts(&[
             &input.workspace,
             input.git_branch.as_deref().unwrap_or(""),
@@ -69,8 +72,9 @@ pub(super) fn render(name: &str, input: &PromptAssemblyInput) -> Option<String> 
             .filter(|value| !value.is_empty())
             .map(str::to_owned),
         "style" => render_style_section(input),
-        "tools" => render_tools_section(&input.tools),
-        "skills" => (!input.skills.is_empty()).then(|| render_skill_index(&input.skills)),
+        "tools" => render_tools_section(&input.tools, input.deferred_tool_count),
+        "skills" => (!input.skills.is_empty())
+            .then(|| render_skill_index(&input.skills, input.omitted_skills)),
         "workspace" => render_workspace_section(input),
         "platform" => render_platform_section(input),
         "project_instructions" => {
@@ -104,7 +108,7 @@ fn render_style_section(input: &PromptAssemblyInput) -> Option<String> {
     (!rendered.trim().is_empty()).then_some(rendered)
 }
 
-fn render_tools_section(tools: &[ToolDefinition]) -> Option<String> {
+fn render_tools_section(tools: &[ToolDefinition], deferred_tool_count: usize) -> Option<String> {
     if tools.is_empty() {
         return None;
     }
@@ -130,6 +134,16 @@ fn render_tools_section(tools: &[ToolDefinition]) -> Option<String> {
             "- …另有 {} 个工具未在提示词中列出（仍可通过工具定义调用）\n",
             total - MAX_TOOLS_IN_PROMPT
         ));
+    }
+    let has_tool_search = tools
+        .iter()
+        .any(|tool| tool.name == oc_protocol::tools::TOOL_SEARCH);
+    if deferred_tool_count > 0 && has_tool_search {
+        rendered.push_str(DEFERRED_TOOLS_HINT_PREFIX);
+        rendered.push_str(&deferred_tool_count.to_string());
+        rendered.push_str(DEFERRED_TOOLS_HINT_MIDDLE);
+        rendered.push_str(oc_protocol::tools::TOOL_SEARCH);
+        rendered.push_str(DEFERRED_TOOLS_HINT_SUFFIX);
     }
     Some(rendered)
 }
@@ -178,8 +192,9 @@ fn hash_parts(parts: &[&str]) -> u64 {
     hasher.finish()
 }
 
-fn hash_tools(tools: &[ToolDefinition]) -> u64 {
+fn hash_tools(tools: &[ToolDefinition], deferred_tool_count: usize) -> u64 {
     let mut hasher = DefaultHasher::new();
+    deferred_tool_count.hash(&mut hasher);
     for tool in tools {
         tool.name.hash(&mut hasher);
         tool.description.hash(&mut hasher);
@@ -188,8 +203,9 @@ fn hash_tools(tools: &[ToolDefinition]) -> u64 {
     hasher.finish()
 }
 
-fn hash_skills(skills: &[SkillMetadata]) -> u64 {
+fn hash_skills(skills: &[SkillMetadata], omitted: usize) -> u64 {
     let mut hasher = DefaultHasher::new();
+    omitted.hash(&mut hasher);
     for skill in skills {
         skill.name.hash(&mut hasher);
         skill.description.hash(&mut hasher);

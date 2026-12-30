@@ -10,7 +10,7 @@ pub const PROFILE_EXPLORE: &str = "explore";
 pub const PROFILE_PLAN: &str = "plan";
 
 /// 只读 profile 允许使用的工具白名单（不含写入、命令、委派工具）。
-pub(crate) const READ_ONLY_TOOLS: [&str; 8] = [
+pub(crate) const READ_ONLY_TOOLS: [&str; 10] = [
     tools::READ_FILE,
     tools::LIST_DIR,
     tools::GLOB,
@@ -19,6 +19,8 @@ pub(crate) const READ_ONLY_TOOLS: [&str; 8] = [
     tools::WEB_SEARCH,
     tools::MEMORY_SEARCH,
     tools::LOAD_SKILL,
+    tools::TOOL_SEARCH,
+    tools::SKILL_SEARCH,
 ];
 
 /// 构造内置子代理类型集合（按名称排序）。

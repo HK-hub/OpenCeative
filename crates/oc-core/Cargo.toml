@@ -52,6 +52,8 @@ opentelemetry-otlp.workspace = true
 regex.workspace = true
 agent-skills.workspace = true
 serde_yml.workspace = true
+bm25.workspace = true
+globset.workspace = true
 croner.workspace = true
 jiff.workspace = true
 

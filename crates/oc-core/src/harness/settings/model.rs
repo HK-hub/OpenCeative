@@ -25,6 +25,7 @@ use crate::harness::subagent::SubagentSettings;
 use crate::harness::team::TeamSettings;
 use crate::harness::telemetry::OtelSettings;
 use crate::harness::terminal::{MAX_TERMINAL_SHELL_PATH_CHARS, TerminalShell};
+use crate::harness::tools::ToolSearchSettings;
 use crate::harness::web::WebSearchSettings;
 use crate::harness::worktree::WorktreeSettings;
 
@@ -140,6 +141,8 @@ pub struct HarnessSettings {
     pub prompts: PromptSettings,
     /// 用户提问工具开关与等待超时。
     pub question: QuestionSettings,
+    /// 工具发现、延迟加载与激活配置。
+    pub tool_search: ToolSearchSettings,
 }
 
 impl Default for HarnessSettings {
@@ -193,6 +196,7 @@ impl Default for HarnessSettings {
             hooks: HooksSettings::default(),
             prompts: PromptSettings::default(),
             question: QuestionSettings::default(),
+            tool_search: ToolSearchSettings::default(),
         }
     }
 }
@@ -250,6 +254,9 @@ impl HarnessSettings {
         self.question
             .validate()
             .map_err(HarnessSettingsError::Question)?;
+        self.tool_search
+            .validate()
+            .map_err(HarnessSettingsError::Tools)?;
         Ok(())
     }
 

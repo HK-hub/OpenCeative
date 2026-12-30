@@ -4,7 +4,7 @@ use crate::harness::error::HarnessError;
 use crate::harness::execution::{CancelToken, ExecutionEnvironment, ExecutionEnvironmentKind};
 use crate::harness::hooks::{HookContext, HookDecision, HookScope};
 use crate::harness::policy::PolicyDecision;
-use crate::harness::tools::{ToolContext, ToolError, ToolOutput};
+use crate::harness::tools::{ToolContext, ToolError, ToolExposure, ToolOutput};
 use oc_protocol::EventKind;
 use std::sync::Arc;
 
@@ -55,7 +55,10 @@ impl DefaultToolExecutor {
         .with_tool_call_id(request.call.id.clone())
         .with_controller_epoch(request.controller_epoch)
         .with_clock(Arc::clone(&self.deps.clock))
-        .with_shell_resolver(Arc::clone(&self.deps.shell_resolver));
+        .with_shell_resolver(Arc::clone(&self.deps.shell_resolver))
+        .with_allowed_tools(request.allowed_tools.clone())
+        .with_tool_catalog(Arc::clone(&self.deps.tool_catalog))
+        .with_tool_activation(Arc::clone(&request.tool_activation));
         let PreparedCall {
             tool, arguments, ..
         } = prepared;
@@ -108,6 +111,10 @@ impl DefaultToolExecutor {
                 is_error: true,
             },
         };
+        if tool.exposure() == ToolExposure::Deferred {
+            let activated = vec![tool.name().to_owned()];
+            request.tool_activation.activate(&activated);
+        }
         self.deps
             .result_policy
             .apply(

@@ -86,6 +86,10 @@ pub const KEY_HOOKS_COMMANDS: &str = "hooks.commands";
 pub const KEY_SKILLS_ENABLED: &str = "skills.enabled";
 /// 配置键：单次注入技能片段的 token 预算。
 pub const KEY_SKILLS_MAX_TOKENS: &str = "skills.max_tokens";
+/// 配置键：是否启用技能搜索与索引省略提示。
+pub const KEY_SKILLS_SEARCH_ENABLED: &str = "skills.search_enabled";
+/// 配置键：技能搜索默认返回数量。
+pub const KEY_SKILLS_SEARCH_DEFAULT_LIMIT: &str = "skills.search_default_limit";
 /// 配置键：单次 Agent run 最大模型调用次数。
 pub const KEY_AGENT_MAX_MODEL_CALLS: &str = "agent.max_model_calls";
 /// 配置键：单次 Agent run 最大工具调用次数。
@@ -116,6 +120,14 @@ pub const KEY_TOOLS_MAX_FILE_READ_BYTES: &str = "tools.max_file_read_bytes";
 pub const KEY_TOOLS_MAX_LIST_ENTRIES: &str = "tools.max_list_entries";
 /// 配置键：工具输出最大字符数。
 pub const KEY_TOOLS_MAX_TOOL_OUTPUT_CHARS: &str = "tools.max_tool_output_chars";
+/// 配置键：是否启用延迟工具与 `tool_search`。
+pub const KEY_TOOLS_TOOL_SEARCH_ENABLED: &str = "tools.tool_search_enabled";
+/// 配置键：延迟工具名称 glob 模式列表。
+pub const KEY_TOOLS_DEFERRED_TOOLS: &str = "tools.deferred_tools";
+/// 配置键：强制立即加载的工具名称 glob 模式列表。
+pub const KEY_TOOLS_ALWAYS_LOAD_TOOLS: &str = "tools.always_load_tools";
+/// 配置键：`tool_search` 默认返回数量。
+pub const KEY_TOOLS_TOOL_SEARCH_DEFAULT_LIMIT: &str = "tools.tool_search_default_limit";
 /// 配置键：后台任务单任务输出环上限（字节）。
 pub const KEY_TOOLS_BACKGROUND_MAX_OUTPUT_BYTES: &str = "tools.background_max_output_bytes";
 /// 配置键：后台任务并发上限。

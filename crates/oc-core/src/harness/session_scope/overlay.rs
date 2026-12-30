@@ -63,5 +63,6 @@ pub(super) fn overlay_explicit(base: &mut HarnessSettings, resolved: &HarnessSet
         hooks,
         prompts,
         question,
+        tool_search,
     );
 }

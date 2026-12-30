@@ -24,6 +24,8 @@ pub struct ContextRequest<'a> {
     pub memory: &'a [MemorySnippet],
     /// 可用技能索引（渐进式披露第一层；正文需模型调用 `load_skill` 获取）。
     pub skills: &'a [SkillMetadata],
+    /// 因预算未列入技能索引的技能数量。
+    pub omitted_skills: usize,
     /// 项目指令（AGENTS.md 等）。
     pub project_instructions: Option<&'a ProjectInstructions>,
     /// 当前环境快照。

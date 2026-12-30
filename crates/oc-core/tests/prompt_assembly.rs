@@ -11,7 +11,9 @@ use oc_core::config_system::{
     ConfigService, ConfigWrite, KEY_HARNESS_IDENTITY_PROMPT, KEY_PROMPT_ASSEMBLY_DESIGN,
     KEY_PROMPT_IDENTITY_DESIGN,
 };
+use oc_core::harness::prompts::{PromptAssembler, PromptAssemblyInput, TemplatePromptAssembler};
 use oc_core::harness::skills::SKILL_INDEX_HEADER;
+use oc_core::harness::skills::{SkillMetadata, SkillScope};
 use oc_core::harness::{
     AutoApprovalGateway, ChatProvider, ChatRole, Harness, HarnessSettings, MockProvider,
     StateMachineAgentLoop,
@@ -23,6 +25,61 @@ use oc_protocol::{
     methods,
 };
 use serde_json::json;
+
+#[test]
+fn prompt_renders_omitted_skill_and_deferred_tool_hints() {
+    let input = PromptAssemblyInput {
+        session_id: "prompt-hints".to_owned(),
+        mode: "code".to_owned(),
+        identity: "身份".to_owned(),
+        style_template: "code".to_owned(),
+        assembly_template: "{{identity}}\n\n{{tools}}\n\n{{skills}}".to_owned(),
+        user_identity: String::new(),
+        workspace: "D:/ws".to_owned(),
+        platform: "windows".to_owned(),
+        shell: "pwsh".to_owned(),
+        date: "2026-12-30".to_owned(),
+        git_branch: None,
+        git_dirty: None,
+        tools: vec![oc_core::harness::ToolDefinition {
+            name: oc_protocol::tools::TOOL_SEARCH.to_owned(),
+            description: "搜索延迟工具".to_owned(),
+            parameters: json!({"type": "object"}),
+        }],
+        deferred_tool_count: 3,
+        skills: vec![SkillMetadata {
+            name: "deploy".to_owned(),
+            description: "部署流程".to_owned(),
+            scope: SkillScope::Project,
+            dir: "D:/ws/.opencreative/skills/deploy".into(),
+            entry_file: "D:/ws/.opencreative/skills/deploy/SKILL.md".into(),
+            allowed_tools: Vec::new(),
+            metadata: Default::default(),
+            license: None,
+            compatibility: None,
+            model: None,
+            disable_model_invocation: false,
+        }],
+        omitted_skills: 2,
+        project_instructions: None,
+    };
+    let rendered = TemplatePromptAssembler::new()
+        .assemble(&input)
+        .system_prompt;
+    assert!(rendered.contains("另有 3 个延迟工具未列出"), "{rendered}");
+    assert!(
+        rendered.contains(oc_protocol::tools::TOOL_SEARCH),
+        "{rendered}"
+    );
+    assert!(
+        rendered.contains("另有 2 个技能因索引预算未列出"),
+        "{rendered}"
+    );
+    assert!(
+        rendered.contains(oc_protocol::tools::SKILL_SEARCH),
+        "{rendered}"
+    );
+}
 
 fn system_text(messages: &[oc_core::harness::ChatMessage]) -> String {
     messages

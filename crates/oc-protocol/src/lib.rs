@@ -138,6 +138,10 @@ pub mod tools {
     pub const MEMORY_SEARCH: &str = "memory_search";
     /// 按名称加载 Skill 完整指令（渐进式披露第二层）。
     pub const LOAD_SKILL: &str = "load_skill";
+    /// 搜索并激活延迟工具（MCP/插件等）。
+    pub const TOOL_SEARCH: &str = "tool_search";
+    /// 搜索或列出模型可见技能（不返回正文）。
+    pub const SKILL_SEARCH: &str = "skill_search";
     /// 向用户发起结构化问题并等待回答。
     pub const ASK_USER_QUESTION: &str = "ask_user_question";
     /// 按溢出引用分页读取被截断的完整工具输出。

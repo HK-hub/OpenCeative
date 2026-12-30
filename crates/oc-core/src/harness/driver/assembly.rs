@@ -19,7 +19,7 @@ use crate::harness::tool_executor::{
     DefaultToolExecutor, DefaultToolResultPolicy, ToolExecutor, ToolExecutorDeps,
 };
 use crate::harness::tool_schema::JsonSchemaValidator;
-use crate::harness::tools::ToolRegistry;
+use crate::harness::tools::{RegistryToolCatalog, ToolRegistry};
 
 use super::runtime::LoopRuntime;
 use super::state_machine::StateMachineAgentLoop;
@@ -195,6 +195,7 @@ fn assemble_executor(parts: ExecutorParts<'_>) -> Arc<dyn ToolExecutor> {
         ConfigPermissionRuleWriter::new(parts.repositories.configs.clone(), permission_service),
     );
     let executor: Arc<dyn ToolExecutor> = Arc::new(DefaultToolExecutor::new(ToolExecutorDeps {
+        tool_catalog: Arc::new(RegistryToolCatalog::new(Arc::clone(&parts.tools))),
         tools: parts.tools,
         policy: parts.policy,
         approvals: parts.approvals,

@@ -128,4 +128,7 @@ pub enum HarnessSettingsError {
     /// 用户提问配置无效。
     #[error("用户提问配置无效：{0}")]
     Question(#[from] crate::harness::question::QuestionSettingsError),
+    /// 工具发现配置无效。
+    #[error("工具发现配置无效：{0}")]
+    Tools(String),
 }
