@@ -46,6 +46,36 @@ impl WorktreeGit for GitCliWorktree {
         })
     }
 
+    fn default_branch(&self, cwd: &Path) -> WorktreeFuture<'_, Result<String, WorktreeError>> {
+        let cwd = cwd.to_path_buf();
+        Box::pin(async move {
+            if let Ok(reference) = run_git(
+                &cwd,
+                vec![
+                    text("symbolic-ref"),
+                    text("--short"),
+                    text("refs/remotes/origin/HEAD"),
+                ],
+            )
+            .await
+                && let Some(branch) = reference.strip_prefix("origin/")
+            {
+                return Ok(branch.to_owned());
+            }
+            let current = run_git(
+                &cwd,
+                vec![text("rev-parse"), text("--abbrev-ref"), text("HEAD")],
+            )
+            .await
+            .unwrap_or_else(|_| "HEAD".to_owned());
+            if current.is_empty() || current == "HEAD" {
+                Ok("HEAD".to_owned())
+            } else {
+                Ok(current)
+            }
+        })
+    }
+
     fn create(
         &self,
         request: GitWorktreeCreate,

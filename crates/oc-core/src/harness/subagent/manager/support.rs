@@ -20,6 +20,8 @@ pub(super) struct PreparedSpawn {
     pub(super) can_delegate: bool,
     pub(super) permit: OwnedSemaphorePermit,
     pub(super) hook_context: String,
+    /// 本次子代理解析后的模型策略。
+    pub(super) model_policy: crate::harness::model_policy::ModelExecutionPolicy,
 }
 
 pub(super) fn validate_request(request: &SubagentRequest) -> Result<(), SubagentError> {
@@ -95,5 +97,7 @@ pub(super) fn completed_snapshot(
         model_calls: outcome.model_calls,
         final_response: outcome.final_response.clone(),
         error: outcome.error.clone(),
+        model: Some(prepared.model_policy.model.clone()),
+        model_source: Some(prepared.model_policy.source.as_str().to_owned()),
     }
 }

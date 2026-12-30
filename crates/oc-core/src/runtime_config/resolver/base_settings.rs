@@ -53,6 +53,7 @@ use super::telemetry_settings::{resolve_lease_settings, resolve_telemetry_settin
 use crate::runtime_config::types::RuntimeConfigError;
 
 use super::prompt_settings::{resolve_prompt_settings, resolve_question_settings};
+use super::session_settings::{resolve_checkpoint_settings, resolve_inbox_settings};
 use super::tooling_settings::{
     resolve_background_settings, resolve_command_settings, resolve_skills_settings,
     resolve_subagent_settings, resolve_tool_search_settings,
@@ -62,64 +63,104 @@ pub(super) async fn resolve_base_settings(
     resolver: &dyn ConfigResolver,
     scope: &EffectiveScope,
 ) -> Result<HarnessSettings, RuntimeConfigError> {
+    let mut settings = HarnessSettings::default();
+    apply_prompt_settings(&mut settings, resolver, scope).await?;
+    apply_command_settings(&mut settings, resolver, scope).await?;
+    apply_compaction_settings(&mut settings, resolver, scope).await?;
+    apply_feature_settings(&mut settings, resolver, scope).await?;
+    Ok(settings)
+}
+
+async fn apply_prompt_settings(
+    settings: &mut HarnessSettings,
+    resolver: &dyn ConfigResolver,
+    scope: &EffectiveScope,
+) -> Result<(), RuntimeConfigError> {
+    settings.default_model = string_value(resolver, KEY_HARNESS_DEFAULT_MODEL, scope).await?;
+    settings.prompt_template = string_value(resolver, KEY_HARNESS_PROMPT_TEMPLATE, scope).await?;
+    settings.identity_prompt = string_value(resolver, KEY_HARNESS_IDENTITY_PROMPT, scope).await?;
+    settings.agent = resolve_agent_settings(resolver, scope).await?;
+    settings.prompts = resolve_prompt_settings(resolver, scope).await?;
+    settings.question = resolve_question_settings(resolver, scope).await?;
+    Ok(())
+}
+
+async fn apply_command_settings(
+    settings: &mut HarnessSettings,
+    resolver: &dyn ConfigResolver,
+    scope: &EffectiveScope,
+) -> Result<(), RuntimeConfigError> {
     let command = resolve_command_settings(resolver, scope).await?;
-    Ok(HarnessSettings {
-        default_model: string_value(resolver, KEY_HARNESS_DEFAULT_MODEL, scope).await?,
-        prompt_template: string_value(resolver, KEY_HARNESS_PROMPT_TEMPLATE, scope).await?,
-        identity_prompt: string_value(resolver, KEY_HARNESS_IDENTITY_PROMPT, scope).await?,
-        agent: resolve_agent_settings(resolver, scope).await?,
-        command_timeout_ms: command.timeout_ms,
-        command_pty_cols: command.cols,
-        command_pty_rows: command.rows,
-        command_pty_max_capture_bytes: command.max_capture_bytes,
-        command_shell: command.shell,
-        command_shell_path: command.shell_path,
-        max_file_read_bytes: usize_value(resolver, KEY_TOOLS_MAX_FILE_READ_BYTES, scope).await?,
-        max_tool_output_chars: usize_value(resolver, KEY_TOOLS_MAX_TOOL_OUTPUT_CHARS, scope)
-            .await?,
-        max_list_entries: usize_value(resolver, KEY_TOOLS_MAX_LIST_ENTRIES, scope).await?,
-        auto_compact: bool_value(resolver, KEY_HARNESS_AUTO_COMPACT, scope).await?,
-        context_window_tokens: u64_value(resolver, KEY_HARNESS_CONTEXT_WINDOW_TOKENS, scope)
-            .await?,
-        reserve_tokens: u64_value(resolver, KEY_HARNESS_RESERVE_TOKENS, scope).await?,
-        keep_recent_tokens: u64_value(resolver, KEY_HARNESS_KEEP_RECENT_TOKENS, scope).await?,
-        max_compaction_input_chars: usize_value(
-            resolver,
-            KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS,
-            scope,
-        )
-        .await?,
-        compaction_model: optional_string(resolver, KEY_HARNESS_COMPACTION_MODEL, scope).await?,
-        tool_result_keep_recent: usize_value(resolver, KEY_HARNESS_TOOL_RESULT_KEEP_RECENT, scope)
-            .await?,
-        tool_result_prune_chars: usize_value(resolver, KEY_HARNESS_TOOL_RESULT_PRUNE_CHARS, scope)
-            .await?,
-        prompt_cache_enabled: bool_value(resolver, KEY_HARNESS_PROMPT_CACHE_ENABLED, scope).await?,
-        exact_token_counting: bool_value(resolver, KEY_HARNESS_EXACT_TOKEN_COUNTING, scope).await?,
-        parallel_tool_calls: bool_value(resolver, KEY_HARNESS_PARALLEL_TOOL_CALLS, scope).await?,
-        max_parallel_tool_calls: usize_value(resolver, KEY_HARNESS_MAX_PARALLEL_TOOL_CALLS, scope)
-            .await?,
-        stop_hook_block_cap: usize_value(resolver, KEY_HARNESS_STOP_HOOK_BLOCK_CAP, scope).await?,
-        background: resolve_background_settings(resolver, scope).await?,
-        subagent: resolve_subagent_settings(resolver, scope).await?,
-        cron: resolve_cron_settings(resolver, scope).await?,
-        team: resolve_team_settings(resolver, scope).await?,
-        worktree: resolve_worktree_settings(resolver, scope).await?,
-        mcp: resolve_mcp_settings(resolver, scope).await?,
-        outbox: resolve_outbox_settings(resolver, scope).await?,
-        recovery: resolve_recovery_settings(resolver, scope).await?,
-        telemetry: resolve_telemetry_settings(resolver, scope).await?,
-        skills: resolve_skills_settings(resolver, scope).await?,
-        memory: resolve_memory_settings(resolver, scope).await?,
-        permission: resolve_permission_settings(resolver, scope).await?,
-        hooks: resolve_hooks_settings(resolver, scope).await?,
-        prompts: resolve_prompt_settings(resolver, scope).await?,
-        question: resolve_question_settings(resolver, scope).await?,
-        tool_search: resolve_tool_search_settings(resolver, scope).await?,
-        goal: resolve_goal_settings(resolver, scope).await?,
-        lease: resolve_lease_settings(resolver, scope).await?,
-        ..HarnessSettings::default()
-    })
+    settings.command_timeout_ms = command.timeout_ms;
+    settings.command_pty_cols = command.cols;
+    settings.command_pty_rows = command.rows;
+    settings.command_pty_max_capture_bytes = command.max_capture_bytes;
+    settings.command_shell = command.shell;
+    settings.command_shell_path = command.shell_path;
+    settings.max_file_read_bytes =
+        usize_value(resolver, KEY_TOOLS_MAX_FILE_READ_BYTES, scope).await?;
+    settings.max_tool_output_chars =
+        usize_value(resolver, KEY_TOOLS_MAX_TOOL_OUTPUT_CHARS, scope).await?;
+    settings.max_list_entries = usize_value(resolver, KEY_TOOLS_MAX_LIST_ENTRIES, scope).await?;
+    Ok(())
+}
+
+async fn apply_compaction_settings(
+    settings: &mut HarnessSettings,
+    resolver: &dyn ConfigResolver,
+    scope: &EffectiveScope,
+) -> Result<(), RuntimeConfigError> {
+    settings.auto_compact = bool_value(resolver, KEY_HARNESS_AUTO_COMPACT, scope).await?;
+    settings.context_window_tokens =
+        u64_value(resolver, KEY_HARNESS_CONTEXT_WINDOW_TOKENS, scope).await?;
+    settings.reserve_tokens = u64_value(resolver, KEY_HARNESS_RESERVE_TOKENS, scope).await?;
+    settings.keep_recent_tokens =
+        u64_value(resolver, KEY_HARNESS_KEEP_RECENT_TOKENS, scope).await?;
+    settings.max_compaction_input_chars =
+        usize_value(resolver, KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS, scope).await?;
+    settings.compaction_model =
+        optional_string(resolver, KEY_HARNESS_COMPACTION_MODEL, scope).await?;
+    settings.tool_result_keep_recent =
+        usize_value(resolver, KEY_HARNESS_TOOL_RESULT_KEEP_RECENT, scope).await?;
+    settings.tool_result_prune_chars =
+        usize_value(resolver, KEY_HARNESS_TOOL_RESULT_PRUNE_CHARS, scope).await?;
+    settings.prompt_cache_enabled =
+        bool_value(resolver, KEY_HARNESS_PROMPT_CACHE_ENABLED, scope).await?;
+    settings.exact_token_counting =
+        bool_value(resolver, KEY_HARNESS_EXACT_TOKEN_COUNTING, scope).await?;
+    settings.parallel_tool_calls =
+        bool_value(resolver, KEY_HARNESS_PARALLEL_TOOL_CALLS, scope).await?;
+    settings.max_parallel_tool_calls =
+        usize_value(resolver, KEY_HARNESS_MAX_PARALLEL_TOOL_CALLS, scope).await?;
+    settings.stop_hook_block_cap =
+        usize_value(resolver, KEY_HARNESS_STOP_HOOK_BLOCK_CAP, scope).await?;
+    Ok(())
+}
+
+async fn apply_feature_settings(
+    settings: &mut HarnessSettings,
+    resolver: &dyn ConfigResolver,
+    scope: &EffectiveScope,
+) -> Result<(), RuntimeConfigError> {
+    settings.background = resolve_background_settings(resolver, scope).await?;
+    settings.subagent = resolve_subagent_settings(resolver, scope).await?;
+    settings.cron = resolve_cron_settings(resolver, scope).await?;
+    settings.team = resolve_team_settings(resolver, scope).await?;
+    settings.worktree = resolve_worktree_settings(resolver, scope).await?;
+    settings.mcp = resolve_mcp_settings(resolver, scope).await?;
+    settings.outbox = resolve_outbox_settings(resolver, scope).await?;
+    settings.recovery = resolve_recovery_settings(resolver, scope).await?;
+    settings.telemetry = resolve_telemetry_settings(resolver, scope).await?;
+    settings.skills = resolve_skills_settings(resolver, scope).await?;
+    settings.memory = resolve_memory_settings(resolver, scope).await?;
+    settings.permission = resolve_permission_settings(resolver, scope).await?;
+    settings.hooks = resolve_hooks_settings(resolver, scope).await?;
+    settings.tool_search = resolve_tool_search_settings(resolver, scope).await?;
+    settings.goal = resolve_goal_settings(resolver, scope).await?;
+    settings.lease = resolve_lease_settings(resolver, scope).await?;
+    settings.checkpoint = resolve_checkpoint_settings(resolver, scope).await?;
+    settings.inbox = resolve_inbox_settings(resolver, scope).await?;
+    Ok(())
 }
 
 async fn resolve_goal_settings(

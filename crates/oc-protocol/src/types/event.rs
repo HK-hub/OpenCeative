@@ -52,6 +52,24 @@ pub enum EventKind {
     GoalUpdated,
     /// 会话目标已被清除。
     GoalCleared,
+    /// 用户消息已持久化入队（尚未成为模型可见消息）。
+    InboxEnqueued,
+    /// 用户消息已更新（编辑、steer 或重排）。
+    InboxUpdated,
+    /// 用户消息已从 Inbox 投递为会话消息。
+    InboxDelivered,
+    /// 用户消息已从 Inbox 取消。
+    InboxCancelled,
+    /// Inbox 自动推进已暂停。
+    InboxPaused,
+    /// Inbox 已显式恢复自动推进。
+    InboxResumed,
+    /// 会话检查点已创建。
+    CheckpointCreated,
+    /// 会话已恢复到指定检查点。
+    CheckpointRestored,
+    /// 会话检查点已删除。
+    CheckpointDeleted,
 }
 
 /// 会话事件流中的只追加事件。

@@ -23,6 +23,8 @@ pub trait WorktreeRepository: Send + Sync {
     ) -> RepoFuture<'_, Result<Option<WorktreeRecord>, StoreError>>;
     /// 列出仓库根下全部记录（按创建顺序）。
     fn list(&self, repo_root: &str) -> RepoFuture<'_, Result<Vec<WorktreeRecord>, StoreError>>;
+    /// 判断路径是否仍被任一顶层会话的 worktree 绑定引用。
+    fn is_path_referenced(&self, path: &str) -> RepoFuture<'_, Result<bool, StoreError>>;
     /// 更新记录状态并返回更新后的记录。
     fn update_status(
         &self,

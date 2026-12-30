@@ -7,9 +7,10 @@ use tokio::sync::watch;
 
 use crate::domain::repositories::{
     CompactionRepository, EventRepository, MessageRepository, RunSnapshotRepository,
-    SessionRepository, SessionTodoRepository, UnitOfWorkFactory,
+    SessionInboxRepository, SessionRepository, SessionTodoRepository, UnitOfWorkFactory,
 };
 use crate::harness::budget::BudgetManager;
+use crate::harness::checkpoint::CheckpointManager;
 use crate::harness::compaction::{CompactionEngine, CompactionTrigger};
 use crate::harness::context::{ContextAssembler, ContextBudgetPlanner, PromptCacheStrategy};
 use crate::harness::context::{EnvironmentContextProvider, ProjectInstructionsLoader};
@@ -65,6 +66,8 @@ pub struct StateMachineAgentLoop {
     pub(super) instructions_loader: Arc<dyn ProjectInstructionsLoader>,
     pub(super) environment_provider: Arc<dyn EnvironmentContextProvider>,
     pub(super) todos: Arc<dyn SessionTodoRepository>,
+    pub(super) inbox: Arc<dyn SessionInboxRepository>,
+    pub(super) checkpoints: Arc<dyn CheckpointManager>,
     pub(super) transient_events: Arc<dyn TransientEventSink>,
     pub(super) memory_extractor: Arc<dyn MemoryExtractor>,
     pub(super) goals: Arc<dyn GoalManager>,
@@ -90,14 +93,6 @@ impl AgentLoop for StateMachineAgentLoop {
         request: LoopRequest,
         cancel: watch::Receiver<bool>,
     ) -> AgentLoopFuture<'_, Result<TurnStartResult, HarnessError>> {
-        Box::pin(async move {
-            self.run_turn_with_cwd(
-                &request.session_id,
-                request.prompt,
-                request.cwd_override,
-                cancel,
-            )
-            .await
-        })
+        Box::pin(async move { self.run_loop_request(request, cancel).await })
     }
 }

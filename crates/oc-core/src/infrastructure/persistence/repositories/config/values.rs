@@ -40,6 +40,24 @@ pub(super) async fn list_values(
         .collect()
 }
 
+pub(super) async fn list_scope_values(
+    db: &SqliteConn,
+    scope_type: ConfigScopeType,
+    scope_id: &str,
+) -> Result<Vec<ConfigValue>, ConfigError> {
+    let models = entities::config_value::Entity::find()
+        .filter(entities::config_value::Column::ScopeType.eq(scope_type.as_str()))
+        .filter(entities::config_value::Column::ScopeId.eq(scope_id))
+        .order_by_asc(entities::config_value::Column::ConfigKey)
+        .all(db)
+        .await
+        .map_err(config_db_err)?;
+    models
+        .into_iter()
+        .map(mappers::config_value_to_domain)
+        .collect()
+}
+
 pub(super) async fn find_config_value<C: ConnectionTrait>(
     connection: &C,
     config_key: &str,

@@ -10,7 +10,9 @@ use crate::harness::agent::{Agent, AgentBuildContext, AgentDefinition, AgentKind
 use crate::harness::approval::ApprovalGateway;
 use crate::harness::driver::{AgentLoop, LoopRequest};
 use crate::harness::error::HarnessError;
+use crate::harness::model_policy::ModelExecutionPolicy;
 use crate::harness::prompts::{PromptCategory, PromptTemplate, PromptVariables, compose};
+use crate::harness::provider::{ProviderError, ProviderErrorKind};
 use crate::harness::settings::{SettingsProvider, TransformedSettings};
 
 use super::runtime::SubagentRuntime;
@@ -19,6 +21,7 @@ use super::types::SubagentProfile;
 const DELEGATION_FORBIDDEN_NOTE: &str =
     "\n\n## 委派限制\n- 你不能再委派子代理；请自行完成任务，不要调用或尝试调用 subagent 工具。\n";
 const DELEGATION_ALLOWED_NOTE: &str = "\n\n## 委派限制\n- 如确有独立、可分解的子任务需要委派，可调用 subagent；不要重复委派或把本任务推诿给子代理。\n";
+const CHILD_CANCELLED_ERROR: &str = "子代理已取消";
 
 /// 子循环运行结果（成功、取消、失败统一表示）。
 pub(crate) struct ChildRunOutcome {
@@ -28,6 +31,7 @@ pub(crate) struct ChildRunOutcome {
     pub(crate) model_calls: u32,
     pub(crate) error: Option<String>,
     pub(crate) cancelled: bool,
+    pub(crate) model_failure_code: Option<String>,
 }
 
 /// 计算子代理可用工具：按 profile 白名单裁剪，不能继续委派时移除全部 `subagent*` 工具。
@@ -112,13 +116,12 @@ pub(crate) fn render_prompt(
 pub(crate) fn child_settings_provider(
     base: Arc<dyn SettingsProvider>,
     profile: &SubagentProfile,
+    model_policy: &ModelExecutionPolicy,
 ) -> Arc<dyn SettingsProvider> {
-    let model = profile.model.clone();
     let max_model_calls = profile.max_model_calls;
+    let model = model_policy.model.clone();
     Arc::new(TransformedSettings::new(base, move |settings| {
-        if let Some(model) = &model {
-            settings.default_model = model.clone();
-        }
+        settings.default_model = model.clone();
         let cap = max_model_calls.unwrap_or(settings.subagent.max_model_calls);
         settings.agent.max_model_calls = settings.agent.max_model_calls.min(cap).max(1);
         settings.prompt_override = None;
@@ -173,11 +176,13 @@ pub(crate) async fn run_child(
     session_id: &str,
     prompt: String,
     cancel: watch::Receiver<bool>,
+    model_policy: ModelExecutionPolicy,
 ) -> ChildRunOutcome {
     let request = LoopRequest {
         session_id: session_id.to_owned(),
         prompt,
         cwd_override: None,
+        model_policy: Some(model_policy),
     };
     match loop_impl.run(request, cancel).await {
         Ok(result) => {
@@ -187,25 +192,74 @@ pub(crate) async fn run_child(
                 turn_id: result.turn_id,
                 final_response: (!cancelled).then_some(result.final_response),
                 model_calls: result.model_calls,
-                error: cancelled.then(|| "子代理已取消".to_owned()),
+                error: cancelled.then(|| CHILD_CANCELLED_ERROR.to_owned()),
                 cancelled,
+                model_failure_code: None,
             }
         }
-        Err(HarnessError::Cancelled) => ChildRunOutcome {
-            run_id: String::new(),
-            turn_id: String::new(),
-            final_response: None,
-            model_calls: 0,
-            error: Some("子代理已取消".to_owned()),
-            cancelled: true,
-        },
-        Err(error) => ChildRunOutcome {
+        Err(HarnessError::Cancelled) => cancelled_outcome(),
+        Err(error) => failed_outcome(&error),
+    }
+}
+
+fn cancelled_outcome() -> ChildRunOutcome {
+    ChildRunOutcome {
+        run_id: String::new(),
+        turn_id: String::new(),
+        final_response: None,
+        model_calls: 0,
+        error: Some(CHILD_CANCELLED_ERROR.to_owned()),
+        cancelled: true,
+        model_failure_code: None,
+    }
+}
+
+fn failed_outcome(error: &HarnessError) -> ChildRunOutcome {
+    match error {
+        HarnessError::Provider(provider_error) => provider_outcome(provider_error),
+        _ => ChildRunOutcome {
             run_id: String::new(),
             turn_id: String::new(),
             final_response: None,
             model_calls: 0,
             error: Some(error.to_string()),
             cancelled: false,
+            model_failure_code: None,
         },
+    }
+}
+
+fn provider_outcome(error: &ProviderError) -> ChildRunOutcome {
+    let code = provider_failure_code(error);
+    ChildRunOutcome {
+        run_id: String::new(),
+        turn_id: String::new(),
+        final_response: None,
+        model_calls: 0,
+        error: Some(match code {
+            Some(code) => format!("模型调用失败（{code}）"),
+            None => error.to_string(),
+        }),
+        cancelled: false,
+        model_failure_code: code.map(str::to_owned),
+    }
+}
+
+fn provider_failure_code(error: &ProviderError) -> Option<&'static str> {
+    match error.kind() {
+        ProviderErrorKind::Auth => Some("auth"),
+        ProviderErrorKind::UsageLimited => Some("usage_limited"),
+        ProviderErrorKind::InvalidRequest => Some("invalid_request"),
+        ProviderErrorKind::Overloaded => Some("overloaded"),
+        ProviderErrorKind::RateLimited => Some("rate_limited"),
+        ProviderErrorKind::CircuitOpen => Some("circuit_open"),
+        ProviderErrorKind::NotConfigured => Some("not_configured"),
+        ProviderErrorKind::Cancelled
+        | ProviderErrorKind::Timeout
+        | ProviderErrorKind::StreamAborted
+        | ProviderErrorKind::Transient
+        | ProviderErrorKind::ContextOverflow
+        | ProviderErrorKind::Protocol
+        | ProviderErrorKind::Cassette => None,
     }
 }

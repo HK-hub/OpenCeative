@@ -6,11 +6,13 @@
 mod agent;
 mod background;
 mod catalog;
+mod checkpoint;
 mod config;
 mod cost;
 mod cron;
 mod event;
 mod goal;
+mod inbox;
 mod mcp;
 mod model;
 mod question;
@@ -36,6 +38,12 @@ pub use catalog::{
     PromptListResult, PromptPreviewParams, PromptPreviewResult, PromptTemplateDescriptor,
     SkillDescriptor, SkillListParams, SkillListResult, SkillLoadParams, SkillLoadResult,
 };
+pub use checkpoint::{
+    CheckpointCreateParams, CheckpointCreateResult, CheckpointDeleteParams, CheckpointDeleteResult,
+    CheckpointFileChange, CheckpointFileChangeKind, CheckpointKind, CheckpointListParams,
+    CheckpointListResult, CheckpointPreview, CheckpointPreviewParams, CheckpointRestoreParams,
+    CheckpointRestoreResult, CheckpointSummary, CheckpointWorkspaceStatus,
+};
 pub use config::{
     ConfigDefinitionDto, ConfigGetParams, ConfigHistoryEntryDto, ConfigHistoryParams,
     ConfigHistoryResult, ConfigListParams, ConfigListResult, ConfigResolvedDto, ConfigSetParams,
@@ -54,6 +62,13 @@ pub use event::{
 pub use goal::{
     GoalControlParams, GoalGetParams, GoalResult, GoalSetParams, GoalStatus, SessionGoal,
 };
+pub use inbox::{
+    InboxCancelParams, InboxCancelResult, InboxDelivery, InboxEditParams, InboxEditResult,
+    InboxEnqueueParams, InboxEnqueueResult, InboxItem, InboxListParams, InboxListResult,
+    InboxPause, InboxPriority, InboxReorderParams, InboxReorderResult, InboxResumeParams,
+    InboxResumeResult, InboxSendNowParams, InboxSendNowResult, InboxStatus, InboxSteerParams,
+    InboxSteerResult,
+};
 pub use mcp::{
     McpElicitationActionDto, McpElicitationDto, McpElicitationListResult,
     McpElicitationRespondParams, McpElicitationRespondResult,
@@ -67,8 +82,8 @@ pub use question::{
 pub use session::{
     ControllerClaimParams, ControllerClaimResult, ControllerMutationResult,
     ControllerReleaseParams, ControllerTransferParams, CreateSessionParams, Session,
-    SessionController, SessionCreateResult, SessionForkParams, SessionIdParams, SessionListResult,
-    WorktreeRef,
+    SessionController, SessionCreateResult, SessionForkBoundary, SessionForkParams,
+    SessionForkWorkspace, SessionIdParams, SessionListResult, WorktreeRef,
 };
 pub use session_summary::{SessionSummary, SessionSummaryResult};
 pub use system::{

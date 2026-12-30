@@ -13,7 +13,7 @@ use super::error::WorktreeError;
 use super::name::validate_worktree_name;
 use super::ports::{
     GitWorktreeChangesRequest, GitWorktreeCreate, GitWorktreeMerge, GitWorktreeRemove,
-    WorktreeFuture, WorktreeGit, WorktreeManager, WorktreePullRequest, WorktreePullRequestProvider,
+    WorktreeFuture, WorktreeGit, WorktreeManager, WorktreePullRequestProvider,
 };
 use super::types::{
     CleanupWorktreesOutcome, CleanupWorktreesRequest, CreateWorktreePrRequest,
@@ -32,11 +32,11 @@ pub const DEFAULT_WORKTREE_BASE_REF: &str = "HEAD";
 
 /// 默认 Worktree 管理器：SQLite 注册表 + Git 端口。
 pub struct DefaultWorktreeManager {
-    worktrees: Arc<dyn WorktreeRepository>,
-    tasks: Arc<dyn TaskRepository>,
-    git: Arc<dyn WorktreeGit>,
-    pr: Arc<dyn WorktreePullRequestProvider>,
-    clock: Arc<dyn Clock>,
+    pub(super) worktrees: Arc<dyn WorktreeRepository>,
+    pub(super) tasks: Arc<dyn TaskRepository>,
+    pub(super) git: Arc<dyn WorktreeGit>,
+    pub(super) pr: Arc<dyn WorktreePullRequestProvider>,
+    pub(super) clock: Arc<dyn Clock>,
 }
 
 impl DefaultWorktreeManager {
@@ -57,7 +57,10 @@ impl DefaultWorktreeManager {
         }
     }
 
-    async fn discover_repo_root(&self, cwd: &Path) -> Result<(PathBuf, String), WorktreeError> {
+    pub(super) async fn discover_repo_root(
+        &self,
+        cwd: &Path,
+    ) -> Result<(PathBuf, String), WorktreeError> {
         let repo_root = self.git.repo_root(cwd).await?;
         let repo_root_text = path_text(&repo_root);
         Ok((repo_root, repo_root_text))
@@ -167,7 +170,7 @@ impl DefaultWorktreeManager {
         }
     }
 
-    async fn ensure_removable(
+    pub(super) async fn ensure_removable(
         &self,
         record: &WorktreeRecord,
         discard_changes: bool,
@@ -176,6 +179,9 @@ impl DefaultWorktreeManager {
             && let Some(task) = self.tasks.get(&record.board_session_id, task_id).await?
             && task.status == TaskStatus::InProgress
         {
+            return Err(WorktreeError::InUse(record.name.clone()));
+        }
+        if self.worktrees.is_path_referenced(&record.path).await? {
             return Err(WorktreeError::InUse(record.name.clone()));
         }
         if discard_changes {
@@ -198,7 +204,7 @@ impl DefaultWorktreeManager {
         Ok(())
     }
 
-    async fn apply_removal(
+    pub(super) async fn apply_removal(
         &self,
         repo_root: PathBuf,
         record: &WorktreeRecord,
@@ -365,64 +371,14 @@ impl WorktreeManager for DefaultWorktreeManager {
         &self,
         request: CreateWorktreePrRequest,
     ) -> WorktreeFuture<'_, Result<WorktreePrOutcome, WorktreeError>> {
-        Box::pin(async move {
-            validate_worktree_name(&request.name)?;
-            if request.title.trim().is_empty() {
-                return Err(WorktreeError::Git("PR 标题不能为空".to_owned()));
-            }
-            let (repo_root, repo_root_text) = self.discover_repo_root(&request.cwd).await?;
-            let record = self
-                .worktrees
-                .get(&repo_root_text, &request.name)
-                .await?
-                .ok_or_else(|| WorktreeError::NotFound(request.name.clone()))?;
-            if !record.status.is_usable() {
-                return Err(WorktreeError::AlreadyRemoved(request.name));
-            }
-            let base_branch = request.base_branch.unwrap_or_else(|| "main".to_owned());
-            let url = self
-                .pr
-                .create(WorktreePullRequest {
-                    repo_root,
-                    branch: record.branch.clone(),
-                    base_branch,
-                    title: request.title,
-                    body: request.body,
-                })
-                .await?;
-            Ok(WorktreePrOutcome { record, url })
-        })
+        Box::pin(async move { self.create_pr_impl(request).await })
     }
 
     fn cleanup(
         &self,
         request: CleanupWorktreesRequest,
     ) -> WorktreeFuture<'_, Result<CleanupWorktreesOutcome, WorktreeError>> {
-        Box::pin(async move {
-            let (repo_root, repo_root_text) = self.discover_repo_root(&request.cwd).await?;
-            let records = self.worktrees.list(&repo_root_text).await?;
-            let mut outcome = CleanupWorktreesOutcome::default();
-            for record in records {
-                if record.status != WorktreeStatus::Active {
-                    if record.status.is_usable() {
-                        outcome.skipped.push(record.name);
-                    }
-                    continue;
-                }
-                if self.ensure_removable(&record, false).await.is_err() {
-                    outcome.skipped.push(record.name);
-                    continue;
-                }
-                match self.apply_removal(repo_root.clone(), &record).await {
-                    Ok(_) => outcome.removed.push(record.name),
-                    Err(error) => {
-                        tracing::warn!(error = %error, name = %record.name, "清理 worktree 失败");
-                        outcome.skipped.push(record.name);
-                    }
-                }
-            }
-            Ok(outcome)
-        })
+        Box::pin(async move { self.cleanup_impl(request).await })
     }
 }
 

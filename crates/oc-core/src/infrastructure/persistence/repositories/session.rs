@@ -10,7 +10,7 @@ use serde_json::json;
 
 use crate::constants::event_payload;
 use crate::domain::error::StoreError;
-use crate::domain::repositories::{RepoFuture, SessionRepository};
+use crate::domain::repositories::{ForkSessionPlan, RepoFuture, SessionRepository};
 use crate::infrastructure::persistence::connection::SqliteConn;
 use crate::infrastructure::persistence::entities;
 use crate::infrastructure::persistence::mappers;
@@ -63,23 +63,11 @@ impl SessionRepository for SqliteSessionRepository {
         })
     }
 
-    fn fork_session(
-        &self,
-        source_session_id: &str,
-        title: Option<String>,
-        up_to_message_id: Option<String>,
-    ) -> RepoFuture<'_, Result<Session, StoreError>> {
+    fn fork_session(&self, plan: ForkSessionPlan) -> RepoFuture<'_, Result<Session, StoreError>> {
         let db = self.db.clone();
-        let source_session_id = source_session_id.to_owned();
         Box::pin(async move {
             let tx = db.begin().await?;
-            let session = super::session_fork::fork_session_in_tx(
-                &tx,
-                &source_session_id,
-                title,
-                up_to_message_id.as_deref(),
-            )
-            .await?;
+            let session = super::session_fork::fork_session_in_tx(&tx, &plan).await?;
             tx.commit().await?;
             Ok(session)
         })
@@ -176,6 +164,9 @@ async fn create_session_in_tx(
         parent_session_id: None,
         delegation_depth: 0,
         controller: None,
+        forked_from_session_id: None,
+        forked_from_message_id: None,
+        forked_at_ms: None,
         created_at_ms: now,
         updated_at_ms: now,
     })
@@ -204,6 +195,9 @@ async fn insert_session_row(
         delegation_depth: ActiveValue::Set(0),
         controller_client_id: ActiveValue::Set(None),
         controller_lease_epoch: ActiveValue::Set(0),
+        forked_from_session_id: ActiveValue::Set(None),
+        forked_from_message_id: ActiveValue::Set(None),
+        forked_at_ms: ActiveValue::Set(None),
         created_at_ms: ActiveValue::Set(mappers::to_i64(now)),
         updated_at_ms: ActiveValue::Set(mappers::to_i64(now)),
     }
@@ -218,37 +212,18 @@ async fn create_subagent_in_tx(
     title: String,
     parent_session_id: &str,
 ) -> Result<Session, StoreError> {
-    let parent_depth = u32::try_from(parent.delegation_depth)
-        .map_err(|_| StoreError::InvalidData("父会话委派深度无效".to_owned()))?;
-    let depth = parent_depth
-        .checked_add(1)
-        .ok_or_else(|| StoreError::InvalidData("子代理委派深度溢出".to_owned()))?;
+    let depth = next_delegation_depth(&parent)?;
     let session_id = new_id();
     let now = now_ms();
-    entities::session::ActiveModel {
-        id: ActiveValue::Set(session_id.clone()),
-        project_id: ActiveValue::Set(parent.project_id.clone()),
-        mode: ActiveValue::Set(parent.mode.clone()),
-        agent_profile: ActiveValue::Set(None),
-        title: ActiveValue::Set(title.clone()),
-        cwd: ActiveValue::Set(parent.cwd.clone()),
-        parent_session_id: ActiveValue::Set(Some(parent_session_id.to_owned())),
-        delegation_depth: ActiveValue::Set(mappers::to_i64(u64::from(depth))),
-        controller_client_id: ActiveValue::Set(parent.controller_client_id.clone()),
-        controller_lease_epoch: ActiveValue::Set(parent.controller_lease_epoch),
-        created_at_ms: ActiveValue::Set(mappers::to_i64(now)),
-        updated_at_ms: ActiveValue::Set(mappers::to_i64(now)),
-    }
-    .insert(tx)
-    .await?;
-    let payload = json!({
-        event_payload::TITLE: title.clone(),
-        event_payload::CWD: parent.cwd.clone(),
-        event_payload::PARENT_SESSION_ID: parent_session_id,
-        event_payload::DELEGATION_DEPTH: depth,
-        event_payload::MODE: parent.mode.clone(),
-    });
-    append_event_in_connection(tx, &session_id, EventKind::SessionCreated, payload, now).await?;
+    let fields = SubagentSessionFields {
+        session_id: &session_id,
+        title: &title,
+        parent_session_id,
+        depth,
+        now_ms: now,
+    };
+    new_subagent_model(&parent, &fields).insert(tx).await?;
+    append_subagent_created_event(tx, &parent, &fields).await?;
     let controller = parent
         .controller_client_id
         .map(|client_id| SessionController {
@@ -266,9 +241,74 @@ async fn create_subagent_in_tx(
         parent_session_id: Some(parent_session_id.to_owned()),
         delegation_depth: depth,
         controller,
+        forked_from_session_id: None,
+        forked_from_message_id: None,
+        forked_at_ms: None,
         created_at_ms: now,
         updated_at_ms: now,
     })
+}
+
+struct SubagentSessionFields<'a> {
+    session_id: &'a str,
+    title: &'a str,
+    parent_session_id: &'a str,
+    depth: u32,
+    now_ms: u64,
+}
+
+fn next_delegation_depth(parent: &entities::session::Model) -> Result<u32, StoreError> {
+    let parent_depth = u32::try_from(parent.delegation_depth)
+        .map_err(|_| StoreError::InvalidData("父会话委派深度无效".to_owned()))?;
+    parent_depth
+        .checked_add(1)
+        .ok_or_else(|| StoreError::InvalidData("子代理委派深度溢出".to_owned()))
+}
+
+fn new_subagent_model(
+    parent: &entities::session::Model,
+    fields: &SubagentSessionFields<'_>,
+) -> entities::session::ActiveModel {
+    entities::session::ActiveModel {
+        id: ActiveValue::Set(fields.session_id.to_owned()),
+        project_id: ActiveValue::Set(parent.project_id.clone()),
+        mode: ActiveValue::Set(parent.mode.clone()),
+        agent_profile: ActiveValue::Set(None),
+        title: ActiveValue::Set(fields.title.to_owned()),
+        cwd: ActiveValue::Set(parent.cwd.clone()),
+        parent_session_id: ActiveValue::Set(Some(fields.parent_session_id.to_owned())),
+        delegation_depth: ActiveValue::Set(mappers::to_i64(u64::from(fields.depth))),
+        controller_client_id: ActiveValue::Set(parent.controller_client_id.clone()),
+        controller_lease_epoch: ActiveValue::Set(parent.controller_lease_epoch),
+        forked_from_session_id: ActiveValue::Set(None),
+        forked_from_message_id: ActiveValue::Set(None),
+        forked_at_ms: ActiveValue::Set(None),
+        created_at_ms: ActiveValue::Set(mappers::to_i64(fields.now_ms)),
+        updated_at_ms: ActiveValue::Set(mappers::to_i64(fields.now_ms)),
+    }
+}
+
+async fn append_subagent_created_event(
+    tx: &sea_orm::DatabaseTransaction,
+    parent: &entities::session::Model,
+    fields: &SubagentSessionFields<'_>,
+) -> Result<(), StoreError> {
+    let payload = json!({
+        event_payload::TITLE: fields.title,
+        event_payload::CWD: parent.cwd.clone(),
+        event_payload::PARENT_SESSION_ID: fields.parent_session_id,
+        event_payload::DELEGATION_DEPTH: fields.depth,
+        event_payload::MODE: parent.mode.clone(),
+    });
+    append_event_in_connection(
+        tx,
+        fields.session_id,
+        EventKind::SessionCreated,
+        payload,
+        fields.now_ms,
+    )
+    .await?;
+    Ok(())
 }
 
 async fn insert_worktree_row(

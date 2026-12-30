@@ -38,16 +38,33 @@ pub struct DefaultCompactionEngine {
     clock: Arc<dyn Clock>,
 }
 
+/// 默认压缩引擎的装配依赖。
+pub struct CompactionEngineDeps {
+    /// 消息仓储。
+    pub messages: Arc<dyn MessageRepository>,
+    /// 压缩记录仓储。
+    pub compactions: Arc<dyn CompactionRepository>,
+    /// Token 估算器。
+    pub estimator: Arc<dyn TokenEstimator>,
+    /// 切点选择策略。
+    pub cut_selector: Arc<dyn CutPointSelector>,
+    /// 摘要生成策略。
+    pub summary_generator: Arc<dyn SummaryGenerator>,
+    /// 时钟。
+    pub clock: Arc<dyn Clock>,
+}
+
 impl DefaultCompactionEngine {
-    /// 组合全部策略与仓储依赖。
-    pub fn new(
-        messages: Arc<dyn MessageRepository>,
-        compactions: Arc<dyn CompactionRepository>,
-        estimator: Arc<dyn TokenEstimator>,
-        cut_selector: Arc<dyn CutPointSelector>,
-        summary_generator: Arc<dyn SummaryGenerator>,
-        clock: Arc<dyn Clock>,
-    ) -> Self {
+    /// 使用装配依赖创建默认压缩引擎。
+    pub fn new(deps: CompactionEngineDeps) -> Self {
+        let CompactionEngineDeps {
+            messages,
+            compactions,
+            estimator,
+            cut_selector,
+            summary_generator,
+            clock,
+        } = deps;
         Self {
             messages,
             compactions,
@@ -105,11 +122,15 @@ impl DefaultCompactionEngine {
         if messages.len() <= 1 {
             return Ok(None);
         }
-        let previous = self
-            .compactions
-            .latest_compaction(&request.session_id)
-            .await
-            .map_err(|error| CompactionError::Store(error.to_string()))?;
+        let active_head = messages.last().map(|message| message.id.clone());
+        let previous = match active_head.as_deref() {
+            Some(head) => self
+                .compactions
+                .latest_for_head(&request.session_id, Some(head))
+                .await
+                .map_err(|error| CompactionError::Store(error.to_string()))?,
+            None => None,
+        };
         let cut_index = self.cut_selector.select(
             &messages,
             request.policy.keep_recent_tokens,

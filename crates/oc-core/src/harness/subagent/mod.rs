@@ -6,6 +6,7 @@
 
 mod child;
 mod manager;
+mod model;
 mod notification;
 mod ports;
 mod profiles;
@@ -16,8 +17,11 @@ mod state;
 mod types;
 
 #[cfg(test)]
+pub(crate) use child::child_settings_provider;
+#[cfg(test)]
 pub(crate) use child::effective_allowed_tools;
 pub use manager::DefaultSubagentManager;
+pub use model::{ParentAwareSubagentModelResolver, SubagentModelResolver};
 #[cfg(test)]
 pub(crate) use notification::format_notification;
 pub use ports::{SubagentFuture, SubagentManager};

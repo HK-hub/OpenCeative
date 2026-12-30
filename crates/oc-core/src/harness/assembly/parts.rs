@@ -5,6 +5,7 @@ use std::sync::Arc;
 use crate::domain::repositories::Repositories;
 use crate::harness::approval::ApprovalGateway;
 use crate::harness::background::BackgroundTaskManager;
+use crate::harness::checkpoint::CheckpointManager;
 use crate::harness::clock::Clock;
 use crate::harness::cron::CronScheduler;
 use crate::harness::driver::LoopRuntime;
@@ -60,6 +61,7 @@ pub(super) struct HarnessAssembled {
     pub(super) executor: Arc<dyn ToolExecutor>,
     pub(super) settings: Arc<LiveSettings>,
     pub(super) turns: Arc<TurnRegistry>,
+    pub(super) checkpoints: Arc<dyn CheckpointManager>,
     pub(super) repositories: Repositories,
     pub(super) environment_resolver: Arc<ExecutionEnvironmentResolver>,
     pub(super) loop_runtime: Arc<LoopRuntime>,

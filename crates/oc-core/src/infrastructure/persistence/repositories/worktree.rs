@@ -1,8 +1,8 @@
 //! SQLite Worktree 注册表仓储：保存/重新激活、按仓库或任务查询与状态更新。
 
 use sea_orm::{
-    ActiveModelTrait, ActiveValue, ColumnTrait, EntityTrait, QueryFilter, QueryOrder,
-    TransactionTrait,
+    ActiveModelTrait, ActiveValue, ColumnTrait, EntityTrait, PaginatorTrait, QueryFilter,
+    QueryOrder, TransactionTrait,
 };
 
 use crate::domain::error::StoreError;
@@ -126,6 +126,18 @@ impl WorktreeRepository for SqliteWorktreeRepository {
                 .into_iter()
                 .map(mappers::worktree_record_to_domain)
                 .collect()
+        })
+    }
+
+    fn is_path_referenced(&self, path: &str) -> RepoFuture<'_, Result<bool, StoreError>> {
+        let db = self.db.clone();
+        let path = path.to_owned();
+        Box::pin(async move {
+            let count = entities::worktree::Entity::find()
+                .filter(entities::worktree::Column::Path.eq(path))
+                .count(&db)
+                .await?;
+            Ok(count > 0)
         })
     }
 

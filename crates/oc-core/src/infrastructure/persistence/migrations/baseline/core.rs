@@ -22,6 +22,16 @@ pub(super) async fn create(tx: &DatabaseTransaction) -> Result<(), StoreError> {
             .col(entities::session::Column::ParentSessionId)
             .to_owned(),
     )
+    .await?;
+    create_index(
+        tx,
+        Index::create()
+            .if_not_exists()
+            .name("idx_sessions_forked_from")
+            .table(entities::session::Entity)
+            .col(entities::session::Column::ForkedFromSessionId)
+            .to_owned(),
+    )
     .await
 }
 
@@ -80,6 +90,12 @@ fn sessions_table() -> sea_orm::sea_query::TableCreateStatement {
             .big_integer()
             .not_null()
             .default(0)
+            .to_owned(),
+        string_optional(entities::session::Column::ForkedFromSessionId),
+        string_optional(entities::session::Column::ForkedFromMessageId),
+        ColumnDef::new(entities::session::Column::ForkedAtMs)
+            .big_integer()
+            .null()
             .to_owned(),
         i64_required(entities::session::Column::CreatedAtMs),
         i64_required(entities::session::Column::UpdatedAtMs),

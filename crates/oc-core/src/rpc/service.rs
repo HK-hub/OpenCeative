@@ -9,17 +9,23 @@ use crate::domain::error::StoreError;
 use crate::domain::models::CostQuery;
 use crate::domain::projection::session_summary::ProjectionRebuildReport;
 use crate::domain::repositories::{Projection, Repositories};
+use crate::harness::checkpoint::CheckpointManager;
 use crate::harness::driver::{TurnCoordinator, TurnError};
-use crate::harness::mcp::{
-    DefaultMcpClientManager, McpClientManager, McpElicitationBroker, McpError, McpServerConfig,
-    McpToolSyncHandle, McpToolSyncService, ProviderMcpServerRequestHandler, RmcpSessionFactory,
+use crate::harness::inbox::{
+    DefaultInboxDispatcher, DefaultInboxService, InboxService, InboxServiceDeps,
+    SessionInboxDispatcher,
 };
+use crate::harness::mcp::{McpElicitationBroker, McpToolSyncHandle};
 use crate::harness::outbox::{
     ConfigChangeNotifier, DefaultOutboxDispatcher, OutboxDispatcher, OutboxHandler,
 };
 use crate::harness::provider::{CostError, CostSummary};
-use crate::harness::settings::{HarnessSettings, SettingsOverrides};
-use crate::harness::tools::{ToolRegistry, register_mcp_resource_tools};
+use crate::harness::session_fork::{
+    DefaultSessionForkService, ForkWorkspaceProvisioner, GitForkWorkspaceProvisioner,
+    SessionForkDeps, SessionForkService,
+};
+use crate::harness::settings::{HarnessSettings, SettingsOverrides, SettingsProvider};
+use crate::harness::worktree::GitCliWorktree;
 use crate::harness::{
     ApprovalBroker, ApprovalGateway, ChatProvider, Harness, RecoveryReport, UnconfiguredProvider,
 };
@@ -43,6 +49,9 @@ pub struct CoreService {
     pub(super) outbox: Arc<dyn OutboxDispatcher>,
     pub(super) settings_reloader: Arc<dyn SettingsReloader>,
     pub(super) mcp_elicitation: Arc<McpElicitationBroker>,
+    pub(super) checkpoints: Arc<dyn CheckpointManager>,
+    pub(super) inbox: Arc<dyn InboxService>,
+    pub(super) fork: Arc<dyn SessionForkService>,
 }
 
 struct ServiceBootstrap {
@@ -165,48 +174,29 @@ impl CoreService {
             settings,
             Arc::clone(&approvals) as Arc<dyn ApprovalGateway>,
         )?;
-        let config_service = Arc::new(ConfigService::new(
-            repositories.configs.clone(),
-            Arc::new(DefaultConfigValidator),
-        ));
-        let config_changes = Arc::new(ConfigChangeNotifier::new());
-        let resolver: Arc<dyn ConfigResolver> = config_service.clone();
-        let reloader: Arc<dyn SettingsReloader> =
-            Arc::new(RuntimeSettingsReloader::new(ReloaderDeps {
-                resolver,
-                settings: Arc::clone(&harness.settings),
-                clock: Arc::clone(&harness.clock),
-                telemetry: Arc::clone(&harness.telemetry),
-                overrides,
-                baseline: runtime_baseline,
-            }));
-        let reload_handler: Arc<dyn OutboxHandler> =
-            Arc::new(ConfigReloadHandler::new(Arc::clone(&reloader)));
-        let outbox_settings = harness.current_settings().outbox;
-        let outbox: Arc<dyn OutboxDispatcher> = Arc::new(DefaultOutboxDispatcher::new(
-            repositories.outbox.clone(),
-            outbox_settings,
-            Arc::clone(&harness.clock),
-            Arc::clone(&harness.telemetry),
-            // 先完成设置发布再广播，确保订阅者收到 config.changed 后读取到新代际。
-            vec![reload_handler, config_changes.clone()],
-        )?);
+        let config_and_outbox =
+            build_config_and_outbox(&repositories, &harness, overrides, runtime_baseline)?;
         let elicitation_timeout_ms = harness.current_settings().mcp.elicitation_timeout_ms;
         let mcp_elicitation = Arc::new(McpElicitationBroker::new(
             Arc::clone(&harness.clock),
             elicitation_timeout_ms,
         ));
+        let checkpoints = Arc::clone(&harness.checkpoints);
+        let (inbox, fork) = build_session_services(&repositories, &harness);
         Ok(Self {
             config,
             harness,
             approvals,
             repositories,
-            config_service,
+            config_service: config_and_outbox.config_service,
             mcp_sync: Arc::new(tokio::sync::Mutex::new(None)),
-            config_changes,
-            outbox,
-            settings_reloader: reloader,
+            config_changes: config_and_outbox.config_changes,
+            outbox: config_and_outbox.outbox,
+            settings_reloader: config_and_outbox.reloader,
             mcp_elicitation,
+            checkpoints,
+            inbox,
+            fork,
         })
     }
 
@@ -220,6 +210,13 @@ impl CoreService {
         &self,
     ) -> Result<usize, crate::harness::question::QuestionError> {
         self.harness.questions.expire_overdue().await
+    }
+
+    /// 启动恢复：将未完成的检查点恢复操作标记为 interrupted。
+    pub async fn recover_checkpoints(
+        &self,
+    ) -> Result<u64, crate::harness::checkpoint::CheckpointError> {
+        self.checkpoints.recover_interrupted_restores().await
     }
 
     /// 供 IPC 事件订阅泵读取游标之后的持久事件页。
@@ -308,86 +305,80 @@ impl CoreService {
             None => Ok(()),
         }
     }
+}
 
-    /// 将给定 MCP 管理器发现的工具注册到统一工具注册表，并注册资源/提示词工具。
-    ///
-    /// `mcp.auto_refresh=true` 时启动目录变化同步任务，返回注册的 MCP 工具全名。
-    pub async fn attach_mcp_tools(
-        &self,
-        manager: Arc<dyn McpClientManager>,
-        servers: &[String],
-    ) -> Result<Vec<String>, McpError> {
-        let tools: Arc<dyn ToolRegistry> = Arc::clone(&self.harness.tools);
-        let sync = Arc::new(McpToolSyncService::new(
-            Arc::clone(&manager),
-            tools,
-            servers.to_vec(),
-        ));
-        let names = sync.register_initial().await?;
-        register_mcp_resource_tools(self.harness.tools.as_ref(), manager);
-        let handle = self
-            .harness
-            .current_settings()
-            .mcp
-            .auto_refresh
-            .then(|| sync.spawn());
-        let previous = {
-            let mut slot = self.mcp_sync.lock().await;
-            let previous = slot.take();
-            *slot = handle;
-            previous
-        };
-        if let Some(previous) = previous {
-            previous.shutdown().await;
-        }
-        Ok(names)
-    }
+struct ConfigAndOutbox {
+    config_service: Arc<ConfigService>,
+    config_changes: Arc<ConfigChangeNotifier>,
+    reloader: Arc<dyn SettingsReloader>,
+    outbox: Arc<dyn OutboxDispatcher>,
+}
 
-    /// 停止 MCP 目录同步任务（CLI 关闭前或测试收尾调用）。
-    pub async fn shutdown_mcp(&self) {
-        let handle = self.mcp_sync.lock().await.take();
-        if let Some(handle) = handle {
-            handle.shutdown().await;
-        }
-    }
+fn build_config_and_outbox(
+    repositories: &Repositories,
+    harness: &Harness,
+    overrides: SettingsOverrides,
+    runtime_baseline: Option<RuntimeConfig>,
+) -> Result<ConfigAndOutbox, CoreInitError> {
+    let config_service = Arc::new(ConfigService::new(
+        repositories.configs.clone(),
+        Arc::new(DefaultConfigValidator),
+    ));
+    let config_changes = Arc::new(ConfigChangeNotifier::new());
+    let resolver: Arc<dyn ConfigResolver> = config_service.clone();
+    let reloader: Arc<dyn SettingsReloader> =
+        Arc::new(RuntimeSettingsReloader::new(ReloaderDeps {
+            resolver,
+            settings: Arc::clone(&harness.settings),
+            clock: Arc::clone(&harness.clock),
+            telemetry: Arc::clone(&harness.telemetry),
+            overrides,
+            baseline: runtime_baseline,
+        }));
+    let reload_handler: Arc<dyn OutboxHandler> =
+        Arc::new(ConfigReloadHandler::new(Arc::clone(&reloader)));
+    let outbox_settings = harness.current_settings().outbox;
+    let outbox: Arc<dyn OutboxDispatcher> = Arc::new(DefaultOutboxDispatcher::new(
+        repositories.outbox.clone(),
+        outbox_settings,
+        Arc::clone(&harness.clock),
+        Arc::clone(&harness.telemetry),
+        // 先完成设置发布再广播，确保订阅者收到 config.changed 后读取到新代际。
+        vec![reload_handler, config_changes.clone()],
+    )?);
+    Ok(ConfigAndOutbox {
+        config_service,
+        config_changes,
+        reloader,
+        outbox,
+    })
+}
 
-    /// 按数据库配置启动 MCP stdio 服务器并注册其工具。
-    pub async fn attach_configured_mcp_tools(
-        &self,
-        servers: &[McpServerConfig],
-    ) -> Result<Vec<String>, McpError> {
-        let enabled: Vec<McpServerConfig> = servers
-            .iter()
-            .filter(|server| server.enabled)
-            .cloned()
-            .collect();
-        if enabled.is_empty() {
-            return Ok(Vec::new());
-        }
-        let names: Vec<String> = enabled.iter().map(|server| server.name.clone()).collect();
-        let settings = self.harness.current_settings().mcp.clone();
-        let sampling_model = self.harness.current_settings().default_model.clone();
-        let server_requests = Arc::new(
-            ProviderMcpServerRequestHandler::new(
-                Arc::clone(&self.harness.provider),
-                sampling_model,
-            )
-            .with_elicitation(Arc::clone(&self.mcp_elicitation)),
-        );
-        let manager: Arc<dyn McpClientManager> = Arc::new(
-            DefaultMcpClientManager::new(
-                enabled,
-                Arc::new(
-                    RmcpSessionFactory::builtin(
-                        "opencreative-core",
-                        self.config.server_version().to_owned(),
-                    )
-                    .with_settings(settings.clone())
-                    .with_server_requests(server_requests),
-                ),
-            )?
-            .with_settings(settings),
-        );
-        self.attach_mcp_tools(manager, &names).await
-    }
+fn build_session_services(
+    repositories: &Repositories,
+    harness: &Harness,
+) -> (Arc<dyn InboxService>, Arc<dyn SessionForkService>) {
+    let inbox_dispatcher = Arc::new(DefaultInboxDispatcher::new(harness.clone()));
+    let inbox: Arc<dyn InboxService> = Arc::new(DefaultInboxService::new(InboxServiceDeps {
+        repositories: repositories.clone(),
+        clock: Arc::clone(&harness.clock),
+        settings: Arc::clone(&harness.settings) as Arc<dyn SettingsProvider>,
+        scope_resolver: Arc::clone(&harness.loop_runtime.scope_resolver),
+        turns: Arc::clone(&harness.turns),
+        dispatcher: Arc::clone(&inbox_dispatcher) as Arc<dyn SessionInboxDispatcher>,
+    }));
+    let provisioner: Arc<dyn ForkWorkspaceProvisioner> = Arc::new(
+        GitForkWorkspaceProvisioner::new(Arc::new(GitCliWorktree::new())),
+    );
+    let fork: Arc<dyn SessionForkService> =
+        Arc::new(DefaultSessionForkService::new(SessionForkDeps {
+            repositories: repositories.clone(),
+            clock: Arc::clone(&harness.clock),
+            ids: Arc::clone(&harness.ids),
+            turns: Arc::clone(&harness.turns),
+            modes: Arc::clone(&harness.modes),
+            agents: Arc::clone(&harness.agents),
+            provisioner,
+        }));
+    (inbox, fork)
 }

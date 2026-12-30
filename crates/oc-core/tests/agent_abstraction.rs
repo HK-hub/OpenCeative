@@ -45,6 +45,7 @@ async fn run_agent(
                 session_id: session_id.clone(),
                 prompt: "你好".to_owned(),
                 cwd_override: None,
+                model_policy: None,
             },
             cancel_rx,
         )

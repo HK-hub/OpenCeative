@@ -1,5 +1,7 @@
 # 调研与决策：会话分叉（Session Fork）
 
+> 更新提示（2026-12-30）：本记录为基线调研，其中对 OpenClaude 的判断、边界能力与工作区处理的结论已被 `docs/research/20261230-session-fork-completion.md` 纠正/扩展；后续实施以新调研记录、设计 31 与 ADR-0040 为准，本文件仅保留为 ADR-0032 的历史依据。
+
 - 日期：2026-12-30
 - 关联设计：`docs/design/harness/23-会话分叉（Session Fork）.md`
 - 关联 ADR：`docs/adr/0032-session-fork.md`

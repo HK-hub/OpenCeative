@@ -2,6 +2,8 @@
 
 use std::path::PathBuf;
 
+use crate::harness::model_policy::ModelExecutionPolicy;
+
 /// Agent Loop 异步调用返回类型。
 pub type AgentLoopFuture<'a, T> =
     std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send + 'a>>;
@@ -15,6 +17,8 @@ pub struct LoopRequest {
     pub prompt: String,
     /// 本轮工具执行与工作区提示词使用的 cwd 覆盖（例如任务绑定的 worktree）。
     pub cwd_override: Option<PathBuf>,
+    /// 子代理循环的模型策略；普通 turn 为 `None`。
+    pub model_policy: Option<ModelExecutionPolicy>,
 }
 
 /// 由调用方预分配的 turn 标识，用于异步提交立即返回句柄。

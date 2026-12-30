@@ -43,6 +43,8 @@ const BACKGROUND_RECOVERED_PREFIX: &str = "启动恢复：已标记中断的后�
 const BACKGROUND_RECOVERY_FAILED_PREFIX: &str = "后台任务恢复失败：";
 const BACKGROUND_DELIVERED_PREFIX: &str = "启动补投：已补投后台任务完成通知数量：";
 const BACKGROUND_DELIVERY_FAILED_PREFIX: &str = "后台任务通知补投失败：";
+const CHECKPOINT_RECOVERED_PREFIX: &str = "启动恢复：已标记中断的检查点恢复操作数量：";
+const CHECKPOINT_RECOVERY_FAILED_PREFIX: &str = "检查点恢复操作恢复失败：";
 const QUESTION_EXPIRED_PREFIX: &str = "启动恢复：已关闭超时问题组数量：";
 const QUESTION_RECOVERY_FAILED_PREFIX: &str = "问题恢复失败：";
 const MCP_INIT_FAILED_PREFIX: &str = "MCP 初始化失败：";
@@ -249,6 +251,11 @@ async fn report_recovery(service: &CoreService) {
         Ok(_) => {}
         Err(error) => eprintln!("{QUESTION_RECOVERY_FAILED_PREFIX}{error}"),
     }
+    match service.recover_checkpoints().await {
+        Ok(count) if count > 0 => eprintln!("{CHECKPOINT_RECOVERED_PREFIX}{count}"),
+        Ok(_) => {}
+        Err(error) => eprintln!("{CHECKPOINT_RECOVERY_FAILED_PREFIX}{error}"),
+    }
 }
 
 async fn report_background_recovery(service: &CoreService) {
@@ -281,39 +288,8 @@ async fn run_server(
     outbox: OutboxSettings,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
-    let cron_worker = if cron.enabled {
-        let scheduler = service.cron_scheduler();
-        let worker_shutdown = shutdown_tx.subscribe();
-        let lease = service.worker_lease("worker.cron");
-        // Worker 与 IPC 服务共享关闭信号；服务退出后会等待 worker 收尾。
-        Some(tokio::spawn(async move {
-            run_cron_worker(
-                scheduler,
-                cron.poll_interval_ms,
-                worker_shutdown,
-                Some(lease),
-            )
-            .await;
-        }))
-    } else {
-        None
-    };
-    let outbox_worker = if outbox.enabled {
-        let dispatcher = service.outbox_dispatcher();
-        let worker_shutdown = shutdown_tx.subscribe();
-        let lease = service.worker_lease("worker.outbox");
-        Some(tokio::spawn(async move {
-            run_outbox_worker(
-                dispatcher,
-                outbox.poll_interval_ms,
-                worker_shutdown,
-                Some(lease),
-            )
-            .await;
-        }))
-    } else {
-        None
-    };
+    let cron_worker = spawn_cron_worker(&service, &cron, &shutdown_tx);
+    let outbox_worker = spawn_outbox_worker(&service, &outbox, &shutdown_tx);
     let shutdown_service = Arc::clone(&service);
     let server_task = tokio::spawn(async move { serve(endpoint, service, shutdown_rx).await });
     eprintln!("{SERVER_STARTED_MESSAGE}");
@@ -331,4 +307,42 @@ async fn run_server(
     }
     server_result??;
     Ok(())
+}
+
+const WORKER_CRON_NAME: &str = "worker.cron";
+const WORKER_OUTBOX_NAME: &str = "worker.outbox";
+
+fn spawn_cron_worker(
+    service: &CoreService,
+    cron: &CronSettings,
+    shutdown_tx: &tokio::sync::watch::Sender<bool>,
+) -> Option<tokio::task::JoinHandle<()>> {
+    if !cron.enabled {
+        return None;
+    }
+    let scheduler = service.cron_scheduler();
+    let worker_shutdown = shutdown_tx.subscribe();
+    let lease = service.worker_lease(WORKER_CRON_NAME);
+    let poll_interval_ms = cron.poll_interval_ms;
+    // Worker 与 IPC 服务共享关闭信号；服务退出后会等待 worker 收尾。
+    Some(tokio::spawn(async move {
+        run_cron_worker(scheduler, poll_interval_ms, worker_shutdown, Some(lease)).await;
+    }))
+}
+
+fn spawn_outbox_worker(
+    service: &CoreService,
+    outbox: &OutboxSettings,
+    shutdown_tx: &tokio::sync::watch::Sender<bool>,
+) -> Option<tokio::task::JoinHandle<()>> {
+    if !outbox.enabled {
+        return None;
+    }
+    let dispatcher = service.outbox_dispatcher();
+    let worker_shutdown = shutdown_tx.subscribe();
+    let lease = service.worker_lease(WORKER_OUTBOX_NAME);
+    let poll_interval_ms = outbox.poll_interval_ms;
+    Some(tokio::spawn(async move {
+        run_outbox_worker(dispatcher, poll_interval_ms, worker_shutdown, Some(lease)).await;
+    }))
 }

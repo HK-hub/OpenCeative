@@ -34,7 +34,7 @@ pub use state_machine::StateMachineAgentLoop;
 pub use transient::{
     SharedTransientEventBus, TRANSIENT_CHANNEL_CAPACITY, TransientEventBus, TransientEventSink,
 };
-pub use turn_registry::{TurnGuard, TurnRegistry};
+pub use turn_registry::{SessionExclusiveGuard, TurnGuard, TurnRegistry};
 pub use types::{
     AgentLoopFuture, CrashRecoveryAction, LoopRequest, RecoveredRun, RecoveryReport,
     TurnIdentifiers, TurnMeta,

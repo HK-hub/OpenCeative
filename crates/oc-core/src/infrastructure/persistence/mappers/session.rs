@@ -31,6 +31,9 @@ pub(crate) fn session_to_domain(
         parent_session_id: model.parent_session_id,
         delegation_depth: to_u32(model.delegation_depth),
         controller,
+        forked_from_session_id: model.forked_from_session_id,
+        forked_from_message_id: model.forked_from_message_id,
+        forked_at_ms: model.forked_at_ms.map(to_u64),
         created_at_ms: to_u64(model.created_at_ms),
         updated_at_ms: to_u64(model.updated_at_ms),
     }

@@ -30,10 +30,7 @@ impl StateMachineAgentLoop {
         cancel: watch::Receiver<bool>,
         system_prompt: &str,
     ) -> Result<bool, HarnessError> {
-        self.budget
-            .check_wall_time(state.meta.run_id, self.clock.now_ms())?;
-        self.check_model_usage_budgets(state.meta.run_id)?;
-        let remaining = self.remaining_wall_time(state.meta.run_id)?;
+        let remaining = self.remaining_compaction_budget(state)?;
         let model = state
             .settings
             .compaction_model
@@ -51,20 +48,9 @@ impl StateMachineAgentLoop {
             state.meta.turn_id,
             &state.cwd,
         );
-        let instructions = match self
-            .hooks
-            .evaluate_async(&HookContext::compact_pre(
-                hook_scope.clone(),
-                reason.as_str(),
-            ))
-            .await
-        {
-            HookDecision::Block { reason } => {
-                tracing::warn!(reason = %reason, "PreCompact Hook 阻断压缩");
-                return Ok(false);
-            }
-            HookDecision::Inject { context } => Some(context),
-            HookDecision::Continue => None,
+        let PreCompactGate::Allow(instructions) = self.pre_compact_gate(&hook_scope, reason).await
+        else {
+            return Ok(false);
         };
         let request = CompactionRequest {
             session_id: state.session.id.clone(),
@@ -79,29 +65,9 @@ impl StateMachineAgentLoop {
         else {
             return Ok(false);
         };
-        let estimate = self
-            .record_model_cost(
-                state,
-                ModelCallKind::Compaction,
-                &model,
-                outcome.summary_usage,
-                elapsed_ms(started),
-            )
+        self.record_compaction_result(state, &model, reason, &outcome, elapsed_ms(started))
             .await?;
-        self.budget.record_model_usage(
-            state.meta.run_id,
-            usage_update(outcome.summary_usage, estimate.total_cost_micros),
-        )?;
-        context.compaction = self
-            .compactions
-            .latest_compaction(&state.session.id)
-            .await?;
-        context.messages = self.load_model_messages(state).await?;
-        self.telemetry.counter(
-            compaction_metric(reason),
-            1,
-            &[(COMPACTION_TRIGGER_ATTR, reason.as_str())],
-        );
+        self.reload_compacted_context(state, context).await?;
         let _ = self
             .hooks
             .evaluate_async(&HookContext::compact_post(
@@ -111,6 +77,79 @@ impl StateMachineAgentLoop {
             ))
             .await;
         Ok(true)
+    }
+
+    fn remaining_compaction_budget(&self, state: &LoopState<'_>) -> Result<Duration, HarnessError> {
+        self.budget
+            .check_wall_time(state.meta.run_id, self.clock.now_ms())?;
+        self.check_model_usage_budgets(state.meta.run_id)?;
+        Ok(self.remaining_wall_time(state.meta.run_id)?)
+    }
+
+    async fn pre_compact_gate(
+        &self,
+        scope: &HookScope,
+        reason: CompactionReason,
+    ) -> PreCompactGate {
+        match self
+            .hooks
+            .evaluate_async(&HookContext::compact_pre(scope.clone(), reason.as_str()))
+            .await
+        {
+            HookDecision::Block { reason } => {
+                tracing::warn!(reason = %reason, "PreCompact Hook 阻断压缩");
+                PreCompactGate::Block
+            }
+            HookDecision::Inject { context } => PreCompactGate::Allow(Some(context)),
+            HookDecision::Continue => PreCompactGate::Allow(None),
+        }
+    }
+
+    async fn record_compaction_result(
+        &self,
+        state: &LoopState<'_>,
+        model: &str,
+        reason: CompactionReason,
+        outcome: &CompactionOutcome,
+        elapsed_ms: u64,
+    ) -> Result<(), HarnessError> {
+        let estimate = self
+            .record_model_cost(
+                state,
+                ModelCallKind::Compaction,
+                model,
+                outcome.summary_usage,
+                elapsed_ms,
+            )
+            .await?;
+        self.budget.record_model_usage(
+            state.meta.run_id,
+            usage_update(outcome.summary_usage, estimate.total_cost_micros),
+        )?;
+        self.telemetry.counter(
+            compaction_metric(reason),
+            1,
+            &[(COMPACTION_TRIGGER_ATTR, reason.as_str())],
+        );
+        Ok(())
+    }
+
+    async fn reload_compacted_context(
+        &self,
+        state: &LoopState<'_>,
+        context: &mut ModelContext,
+    ) -> Result<(), HarnessError> {
+        context.messages = self.load_model_messages(state).await?;
+        let active_head = context.messages.last().map(|message| message.id.clone());
+        context.compaction = match active_head.as_deref() {
+            Some(head) => {
+                self.compactions
+                    .latest_for_head(&state.session.id, Some(head))
+                    .await?
+            }
+            None => None,
+        };
+        Ok(())
     }
 
     async fn run_compaction(
@@ -135,6 +174,11 @@ impl StateMachineAgentLoop {
             }
         }
     }
+}
+
+enum PreCompactGate {
+    Block,
+    Allow(Option<String>),
 }
 
 fn compaction_metric(reason: CompactionReason) -> &'static str {

@@ -5,11 +5,13 @@
 
 mod background;
 mod billing;
+mod checkpoint;
 mod config;
 mod conversation;
 mod core;
 mod cron;
 mod goal;
+mod inbox;
 mod memory;
 mod projection;
 mod question;
@@ -41,9 +43,11 @@ pub(super) async fn migrate(tx: &DatabaseTransaction) -> Result<(), StoreError> 
     task::create(tx).await?;
     todo::create(tx).await?;
     goal::create(tx).await?;
+    inbox::create(tx).await?;
     cron::create(tx).await?;
     team::create(tx).await?;
     worktree::create(tx).await?;
     background::create(tx).await?;
+    checkpoint::create(tx).await?;
     seed_configs(tx, baseline_seeds()).await
 }

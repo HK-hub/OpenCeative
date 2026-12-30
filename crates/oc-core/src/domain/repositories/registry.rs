@@ -6,9 +6,10 @@ use crate::domain::repositories::{
     ApprovalRepository, BackgroundTaskRepository, CompactionRepository, ConfigRepository,
     ControllerLeaseRepository, CronRepository, EventRepository, GoalRepository, MessageRepository,
     ModelCallRepository, OutboxRepository, ProjectRepository, Projection, QuestionRepository,
-    RunSnapshotRepository, RuntimeLeaseRepository, SessionRepository, SessionSummaryRepository,
-    SessionTodoRepository, SpillRepository, TaskRepository, TeamRepository, TeamRequestRepository,
-    UnitOfWorkFactory, WorktreeRepository,
+    RunSnapshotRepository, RuntimeLeaseRepository, SessionCheckpointRepository,
+    SessionInboxRepository, SessionRepository, SessionSummaryRepository, SessionTodoRepository,
+    SpillRepository, TaskRepository, TeamRepository, TeamRequestRepository, UnitOfWorkFactory,
+    WorktreeRepository,
 };
 use crate::harness::memory::{MemoryRetriever, MemoryStore};
 
@@ -69,4 +70,8 @@ pub struct Repositories {
     pub session_summary_projection: Arc<dyn Projection>,
     /// 运行时租约仓储（多进程 worker 互斥）。
     pub runtime_leases: Arc<dyn RuntimeLeaseRepository>,
+    /// 会话消息队列（Inbox）仓储。
+    pub inbox: Arc<dyn SessionInboxRepository>,
+    /// 会话检查点仓储。
+    pub checkpoints: Arc<dyn SessionCheckpointRepository>,
 }

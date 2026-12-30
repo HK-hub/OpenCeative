@@ -13,6 +13,7 @@ use tokio::sync::watch;
 
 use crate::harness::clock::{Clock, SystemClock};
 use crate::harness::execution::ExecutionEnvironment;
+use crate::harness::model_policy::ModelExecutionPolicy;
 use crate::harness::provider::ToolDefinition;
 use crate::harness::settings::HarnessSettings;
 use crate::harness::terminal::{ShellResolver, SystemShellResolver};
@@ -142,6 +143,8 @@ pub struct ToolContext {
     pub tool_activation: Arc<dyn ToolActivation>,
     /// 当前会话的委派深度；顶层会话为 0，子代理会话大于 0。
     pub delegation_depth: u32,
+    /// 当前模型步的父模型/锁定策略；子代理工具据此继承或传递锁定。
+    pub current_model_policy: Option<ModelExecutionPolicy>,
 }
 
 impl ToolContext {
@@ -172,6 +175,7 @@ impl ToolContext {
             tool_catalog: None,
             tool_activation: Arc::new(InMemoryToolActivation::new()),
             delegation_depth: 0,
+            current_model_policy: None,
         })
     }
 
@@ -237,6 +241,12 @@ impl ToolContext {
     /// 注入当前会话的委派深度（0 表示顶层会话）。
     pub fn with_delegation_depth(mut self, delegation_depth: u32) -> Self {
         self.delegation_depth = delegation_depth;
+        self
+    }
+
+    /// 注入当前模型步的模型策略快照。
+    pub fn with_model_policy(mut self, policy: Option<ModelExecutionPolicy>) -> Self {
+        self.current_model_policy = policy;
         self
     }
 }

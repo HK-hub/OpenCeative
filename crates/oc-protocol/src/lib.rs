@@ -19,16 +19,24 @@ pub use types::{
     ApprovalListResult, ApprovalRequest, ApprovalRespondParams, ApprovalRespondResult,
     ApprovalRisk, AskQuestionAnswer, AskQuestionItem, AskQuestionOption, AskUserQuestionResult,
     BackgroundKillParams, BackgroundKillResult, BackgroundListParams, BackgroundListResult,
-    BackgroundOutputParams, BackgroundOutputResult, BackgroundTaskDto, ClientInfo, Compaction,
-    ConfigDefinitionDto, ConfigGetParams, ConfigHistoryEntryDto, ConfigHistoryParams,
-    ConfigHistoryResult, ConfigListParams, ConfigListResult, ConfigResolvedDto, ConfigSetParams,
-    ConfigUnsetParams, ConfigUnsetResult, ConfigValueDto, ControllerClaimParams,
-    ControllerClaimResult, ControllerMutationResult, ControllerReleaseParams,
-    ControllerTransferParams, CreateSessionParams, CronControlParams, CronDeleteParams,
-    CronDeleteResult, CronListParams, CronListResult, CronRunNowParams, CronRunNowResult,
-    CronScheduleDto, CronScheduleResult, DEFAULT_CONFIG_ACTOR, Event, EventDesyncNotice, EventKind,
-    EventNotification, EventSubscribeParams, EventSubscribeResult, GoalControlParams,
-    GoalGetParams, GoalResult, GoalSetParams, GoalStatus, HealthResult, InitializeParams,
+    BackgroundOutputParams, BackgroundOutputResult, BackgroundTaskDto, CheckpointCreateParams,
+    CheckpointCreateResult, CheckpointDeleteParams, CheckpointDeleteResult, CheckpointFileChange,
+    CheckpointFileChangeKind, CheckpointKind, CheckpointListParams, CheckpointListResult,
+    CheckpointPreview, CheckpointPreviewParams, CheckpointRestoreParams, CheckpointRestoreResult,
+    CheckpointSummary, CheckpointWorkspaceStatus, ClientInfo, Compaction, ConfigDefinitionDto,
+    ConfigGetParams, ConfigHistoryEntryDto, ConfigHistoryParams, ConfigHistoryResult,
+    ConfigListParams, ConfigListResult, ConfigResolvedDto, ConfigSetParams, ConfigUnsetParams,
+    ConfigUnsetResult, ConfigValueDto, ControllerClaimParams, ControllerClaimResult,
+    ControllerMutationResult, ControllerReleaseParams, ControllerTransferParams,
+    CreateSessionParams, CronControlParams, CronDeleteParams, CronDeleteResult, CronListParams,
+    CronListResult, CronRunNowParams, CronRunNowResult, CronScheduleDto, CronScheduleResult,
+    DEFAULT_CONFIG_ACTOR, Event, EventDesyncNotice, EventKind, EventNotification,
+    EventSubscribeParams, EventSubscribeResult, GoalControlParams, GoalGetParams, GoalResult,
+    GoalSetParams, GoalStatus, HealthResult, InboxCancelParams, InboxCancelResult, InboxDelivery,
+    InboxEditParams, InboxEditResult, InboxEnqueueParams, InboxEnqueueResult, InboxItem,
+    InboxListParams, InboxListResult, InboxPause, InboxPriority, InboxReorderParams,
+    InboxReorderResult, InboxResumeParams, InboxResumeResult, InboxSendNowParams,
+    InboxSendNowResult, InboxStatus, InboxSteerParams, InboxSteerResult, InitializeParams,
     InitializeResult, ListEventsParams, ListEventsResult, McpElicitationActionDto,
     McpElicitationDto, McpElicitationListResult, McpElicitationRespondParams,
     McpElicitationRespondResult, MemoryDeleteParams, MemoryDeleteResult, MemoryEntryDto,
@@ -40,13 +48,14 @@ pub use types::{
     PromptPreviewParams, PromptPreviewResult, PromptTemplateDescriptor, QuestionListParams,
     QuestionListResult, QuestionRespondParams, QuestionRespondResult, QuestionSelectionMode,
     RuntimeCostParams, RuntimeCostResult, RuntimeStatus, Session, SessionCompactParams,
-    SessionCompactResult, SessionController, SessionCreateResult, SessionForkParams, SessionGoal,
-    SessionIdParams, SessionListResult, SessionSummary, SessionSummaryResult, SkillDescriptor,
-    SkillListParams, SkillListResult, SkillLoadParams, SkillLoadResult, TaskDeleteParams,
-    TaskDeleteResult, TaskItemDto, TaskListParams, TaskListResult, TodoItem, TodoListResult,
-    TodoStatus, ToolCall, ToolCallSpec, ToolStatus, ToolTicket, TransientEvent,
-    TransientEventNotification, TurnCancelParams, TurnCancelResult, TurnResultStatus,
-    TurnStartParams, TurnStartResult, TurnSubmitResult, WorktreeRef,
+    SessionCompactResult, SessionController, SessionCreateResult, SessionForkBoundary,
+    SessionForkParams, SessionForkWorkspace, SessionGoal, SessionIdParams, SessionListResult,
+    SessionSummary, SessionSummaryResult, SkillDescriptor, SkillListParams, SkillListResult,
+    SkillLoadParams, SkillLoadResult, TaskDeleteParams, TaskDeleteResult, TaskItemDto,
+    TaskListParams, TaskListResult, TodoItem, TodoListResult, TodoStatus, ToolCall, ToolCallSpec,
+    ToolStatus, ToolTicket, TransientEvent, TransientEventNotification, TurnCancelParams,
+    TurnCancelResult, TurnResultStatus, TurnStartParams, TurnStartResult, TurnSubmitResult,
+    WorktreeRef,
 };
 
 /// 在 `initialize` 握手阶段协商的协议版本标识。
@@ -323,6 +332,32 @@ pub mod methods {
     pub const MCP_ELICITATION_LIST: &str = "mcp.elicitation.list";
     /// 回答挂起中的 MCP Elicitation 请求。
     pub const MCP_ELICITATION_RESPOND: &str = "mcp.elicitation.respond";
+    /// 向会话 Inbox 追加一条 pending 消息。
+    pub const SESSION_INBOX_ENQUEUE: &str = "session.inbox.enqueue";
+    /// 列出会话 Inbox 中的 pending 消息。
+    pub const SESSION_INBOX_LIST: &str = "session.inbox.list";
+    /// 编辑会话 Inbox 中的 pending 消息。
+    pub const SESSION_INBOX_EDIT: &str = "session.inbox.edit";
+    /// 取消会话 Inbox 中的 pending 消息。
+    pub const SESSION_INBOX_CANCEL: &str = "session.inbox.cancel";
+    /// 将 pending 消息切换为 steer 模式。
+    pub const SESSION_INBOX_STEER: &str = "session.inbox.steer";
+    /// 重排全部 pending 消息顺序。
+    pub const SESSION_INBOX_REORDER: &str = "session.inbox.reorder";
+    /// 立即发送 pending 消息（取消当前 turn 后优先投递）。
+    pub const SESSION_INBOX_SEND_NOW: &str = "session.inbox.send_now";
+    /// 清除 Inbox 暂停状态并唤醒自动推进。
+    pub const SESSION_INBOX_RESUME: &str = "session.inbox.resume";
+    /// 创建会话检查点（消息边界 + 待办/目标 + 可选工作区文件快照）。
+    pub const SESSION_CHECKPOINT_CREATE: &str = "session.checkpoint.create";
+    /// 列出会话检查点。
+    pub const SESSION_CHECKPOINT_LIST: &str = "session.checkpoint.list";
+    /// 预览恢复到检查点将影响的对话、待办与文件。
+    pub const SESSION_CHECKPOINT_PREVIEW: &str = "session.checkpoint.preview";
+    /// 恢复到指定检查点。
+    pub const SESSION_CHECKPOINT_RESTORE: &str = "session.checkpoint.restore";
+    /// 删除指定检查点。
+    pub const SESSION_CHECKPOINT_DELETE: &str = "session.checkpoint.delete";
     /// 列出内置与自定义系统提示词模板。
     pub const PROMPT_LIST: &str = "prompt.list";
     /// 按模板与变量预览渲染后的系统提示词。

@@ -6,10 +6,11 @@ use crate::config_system::{ConfigResolver, ConfigService, DefaultConfigValidator
 use crate::domain::repositories::{Repositories, SessionTodoRepository};
 use crate::harness::agent::AgentRegistry;
 use crate::harness::budget::{BudgetManager, InMemoryBudgetManager};
+use crate::harness::checkpoint::{CheckpointManager, NoopCheckpointManager};
 use crate::harness::clock::{Clock, IdGenerator, SystemClock, UuidIdGenerator};
 use crate::harness::compaction::{
-    CompactionEngine, CompactionTrigger, DefaultCompactionEngine, ProviderSummaryGenerator,
-    RecentTokenCutPointSelector, ThresholdCompactionTrigger,
+    CompactionEngine, CompactionEngineDeps, CompactionTrigger, DefaultCompactionEngine,
+    ProviderSummaryGenerator, RecentTokenCutPointSelector, ThresholdCompactionTrigger,
 };
 use crate::harness::context::{
     ContextAssembler, ContextBudgetPlanner, DefaultContextAssembler, DefaultContextBudgetPlanner,
@@ -107,6 +108,8 @@ pub struct LoopRuntime {
     pub goal_manager: Arc<dyn GoalManager>,
     /// 目标续跑策略端口（默认模型报告 + 主机状态机）。
     pub goal_continuation: Arc<dyn GoalContinuationPolicy>,
+    /// 会话检查点管理器；组合根注入默认实现，独立嵌入默认无操作。
+    pub checkpoints: Arc<dyn CheckpointManager>,
 }
 
 impl LoopRuntime {
@@ -130,38 +133,8 @@ impl LoopRuntime {
         let estimator: Arc<dyn TokenEstimator> = Arc::new(TiktokenTokenEstimator::new());
         let context: Arc<dyn ContextAssembler> =
             Arc::new(DefaultContextAssembler::builtin(Arc::clone(&estimator)));
-        let compaction: Arc<dyn CompactionEngine> = Arc::new(DefaultCompactionEngine::new(
-            deps.repositories.messages.clone(),
-            deps.repositories.compactions.clone(),
-            Arc::clone(&estimator),
-            Arc::new(RecentTokenCutPointSelector),
-            Arc::new(ProviderSummaryGenerator::new(Arc::clone(deps.provider))),
-            Arc::clone(&clock),
-        ));
-        let config: Arc<dyn ConfigResolver> = Arc::new(ConfigService::new(
-            deps.repositories.configs.clone(),
-            Arc::new(DefaultConfigValidator),
-        ));
-        let scope_resolver: Arc<dyn SessionSettingsResolver> = Arc::new(ConfigScopeResolver::new(
-            Arc::clone(&config),
-            Arc::clone(&deps.modes),
-            Arc::clone(&deps.agents),
-        ));
-        let embedder: Arc<dyn EmbeddingProvider> = Arc::new(ConfigOpenAiEmbeddingProvider::new(
-            Arc::clone(&config),
-            Arc::new(CompositeCredentialProvider::builtin()),
-        ));
-        let memory_retriever: Arc<dyn MemoryRetriever> = Arc::new(HybridMemoryRetriever::new(
-            deps.repositories.memory_retriever.clone(),
-            deps.repositories.memories.clone(),
-            config,
-            embedder,
-        ));
-        let goal_manager: Arc<dyn GoalManager> = Arc::new(DefaultGoalManager::new(
-            deps.repositories.goals.clone(),
-            Arc::clone(&clock),
-            Arc::clone(&ids),
-        ));
+        let compaction = build_compaction_engine(&deps, Arc::clone(&estimator), Arc::clone(&clock));
+        let services = build_runtime_services(&deps, Arc::clone(&clock), Arc::clone(&ids));
         Self {
             clock: Arc::clone(&clock),
             ids: Arc::clone(&ids),
@@ -181,17 +154,18 @@ impl LoopRuntime {
             skills: deps.skills,
             failure_classifier: Arc::new(DefaultFailureClassifier),
             recovery_policy: Arc::new(DefaultRecoveryPolicy),
-            scope_resolver,
+            scope_resolver: services.scope_resolver,
             instructions_loader: Arc::new(FileProjectInstructionsLoader::new()),
             environment_provider: Arc::new(SystemEnvironmentContextProvider::new()),
             todos: deps.repositories.todos.clone(),
             modes: deps.modes,
             agents: deps.agents,
             transient_events: Arc::new(TransientEventBus::new()),
-            memory_retriever,
+            memory_retriever: services.memory_retriever,
             memory_extractor: Arc::new(ProviderMemoryExtractor::new(Arc::clone(deps.provider))),
-            goal_manager,
+            goal_manager: services.goal_manager,
             goal_continuation: Arc::new(ModelReportedContinuationPolicy),
+            checkpoints: Arc::new(NoopCheckpointManager),
         }
     }
 
@@ -204,5 +178,62 @@ impl LoopRuntime {
         self.failure_classifier = failure_classifier;
         self.recovery_policy = recovery_policy;
         self
+    }
+}
+
+fn build_compaction_engine(
+    deps: &LoopRuntimeDeps<'_>,
+    estimator: Arc<dyn TokenEstimator>,
+    clock: Arc<dyn Clock>,
+) -> Arc<dyn CompactionEngine> {
+    Arc::new(DefaultCompactionEngine::new(CompactionEngineDeps {
+        messages: deps.repositories.messages.clone(),
+        compactions: deps.repositories.compactions.clone(),
+        estimator,
+        cut_selector: Arc::new(RecentTokenCutPointSelector),
+        summary_generator: Arc::new(ProviderSummaryGenerator::new(Arc::clone(deps.provider))),
+        clock,
+    }))
+}
+
+struct RuntimeServices {
+    scope_resolver: Arc<dyn SessionSettingsResolver>,
+    memory_retriever: Arc<dyn MemoryRetriever>,
+    goal_manager: Arc<dyn GoalManager>,
+}
+
+fn build_runtime_services(
+    deps: &LoopRuntimeDeps<'_>,
+    clock: Arc<dyn Clock>,
+    ids: Arc<dyn IdGenerator>,
+) -> RuntimeServices {
+    let config: Arc<dyn ConfigResolver> = Arc::new(ConfigService::new(
+        deps.repositories.configs.clone(),
+        Arc::new(DefaultConfigValidator),
+    ));
+    let scope_resolver: Arc<dyn SessionSettingsResolver> = Arc::new(ConfigScopeResolver::new(
+        Arc::clone(&config),
+        Arc::clone(&deps.modes),
+        Arc::clone(&deps.agents),
+    ));
+    let embedder: Arc<dyn EmbeddingProvider> = Arc::new(ConfigOpenAiEmbeddingProvider::new(
+        Arc::clone(&config),
+        Arc::new(CompositeCredentialProvider::builtin()),
+    ));
+    let memory_retriever: Arc<dyn MemoryRetriever> = Arc::new(HybridMemoryRetriever::new(
+        deps.repositories.memory_retriever.clone(),
+        deps.repositories.memories.clone(),
+        config,
+        embedder,
+    ));
+    let goal_manager: Arc<dyn GoalManager> = Arc::new(DefaultGoalManager::new(
+        deps.repositories.goals.clone(),
+        Arc::clone(&clock),
+        Arc::clone(&ids),
+    ));
+    RuntimeServices {
+        scope_resolver,
+        memory_retriever,
+        goal_manager,
     }
 }

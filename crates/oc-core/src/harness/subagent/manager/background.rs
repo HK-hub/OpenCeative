@@ -31,6 +31,8 @@ impl DefaultSubagentManager {
             model_calls: 0,
             final_response: None,
             error: None,
+            model: Some(prepared.model_policy.model.clone()),
+            model_source: Some(prepared.model_policy.source.as_str().to_owned()),
         };
         self.lock_state().insert(
             initial.session_id.clone(),
@@ -56,9 +58,25 @@ impl DefaultSubagentManager {
         cancel: watch::Receiver<bool>,
     ) {
         let loop_impl = self.build_loop_for(&prepared);
-        let outcome = run_child(&loop_impl, &prepared.child.id, request.prompt, cancel).await;
+        let outcome = run_child(
+            &loop_impl,
+            &prepared.child.id,
+            request.prompt,
+            cancel,
+            prepared.model_policy.clone(),
+        )
+        .await;
         drop(prepared.permit);
         let status = status_of(&outcome);
+        let model_error = outcome.model_failure_code.as_ref().map(|code| {
+            super::super::types::SubagentError::ModelUnavailable {
+                session_id: prepared.child.id.clone(),
+                model: prepared.model_policy.model.clone(),
+                model_source: prepared.model_policy.source.as_str().to_owned(),
+                failure_code: code.clone(),
+            }
+            .to_string()
+        });
         let snapshot = {
             let mut state = self.lock_state();
             state.update_terminal(
@@ -66,7 +84,7 @@ impl DefaultSubagentManager {
                 status,
                 outcome.model_calls,
                 outcome.final_response,
-                outcome.error,
+                model_error.or(outcome.error),
                 SystemClock.now_ms(),
             )
         };

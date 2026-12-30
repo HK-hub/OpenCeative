@@ -1,237 +1,216 @@
-//! 会话分叉：在同一事务内复制会话元数据、全部消息与当前待办清单。
+//! 会话分叉事务实现：按已确认计划复制会话、活动消息前缀、待办、worktree 与基线检查点。
 
-use std::collections::HashMap;
-
-use oc_protocol::{EventKind, Session, WorktreeRef};
-use sea_orm::{
-    ActiveModelTrait, ActiveValue, ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter,
-    QueryOrder,
-};
+use oc_protocol::{EventKind, Session, TodoStatus, WorktreeRef};
+use sea_orm::{ActiveModelTrait, ActiveValue, ConnectionTrait};
 use serde_json::json;
 
 use crate::constants::event_payload;
 use crate::domain::error::StoreError;
+use crate::domain::repositories::ForkSessionPlan;
 use crate::infrastructure::persistence::entities;
 use crate::infrastructure::persistence::mappers;
 
-use super::helpers::{append_event_in_connection, new_id, now_ms, rowid};
-
-/// 分叉会话标题最大字符数。
-const MAX_FORK_TITLE_CHARS: usize = 200;
-/// 未指定标题时的分叉标题后缀。
-const FORK_TITLE_SUFFIX: &str = " (fork)";
-/// 源标题为空时使用的兜底标题。
-const DEFAULT_FORK_TITLE: &str = "fork";
+use super::helpers::{append_event_in_connection, new_id};
 
 pub(super) async fn fork_session_in_tx<C: ConnectionTrait>(
     connection: &C,
-    source_session_id: &str,
-    title: Option<String>,
-    up_to_message_id: Option<&str>,
+    plan: &ForkSessionPlan,
 ) -> Result<Session, StoreError> {
-    let source = entities::session::Entity::find_by_id(source_session_id)
-        .one(connection)
-        .await?
-        .ok_or_else(|| StoreError::SessionNotFound(source_session_id.to_owned()))?;
-    if source.parent_session_id.is_some() {
-        return Err(StoreError::InvalidData("子代理会话不支持分叉".to_owned()));
+    insert_forked_session(connection, plan).await?;
+    if let Some(worktree) = &plan.worktree {
+        insert_worktree(
+            connection,
+            &plan.target_session_id,
+            worktree,
+            plan.forked_at_ms,
+        )
+        .await?;
     }
-    let target_session_id = new_id();
-    let now = now_ms();
-    let title = resolve_fork_title(&source.title, title)?;
-    insert_forked_session(connection, &source, &target_session_id, &title, now).await?;
-    let worktree = copy_worktree(connection, source_session_id, &target_session_id, now).await?;
-    copy_messages(
-        connection,
-        source_session_id,
-        &target_session_id,
-        up_to_message_id,
-    )
-    .await?;
-    copy_todos(connection, source_session_id, &target_session_id).await?;
-    let payload = json!({
-        event_payload::TITLE: title.clone(),
-        event_payload::CWD: source.cwd.clone(),
-        event_payload::MODE: source.mode.clone(),
-        event_payload::AGENT_PROFILE: source.agent_profile.clone(),
-        event_payload::FORKED_FROM_SESSION_ID: source_session_id,
-    });
-    append_event_in_connection(
-        connection,
-        &target_session_id,
-        EventKind::SessionCreated,
-        payload,
-        now,
-    )
-    .await?;
+    let head_message_id = copy_messages(connection, plan).await?;
+    insert_timeline(connection, plan, head_message_id.as_deref()).await?;
+    insert_todos(connection, plan).await?;
+    insert_fork_base_checkpoint(connection, plan, head_message_id.as_deref()).await?;
+    append_session_created_event(connection, plan).await?;
     Ok(Session {
-        id: target_session_id,
-        project_id: source.project_id,
-        mode: source.mode,
-        agent_profile: source.agent_profile,
-        title,
-        cwd: source.cwd,
-        worktree: worktree.map(|worktree| WorktreeRef {
-            branch: worktree.branch,
-            base_branch: worktree.base_branch,
-            path: worktree.path,
-        }),
+        id: plan.target_session_id.clone(),
+        project_id: plan.project_id.clone(),
+        mode: plan.mode.clone(),
+        agent_profile: plan.agent_profile.clone(),
+        title: plan.title.clone(),
+        cwd: plan.cwd.clone(),
+        worktree: plan.worktree.clone(),
         parent_session_id: None,
         delegation_depth: 0,
         controller: None,
-        created_at_ms: now,
-        updated_at_ms: now,
+        forked_from_session_id: Some(plan.source_session_id.clone()),
+        forked_from_message_id: plan.boundary_head_source_message_id.clone(),
+        forked_at_ms: Some(plan.forked_at_ms),
+        created_at_ms: plan.forked_at_ms,
+        updated_at_ms: plan.forked_at_ms,
     })
-}
-
-fn resolve_fork_title(source_title: &str, requested: Option<String>) -> Result<String, StoreError> {
-    match requested {
-        Some(title) => {
-            let trimmed = title.trim();
-            if trimmed.is_empty() || trimmed.chars().count() > MAX_FORK_TITLE_CHARS {
-                return Err(StoreError::InvalidData(format!(
-                    "分叉会话标题不能为空且不能超过 {MAX_FORK_TITLE_CHARS} 个字符"
-                )));
-            }
-            Ok(trimmed.to_owned())
-        }
-        None => {
-            let base = source_title.trim();
-            if base.is_empty() {
-                Ok(DEFAULT_FORK_TITLE.to_owned())
-            } else {
-                Ok(format!("{base}{FORK_TITLE_SUFFIX}"))
-            }
-        }
-    }
 }
 
 async fn insert_forked_session<C: ConnectionTrait>(
     connection: &C,
-    source: &entities::session::Model,
-    target_session_id: &str,
-    title: &str,
-    now: u64,
+    plan: &ForkSessionPlan,
 ) -> Result<(), StoreError> {
     entities::session::ActiveModel {
-        id: ActiveValue::Set(target_session_id.to_owned()),
-        project_id: ActiveValue::Set(source.project_id.clone()),
-        mode: ActiveValue::Set(source.mode.clone()),
-        agent_profile: ActiveValue::Set(source.agent_profile.clone()),
-        title: ActiveValue::Set(title.to_owned()),
-        cwd: ActiveValue::Set(source.cwd.clone()),
+        id: ActiveValue::Set(plan.target_session_id.clone()),
+        project_id: ActiveValue::Set(plan.project_id.clone()),
+        mode: ActiveValue::Set(plan.mode.clone()),
+        agent_profile: ActiveValue::Set(plan.agent_profile.clone()),
+        title: ActiveValue::Set(plan.title.clone()),
+        cwd: ActiveValue::Set(plan.cwd.clone()),
         parent_session_id: ActiveValue::Set(None),
         delegation_depth: ActiveValue::Set(0),
         controller_client_id: ActiveValue::Set(None),
         controller_lease_epoch: ActiveValue::Set(0),
-        created_at_ms: ActiveValue::Set(mappers::to_i64(now)),
-        updated_at_ms: ActiveValue::Set(mappers::to_i64(now)),
+        forked_from_session_id: ActiveValue::Set(Some(plan.source_session_id.clone())),
+        forked_from_message_id: ActiveValue::Set(plan.boundary_head_source_message_id.clone()),
+        forked_at_ms: ActiveValue::Set(Some(mappers::to_i64(plan.forked_at_ms))),
+        created_at_ms: ActiveValue::Set(mappers::to_i64(plan.forked_at_ms)),
+        updated_at_ms: ActiveValue::Set(mappers::to_i64(plan.forked_at_ms)),
     }
     .insert(connection)
     .await?;
     Ok(())
 }
 
-async fn copy_worktree<C: ConnectionTrait>(
+async fn insert_worktree<C: ConnectionTrait>(
     connection: &C,
-    source_session_id: &str,
-    target_session_id: &str,
-    now: u64,
-) -> Result<Option<entities::worktree::Model>, StoreError> {
-    let Some(source) = entities::worktree::Entity::find_by_id(source_session_id)
-        .one(connection)
-        .await?
-    else {
-        return Ok(None);
-    };
-    let copied = entities::worktree::Model {
-        session_id: target_session_id.to_owned(),
-        branch: source.branch,
-        base_branch: source.base_branch,
-        path: source.path,
-        created_at_ms: mappers::to_i64(now),
-    };
+    session_id: &str,
+    worktree: &WorktreeRef,
+    now_ms: u64,
+) -> Result<(), StoreError> {
     entities::worktree::ActiveModel {
-        session_id: ActiveValue::Set(copied.session_id.clone()),
-        branch: ActiveValue::Set(copied.branch.clone()),
-        base_branch: ActiveValue::Set(copied.base_branch.clone()),
-        path: ActiveValue::Set(copied.path.clone()),
-        created_at_ms: ActiveValue::Set(copied.created_at_ms),
+        session_id: ActiveValue::Set(session_id.to_owned()),
+        branch: ActiveValue::Set(worktree.branch.clone()),
+        base_branch: ActiveValue::Set(worktree.base_branch.clone()),
+        path: ActiveValue::Set(worktree.path.clone()),
+        created_at_ms: ActiveValue::Set(mappers::to_i64(now_ms)),
     }
     .insert(connection)
     .await?;
-    Ok(Some(copied))
+    Ok(())
 }
 
 async fn copy_messages<C: ConnectionTrait>(
     connection: &C,
-    source_session_id: &str,
-    target_session_id: &str,
-    up_to_message_id: Option<&str>,
-) -> Result<(), StoreError> {
-    let messages = entities::message::Entity::find()
-        .filter(entities::message::Column::SessionId.eq(source_session_id))
-        .order_by_asc(rowid())
-        .all(connection)
-        .await?;
-    let end = match up_to_message_id {
-        Some(boundary) => messages
-            .iter()
-            .position(|message| message.id == boundary)
-            .map(|index| index + 1)
-            .ok_or_else(|| StoreError::InvalidData("分叉边界消息不存在于源会话".to_owned()))?,
-        None => messages.len(),
-    };
-    let mut id_map: HashMap<String, String> = HashMap::new();
+    plan: &ForkSessionPlan,
+) -> Result<Option<String>, StoreError> {
     let mut previous_id: Option<String> = None;
-    for message in messages.into_iter().take(end) {
+    for message in &plan.messages {
         let message_id = new_id();
-        id_map.insert(message.id, message_id.clone());
-        let parent_id = message
-            .parent_id
-            .as_ref()
-            .and_then(|old| id_map.get(old).cloned())
-            .or_else(|| previous_id.clone());
         entities::message::ActiveModel {
             id: ActiveValue::Set(message_id.clone()),
-            session_id: ActiveValue::Set(target_session_id.to_owned()),
-            parent_id: ActiveValue::Set(parent_id),
-            role: ActiveValue::Set(message.role),
-            content_json: ActiveValue::Set(message.content_json),
-            attachments_json: ActiveValue::Set(message.attachments_json),
-            created_at_ms: ActiveValue::Set(message.created_at_ms),
-            tool_calls_json: ActiveValue::Set(message.tool_calls_json),
-            reasoning_json: ActiveValue::Set(message.reasoning_json),
-            tool_call_id: ActiveValue::Set(message.tool_call_id),
+            session_id: ActiveValue::Set(plan.target_session_id.clone()),
+            parent_id: ActiveValue::Set(previous_id.clone()),
+            role: ActiveValue::Set(mappers::message_role_to_str(message.role).to_owned()),
+            content_json: ActiveValue::Set(serde_json::to_string(&message.content)?),
+            attachments_json: ActiveValue::Set(serde_json::to_string(&message.attachments)?),
+            created_at_ms: ActiveValue::Set(mappers::to_i64(message.created_at_ms)),
+            tool_calls_json: ActiveValue::Set(serde_json::to_string(&message.tool_calls)?),
+            reasoning_json: ActiveValue::Set(serde_json::to_string(&message.reasoning)?),
+            tool_call_id: ActiveValue::Set(message.tool_call_id.clone()),
         }
         .insert(connection)
         .await?;
         previous_id = Some(message_id);
     }
+    Ok(previous_id)
+}
+
+async fn insert_timeline<C: ConnectionTrait>(
+    connection: &C,
+    plan: &ForkSessionPlan,
+    head_message_id: Option<&str>,
+) -> Result<(), StoreError> {
+    entities::session_timeline::ActiveModel {
+        session_id: ActiveValue::Set(plan.target_session_id.clone()),
+        head_message_id: ActiveValue::Set(head_message_id.map(str::to_owned)),
+        updated_at_ms: ActiveValue::Set(mappers::to_i64(plan.forked_at_ms)),
+    }
+    .insert(connection)
+    .await?;
     Ok(())
 }
 
-async fn copy_todos<C: ConnectionTrait>(
+async fn insert_todos<C: ConnectionTrait>(
     connection: &C,
-    source_session_id: &str,
-    target_session_id: &str,
+    plan: &ForkSessionPlan,
 ) -> Result<(), StoreError> {
-    let todos = entities::session_todo::Entity::find()
-        .filter(entities::session_todo::Column::SessionId.eq(source_session_id))
-        .order_by_asc(entities::session_todo::Column::Position)
-        .all(connection)
-        .await?;
-    for todo in todos {
+    for (position, item) in plan.todos.iter().enumerate() {
+        let position = i32::try_from(position)
+            .map_err(|_| StoreError::InvalidData("待办事项数量超过上限".to_owned()))?;
+        let status = match item.status {
+            TodoStatus::Pending => "pending",
+            TodoStatus::InProgress => "in_progress",
+            TodoStatus::Completed => "completed",
+        };
         entities::session_todo::ActiveModel {
-            session_id: ActiveValue::Set(target_session_id.to_owned()),
-            position: ActiveValue::Set(todo.position),
-            content: ActiveValue::Set(todo.content),
-            status: ActiveValue::Set(todo.status),
-            active_form: ActiveValue::Set(todo.active_form),
-            updated_at_ms: ActiveValue::Set(todo.updated_at_ms),
+            session_id: ActiveValue::Set(plan.target_session_id.clone()),
+            position: ActiveValue::Set(position),
+            content: ActiveValue::Set(item.content.clone()),
+            status: ActiveValue::Set(status.to_owned()),
+            active_form: ActiveValue::Set(item.active_form.clone()),
+            updated_at_ms: ActiveValue::Set(mappers::to_i64(plan.forked_at_ms)),
         }
         .insert(connection)
         .await?;
     }
+    Ok(())
+}
+
+async fn insert_fork_base_checkpoint<C: ConnectionTrait>(
+    connection: &C,
+    plan: &ForkSessionPlan,
+    anchor_message_id: Option<&str>,
+) -> Result<(), StoreError> {
+    let checkpoint = &plan.checkpoint;
+    entities::session_checkpoint::ActiveModel {
+        id: ActiveValue::Set(new_id()),
+        session_id: ActiveValue::Set(plan.target_session_id.clone()),
+        ordinal: ActiveValue::Set(1),
+        kind: ActiveValue::Set(oc_protocol::CheckpointKind::ForkBase.as_str().to_owned()),
+        label: ActiveValue::Set(None),
+        run_id: ActiveValue::Set(None),
+        turn_id: ActiveValue::Set(None),
+        anchor_message_id: ActiveValue::Set(anchor_message_id.map(str::to_owned)),
+        workspace_backend: ActiveValue::Set(checkpoint.workspace_backend.clone()),
+        workspace_ref: ActiveValue::Set(checkpoint.workspace_ref.clone()),
+        workspace_status: ActiveValue::Set(checkpoint.workspace_status.as_str().to_owned()),
+        file_count: ActiveValue::Set(mappers::to_i64(checkpoint.file_count)),
+        total_bytes: ActiveValue::Set(mappers::to_i64(checkpoint.total_bytes)),
+        todos_json: ActiveValue::Set(checkpoint.todos_json.clone()),
+        origin_checkpoint_id: ActiveValue::Set(checkpoint.origin_checkpoint_id.clone()),
+        created_at_ms: ActiveValue::Set(mappers::to_i64(checkpoint.created_at_ms)),
+    }
+    .insert(connection)
+    .await?;
+    Ok(())
+}
+
+async fn append_session_created_event<C: ConnectionTrait>(
+    connection: &C,
+    plan: &ForkSessionPlan,
+) -> Result<(), StoreError> {
+    let payload = json!({
+        event_payload::TITLE: plan.title.clone(),
+        event_payload::CWD: plan.cwd.clone(),
+        event_payload::MODE: plan.mode.clone(),
+        event_payload::AGENT_PROFILE: plan.agent_profile.clone(),
+        event_payload::FORKED_FROM_SESSION_ID: plan.source_session_id.clone(),
+        event_payload::FORKED_FROM_MESSAGE_ID: plan.boundary_head_source_message_id.clone(),
+        event_payload::FORK_BOUNDARY: plan.boundary_kind.clone(),
+        event_payload::FORK_WORKSPACE_MODE: plan.workspace_mode.clone(),
+    });
+    append_event_in_connection(
+        connection,
+        &plan.target_session_id,
+        EventKind::SessionCreated,
+        payload,
+        plan.forked_at_ms,
+    )
+    .await?;
     Ok(())
 }

@@ -7,6 +7,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use crate::config_system::EffectiveScope;
+use crate::harness::model_policy::ModelExecutionPolicy;
 use crate::harness::policy::{PolicyDecision, PolicyScope};
 use crate::harness::provider::ProviderToolCall;
 use crate::harness::settings::HarnessSettings;
@@ -44,6 +45,8 @@ pub struct ToolExecutionRequest {
     pub delegation_depth: u32,
     /// 本 turn 解析后的会话作用域设置快照（含项目/模式/画像/会话覆盖）。
     pub settings: Arc<HarnessSettings>,
+    /// 当前模型步的模型策略快照。
+    pub current_model_policy: Option<ModelExecutionPolicy>,
 }
 
 /// 一次工具执行的完整记录。

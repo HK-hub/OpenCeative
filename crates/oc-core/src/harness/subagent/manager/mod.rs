@@ -1,6 +1,7 @@
 //! 默认子代理管理器：校验请求、创建子会话、装配子循环、后台登记与完成投递。
 
 mod background;
+mod context;
 mod support;
 
 use std::sync::{Arc, Mutex, PoisonError};
@@ -20,6 +21,7 @@ use super::child::{
     ChildLoopParts, build_child_loop, child_settings_provider, effective_allowed_tools,
     render_prompt, run_child,
 };
+use super::model::SubagentModelResolver;
 use super::ports::{SubagentFuture, SubagentManager};
 use super::registry::SubagentRegistry;
 use super::runtime::SubagentRuntime;
@@ -28,6 +30,7 @@ use super::types::{
     SubagentError, SubagentLaunch, SubagentOutcome, SubagentProfile, SubagentProfileInfo,
     SubagentRequest, SubagentSnapshot,
 };
+use context::fork_parent_messages;
 use support::{PreparedSpawn, check_depth, completed_snapshot, validate_request};
 
 const CHILD_TITLE_PREFIX: &str = "子代理：";
@@ -38,6 +41,7 @@ pub struct DefaultSubagentManager {
     runtime: SubagentRuntime,
     settings: Arc<dyn SettingsProvider>,
     profiles: Arc<SubagentRegistry>,
+    model_resolver: Arc<dyn SubagentModelResolver>,
     slots: Arc<Semaphore>,
     state: Arc<Mutex<BackgroundState>>,
 }
@@ -48,6 +52,7 @@ impl DefaultSubagentManager {
         runtime: SubagentRuntime,
         settings: Arc<dyn SettingsProvider>,
         profiles: Arc<SubagentRegistry>,
+        model_resolver: Arc<dyn SubagentModelResolver>,
     ) -> Self {
         let slots = Arc::new(Semaphore::new(
             settings.snapshot().subagent.max_concurrent.max(1),
@@ -56,6 +61,7 @@ impl DefaultSubagentManager {
             runtime,
             settings,
             profiles,
+            model_resolver,
             slots,
             state: Arc::new(Mutex::new(BackgroundState::default())),
         }
@@ -67,10 +73,7 @@ impl DefaultSubagentManager {
 
     async fn prepare(&self, request: &SubagentRequest) -> Result<PreparedSpawn, SubagentError> {
         validate_request(request)?;
-        let mut profile = self.resolve_profile(&request.subagent_type)?;
-        if let Some(model) = &request.model {
-            profile.model = Some(model.trim().to_owned());
-        }
+        let profile = self.resolve_profile(&request.subagent_type)?;
         let parent = self
             .runtime
             .repositories
@@ -80,6 +83,10 @@ impl DefaultSubagentManager {
             .ok_or_else(|| {
                 SubagentError::ParentSessionNotFound(request.parent_session_id.clone())
             })?;
+        let model_policy = self
+            .model_resolver
+            .resolve(request, &profile, &parent)
+            .await?;
         let settings = self.settings.snapshot();
         let max_depth = settings.subagent.max_depth;
         let depth = check_depth(parent.delegation_depth, max_depth)?;
@@ -109,6 +116,7 @@ impl DefaultSubagentManager {
             can_delegate,
             permit,
             hook_context,
+            model_policy,
         })
     }
 
@@ -144,7 +152,11 @@ impl DefaultSubagentManager {
 
     fn build_loop_for(&self, prepared: &PreparedSpawn) -> Arc<dyn AgentLoop> {
         let current = self.settings.snapshot();
-        let settings = child_settings_provider(Arc::clone(&self.settings), &prepared.profile);
+        let settings = child_settings_provider(
+            Arc::clone(&self.settings),
+            &prepared.profile,
+            &prepared.model_policy,
+        );
         let prompt = render_prompt(
             &prepared.profile,
             &prepared.child.cwd,
@@ -210,6 +222,9 @@ impl DefaultSubagentManager {
                 event_payload::SUBAGENT_TYPE: prepared.profile.name,
                 event_payload::DESCRIPTION: description,
                 event_payload::BACKGROUND: background,
+                event_payload::MODEL: prepared.model_policy.model,
+                event_payload::MODEL_SOURCE: prepared.model_policy.source.as_str(),
+                event_payload::PARENT_MODEL: prepared.model_policy.parent_model,
             }),
         )
         .await
@@ -271,20 +286,31 @@ impl DefaultSubagentManager {
             &prepared.child.id,
             request.prompt.clone(),
             cancel,
+            prepared.model_policy.clone(),
         )
         .await;
-        let snapshot = completed_snapshot(
+        let model_error = outcome
+            .model_failure_code
+            .as_ref()
+            .map(|code| model_unavailable(prepared, code));
+        let mut snapshot = completed_snapshot(
             prepared,
             &request.description,
             &outcome,
             started_at_ms,
             SystemClock.now_ms(),
         );
+        if let Some(error) = &model_error {
+            snapshot.error = Some(error.to_string());
+        }
         self.emit_completed(&snapshot, false).await?;
         if outcome.cancelled {
             return Err(SubagentError::Cancelled {
                 session_id: snapshot.session_id,
             });
+        }
+        if let Some(error) = model_error {
+            return Err(error);
         }
         if let Some(reason) = outcome.error {
             return Err(SubagentError::Failed {
@@ -304,37 +330,13 @@ impl DefaultSubagentManager {
     }
 }
 
-const MAX_FORK_CONTEXT_MESSAGES: usize = 200;
-
-async fn fork_parent_messages(
-    runtime: &SubagentRuntime,
-    parent_session_id: &str,
-    child_session_id: &str,
-) -> Result<(), SubagentError> {
-    let mut messages = runtime
-        .repositories
-        .messages
-        .list_messages(parent_session_id)
-        .await?;
-    if messages.len() > MAX_FORK_CONTEXT_MESSAGES {
-        messages = messages.split_off(messages.len() - MAX_FORK_CONTEXT_MESSAGES);
+fn model_unavailable(prepared: &PreparedSpawn, code: &str) -> SubagentError {
+    SubagentError::ModelUnavailable {
+        session_id: prepared.child.id.clone(),
+        model: prepared.model_policy.model.clone(),
+        model_source: prepared.model_policy.source.as_str().to_owned(),
+        failure_code: code.to_owned(),
     }
-    for message in messages {
-        runtime
-            .repositories
-            .messages
-            .append_message(crate::domain::models::MessageDraft {
-                session_id: child_session_id.to_owned(),
-                role: message.role,
-                content: message.content,
-                attachments: message.attachments,
-                reasoning: message.reasoning,
-                tool_calls: message.tool_calls,
-                tool_call_id: message.tool_call_id,
-            })
-            .await?;
-    }
-    Ok(())
 }
 
 impl SubagentManager for DefaultSubagentManager {

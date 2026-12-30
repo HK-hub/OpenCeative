@@ -181,10 +181,15 @@ impl StateMachineAgentLoop {
         state: &LoopState<'_>,
     ) -> Result<ModelContext, HarnessError> {
         let messages = self.load_model_messages(state).await?;
-        let compaction = self
-            .compactions
-            .latest_compaction(&state.session.id)
-            .await?;
+        let active_head = messages.last().map(|message| message.id.clone());
+        let compaction = match active_head.as_deref() {
+            Some(head) => {
+                self.compactions
+                    .latest_for_head(&state.session.id, Some(head))
+                    .await?
+            }
+            None => None,
+        };
         let (tools, deferred_tool_count) = self.load_visible_tools(state)?;
         let memory = self.recall_memory(state, &messages).await;
         let skill_index = self.recall_skills(state, &messages).await;

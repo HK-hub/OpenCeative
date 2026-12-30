@@ -70,36 +70,18 @@ impl StateMachineAgentLoop {
 
     /// 使用指定统一运行时构造 Loop；所有端口均来自 `runtime`。
     pub fn with_runtime(deps: AgentLoopDeps, runtime: Arc<LoopRuntime>) -> Self {
-        let AgentLoopDeps {
-            repositories,
-            provider,
-            tools,
-            policy,
-            approvals,
-            settings,
-            hooks,
-        } = deps;
-        let policy: Arc<dyn PolicyEvaluator> = Arc::new(PolicyPipeline::builtin(policy));
-        let executor = assemble_executor(ExecutorParts {
-            repositories: &repositories,
-            tools: Arc::clone(&tools),
-            policy,
-            approvals,
-            settings: Arc::clone(&settings),
-            runtime: &runtime,
-            hooks: Arc::clone(&hooks),
-        });
+        let executor = build_loop_executor(&deps, &runtime);
         Self {
-            sessions: repositories.sessions.clone(),
-            unit_of_work: repositories.unit_of_work.clone() as Arc<dyn UnitOfWorkFactory>,
-            messages: repositories.messages.clone(),
-            events: repositories.events.clone(),
-            compactions: repositories.compactions.clone(),
-            run_snapshots: repositories.run_snapshots.clone(),
-            provider,
+            sessions: deps.repositories.sessions.clone(),
+            unit_of_work: deps.repositories.unit_of_work.clone() as Arc<dyn UnitOfWorkFactory>,
+            messages: deps.repositories.messages.clone(),
+            events: deps.repositories.events.clone(),
+            compactions: deps.repositories.compactions.clone(),
+            run_snapshots: deps.repositories.run_snapshots.clone(),
+            provider: deps.provider,
             context: Arc::clone(&runtime.context),
             estimator: Arc::clone(&runtime.estimator),
-            memory_store: repositories.memories.clone(),
+            memory_store: deps.repositories.memories.clone(),
             memory_retriever: Arc::clone(&runtime.memory_retriever),
             skills: Arc::clone(&runtime.skills),
             budget_planner: Arc::clone(&runtime.budget_planner),
@@ -107,21 +89,23 @@ impl StateMachineAgentLoop {
             prompt_assembler: Arc::clone(&runtime.prompt_assembler),
             compaction: Arc::clone(&runtime.compaction),
             compaction_trigger: Arc::clone(&runtime.compaction_trigger),
-            tools,
+            tools: deps.tools,
             executor,
-            settings,
+            settings: deps.settings,
             clock: Arc::clone(&runtime.clock),
             ids: Arc::clone(&runtime.ids),
             telemetry: Arc::clone(&runtime.telemetry),
             cost_recorder: Arc::clone(&runtime.cost_recorder),
             budget: Arc::clone(&runtime.budget),
-            hooks,
+            hooks: deps.hooks,
             failure_classifier: Arc::clone(&runtime.failure_classifier),
             recovery_policy: Arc::clone(&runtime.recovery_policy),
             scope_resolver: Arc::clone(&runtime.scope_resolver),
             instructions_loader: Arc::clone(&runtime.instructions_loader),
             environment_provider: Arc::clone(&runtime.environment_provider),
             todos: Arc::clone(&runtime.todos),
+            inbox: deps.repositories.inbox.clone(),
+            checkpoints: Arc::clone(&runtime.checkpoints),
             transient_events: Arc::clone(&runtime.transient_events)
                 as Arc<dyn super::TransientEventSink>,
             memory_extractor: Arc::clone(&runtime.memory_extractor),
@@ -166,6 +150,8 @@ impl StateMachineAgentLoop {
             instructions_loader: Arc::clone(&runtime.instructions_loader),
             environment_provider: Arc::clone(&runtime.environment_provider),
             todos: Arc::clone(&runtime.todos),
+            inbox: harness.repositories.inbox.clone(),
+            checkpoints: Arc::clone(&runtime.checkpoints),
             transient_events: Arc::clone(&runtime.transient_events)
                 as Arc<dyn super::TransientEventSink>,
             memory_extractor: Arc::clone(&runtime.memory_extractor),
@@ -173,6 +159,20 @@ impl StateMachineAgentLoop {
             goal_continuation: Arc::clone(&runtime.goal_continuation),
         }
     }
+}
+
+fn build_loop_executor(deps: &AgentLoopDeps, runtime: &Arc<LoopRuntime>) -> Arc<dyn ToolExecutor> {
+    let policy: Arc<dyn PolicyEvaluator> =
+        Arc::new(PolicyPipeline::builtin(Arc::clone(&deps.policy)));
+    assemble_executor(ExecutorParts {
+        repositories: &deps.repositories,
+        tools: Arc::clone(&deps.tools),
+        policy,
+        approvals: Arc::clone(&deps.approvals),
+        settings: Arc::clone(&deps.settings),
+        runtime: runtime.as_ref(),
+        hooks: Arc::clone(&deps.hooks),
+    })
 }
 
 fn assemble_executor(parts: ExecutorParts<'_>) -> Arc<dyn ToolExecutor> {

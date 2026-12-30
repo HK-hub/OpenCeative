@@ -12,7 +12,7 @@ mod trigger;
 mod types;
 
 pub use cut_point::{CutPointSelector, RecentTokenCutPointSelector};
-pub use engine::DefaultCompactionEngine;
+pub use engine::{CompactionEngineDeps, DefaultCompactionEngine};
 pub use summary::{ProviderSummaryGenerator, SummaryGenerator, SummaryInput, SummaryOutput};
 pub use trigger::{
     CompactionReason, CompactionSignal, CompactionTrigger, DisabledCompactionTrigger,

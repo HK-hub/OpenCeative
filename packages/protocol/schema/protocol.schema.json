@@ -1329,6 +1329,51 @@
           "const": "goal_cleared",
           "description": "会话目标已被清除。",
           "type": "string"
+        },
+        {
+          "const": "inbox_enqueued",
+          "description": "用户消息已持久化入队（尚未成为模型可见消息）。",
+          "type": "string"
+        },
+        {
+          "const": "inbox_updated",
+          "description": "用户消息已更新（编辑、steer 或重排）。",
+          "type": "string"
+        },
+        {
+          "const": "inbox_delivered",
+          "description": "用户消息已从 Inbox 投递为会话消息。",
+          "type": "string"
+        },
+        {
+          "const": "inbox_cancelled",
+          "description": "用户消息已从 Inbox 取消。",
+          "type": "string"
+        },
+        {
+          "const": "inbox_paused",
+          "description": "Inbox 自动推进已暂停。",
+          "type": "string"
+        },
+        {
+          "const": "inbox_resumed",
+          "description": "Inbox 已显式恢复自动推进。",
+          "type": "string"
+        },
+        {
+          "const": "checkpoint_created",
+          "description": "会话检查点已创建。",
+          "type": "string"
+        },
+        {
+          "const": "checkpoint_restored",
+          "description": "会话已恢复到指定检查点。",
+          "type": "string"
+        },
+        {
+          "const": "checkpoint_deleted",
+          "description": "会话检查点已删除。",
+          "type": "string"
         }
       ]
     },
@@ -2627,6 +2672,29 @@
           "minimum": 0,
           "type": "integer"
         },
+        "forked_at_ms": {
+          "description": "分叉时间，UTC Unix 毫秒。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "forked_from_message_id": {
+          "description": "源边界最后包含的消息标识；空前缀为 `None`。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "forked_from_session_id": {
+          "description": "直接源会话标识；非分叉会话为 `None`。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "id": {
           "description": "稳定会话标识。",
           "type": "string"
@@ -2777,18 +2845,114 @@
       ],
       "type": "object"
     },
+    "SessionForkBoundary": {
+      "description": "会话分叉边界。",
+      "oneOf": [
+        {
+          "description": "复制完整活动消息链。",
+          "properties": {
+            "kind": {
+              "const": "end",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "仅复制指定消息之前的消息。",
+          "properties": {
+            "kind": {
+              "const": "before_message",
+              "type": "string"
+            },
+            "message_id": {
+              "description": "边界消息标识。",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "message_id"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "复制指定消息及之前的消息。",
+          "properties": {
+            "kind": {
+              "const": "through_message",
+              "type": "string"
+            },
+            "message_id": {
+              "description": "边界消息标识。",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "message_id"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "SessionForkParams": {
       "description": "`session.fork` 请求参数：以现有顶层会话为源创建分叉会话。",
       "properties": {
+        "agent_profile": {
+          "description": "可选覆盖 Agent Profile。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "boundary": {
+          "$ref": "#/$defs/SessionForkBoundary",
+          "default": {
+            "kind": "end"
+          },
+          "description": "分叉边界；省略时复制完整活动消息链。"
+        },
         "client_id": {
           "description": "调用方客户端标识。",
           "type": "string"
+        },
+        "cwd": {
+          "description": "可选覆盖工作目录。",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "lease_epoch": {
           "description": "调用方当前持有的 controller 租约 epoch。",
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
+        },
+        "mode": {
+          "description": "可选覆盖工作模式。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "model": {
+          "description": "可选会话作用域模型覆盖。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "permission_mode": {
+          "description": "可选会话作用域权限模式覆盖。",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "source_session_id": {
           "description": "源会话标识。",
@@ -2801,12 +2965,12 @@
             "null"
           ]
         },
-        "up_to_message_id": {
-          "description": "可选分叉边界消息 id（含该消息）；省略时复制源会话全部历史。",
-          "type": [
-            "string",
-            "null"
-          ]
+        "workspace": {
+          "$ref": "#/$defs/SessionForkWorkspace",
+          "default": {
+            "kind": "inherit"
+          },
+          "description": "工作区策略。"
         }
       },
       "required": [
@@ -2815,6 +2979,44 @@
         "lease_epoch"
       ],
       "type": "object"
+    },
+    "SessionForkWorkspace": {
+      "description": "会话分叉工作区策略。",
+      "oneOf": [
+        {
+          "description": "继承源会话工作目录；同目录时共享 worktree 绑定。",
+          "properties": {
+            "kind": {
+              "const": "inherit",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "创建隔离的 Git worktree。",
+          "properties": {
+            "base_branch": {
+              "description": "可选基础分支；省略时使用源 worktree 分支或仓库默认分支。",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "const": "new_worktree",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "SessionGoal": {
       "description": "会话级目标记录。",

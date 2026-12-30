@@ -25,6 +25,7 @@ pub(crate) fn compaction_to_model(
     id: String,
     session_id: String,
     compaction: &Compaction,
+    source_head_message_id: Option<String>,
     now_ms: u64,
 ) -> Result<entities::compaction::ActiveModel, StoreError> {
     let system_snapshot_json = compaction
@@ -39,6 +40,7 @@ pub(crate) fn compaction_to_model(
         first_kept_message_id: sea_orm::ActiveValue::Set(compaction.first_kept_message_id.clone()),
         tokens_before: sea_orm::ActiveValue::Set(to_i64(compaction.tokens_before)),
         system_snapshot_json: sea_orm::ActiveValue::Set(system_snapshot_json),
+        source_head_message_id: sea_orm::ActiveValue::Set(source_head_message_id),
         created_at_ms: sea_orm::ActiveValue::Set(to_i64(now_ms)),
     })
 }

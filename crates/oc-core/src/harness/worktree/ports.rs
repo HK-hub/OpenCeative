@@ -111,6 +111,11 @@ pub trait WorktreePullRequestProvider: Send + Sync {
 pub trait WorktreeGit: Send + Sync {
     /// 从给定目录发现 Git 仓库根目录。
     fn repo_root(&self, cwd: &Path) -> WorktreeFuture<'_, Result<PathBuf, WorktreeError>>;
+    /// 解析仓库默认分支名；无法判断时返回 `HEAD`。
+    fn default_branch(&self, cwd: &Path) -> WorktreeFuture<'_, Result<String, WorktreeError>> {
+        let _ = cwd;
+        Box::pin(async { Ok("HEAD".to_owned()) })
+    }
     /// 创建 worktree 与分支并返回基础提交 SHA。
     fn create(
         &self,

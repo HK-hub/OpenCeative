@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::domain::error::StoreError;
+use crate::harness::model_policy::ModelExecutionPolicy;
 
 /// 默认子代理类型名称。
 pub const DEFAULT_SUBAGENT_TYPE: &str = "general-purpose";
@@ -58,6 +59,8 @@ pub struct SubagentRequest {
     pub fork_context: bool,
     /// 可选模型覆盖；`None` 表示使用 subagent profile 或父会话模型。
     pub model: Option<String>,
+    /// 调用时刻父循环的当前模型与锁定策略；由工具上下文注入。
+    pub parent_policy: Option<ModelExecutionPolicy>,
 }
 
 /// 子代理运行状态。
@@ -113,6 +116,10 @@ pub struct SubagentSnapshot {
     pub final_response: Option<String>,
     /// 失败/取消时的原因说明。
     pub error: Option<String>,
+    /// 本次子代理解析后的生效模型。
+    pub model: Option<String>,
+    /// 模型选择来源（`request` / `profile` / `inherited_parent`）。
+    pub model_source: Option<String>,
 }
 
 /// 同步委派的最终结果。
@@ -182,6 +189,28 @@ pub enum SubagentError {
     Cancelled {
         /// 子会话标识。
         session_id: String,
+    },
+    /// 子代理模型解析失败（fail closed）。
+    #[error("子代理模型解析失败（session_id={session_id}）：{reason}")]
+    ModelResolution {
+        /// 子会话或父会话标识。
+        session_id: String,
+        /// 失败原因（不含敏感信息）。
+        reason: String,
+    },
+    /// 子代理显式模型不可用（鉴权/额度/过载/非法模型等）。
+    #[error(
+        "子代理模型不可用（session_id={session_id}, model={model}, source={model_source}, code={failure_code}）"
+    )]
+    ModelUnavailable {
+        /// 子会话标识。
+        session_id: String,
+        /// 生效模型。
+        model: String,
+        /// 模型来源。
+        model_source: String,
+        /// 稳定失败码。
+        failure_code: String,
     },
     /// 存储错误。
     #[error("存储错误：{0}")]

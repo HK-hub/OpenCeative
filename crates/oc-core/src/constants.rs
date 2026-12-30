@@ -52,6 +52,15 @@ pub(crate) mod event_kind {
     pub(crate) const QUESTION_RESOLVED: &str = "question_resolved";
     pub(crate) const GOAL_UPDATED: &str = "goal_updated";
     pub(crate) const GOAL_CLEARED: &str = "goal_cleared";
+    pub(crate) const INBOX_ENQUEUED: &str = "inbox_enqueued";
+    pub(crate) const INBOX_UPDATED: &str = "inbox_updated";
+    pub(crate) const INBOX_DELIVERED: &str = "inbox_delivered";
+    pub(crate) const INBOX_CANCELLED: &str = "inbox_cancelled";
+    pub(crate) const INBOX_PAUSED: &str = "inbox_paused";
+    pub(crate) const INBOX_RESUMED: &str = "inbox_resumed";
+    pub(crate) const CHECKPOINT_CREATED: &str = "checkpoint_created";
+    pub(crate) const CHECKPOINT_RESTORED: &str = "checkpoint_restored";
+    pub(crate) const CHECKPOINT_DELETED: &str = "checkpoint_deleted";
 }
 
 pub(crate) mod goal_action {
@@ -75,6 +84,28 @@ pub(crate) mod event_payload {
     pub(crate) const MODEL_CALLS: &str = "model_calls";
     pub(crate) const TOOL_CALL_ID: &str = "tool_call_id";
     pub(crate) const TOOL_NAME: &str = "tool_name";
+    pub(crate) const ITEM_ID: &str = "item_id";
+    pub(crate) const DELIVERY: &str = "delivery";
+    pub(crate) const PRIORITY: &str = "priority";
+    pub(crate) const POSITION: &str = "position";
+    pub(crate) const CLIENT_REQUEST_ID: &str = "client_request_id";
+    pub(crate) const ORDER: &str = "order";
+    pub(crate) const ACTION: &str = "action";
+    pub(crate) const PENDING_COUNT: &str = "pending_count";
+    pub(crate) const MESSAGE_ID: &str = "message_id";
+    pub(crate) const CHECKPOINT_ID: &str = "checkpoint_id";
+    pub(crate) const KIND: &str = "kind";
+    pub(crate) const SAFETY_CHECKPOINT_ID: &str = "safety_checkpoint_id";
+    pub(crate) const ORDINAL: &str = "ordinal";
+    pub(crate) const ANCHOR_MESSAGE_ID: &str = "anchor_message_id";
+    pub(crate) const WORKSPACE_STATUS: &str = "workspace_status";
+    pub(crate) const RESTORE_CONVERSATION: &str = "restore_conversation";
+    pub(crate) const RESTORE_WORKSPACE: &str = "restore_workspace";
+    pub(crate) const RESTORE_TODOS: &str = "restore_todos";
+    pub(crate) const NEW_HEAD_MESSAGE_ID: &str = "new_head_message_id";
+    pub(crate) const WORKSPACE_RESTORE_STATUS: &str = "workspace_restore_status";
+    pub(crate) const CHANGED_FILES: &str = "changed_files";
+    pub(crate) const DELETED_FILES: &str = "deleted_files";
     pub(crate) const STATUS: &str = "status";
     pub(crate) const APPROVAL_ID: &str = "approval_id";
     pub(crate) const ORIGIN_SESSION_ID: &str = "origin_session_id";
@@ -91,6 +122,9 @@ pub(crate) mod event_payload {
     pub(crate) const RECOVERY_ACTION: &str = "action";
     pub(crate) const RECOVERY_ATTEMPT: &str = "attempt";
     pub(crate) const RECOVERY_MODEL: &str = "model";
+    pub(crate) const MODEL: &str = "model";
+    pub(crate) const MODEL_SOURCE: &str = "model_source";
+    pub(crate) const PARENT_MODEL: &str = "parent_model";
     pub(crate) const PARENT_SESSION_ID: &str = "parent_session_id";
     pub(crate) const DELEGATION_DEPTH: &str = "delegation_depth";
     pub(crate) const SUBAGENT_SESSION_ID: &str = "subagent_session_id";
@@ -110,6 +144,9 @@ pub(crate) mod event_payload {
     pub(crate) const GOAL_ID: &str = "goal_id";
     pub(crate) const GOAL_ACTION: &str = "action";
     pub(crate) const FORKED_FROM_SESSION_ID: &str = "forked_from_session_id";
+    pub(crate) const FORKED_FROM_MESSAGE_ID: &str = "forked_from_message_id";
+    pub(crate) const FORK_BOUNDARY: &str = "fork_boundary";
+    pub(crate) const FORK_WORKSPACE_MODE: &str = "fork_workspace_mode";
 }
 
 pub(crate) mod message_role {

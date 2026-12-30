@@ -7,6 +7,10 @@ use crate::harness::agent::AgentRegistry;
 use crate::harness::approval::ApprovalGateway;
 use crate::harness::background::BackgroundTaskManager;
 use crate::harness::budget::BudgetManager;
+use crate::harness::checkpoint::{
+    CheckpointManager, CheckpointManagerDeps, DefaultCheckpointManager,
+    GitShadowWorkspaceSnapshotBackend, default_app_data_dir,
+};
 use crate::harness::clock::{Clock, IdGenerator};
 use crate::harness::compaction::{CompactionEngine, CompactionTrigger};
 use crate::harness::context::{
@@ -70,6 +74,8 @@ pub struct Harness {
     pub settings: Arc<LiveSettings>,
     /// 每会话至多一个运行中 turn 的协调器与恢复器。
     pub turns: Arc<TurnRegistry>,
+    /// 会话检查点管理器。
+    pub checkpoints: Arc<dyn CheckpointManager>,
     /// 遥测接收器。
     pub telemetry: Arc<dyn TelemetrySink>,
     /// 时钟端口。
@@ -114,74 +120,33 @@ impl Harness {
         let provider_settings: Arc<dyn SettingsProvider> = settings.clone();
         let repositories = repositories.clone();
         let telemetry_setup = build_telemetry_setup(&settings)?;
-        let skills: Arc<dyn SkillCatalog> = Arc::new(FileSkillCatalog::user_default());
-        let modes = Arc::new(ModeRegistry::builtin());
-        let agents = Arc::new(AgentRegistry::builtin());
-        let loop_runtime = Arc::new(LoopRuntime::assemble(LoopRuntimeDeps {
-            provider: &provider,
+        let subsystem = build_loop_subsystem(LoopSubsystemInput {
             repositories: &repositories,
+            provider: &provider,
             telemetry: Arc::clone(&telemetry_setup.sink),
-            skills: Arc::clone(&skills),
-            modes: Arc::clone(&modes),
-            agents,
-        }));
-        let questions = Arc::new(QuestionBroker::new(
-            &repositories,
-            Arc::clone(&loop_runtime.clock),
-            Arc::clone(&loop_runtime.ids),
-        ));
-        let environment_resolver = build_environment_resolver(&repositories);
-        let policy = build_policy(Arc::clone(&provider_settings));
-        let turns = build_turns(&repositories, &loop_runtime.clock);
-        let worktree = build_worktree_manager(&repositories, &loop_runtime.clock);
-        let hooks = Arc::new(HookRegistry::builtin_with_settings(
-            Arc::clone(&loop_runtime.telemetry),
-            Arc::clone(&provider_settings),
-        ));
-        let assembled = assemble_tools(ToolAssembly {
+            settings: Arc::clone(&provider_settings),
+        });
+        let loop_runtime = Arc::new(subsystem.runtime);
+        let runtime_tools = build_tool_runtime(ToolRuntimeInput {
             repositories: &repositories,
             provider: &provider,
             settings: &provider_settings,
-            policy: &policy,
             approvals: &approvals,
-            turns: &turns,
-            clock: &loop_runtime.clock,
-            worktree: &worktree,
-            hooks: &hooks,
+            turns: &subsystem.turns,
             loop_runtime: &loop_runtime,
-            skills: &skills,
-            questions: &questions,
         });
-        let approvals_gateway = Arc::clone(&approvals);
-        let executor = build_executor(ExecutorAssembly {
-            repositories: &repositories,
-            tools: Arc::clone(&assembled.tools),
-            policy: Arc::clone(&policy),
-            approvals,
-            settings: Arc::clone(&provider_settings),
-            runtime: &loop_runtime,
-            environment_resolver: Arc::clone(&environment_resolver),
-            hooks: Arc::clone(&hooks),
-        });
-        Ok(Self::from_assembled(HarnessAssembled {
-            provider,
-            tools: assembled.tools,
-            cron: assembled.cron,
-            team: assembled.team,
-            background: assembled.background,
-            policy,
-            executor,
-            settings,
-            turns,
+        let assembled = into_assembled(AssembledInput {
             repositories,
-            environment_resolver,
+            provider,
+            settings,
+            approvals,
             loop_runtime,
-            worktree,
-            questions,
-            approvals: approvals_gateway,
-            hooks,
+            turns: subsystem.turns,
+            checkpoints: subsystem.checkpoints,
+            tools: runtime_tools,
             telemetry_guard: telemetry_setup.guard,
-        }))
+        });
+        Ok(Self::from_assembled(assembled))
     }
 
     fn from_assembled(parts: HarnessAssembled) -> Self {
@@ -202,6 +167,7 @@ impl Harness {
             compaction_trigger: Arc::clone(&runtime.compaction_trigger),
             settings: parts.settings,
             turns: parts.turns,
+            checkpoints: parts.checkpoints,
             telemetry: Arc::clone(&runtime.telemetry),
             clock: Arc::clone(&runtime.clock),
             ids: Arc::clone(&runtime.ids),
@@ -263,6 +229,154 @@ impl Harness {
             }
             drop(guard);
         });
+    }
+}
+
+struct LoopSubsystemInput<'a> {
+    repositories: &'a Repositories,
+    provider: &'a Arc<dyn ChatProvider>,
+    telemetry: Arc<dyn TelemetrySink>,
+    settings: Arc<dyn SettingsProvider>,
+}
+
+struct LoopSubsystem {
+    runtime: LoopRuntime,
+    turns: Arc<TurnRegistry>,
+    checkpoints: Arc<dyn CheckpointManager>,
+}
+
+fn build_loop_subsystem(input: LoopSubsystemInput<'_>) -> LoopSubsystem {
+    let skills: Arc<dyn SkillCatalog> = Arc::new(FileSkillCatalog::user_default());
+    let modes = Arc::new(ModeRegistry::builtin());
+    let agents = Arc::new(AgentRegistry::builtin());
+    let mut runtime = LoopRuntime::assemble(LoopRuntimeDeps {
+        provider: input.provider,
+        repositories: input.repositories,
+        telemetry: input.telemetry,
+        skills,
+        modes,
+        agents,
+    });
+    let turns = build_turns(input.repositories, &runtime.clock);
+    let checkpoints: Arc<dyn CheckpointManager> =
+        Arc::new(DefaultCheckpointManager::new(CheckpointManagerDeps {
+            repositories: input.repositories.clone(),
+            clock: Arc::clone(&runtime.clock),
+            ids: Arc::clone(&runtime.ids),
+            backend: Arc::new(GitShadowWorkspaceSnapshotBackend::new(
+                default_app_data_dir(),
+            )),
+            settings: input.settings,
+            scope_resolver: Arc::clone(&runtime.scope_resolver),
+            turns: Arc::clone(&turns),
+        }));
+    runtime.checkpoints = Arc::clone(&checkpoints);
+    LoopSubsystem {
+        runtime,
+        turns,
+        checkpoints,
+    }
+}
+
+struct ToolRuntimeInput<'a> {
+    repositories: &'a Repositories,
+    provider: &'a Arc<dyn ChatProvider>,
+    settings: &'a Arc<dyn SettingsProvider>,
+    approvals: &'a Arc<dyn ApprovalGateway>,
+    turns: &'a Arc<TurnRegistry>,
+    loop_runtime: &'a Arc<LoopRuntime>,
+}
+
+struct ToolRuntime {
+    questions: Arc<QuestionBroker>,
+    environment_resolver: Arc<ExecutionEnvironmentResolver>,
+    policy: Arc<dyn PolicyEvaluator>,
+    worktree: Arc<dyn WorktreeManager>,
+    hooks: Arc<HookRegistry>,
+    tools: super::tools::AssembledTools,
+    executor: Arc<dyn ToolExecutor>,
+}
+
+fn build_tool_runtime(input: ToolRuntimeInput<'_>) -> ToolRuntime {
+    let questions = Arc::new(QuestionBroker::new(
+        input.repositories,
+        Arc::clone(&input.loop_runtime.clock),
+        Arc::clone(&input.loop_runtime.ids),
+    ));
+    let environment_resolver = build_environment_resolver(input.repositories);
+    let policy = build_policy(Arc::clone(input.settings));
+    let worktree = build_worktree_manager(input.repositories, &input.loop_runtime.clock);
+    let hooks = Arc::new(HookRegistry::builtin_with_settings(
+        Arc::clone(&input.loop_runtime.telemetry),
+        Arc::clone(input.settings),
+    ));
+    let tools = assemble_tools(ToolAssembly {
+        repositories: input.repositories,
+        provider: input.provider,
+        settings: input.settings,
+        policy: &policy,
+        approvals: input.approvals,
+        turns: input.turns,
+        clock: &input.loop_runtime.clock,
+        worktree: &worktree,
+        hooks: &hooks,
+        loop_runtime: input.loop_runtime,
+        skills: &input.loop_runtime.skills,
+        questions: &questions,
+    });
+    let executor = build_executor(ExecutorAssembly {
+        repositories: input.repositories,
+        tools: Arc::clone(&tools.tools),
+        policy: Arc::clone(&policy),
+        approvals: Arc::clone(input.approvals),
+        settings: Arc::clone(input.settings),
+        runtime: input.loop_runtime,
+        environment_resolver: Arc::clone(&environment_resolver),
+        hooks: Arc::clone(&hooks),
+    });
+    ToolRuntime {
+        questions,
+        environment_resolver,
+        policy,
+        worktree,
+        hooks,
+        tools,
+        executor,
+    }
+}
+
+struct AssembledInput {
+    repositories: Repositories,
+    provider: Arc<dyn ChatProvider>,
+    settings: Arc<LiveSettings>,
+    approvals: Arc<dyn ApprovalGateway>,
+    loop_runtime: Arc<LoopRuntime>,
+    turns: Arc<TurnRegistry>,
+    checkpoints: Arc<dyn CheckpointManager>,
+    tools: ToolRuntime,
+    telemetry_guard: Option<OtelGuard>,
+}
+
+fn into_assembled(input: AssembledInput) -> HarnessAssembled {
+    HarnessAssembled {
+        provider: input.provider,
+        tools: input.tools.tools.tools,
+        cron: input.tools.tools.cron,
+        team: input.tools.tools.team,
+        background: input.tools.tools.background,
+        policy: input.tools.policy,
+        executor: input.tools.executor,
+        settings: input.settings,
+        turns: input.turns,
+        checkpoints: input.checkpoints,
+        repositories: input.repositories,
+        environment_resolver: input.tools.environment_resolver,
+        loop_runtime: input.loop_runtime,
+        worktree: input.tools.worktree,
+        questions: input.tools.questions,
+        approvals: input.approvals,
+        hooks: input.tools.hooks,
+        telemetry_guard: input.telemetry_guard,
     }
 }
 

@@ -11,7 +11,8 @@ use crate::harness::discovery::Bm25TextRanker;
 use crate::harness::question::QuestionGateway;
 use crate::harness::skills::SkillCatalog;
 use crate::harness::subagent::{
-    DefaultSubagentManager, SubagentManager, SubagentRegistry, SubagentRuntime,
+    DefaultSubagentManager, ParentAwareSubagentModelResolver, SubagentManager, SubagentRegistry,
+    SubagentRuntime,
 };
 use crate::harness::team::{DefaultTeamManager, TeamManager, TeamRuntime};
 use crate::harness::tools::{
@@ -228,6 +229,10 @@ fn register_subagent_tools(registry: &InMemoryToolRegistry, parts: &ToolAssembly
         runtime,
         Arc::clone(parts.settings),
         Arc::new(SubagentRegistry::builtin()),
+        Arc::new(ParentAwareSubagentModelResolver::new(
+            Arc::clone(&parts.loop_runtime.scope_resolver),
+            Arc::clone(parts.settings),
+        )),
     ));
     registry.register(Arc::new(SubagentTool::new(Arc::clone(&manager))));
     registry.register(Arc::new(SubagentListTool::new(Arc::clone(&manager))));

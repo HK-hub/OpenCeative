@@ -4,12 +4,14 @@ use oc_agent::AgentSettings;
 use serde::{Deserialize, Serialize};
 
 use crate::harness::background::BackgroundSettings;
+use crate::harness::checkpoint::CheckpointSettings;
 use crate::harness::cron::CronSettings;
 use crate::harness::execution::{
     DEFAULT_PTY_CAPTURE_BYTES, DEFAULT_TERMINAL_COLS, DEFAULT_TERMINAL_ROWS,
 };
 use crate::harness::goal::GoalSettings;
 use crate::harness::hooks::HooksSettings;
+use crate::harness::inbox::InboxSettings;
 use crate::harness::lease::LeaseSettings;
 use crate::harness::mcp::McpSettings;
 use crate::harness::memory::MemorySettings;
@@ -146,6 +148,10 @@ pub struct HarnessSettings {
     pub goal: GoalSettings,
     /// 多进程 worker 租约 TTL 与续约间隔。
     pub lease: LeaseSettings,
+    /// 会话检查点与工作区快照设置。
+    pub checkpoint: CheckpointSettings,
+    /// 持久化消息队列与引导设置。
+    pub inbox: InboxSettings,
 }
 
 impl Default for HarnessSettings {
@@ -202,6 +208,8 @@ impl Default for HarnessSettings {
             tool_search: ToolSearchSettings::default(),
             goal: GoalSettings::default(),
             lease: LeaseSettings::default(),
+            checkpoint: CheckpointSettings::default(),
+            inbox: InboxSettings::default(),
         }
     }
 }
@@ -209,6 +217,12 @@ impl Default for HarnessSettings {
 impl HarnessSettings {
     /// 校验配置范围与组合约束。
     pub fn validate(&self) -> Result<(), HarnessSettingsError> {
+        self.validate_core()?;
+        self.validate_runtime_sections()?;
+        self.validate_interaction_sections()
+    }
+
+    fn validate_core(&self) -> Result<(), HarnessSettingsError> {
         if self.default_model.trim().is_empty() {
             return Err(HarnessSettingsError::EmptyDefaultModel);
         }
@@ -230,6 +244,10 @@ impl HarnessSettings {
         if self.stop_hook_block_cap == 0 || self.stop_hook_block_cap > MAX_STOP_HOOK_BLOCK_CAP {
             return Err(HarnessSettingsError::InvalidStopHookBlockCap);
         }
+        Ok(())
+    }
+
+    fn validate_runtime_sections(&self) -> Result<(), HarnessSettingsError> {
         self.skills
             .validate()
             .map_err(HarnessSettingsError::Skills)?;
@@ -253,6 +271,10 @@ impl HarnessSettings {
             .validate()
             .map_err(HarnessSettingsError::Permission)?;
         self.hooks.validate().map_err(HarnessSettingsError::Hooks)?;
+        Ok(())
+    }
+
+    fn validate_interaction_sections(&self) -> Result<(), HarnessSettingsError> {
         self.prompts
             .validate()
             .map_err(HarnessSettingsError::Prompt)?;
@@ -264,6 +286,10 @@ impl HarnessSettings {
             .map_err(HarnessSettingsError::Tools)?;
         self.goal.validate().map_err(HarnessSettingsError::Goal)?;
         self.lease.validate().map_err(HarnessSettingsError::Lease)?;
+        self.checkpoint
+            .validate()
+            .map_err(HarnessSettingsError::Checkpoint)?;
+        self.inbox.validate().map_err(HarnessSettingsError::Inbox)?;
         Ok(())
     }
 

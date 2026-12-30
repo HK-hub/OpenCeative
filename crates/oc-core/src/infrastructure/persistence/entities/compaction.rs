@@ -12,6 +12,7 @@ pub struct Model {
     pub first_kept_message_id: Option<String>,
     pub tokens_before: i64,
     pub system_snapshot_json: Option<String>,
+    pub source_head_message_id: Option<String>,
     pub created_at_ms: i64,
 }
 

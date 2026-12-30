@@ -8,8 +8,8 @@ use serde_json::Value;
 
 use crate::constants::error_message;
 use crate::domain::models::ApprovalResolution;
-use crate::harness::HarnessError;
-use crate::harness::driver::{StateMachineAgentLoop, TurnIdentifiers};
+use crate::harness::driver::{StateMachineAgentLoop, TurnGuard, TurnIdentifiers};
+use crate::harness::{Harness, HarnessError};
 
 use super::super::constants::{
     APPROVAL_DECISION_ALLOW, APPROVAL_DECISION_ALLOW_ALWAYS, APPROVAL_DECISION_ALLOW_SESSION,
@@ -98,28 +98,14 @@ impl CoreService {
             run_id: identifiers.run_id.clone(),
             turn_id: identifiers.turn_id.clone(),
         };
-        let harness = self.harness.clone();
-        let session_id = params.session_id;
-        drop(tokio::spawn(async move {
-            let driver = StateMachineAgentLoop::from_harness(&harness);
-            if let Err(error) = driver
-                .run_turn_with_ids_and_attachments(
-                    &session_id,
-                    params.prompt,
-                    params.attachments,
-                    cancel_rx,
-                    identifiers,
-                )
-                .await
-            {
-                tracing::debug!(
-                    session_id = %session_id,
-                    error = %error,
-                    "异步 turn 以错误结束"
-                );
-            }
-            drop(guard);
-        }));
+        let submitted = SubmittedTurn {
+            harness: self.harness.clone(),
+            params,
+            cancel_rx,
+            identifiers,
+            guard,
+        };
+        drop(tokio::spawn(async move { submitted.run().await }));
         rpc_success(id, &result)
     }
 
@@ -144,6 +130,11 @@ impl CoreService {
             return *response;
         }
         let cancel_requested = self.harness.turns.cancel(&params.session_id);
+        if !cancel_requested
+            && let Err(error) = self.inbox.pause_after_user_stop(&params.session_id).await
+        {
+            tracing::warn!(error = %error, session_id = %params.session_id, "空闲会话 Stop 暂停 Inbox 失败");
+        }
         rpc_success(id, &TurnCancelResult { cancel_requested })
     }
 
@@ -195,6 +186,37 @@ impl CoreService {
                 params.decision,
             );
         rpc_success(id, &ApprovalRespondResult { resolved })
+    }
+}
+
+struct SubmittedTurn {
+    harness: Harness,
+    params: TurnStartParams,
+    cancel_rx: tokio::sync::watch::Receiver<bool>,
+    identifiers: TurnIdentifiers,
+    guard: TurnGuard,
+}
+
+impl SubmittedTurn {
+    async fn run(self) {
+        let driver = StateMachineAgentLoop::from_harness(&self.harness);
+        let result = driver
+            .run_turn_with_ids_and_attachments(
+                &self.params.session_id,
+                self.params.prompt,
+                self.params.attachments,
+                self.cancel_rx,
+                self.identifiers,
+            )
+            .await;
+        if let Err(error) = result {
+            tracing::debug!(
+                session_id = %self.params.session_id,
+                error = %error,
+                "异步 turn 以错误结束"
+            );
+        }
+        drop(self.guard);
     }
 }
 

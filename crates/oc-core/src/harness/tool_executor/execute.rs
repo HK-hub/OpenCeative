@@ -43,23 +43,7 @@ impl DefaultToolExecutor {
         };
         record_event_with_status(&self.deps, request, EventKind::ToolCallStarted, STATUS_OK)
             .await?;
-        let context = ToolContext::new(
-            &request.cwd,
-            Arc::clone(&request.settings),
-            cancel,
-            environment,
-        )
-        .map_err(|error| HarnessError::ToolSetup(error.to_string()))?
-        .with_session_id(request.session_id.clone())
-        .with_run_context(request.run_id.clone(), request.turn_id.clone())
-        .with_tool_call_id(request.call.id.clone())
-        .with_controller_epoch(request.controller_epoch)
-        .with_clock(Arc::clone(&self.deps.clock))
-        .with_shell_resolver(Arc::clone(&self.deps.shell_resolver))
-        .with_allowed_tools(request.allowed_tools.clone())
-        .with_tool_catalog(Arc::clone(&self.deps.tool_catalog))
-        .with_tool_activation(Arc::clone(&request.tool_activation))
-        .with_delegation_depth(request.delegation_depth);
+        let context = self.build_tool_context(request, environment, cancel)?;
         let PreparedCall {
             tool, arguments, ..
         } = prepared;
@@ -69,20 +53,9 @@ impl DefaultToolExecutor {
             &request.turn_id,
             &request.cwd,
         );
-        let tool_name = tool.name().to_owned();
-        let pre = HookContext::tool_pre(scope.clone(), tool_name.clone(), arguments.clone());
-        let output = match self.deps.hooks.evaluate_async(&pre).await {
-            HookDecision::Block { reason } => {
-                ToolOutput::error(format!("工具被 Hook 阻断：{reason}"))
-            }
-            HookDecision::Continue | HookDecision::Inject { .. } => {
-                self.run_tool(request, &tool, arguments.clone(), &context)
-                    .await?
-            }
-        };
-        let post = HookContext::tool_post(scope, tool_name, arguments, output.content.clone());
-        // PostToolUse 仅用于观察：返回 Block 也不会回滚已发生的副作用。
-        let _ = self.deps.hooks.evaluate_async(&post).await;
+        let output = self
+            .run_with_hooks(request, &tool, arguments, &context, scope)
+            .await?;
         let status = if output.is_error {
             STATUS_ERROR
         } else {
@@ -94,6 +67,60 @@ impl DefaultToolExecutor {
             approval_id,
             status: status.to_owned(),
         })
+    }
+
+    fn build_tool_context(
+        &self,
+        request: &ToolExecutionRequest,
+        environment: Arc<dyn ExecutionEnvironment>,
+        cancel: CancelToken,
+    ) -> Result<ToolContext, HarnessError> {
+        ToolContext::new(
+            &request.cwd,
+            Arc::clone(&request.settings),
+            cancel,
+            environment,
+        )
+        .map_err(|error| HarnessError::ToolSetup(error.to_string()))
+        .map(|context| {
+            context
+                .with_session_id(request.session_id.clone())
+                .with_run_context(request.run_id.clone(), request.turn_id.clone())
+                .with_tool_call_id(request.call.id.clone())
+                .with_controller_epoch(request.controller_epoch)
+                .with_clock(Arc::clone(&self.deps.clock))
+                .with_shell_resolver(Arc::clone(&self.deps.shell_resolver))
+                .with_allowed_tools(request.allowed_tools.clone())
+                .with_tool_catalog(Arc::clone(&self.deps.tool_catalog))
+                .with_tool_activation(Arc::clone(&request.tool_activation))
+                .with_delegation_depth(request.delegation_depth)
+                .with_model_policy(request.current_model_policy.clone())
+        })
+    }
+
+    async fn run_with_hooks(
+        &self,
+        request: &ToolExecutionRequest,
+        tool: &Arc<dyn crate::harness::tools::Tool>,
+        arguments: serde_json::Value,
+        context: &ToolContext,
+        scope: HookScope,
+    ) -> Result<ToolOutput, HarnessError> {
+        let tool_name = tool.name().to_owned();
+        let pre = HookContext::tool_pre(scope.clone(), tool_name.clone(), arguments.clone());
+        let output = match self.deps.hooks.evaluate_async(&pre).await {
+            HookDecision::Block { reason } => {
+                ToolOutput::error(format!("工具被 Hook 阻断：{reason}"))
+            }
+            HookDecision::Continue | HookDecision::Inject { .. } => {
+                self.run_tool(request, tool, arguments.clone(), context)
+                    .await?
+            }
+        };
+        let post = HookContext::tool_post(scope, tool_name, arguments, output.content.clone());
+        // PostToolUse 仅用于观察：返回 Block 也不会回滚已发生的副作用。
+        let _ = self.deps.hooks.evaluate_async(&post).await;
+        Ok(output)
     }
 
     async fn run_tool(

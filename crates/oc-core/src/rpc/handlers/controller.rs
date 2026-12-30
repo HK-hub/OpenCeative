@@ -25,7 +25,14 @@ impl CoreService {
             .claim_controller(&params.session_id, &params.client_id)
             .await
         {
-            Ok(result) => rpc_success(id, &result),
+            Ok(result) => {
+                if result.leased
+                    && let Err(error) = self.inbox.on_controller_claimed(&params.session_id).await
+                {
+                    tracing::warn!(error = %error, session_id = %params.session_id, "controller claim 后唤醒 Inbox 失败");
+                }
+                rpc_success(id, &result)
+            }
             Err(error) => store_error_response(id, error),
         }
     }

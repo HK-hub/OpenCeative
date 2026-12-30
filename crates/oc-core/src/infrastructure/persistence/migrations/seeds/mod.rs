@@ -1,10 +1,12 @@
 //! 单一基线配置种子：按领域拆分，首次建库时一次写入。
 
+mod checkpoint;
 mod config;
 mod cron;
 mod goal;
 mod harness;
 mod hooks;
+mod inbox;
 mod lease;
 mod mcp;
 mod memory;
@@ -26,7 +28,9 @@ pub(crate) use config::seed_configs;
 use config::SeedConfig;
 
 pub(crate) fn baseline_seeds() -> Vec<SeedConfig> {
-    let mut seeds = cron::seeds();
+    let mut seeds = checkpoint::seeds();
+    seeds.extend(inbox::seeds());
+    seeds.extend(cron::seeds());
     seeds.extend(harness::seeds());
     seeds.extend(goal::seeds());
     seeds.extend(hooks::seeds());

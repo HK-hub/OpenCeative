@@ -5,12 +5,14 @@
 
 mod approval;
 mod background;
+mod checkpoint;
 mod common;
 mod compaction;
 mod config;
 mod cron;
 mod event;
 mod goal;
+mod inbox;
 mod memory;
 mod message;
 mod model_call;
@@ -26,6 +28,9 @@ mod worktree;
 
 pub(crate) use approval::{approval_to_domain, approval_to_model};
 pub(crate) use background::{background_task_to_domain, background_task_to_model};
+pub(crate) use checkpoint::{
+    checkpoint_to_active_model, checkpoint_to_domain, restore_to_active_model, restore_to_domain,
+};
 pub(crate) use common::{to_i64, to_u64};
 pub(crate) use compaction::{compaction_to_domain, compaction_to_model};
 pub(crate) use config::{
@@ -36,6 +41,7 @@ pub(crate) use cron::{
 };
 pub(crate) use event::{event_kind_to_str, event_to_domain};
 pub(crate) use goal::{goal_from_model, goal_to_model};
+pub(crate) use inbox::{inbox_pause_to_domain, inbox_to_active_model, inbox_to_domain};
 pub(crate) use memory::{memory_to_domain, memory_to_model};
 pub(crate) use message::{message_role_to_str, message_to_domain};
 pub(crate) use model_call::{model_call_to_domain, model_call_to_model};

@@ -47,6 +47,7 @@ impl StateMachineAgentLoop {
             settings: &state.settings.recovery,
             provider_attempts,
             finish_reason,
+            allow_model_fallback: state.allow_model_fallback(),
         })
     }
 
@@ -58,27 +59,30 @@ impl StateMachineAgentLoop {
         response: Option<&ChatResponse>,
         cancel: &watch::Receiver<bool>,
     ) -> Result<RecoveryOutcome, HarnessError> {
+        if let Some(outcome) = self
+            .apply_recovery_action(state, decision, response, cancel)
+            .await?
+        {
+            return Ok(outcome);
+        }
+        self.emit_recovery(state, decision).await;
+        Ok(RecoveryOutcome::Retried)
+    }
+
+    async fn apply_recovery_action(
+        &self,
+        state: &mut LoopState<'_>,
+        decision: &RecoveryDecision,
+        response: Option<&ChatResponse>,
+        cancel: &watch::Receiver<bool>,
+    ) -> Result<Option<RecoveryOutcome>, HarnessError> {
         match &decision.action {
             RecoveryAction::EscalateMaxOutputTokens { max_output_tokens } => {
                 state.recovery.record_escalation(*max_output_tokens);
             }
-            RecoveryAction::ContinueOutput { attempt, prompt } => {
-                if let Some(response) = response {
-                    self.persist_partial_response(state, response).await?;
-                }
-                self.messages
-                    .append_message(MessageDraft::text(
-                        state.session.id.clone(),
-                        oc_protocol::MessageRole::User,
-                        (*prompt).to_owned(),
-                    ))
+            RecoveryAction::ContinueOutput { prompt, .. } => {
+                self.apply_continuation(state, decision.failure, response, prompt)
                     .await?;
-                if decision.failure == FailureKind::EmptyResponse {
-                    state.recovery.record_empty_retry();
-                } else {
-                    state.recovery.record_continuation();
-                }
-                let _ = attempt;
             }
             RecoveryAction::ReactiveCompact => {
                 if self
@@ -86,11 +90,14 @@ impl StateMachineAgentLoop {
                     .await?
                     .is_none()
                 {
-                    return Ok(RecoveryOutcome::NotRecoverable);
+                    return Ok(Some(RecoveryOutcome::NotRecoverable));
                 }
                 state.recovery.record_reactive_compaction();
             }
             RecoveryAction::SwitchModel { model } => {
+                if !state.allow_model_fallback() {
+                    return Ok(Some(RecoveryOutcome::NotRecoverable));
+                }
                 state.recovery.switch_model(model.clone());
             }
             RecoveryAction::RetryStream { delay_ms, .. } => {
@@ -98,16 +105,42 @@ impl StateMachineAgentLoop {
                 state.recovery.record_stream_retry();
             }
             RecoveryAction::Fail => {
-                return if decision.failure == FailureKind::MaxOutputTokens && response.is_some() {
-                    Ok(RecoveryOutcome::FinishTruncated)
-                } else {
-                    Ok(RecoveryOutcome::NotRecoverable)
-                };
+                let outcome =
+                    if decision.failure == FailureKind::MaxOutputTokens && response.is_some() {
+                        RecoveryOutcome::FinishTruncated
+                    } else {
+                        RecoveryOutcome::NotRecoverable
+                    };
+                return Ok(Some(outcome));
             }
             RecoveryAction::Cancel => return Err(HarnessError::Cancelled),
         }
-        self.emit_recovery(state, decision).await;
-        Ok(RecoveryOutcome::Retried)
+        Ok(None)
+    }
+
+    async fn apply_continuation(
+        &self,
+        state: &mut LoopState<'_>,
+        failure: FailureKind,
+        response: Option<&ChatResponse>,
+        prompt: &str,
+    ) -> Result<(), HarnessError> {
+        if let Some(response) = response {
+            self.persist_partial_response(state, response).await?;
+        }
+        self.messages
+            .append_message(MessageDraft::text(
+                state.session.id.clone(),
+                oc_protocol::MessageRole::User,
+                prompt.to_owned(),
+            ))
+            .await?;
+        if failure == FailureKind::EmptyResponse {
+            state.recovery.record_empty_retry();
+        } else {
+            state.recovery.record_continuation();
+        }
+        Ok(())
     }
 
     async fn persist_partial_response(

@@ -108,10 +108,12 @@ fn render_snapshots(snapshots: &[SubagentSnapshot]) -> String {
     let mut rendered = format!("后台子代理结果（{} 个）：", snapshots.len());
     for snapshot in snapshots {
         rendered.push_str(&format!(
-            "\n--- session_id={} status={} type={} model_calls={} description={} ---\n",
+            "\n--- session_id={} status={} type={} model={} source={} model_calls={} description={} ---\n",
             snapshot.session_id,
             snapshot.status.as_str(),
             snapshot.subagent_type,
+            snapshot.model.as_deref().unwrap_or("-"),
+            snapshot.model_source.as_deref().unwrap_or("-"),
             snapshot.model_calls,
             snapshot.description
         ));

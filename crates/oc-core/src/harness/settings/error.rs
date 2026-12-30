@@ -137,4 +137,10 @@ pub enum HarnessSettingsError {
     /// 运行时租约配置无效。
     #[error("运行时租约配置无效：{0}")]
     Lease(String),
+    /// 检查点配置无效。
+    #[error("检查点配置无效：{0}")]
+    Checkpoint(#[from] crate::harness::checkpoint::CheckpointSettingsError),
+    /// Inbox 配置无效。
+    #[error("Inbox 配置无效：{0}")]
+    Inbox(#[from] crate::harness::inbox::InboxSettingsError),
 }

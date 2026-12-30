@@ -3,6 +3,7 @@
 mod error;
 mod git_cli;
 mod manager;
+mod manager_cleanup;
 mod name;
 mod ports;
 mod pr_cli;

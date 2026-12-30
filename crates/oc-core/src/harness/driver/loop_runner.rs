@@ -11,6 +11,7 @@ use tokio::sync::watch;
 use crate::constants::event_payload;
 use crate::domain::repositories::with_unit_of_work;
 use crate::harness::error::HarnessError;
+use crate::harness::model_policy::{ModelExecutionPolicy, ModelSelectionSource};
 use crate::harness::provider::ProviderToolCall;
 use crate::harness::recovery::RecoveryState;
 use crate::harness::settings::HarnessSettings;
@@ -65,6 +66,10 @@ pub(super) struct LoopState<'a> {
     pub(super) tool_activation: Arc<dyn ToolActivation>,
     /// 本 turn 已执行的非 `get_goal` 工具调用数；用于目标无进展判定。
     pub(super) progress_tool_calls: u32,
+    /// 刚完成工具批次且尚未跨过下一次模型调用安全边界。
+    pub(super) steer_boundary_ready: bool,
+    /// 子代理或显式模型策略；普通 turn 为 `None`。
+    pub(super) model_policy: Option<ModelExecutionPolicy>,
 }
 
 impl LoopState<'_> {
@@ -73,6 +78,21 @@ impl LoopState<'_> {
     /// 不变量：技能覆盖模型失败并触发 fallback 后，不得再被技能覆盖切回已失败模型，
     /// 否则恢复策略会在同一失败模型上反复重试。
     pub(super) fn effective_model(&self) -> &str {
+        if let Some(policy) = &self.model_policy {
+            if policy.allow_model_fallback && self.recovery.switched_model() {
+                return self.recovery.model();
+            }
+            if policy.allow_skill_model_override
+                && let Some(model) = self
+                    .active_skills
+                    .iter()
+                    .rev()
+                    .find_map(|skill| skill.model.as_deref())
+            {
+                return model;
+            }
+            return &policy.model;
+        }
         if self.recovery.switched_model() {
             return self.recovery.model();
         }
@@ -81,6 +101,31 @@ impl LoopState<'_> {
             .rev()
             .find_map(|skill| skill.model.as_deref())
             .unwrap_or_else(|| self.recovery.model())
+    }
+
+    /// 当前模型步的模型策略快照；供子代理工具继承调用时刻模型与锁定标记。
+    pub(super) fn current_model_policy(&self) -> ModelExecutionPolicy {
+        let model = self.effective_model().to_owned();
+        match &self.model_policy {
+            Some(policy) => ModelExecutionPolicy {
+                model,
+                ..policy.clone()
+            },
+            None => ModelExecutionPolicy {
+                model,
+                source: ModelSelectionSource::InheritedParent,
+                parent_model: None,
+                allow_model_fallback: true,
+                allow_skill_model_override: true,
+            },
+        }
+    }
+
+    /// 是否允许过载时切换 fallback 模型。
+    pub(super) fn allow_model_fallback(&self) -> bool {
+        self.model_policy
+            .as_ref()
+            .is_none_or(|policy| policy.allow_model_fallback)
     }
 
     /// 组装本模型步生效的系统提示词：装配结果 + Hook 注入上下文。
@@ -129,8 +174,7 @@ impl StateMachineAgentLoop {
         run: &mut AgentRun,
         cancel: watch::Receiver<bool>,
     ) -> Result<TurnStartResult, HarnessError> {
-        let mut stop_hook_active = false;
-        let mut stop_continuations = 0_u32;
+        let mut stop_state = StopHookState::default();
         loop {
             if *cancel.borrow() {
                 return Err(HarnessError::Cancelled);
@@ -139,43 +183,75 @@ impl StateMachineAgentLoop {
                 .check_wall_time(state.meta.run_id, self.clock.now_ms())?;
             match run.next_step()? {
                 AgentRunStep::CallModel { .. } => {
+                    if state.steer_boundary_ready {
+                        self.deliver_boundary_steers(state).await?;
+                        state.steer_boundary_ready = false;
+                    }
                     self.model_step(state, run, cancel.clone()).await?;
                 }
                 AgentRunStep::CallTools { tickets } => {
                     self.tool_step(state, run, tickets, cancel.clone()).await?;
+                    state.steer_boundary_ready = true;
                 }
                 AgentRunStep::Done { final_response } => {
-                    if let Some(feedback) = self
-                        .stop_hook_feedback(
+                    if let Some(result) = self
+                        .handle_done_step(
                             state,
-                            &final_response,
-                            stop_hook_active,
-                            stop_continuations,
+                            run,
+                            final_response,
+                            cancel.clone(),
+                            &mut stop_state,
                         )
-                        .await
+                        .await?
                     {
-                        stop_continuations = stop_continuations.saturating_add(1);
-                        self.deliver_stop_feedback(state, stop_continuations, &feedback)
-                            .await?;
-                        run.continue_after_stop_hook()?;
-                        stop_hook_active = true;
-                        let snapshot = self.build_snapshot(state.meta, run, Vec::new());
-                        self.save_snapshot(snapshot).await?;
-                        continue;
+                        return Ok(result);
                     }
-                    if state.settings.memory.auto_extract_enabled {
-                        match self.messages.list_messages(&state.session.id).await {
-                            Ok(messages) => {
-                                self.extract_turn_memories(state, &messages, cancel.clone())
-                                    .await;
-                            }
-                            Err(error) => {
-                                tracing::warn!(error = %error, "读取消息失败，跳过自动记忆提炼");
-                            }
-                        }
-                    }
-                    return self.complete_turn(state, run, final_response).await;
                 }
+            }
+        }
+    }
+
+    async fn handle_done_step(
+        &self,
+        state: &mut LoopState<'_>,
+        run: &mut AgentRun,
+        final_response: String,
+        cancel: watch::Receiver<bool>,
+        stop_state: &mut StopHookState,
+    ) -> Result<Option<TurnStartResult>, HarnessError> {
+        state.steer_boundary_ready = false;
+        if let Some(feedback) = self
+            .stop_hook_feedback(
+                state,
+                &final_response,
+                stop_state.active,
+                stop_state.continuations,
+            )
+            .await
+        {
+            stop_state.continuations = stop_state.continuations.saturating_add(1);
+            self.deliver_stop_feedback(state, stop_state.continuations, &feedback)
+                .await?;
+            run.continue_after_stop_hook()?;
+            stop_state.active = true;
+            let snapshot = self.build_snapshot(state.meta, run, Vec::new());
+            self.save_snapshot(snapshot).await?;
+            return Ok(None);
+        }
+        self.maybe_extract_memories(state, cancel).await;
+        Ok(Some(self.complete_turn(state, run, final_response).await?))
+    }
+
+    async fn maybe_extract_memories(&self, state: &LoopState<'_>, cancel: watch::Receiver<bool>) {
+        if !state.settings.memory.auto_extract_enabled {
+            return;
+        }
+        match self.messages.list_messages(&state.session.id).await {
+            Ok(messages) => {
+                self.extract_turn_memories(state, &messages, cancel).await;
+            }
+            Err(error) => {
+                tracing::warn!(error = %error, "读取消息失败，跳过自动记忆提炼");
             }
         }
     }
@@ -217,4 +293,10 @@ impl StateMachineAgentLoop {
             model_calls: run.model_calls(),
         })
     }
+}
+
+#[derive(Default)]
+struct StopHookState {
+    active: bool,
+    continuations: u32,
 }

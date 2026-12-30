@@ -8,8 +8,8 @@ use oc_core::domain::models::MessageDraft;
 use oc_core::domain::repositories::{CompactionRepository, MessageRepository, RepoFuture};
 use oc_core::harness::ChatResponse;
 use oc_core::harness::{
-    CompactionEngine, CompactionPolicy, CompactionReason, CompactionRequest, CutPointSelector,
-    DefaultCompactionEngine, ManualClock, MockProvider, ProviderSummaryGenerator,
+    CompactionEngine, CompactionEngineDeps, CompactionPolicy, CompactionReason, CompactionRequest,
+    CutPointSelector, DefaultCompactionEngine, ManualClock, MockProvider, ProviderSummaryGenerator,
     RecentTokenCutPointSelector, SummaryGenerator, SummaryInput, SummaryOutput,
     TiktokenTokenEstimator, TokenEstimator,
 };
@@ -85,6 +85,65 @@ impl MessageRepository for InMemoryHistory {
         let messages = self.messages.clone();
         Box::pin(async move { Ok(messages) })
     }
+
+    fn active_head_message_id(
+        &self,
+        _session_id: &str,
+    ) -> RepoFuture<'_, Result<Option<String>, StoreError>> {
+        let head = self.messages.last().map(|message| message.id.clone());
+        Box::pin(async move { Ok(head) })
+    }
+
+    fn set_active_head(
+        &self,
+        _session_id: &str,
+        _head_message_id: Option<&str>,
+        _now_ms: u64,
+    ) -> RepoFuture<'_, Result<(), StoreError>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn ancestor_chain_ids(
+        &self,
+        _session_id: &str,
+        head_message_id: Option<&str>,
+    ) -> RepoFuture<'_, Result<Vec<String>, StoreError>> {
+        let head = head_message_id.map(str::to_owned);
+        let messages = self.messages.clone();
+        Box::pin(async move {
+            let Some(head) = head else {
+                return Ok(Vec::new());
+            };
+            let Some(index) = messages.iter().position(|message| message.id == head) else {
+                return Ok(Vec::new());
+            };
+            Ok(messages[..=index]
+                .iter()
+                .map(|message| message.id.clone())
+                .collect())
+        })
+    }
+
+    fn is_ancestor(
+        &self,
+        _session_id: &str,
+        ancestor_id: &str,
+        descendant_id: &str,
+    ) -> RepoFuture<'_, Result<bool, StoreError>> {
+        let messages = self.messages.clone();
+        let ancestor = ancestor_id.to_owned();
+        let descendant = descendant_id.to_owned();
+        Box::pin(async move {
+            let Some(descendant_index) =
+                messages.iter().position(|message| message.id == descendant)
+            else {
+                return Ok(false);
+            };
+            Ok(messages[..=descendant_index]
+                .iter()
+                .any(|message| message.id == ancestor))
+        })
+    }
 }
 
 impl CompactionRepository for InMemoryHistory {
@@ -99,6 +158,15 @@ impl CompactionRepository for InMemoryHistory {
     fn latest_compaction(
         &self,
         _session_id: &str,
+    ) -> RepoFuture<'_, Result<Option<Compaction>, StoreError>> {
+        let compaction = self.compaction.clone();
+        Box::pin(async move { Ok(compaction) })
+    }
+
+    fn latest_for_head(
+        &self,
+        _session_id: &str,
+        _active_head_message_id: Option<&str>,
     ) -> RepoFuture<'_, Result<Option<Compaction>, StoreError>> {
         let compaction = self.compaction.clone();
         Box::pin(async move { Ok(compaction) })
@@ -164,14 +232,14 @@ async fn engine_appends_compaction_with_metadata_and_usage() {
         ],
         compaction: None,
     });
-    let engine = DefaultCompactionEngine::new(
-        Arc::clone(&history) as Arc<dyn MessageRepository>,
-        Arc::clone(&history) as Arc<dyn CompactionRepository>,
-        Arc::new(TiktokenTokenEstimator::new()),
-        Arc::new(RecentTokenCutPointSelector),
-        Arc::new(FixedSummary),
-        Arc::new(ManualClock::new(123)),
-    );
+    let engine = DefaultCompactionEngine::new(CompactionEngineDeps {
+        messages: Arc::clone(&history) as Arc<dyn MessageRepository>,
+        compactions: Arc::clone(&history) as Arc<dyn CompactionRepository>,
+        estimator: Arc::new(TiktokenTokenEstimator::new()),
+        cut_selector: Arc::new(RecentTokenCutPointSelector),
+        summary_generator: Arc::new(FixedSummary),
+        clock: Arc::new(ManualClock::new(123)),
+    });
     let (_cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
     let outcome = engine
         .compact(
@@ -222,16 +290,16 @@ async fn repeated_compaction_summarizes_only_messages_after_previous_boundary() 
         compaction: Some(previous),
     });
     let transcript = Arc::new(Mutex::new(String::new()));
-    let engine = DefaultCompactionEngine::new(
-        Arc::clone(&history) as Arc<dyn MessageRepository>,
-        Arc::clone(&history) as Arc<dyn CompactionRepository>,
-        Arc::new(estimator),
-        Arc::new(RecentTokenCutPointSelector),
-        Arc::new(CapturingSummary {
+    let engine = DefaultCompactionEngine::new(CompactionEngineDeps {
+        messages: Arc::clone(&history) as Arc<dyn MessageRepository>,
+        compactions: Arc::clone(&history) as Arc<dyn CompactionRepository>,
+        estimator: Arc::new(estimator),
+        cut_selector: Arc::new(RecentTokenCutPointSelector),
+        summary_generator: Arc::new(CapturingSummary {
             transcript: Arc::clone(&transcript),
         }),
-        Arc::new(ManualClock::new(123)),
-    );
+        clock: Arc::new(ManualClock::new(123)),
+    });
     let (_cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
     let outcome = engine
         .compact(

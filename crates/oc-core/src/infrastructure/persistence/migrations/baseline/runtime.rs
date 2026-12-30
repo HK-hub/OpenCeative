@@ -24,6 +24,7 @@ fn compactions_table() -> sea_orm::sea_query::TableCreateStatement {
         string_optional(entities::compaction::Column::FirstKeptMessageId),
         i64_required(entities::compaction::Column::TokensBefore),
         text_optional(entities::compaction::Column::SystemSnapshotJson),
+        string_optional(entities::compaction::Column::SourceHeadMessageId),
         i64_required(entities::compaction::Column::CreatedAtMs),
     ] {
         table.col(column);

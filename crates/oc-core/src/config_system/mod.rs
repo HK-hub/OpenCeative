@@ -9,6 +9,7 @@ mod helpers;
 mod ports;
 mod resolver;
 mod service;
+mod session_constants;
 mod types;
 mod validator;
 
@@ -92,6 +93,14 @@ pub use constants::{
 pub use helpers::{clamp_history_limit, parse_user_config_value};
 pub use ports::{ConfigFuture, ConfigResolver, ConfigValidator};
 pub use service::ConfigService;
+pub use session_constants::{
+    KEY_CHECKPOINT_CAPTURE_ON_TURN_START, KEY_CHECKPOINT_ENABLED, KEY_CHECKPOINT_EXCLUDE_GLOBS,
+    KEY_CHECKPOINT_INCLUDE_IGNORED_FILES, KEY_CHECKPOINT_MAX_FILE_BYTES, KEY_CHECKPOINT_MAX_FILES,
+    KEY_CHECKPOINT_MAX_TOTAL_BYTES, KEY_CHECKPOINT_OPERATION_TIMEOUT_MS,
+    KEY_CHECKPOINT_RETENTION_COUNT, KEY_INBOX_AUTO_START_ON_CONTROLLER_CLAIM,
+    KEY_INBOX_MAX_ATTACHMENTS, KEY_INBOX_MAX_CONTENT_CHARS, KEY_INBOX_MAX_PENDING_ITEMS,
+    KEY_INBOX_MAX_TERMINAL_ITEMS, KEY_INBOX_REQUIRE_CONTROLLER,
+};
 pub use types::{
     ConfigDefinition, ConfigError, ConfigFilter, ConfigHistoryEntry, ConfigScopeType, ConfigValue,
     ConfigValueType, ConfigWrite, EffectiveScope, ResolvedConfig,

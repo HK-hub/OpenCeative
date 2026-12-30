@@ -14,7 +14,8 @@ use crate::domain::repositories::{
     ApprovalRepository, BackgroundTaskRepository, CompactionRepository, ConfigRepository,
     ControllerLeaseRepository, CronRepository, EventRepository, GoalRepository, MessageRepository,
     ModelCallRepository, OutboxRepository, ProjectRepository, QuestionRepository, Repositories,
-    RunSnapshotRepository, SessionRepository, SessionSummaryRepository, SessionTodoRepository,
+    RunSnapshotRepository, RuntimeLeaseRepository, SessionCheckpointRepository,
+    SessionInboxRepository, SessionRepository, SessionSummaryRepository, SessionTodoRepository,
     SpillRepository, TeamRepository, TeamRequestRepository, UnitOfWorkFactory, WorktreeRepository,
 };
 
@@ -26,6 +27,7 @@ use super::repositories::{
     SqliteEventRepository, SqliteGoalRepository, SqliteMemoryRetriever, SqliteMemoryStore,
     SqliteMessageRepository, SqliteModelCallRepository, SqliteOutboxRepository,
     SqliteProjectRepository, SqliteQuestionRepository, SqliteRunSnapshotRepository,
+    SqliteRuntimeLeaseRepository, SqliteSessionCheckpointRepository, SqliteSessionInboxRepository,
     SqliteSessionRepository, SqliteSessionSummaryRepository, SqliteSessionTodoRepository,
     SqliteSpillRepository, SqliteTaskRepository, SqliteTeamRepository, SqliteTeamRequestRepository,
     SqliteWorktreeRepository,
@@ -133,6 +135,7 @@ pub(crate) fn build_repositories(
     conn: SqliteConn,
     unit_of_work: Arc<dyn UnitOfWorkFactory>,
 ) -> Repositories {
+    let activity = build_activity_repositories(&conn);
     Repositories {
         projects: Arc::new(SqliteProjectRepository::new(conn.clone()))
             as Arc<dyn ProjectRepository>,
@@ -171,14 +174,33 @@ pub(crate) fn build_repositories(
         model_calls: Arc::new(SqliteModelCallRepository::new(conn.clone()))
             as Arc<dyn ModelCallRepository>,
         unit_of_work,
+        session_summaries: activity.session_summaries,
+        session_summary_projection: activity.session_summary_projection,
+        runtime_leases: activity.runtime_leases,
+        inbox: activity.inbox,
+        checkpoints: activity.checkpoints,
+    }
+}
+
+struct ActivityRepositories {
+    session_summaries: Arc<dyn SessionSummaryRepository>,
+    session_summary_projection: Arc<dyn crate::domain::repositories::Projection>,
+    runtime_leases: Arc<dyn RuntimeLeaseRepository>,
+    inbox: Arc<dyn SessionInboxRepository>,
+    checkpoints: Arc<dyn SessionCheckpointRepository>,
+}
+
+fn build_activity_repositories(conn: &SqliteConn) -> ActivityRepositories {
+    ActivityRepositories {
         session_summaries: Arc::new(SqliteSessionSummaryRepository::new(conn.clone()))
             as Arc<dyn SessionSummaryRepository>,
         session_summary_projection: Arc::new(SqliteSessionSummaryProjection::new(conn.clone()))
             as Arc<dyn crate::domain::repositories::Projection>,
-        runtime_leases: Arc::new(
-            crate::infrastructure::persistence::repositories::SqliteRuntimeLeaseRepository::new(
-                conn,
-            ),
-        ) as Arc<dyn crate::domain::repositories::RuntimeLeaseRepository>,
+        runtime_leases: Arc::new(SqliteRuntimeLeaseRepository::new(conn.clone()))
+            as Arc<dyn RuntimeLeaseRepository>,
+        inbox: Arc::new(SqliteSessionInboxRepository::new(conn.clone()))
+            as Arc<dyn SessionInboxRepository>,
+        checkpoints: Arc::new(SqliteSessionCheckpointRepository::new(conn.clone()))
+            as Arc<dyn SessionCheckpointRepository>,
     }
 }

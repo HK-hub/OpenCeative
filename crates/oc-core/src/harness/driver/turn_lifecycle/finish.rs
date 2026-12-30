@@ -7,9 +7,11 @@ use oc_protocol::{EventKind, TurnResultStatus, TurnStartResult};
 use serde_json::json;
 
 use crate::constants::event_payload;
+use crate::domain::repositories::InboxPauseReason;
 use crate::domain::repositories::with_unit_of_work;
 use crate::harness::error::HarnessError;
 use crate::harness::hooks::StopOutcome;
+use crate::harness::inbox::pause_inbox_if_needed;
 use crate::harness::telemetry::{SpanHandle, SpanStatus};
 
 use super::super::state_machine::StateMachineAgentLoop;
@@ -62,6 +64,7 @@ impl StateMachineAgentLoop {
             .build_snapshot(meta, run, Vec::new())
             .finish(Some(CANCEL_SIGNAL.to_owned()), self.clock.now_ms());
         let session_id = meta.session_id;
+        let now = self.clock.now_ms();
         with_unit_of_work(
             &*self.unit_of_work,
             async |repos| -> Result<(), HarnessError> {
@@ -70,6 +73,8 @@ impl StateMachineAgentLoop {
                     .append_event(session_id, EventKind::TurnCancelled, payload)
                     .await?;
                 repos.run_snapshots.save(snapshot).await?;
+                let _ = pause_inbox_if_needed(repos, session_id, InboxPauseReason::UserStop, now)
+                    .await?;
                 Ok(())
             },
         )
@@ -106,6 +111,7 @@ impl StateMachineAgentLoop {
             .build_snapshot(meta, run, Vec::new())
             .finish(Some(failure_code.to_owned()), self.clock.now_ms());
         let session_id = meta.session_id;
+        let now = self.clock.now_ms();
         let recorded = with_unit_of_work(
             &*self.unit_of_work,
             async |repos| -> Result<(), HarnessError> {
@@ -114,6 +120,8 @@ impl StateMachineAgentLoop {
                     .append_event(session_id, EventKind::TurnFailed, payload)
                     .await?;
                 repos.run_snapshots.save(snapshot).await?;
+                let _ = pause_inbox_if_needed(repos, session_id, InboxPauseReason::TurnFailed, now)
+                    .await?;
                 Ok(())
             },
         )

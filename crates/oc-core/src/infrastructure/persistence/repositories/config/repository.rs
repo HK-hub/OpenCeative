@@ -61,6 +61,16 @@ impl ConfigRepository for SqliteConfigRepository {
         Box::pin(async move { values::list_values(&db, &config_key).await })
     }
 
+    fn list_scope_values(
+        &self,
+        scope_type: ConfigScopeType,
+        scope_id: &str,
+    ) -> RepoFuture<'_, Result<Vec<ConfigValue>, ConfigError>> {
+        let db = self.db.clone();
+        let scope_id = scope_id.to_owned();
+        Box::pin(async move { values::list_scope_values(&db, scope_type, &scope_id).await })
+    }
+
     fn set_value(&self, write: ConfigWrite) -> RepoFuture<'_, Result<ConfigValue, ConfigError>> {
         let db = self.db.clone();
         Box::pin(async move { set::set_value(&db, write).await })

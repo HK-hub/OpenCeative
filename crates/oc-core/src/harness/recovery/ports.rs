@@ -31,6 +31,8 @@ pub struct RecoveryInput<'a> {
     pub provider_attempts: u32,
     /// Provider 原始 finish reason。
     pub finish_reason: Option<&'a str>,
+    /// 是否允许过载时切换 fallback 模型；显式锁定模型为 false。
+    pub allow_model_fallback: bool,
 }
 
 /// 恢复策略端口。

@@ -12,10 +12,6 @@ use oc_protocol::{
 };
 use serde_json::Value;
 
-use crate::config_system::{
-    ConfigDefinition, ConfigError, ConfigFilter, ConfigHistoryEntry, ConfigScopeType, ConfigValue,
-    ConfigWrite,
-};
 use crate::domain::error::StoreError;
 use crate::domain::models::{
     ApprovalRecord, ApprovalResolution, CostQuery, MessageDraft, ModelCallRecord, OutboxEvent,
@@ -26,7 +22,11 @@ use crate::harness::cron::{
 };
 use crate::harness::provider::CostSummary;
 mod background;
+mod checkpoint;
+mod config;
+mod fork;
 mod goal;
+mod inbox;
 mod lease;
 mod projection;
 mod question;
@@ -38,7 +38,17 @@ mod unit_of_work;
 mod worktree;
 
 pub use background::BackgroundTaskRepository;
+pub use checkpoint::{
+    CheckpointDraft, CheckpointRecord, CheckpointRestoreDraft, CheckpointRestoreRecord,
+    CheckpointRestoreStatus, SessionCheckpointRepository,
+};
+pub use config::ConfigRepository;
+pub use fork::{ForkCheckpointPlan, ForkMessageCopy, ForkSessionPlan};
 pub use goal::GoalRepository;
+pub use inbox::{
+    InboxDelivery, InboxEnqueue, InboxEnqueueOutcome, InboxItem, InboxPause, InboxPauseReason,
+    InboxPriority, InboxStatus, SessionInboxRepository,
+};
 pub use lease::{RuntimeLease, RuntimeLeaseRepository};
 pub use projection::{Projection, SessionSummaryRepository};
 pub use question::{QuestionRepository, QuestionTransition};
@@ -80,15 +90,8 @@ pub trait SessionRepository: Send + Sync {
         parent_session_id: &str,
         title: String,
     ) -> RepoFuture<'_, Result<Session, StoreError>>;
-    /// 以顶层会话为源创建分叉会话：复制会话元数据、全部消息与当前待办清单。
-    ///
-    /// 目标/任务板/定时任务/团队等会话级运行态不复制；子代理会话不允许分叉。
-    fn fork_session(
-        &self,
-        source_session_id: &str,
-        title: Option<String>,
-        up_to_message_id: Option<String>,
-    ) -> RepoFuture<'_, Result<Session, StoreError>>;
+    /// 按已确认计划在单一事务内创建分叉会话、消息、待办、worktree 与基线检查点。
+    fn fork_session(&self, plan: ForkSessionPlan) -> RepoFuture<'_, Result<Session, StoreError>>;
     /// 按标识读取会话。
     fn get_session(&self, session_id: &str) -> RepoFuture<'_, Result<Option<Session>, StoreError>>;
     /// 列出全部会话。
@@ -136,11 +139,36 @@ pub trait MessageRepository: Send + Sync {
         &self,
         draft: MessageDraft,
     ) -> RepoFuture<'_, Result<MessageNode, StoreError>>;
-    /// 按写入顺序读取会话全部消息。
+    /// 按当前活动时间线祖先链读取会话消息（root → head）。
     fn list_messages(
         &self,
         session_id: &str,
     ) -> RepoFuture<'_, Result<Vec<MessageNode>, StoreError>>;
+    /// 返回当前活动头消息 ID；空对话返回 `None`。
+    fn active_head_message_id(
+        &self,
+        session_id: &str,
+    ) -> RepoFuture<'_, Result<Option<String>, StoreError>>;
+    /// 将活动时间线头切换到指定消息（或空对话）；目标必须存在于会话。
+    fn set_active_head(
+        &self,
+        session_id: &str,
+        head_message_id: Option<&str>,
+        now_ms: u64,
+    ) -> RepoFuture<'_, Result<(), StoreError>>;
+    /// 返回指定消息的完整祖先链 ID（root → head）；缺父或成环返回数据损坏。
+    fn ancestor_chain_ids(
+        &self,
+        session_id: &str,
+        head_message_id: Option<&str>,
+    ) -> RepoFuture<'_, Result<Vec<String>, StoreError>>;
+    /// 判断 `ancestor_id` 是否位于 `descendant_id` 的祖先链上（含自身）。
+    fn is_ancestor(
+        &self,
+        session_id: &str,
+        ancestor_id: &str,
+        descendant_id: &str,
+    ) -> RepoFuture<'_, Result<bool, StoreError>>;
 }
 
 /// 事件仓储接口（只追加）。
@@ -169,52 +197,17 @@ pub trait CompactionRepository: Send + Sync {
         session_id: &str,
         compaction: Compaction,
     ) -> RepoFuture<'_, Result<(), StoreError>>;
-    /// 读取最近一次压缩。
+    /// 读取最近一次压缩（审计/诊断用途）。
     fn latest_compaction(
         &self,
         session_id: &str,
     ) -> RepoFuture<'_, Result<Option<Compaction>, StoreError>>;
-}
-
-/// 配置中心仓储接口；SQLite 等适配器通过 mapper 实现。
-pub trait ConfigRepository: Send + Sync {
-    /// 读取配置定义。
-    fn get_definition(
+    /// 读取当前活动头血统可见的最新压缩；回退后不返回被放弃分支的摘要。
+    fn latest_for_head(
         &self,
-        config_key: &str,
-    ) -> RepoFuture<'_, Result<Option<ConfigDefinition>, ConfigError>>;
-    /// 按分类/标签列出配置定义。
-    fn list_definitions(
-        &self,
-        filter: ConfigFilter,
-    ) -> RepoFuture<'_, Result<Vec<ConfigDefinition>, ConfigError>>;
-    /// 读取单个作用域覆盖值。
-    fn get_value(
-        &self,
-        config_key: &str,
-        scope_type: ConfigScopeType,
-        scope_id: &str,
-    ) -> RepoFuture<'_, Result<Option<ConfigValue>, ConfigError>>;
-    /// 列出某个键的全部作用域覆盖值。
-    fn list_values(
-        &self,
-        config_key: &str,
-    ) -> RepoFuture<'_, Result<Vec<ConfigValue>, ConfigError>>;
-    /// 写入覆盖值、历史与 `config.changed` Outbox（同一事务）。
-    fn set_value(&self, write: ConfigWrite) -> RepoFuture<'_, Result<ConfigValue, ConfigError>>;
-    /// 删除覆盖值、写历史与 Outbox（同一事务）。
-    fn delete_value(
-        &self,
-        config_key: &str,
-        scope_type: ConfigScopeType,
-        scope_id: &str,
-    ) -> RepoFuture<'_, Result<bool, ConfigError>>;
-    /// 查询配置变更历史。
-    fn history(
-        &self,
-        config_key: &str,
-        limit: u32,
-    ) -> RepoFuture<'_, Result<Vec<ConfigHistoryEntry>, ConfigError>>;
+        session_id: &str,
+        active_head_message_id: Option<&str>,
+    ) -> RepoFuture<'_, Result<Option<Compaction>, StoreError>>;
 }
 
 /// 运行快照仓储接口。

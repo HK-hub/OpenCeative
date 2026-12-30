@@ -9,6 +9,7 @@ pub mod approval;
 mod assembly;
 pub mod background;
 pub mod budget;
+pub mod checkpoint;
 pub mod clock;
 pub mod compaction;
 pub mod context;
@@ -21,10 +22,12 @@ pub mod eval;
 pub mod execution;
 pub mod goal;
 pub mod hooks;
+pub mod inbox;
 pub mod lease;
 pub mod mcp;
 pub mod memory;
 pub mod mode;
+pub mod model_policy;
 pub mod outbox;
 pub mod policy;
 pub mod prompts;
@@ -32,6 +35,7 @@ pub mod provider;
 pub mod question;
 pub mod recovery;
 pub mod search;
+pub mod session_fork;
 pub mod session_scope;
 pub mod settings;
 pub mod skills;
@@ -66,11 +70,19 @@ pub use budget::{
     BudgetExceeded, BudgetKind, BudgetLimits, BudgetManager, BudgetSnapshot, BudgetUsage,
     BudgetUsageUpdate, InMemoryBudgetManager,
 };
+pub use checkpoint::{
+    CheckpointError, CheckpointFuture, CheckpointManager, CheckpointManagerDeps,
+    CheckpointRestoreOutcome, CheckpointSettings, CheckpointSettingsError,
+    DefaultCheckpointManager, GitShadowWorkspaceSnapshotBackend, RestoreCheckpointRequest,
+    RestorePolicy, SnapshotCapture, SnapshotChange, SnapshotChangeKind, SnapshotPolicy,
+    SnapshotRef, SnapshotRestoreReport, TurnCheckpointContext, WorkspaceSnapshotBackend,
+    default_app_data_dir,
+};
 pub use clock::{Clock, IdGenerator, ManualClock, SystemClock, UuidIdGenerator};
 pub use compaction::{
-    CompactionEngine, CompactionError, CompactionFuture, CompactionOutcome, CompactionPolicy,
-    CompactionReason, CompactionRequest, CompactionSignal, CompactionTrigger, CutPointSelector,
-    DefaultCompactionEngine, DisabledCompactionTrigger, ProviderSummaryGenerator,
+    CompactionEngine, CompactionEngineDeps, CompactionError, CompactionFuture, CompactionOutcome,
+    CompactionPolicy, CompactionReason, CompactionRequest, CompactionSignal, CompactionTrigger,
+    CutPointSelector, DefaultCompactionEngine, DisabledCompactionTrigger, ProviderSummaryGenerator,
     RecentTokenCutPointSelector, SummaryGenerator, SummaryInput, SummaryOutput,
     ThresholdCompactionTrigger, build_compaction_trigger,
 };
@@ -148,6 +160,13 @@ pub use hooks::{
     HookFailureMode, HookPayload, HookRegistry, HookScope, HooksSettings, RecordingHook,
     StopOutcome,
 };
+pub use inbox::{
+    DEFAULT_INBOX_MAX_ATTACHMENTS, DEFAULT_INBOX_MAX_CONTENT_CHARS,
+    DEFAULT_INBOX_MAX_PENDING_ITEMS, DEFAULT_INBOX_MAX_TERMINAL_ITEMS, DefaultInboxDispatcher,
+    DefaultInboxService, InboxError, InboxFuture, InboxService, InboxServiceDeps, InboxSettings,
+    InboxSettingsError, MAX_INBOX_MAX_ATTACHMENTS, MAX_INBOX_MAX_CONTENT_CHARS,
+    MAX_INBOX_MAX_PENDING_ITEMS, MAX_INBOX_MAX_TERMINAL_ITEMS, SessionInboxDispatcher,
+};
 pub use lease::{
     DEFAULT_LEASE_RENEW_INTERVAL_MS, DEFAULT_LEASE_TTL_MS, LeaseGuard, LeaseSettings,
     MAX_LEASE_RENEW_INTERVAL_MS, MAX_LEASE_TTL_MS, MIN_LEASE_RENEW_INTERVAL_MS, MIN_LEASE_TTL_MS,
@@ -167,6 +186,9 @@ pub use mcp::{
     register_mcp_tools,
 };
 pub use mode::{ModeCapability, ModeRegistry, builtin_modes};
+pub use model_policy::{
+    MAX_MODEL_POLICY_CHARS, ModelExecutionPolicy, ModelSelectionSource, validate_model,
+};
 pub use outbox::{
     ConfigChangeNotifier, DEFAULT_OUTBOX_BATCH_SIZE, DEFAULT_OUTBOX_MAX_ATTEMPTS,
     DEFAULT_OUTBOX_POLL_INTERVAL_MS, DEFAULT_OUTBOX_RETRY_BASE_DELAY_MS,
@@ -223,12 +245,16 @@ pub use question::{
 };
 pub use recovery::{
     DEFAULT_ESCALATED_MAX_OUTPUT_TOKENS, DefaultFailureClassifier, DefaultRecoveryPolicy,
-    FailureClassifier, FailureKind, RecoveryAction, RecoveryDecision, RecoveryPolicy,
-    RecoveryReason, RecoverySettings, RecoverySettingsError, RecoveryState,
+    FailureClassifier, FailureKind, RecoveryAction, RecoveryDecision, RecoveryInput,
+    RecoveryPolicy, RecoveryReason, RecoverySettings, RecoverySettingsError, RecoveryState,
 };
 pub use search::{
     GlobRequest, GlobResult, GrepLine, GrepRequest, GrepResult, RipgrepSearch, SearchBackend,
     SearchError, SearchFuture,
+};
+pub use session_fork::{
+    DefaultSessionForkService, ForkError, ForkFuture, ForkWorkspacePlan, ForkWorkspaceProvisioner,
+    GitForkWorkspaceProvisioner, ProvisionedWorkspace, SessionForkDeps, SessionForkService,
 };
 pub use session_scope::{
     ConfigScopeResolver, PassthroughScopeResolver, ResolvedSessionScope, SessionSettingsResolver,
@@ -251,6 +277,7 @@ pub use subagent::{
     SubagentRegistry, SubagentRequest, SubagentRuntime, SubagentSettings, SubagentSnapshot,
     SubagentStatus, builtin_profiles,
 };
+pub use subagent::{ParentAwareSubagentModelResolver, SubagentModelResolver};
 pub use tasks::{
     INITIAL_TASK_REVISION, TaskBindOutcome, TaskBindWorktreeRequest, TaskClaimOutcome,
     TaskClaimRequest, TaskDraft, TaskError, TaskItem, TaskOwner, TaskStatus, TaskStatusOutcome,

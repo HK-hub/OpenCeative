@@ -3,11 +3,14 @@
 mod approval;
 mod background;
 mod catalog;
+mod checkpoint;
+mod compact;
 mod config;
 mod controller;
 mod cron;
 mod events;
 mod goal;
+mod inbox;
 mod maintenance;
 mod mcp;
 mod memory;

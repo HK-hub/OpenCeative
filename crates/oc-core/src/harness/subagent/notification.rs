@@ -34,8 +34,18 @@ pub(crate) fn format_notification(snapshot: &SubagentSnapshot, max_chars: usize)
         SubagentStatus::Running => RUNNING_FALLBACK.to_owned(),
     };
     let body = truncate_chars(&body, max_chars);
+    let model_attr = snapshot
+        .model
+        .as_deref()
+        .map(|model| format!(" model=\"{}\"", sanitize_attr(model)))
+        .unwrap_or_default();
+    let source_attr = snapshot
+        .model_source
+        .as_deref()
+        .map(|source| format!(" model_source=\"{}\"", sanitize_attr(source)))
+        .unwrap_or_default();
     format!(
-        "{NOTIFICATION_PREFIX}<subagent-result session_id=\"{}\" subagent_type=\"{}\" status=\"{}\" description=\"{}\">\n{}\n</subagent-result>",
+        "{NOTIFICATION_PREFIX}<subagent-result session_id=\"{}\" subagent_type=\"{}\" status=\"{}\" description=\"{}\"{model_attr}{source_attr}>\n{}\n</subagent-result>",
         sanitize_attr(&snapshot.session_id),
         sanitize_attr(&snapshot.subagent_type),
         snapshot.status.as_str(),

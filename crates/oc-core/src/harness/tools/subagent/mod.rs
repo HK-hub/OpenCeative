@@ -9,7 +9,8 @@ use serde_json::{Value, json};
 use super::contract::{Tool, ToolCapabilities, ToolContext, ToolError, ToolFuture, ToolOutput};
 use super::support::{check_cancelled, parse_arguments};
 use crate::harness::subagent::{
-    DEFAULT_SUBAGENT_TYPE, SubagentError, SubagentLaunch, SubagentManager, SubagentRequest,
+    DEFAULT_SUBAGENT_TYPE, SubagentError, SubagentLaunch, SubagentManager, SubagentProfileInfo,
+    SubagentRequest,
 };
 
 mod kill;
@@ -54,55 +55,63 @@ impl SubagentTool {
             .iter()
             .map(|profile| profile.name.clone())
             .collect();
-        let mut type_lines = String::new();
-        for profile in &profiles {
-            type_lines.push_str(&format!("\n- `{}`：{}", profile.name, profile.description));
-        }
-        let description = format!(
-            "委派一个独立上下文的子代理执行任务。子代理看不到父对话历史，prompt 必须自包含；子代理只返回最终结论，不返回中间工具调用细节。可用类型：{type_lines}\n默认同步等待并返回最终结论；设置 run_in_background=true 立即返回 session_id，完成后 harness 会把结果注入父会话（父会话空闲时自动开启新 turn），不要忙等轮询。后台子代理可用 subagent_list 查询、subagent_wait 等待、subagent_kill 终止。仅在任务独立、可分解或需跨多文件检索时使用；一两次工具调用能完成的小事不要委派。"
-        );
-        let schema = json!({
-            "type": "object",
-            "properties": {
-                "description": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": crate::harness::subagent::MAX_SUBAGENT_DESCRIPTION_CHARS,
-                    "description": "任务的简短标签（3-5 个词），用于展示"
-                },
-                "prompt": {
-                    "type": "string",
-                    "minLength": 1,
-                    "description": "交给子代理的完整、自包含任务说明；子代理看不到父对话上下文"
-                },
-                "subagent_type": {
-                    "type": "string",
-                    "enum": names,
-                    "description": "子代理类型；省略时使用 general-purpose"
-                },
-                "run_in_background": {
-                    "type": "boolean",
-                    "description": "true 立即返回 session_id 并在后台运行，完成后自动通知父会话；默认 false 同步等待最终结论"
-                },
-                "fork_context": {
-                    "type": "boolean",
-                    "description": "true 时复制父会话已有消息到子会话作为上下文；默认 false（自包含 prompt）"
-                },
-                "model": {
-                    "type": "string",
-                    "maxLength": crate::harness::subagent::MAX_SUBAGENT_MODEL_CHARS,
-                    "description": "可选模型覆盖；省略时使用子代理类型配置的模型或父会话模型"
-                }
-            },
-            "required": ["description", "prompt"],
-            "additionalProperties": false
-        });
+        let description = build_description(&profiles);
+        let schema = build_schema(names);
         Self {
             manager,
             description,
             schema,
         }
     }
+}
+
+fn build_description(profiles: &[SubagentProfileInfo]) -> String {
+    let mut type_lines = String::new();
+    for profile in profiles {
+        type_lines.push_str(&format!("\n- `{}`：{}", profile.name, profile.description));
+    }
+    format!(
+        "委派一个独立上下文的子代理执行任务。子代理看不到父对话历史，prompt 必须自包含；子代理只返回最终结论，不返回中间工具调用细节。可用类型：{type_lines}\n默认同步等待并返回最终结论；设置 run_in_background=true 立即返回 session_id，完成后 harness 会把结果注入父会话（父会话空闲时自动开启新 turn），不要忙等轮询。后台子代理可用 subagent_list 查询、subagent_wait 等待、subagent_kill 终止。仅在任务独立、可分解或需跨多文件检索时使用；一两次工具调用能完成的小事不要委派。"
+    )
+}
+
+fn build_schema(names: Vec<String>) -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "description": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": crate::harness::subagent::MAX_SUBAGENT_DESCRIPTION_CHARS,
+                "description": "任务的简短标签（3-5 个词），用于展示"
+            },
+            "prompt": {
+                "type": "string",
+                "minLength": 1,
+                "description": "交给子代理的完整、自包含任务说明；子代理看不到父对话上下文"
+            },
+            "subagent_type": {
+                "type": "string",
+                "enum": names,
+                "description": "子代理类型；省略时使用 general-purpose"
+            },
+            "run_in_background": {
+                "type": "boolean",
+                "description": "true 立即返回 session_id 并在后台运行，完成后自动通知父会话；默认 false 同步等待最终结论"
+            },
+            "fork_context": {
+                "type": "boolean",
+                "description": "true 时复制父会话已有消息到子会话作为上下文；默认 false（自包含 prompt）"
+            },
+            "model": {
+                "type": "string",
+                "maxLength": crate::harness::subagent::MAX_SUBAGENT_MODEL_CHARS,
+                "description": "可选模型覆盖；省略时使用子代理类型配置的模型，两者都未配置时继承父会话当前模型。显式指定模型失败时不会自动切换其他模型，错误会返回父代理决定"
+            }
+        },
+        "required": ["description", "prompt"],
+        "additionalProperties": false
+    })
 }
 
 impl Tool for SubagentTool {
@@ -150,6 +159,7 @@ impl Tool for SubagentTool {
                 run_in_background: args.run_in_background,
                 fork_context: args.fork_context,
                 model: args.model,
+                parent_policy: context.current_model_policy.clone(),
             };
             let launch = self
                 .manager

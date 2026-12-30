@@ -74,6 +74,9 @@ fn decide_max_output_tokens(
 }
 
 fn decide_overloaded(input: RecoveryInput<'_>, settings: &RecoverySettings) -> RecoveryDecision {
+    if !input.allow_model_fallback {
+        return fail(input.failure);
+    }
     let attempts = input.provider_attempts.max(1);
     if attempts < settings.overload_fallback_threshold {
         return fail(input.failure);

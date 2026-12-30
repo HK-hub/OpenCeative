@@ -107,6 +107,7 @@ async fn run_input(
                 session_id: ctx.session_id.clone(),
                 prompt: input.prompt,
                 cwd_override: input.cwd_override,
+                model_policy: None,
             },
             input.cancel,
         )

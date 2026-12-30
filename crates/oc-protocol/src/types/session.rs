@@ -46,6 +46,15 @@ pub struct Session {
     pub delegation_depth: u32,
     /// 当前 controller 租约；未认领时为 `None`。
     pub controller: Option<SessionController>,
+    /// 直接源会话标识；非分叉会话为 `None`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forked_from_session_id: Option<String>,
+    /// 源边界最后包含的消息标识；空前缀为 `None`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forked_from_message_id: Option<String>,
+    /// 分叉时间，UTC Unix 毫秒。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forked_at_ms: Option<u64>,
     /// 创建时间，UTC Unix 毫秒。
     pub created_at_ms: u64,
     /// 最近一次状态变更时间，UTC Unix 毫秒。
@@ -80,6 +89,40 @@ pub struct SessionCreateResult {
     pub session: Session,
 }
 
+/// 会话分叉边界。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SessionForkBoundary {
+    /// 复制完整活动消息链。
+    #[default]
+    End,
+    /// 仅复制指定消息之前的消息。
+    BeforeMessage {
+        /// 边界消息标识。
+        message_id: String,
+    },
+    /// 复制指定消息及之前的消息。
+    ThroughMessage {
+        /// 边界消息标识。
+        message_id: String,
+    },
+}
+
+/// 会话分叉工作区策略。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SessionForkWorkspace {
+    /// 继承源会话工作目录；同目录时共享 worktree 绑定。
+    #[default]
+    Inherit,
+    /// 创建隔离的 Git worktree。
+    NewWorktree {
+        /// 可选基础分支；省略时使用源 worktree 分支或仓库默认分支。
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        base_branch: Option<String>,
+    },
+}
+
 /// `session.fork` 请求参数：以现有顶层会话为源创建分叉会话。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SessionForkParams {
@@ -92,9 +135,27 @@ pub struct SessionForkParams {
     /// 可选新会话标题；省略时使用「源标题 (fork)」。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
-    /// 可选分叉边界消息 id（含该消息）；省略时复制源会话全部历史。
+    /// 分叉边界；省略时复制完整活动消息链。
+    #[serde(default)]
+    pub boundary: SessionForkBoundary,
+    /// 可选覆盖工作模式。
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub up_to_message_id: Option<String>,
+    pub mode: Option<String>,
+    /// 可选覆盖 Agent Profile。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_profile: Option<String>,
+    /// 可选覆盖工作目录。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cwd: Option<String>,
+    /// 可选会话作用域模型覆盖。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// 可选会话作用域权限模式覆盖。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permission_mode: Option<String>,
+    /// 工作区策略。
+    #[serde(default)]
+    pub workspace: SessionForkWorkspace,
 }
 
 /// 只包含会话标识的参数。

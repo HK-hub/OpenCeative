@@ -57,10 +57,12 @@ impl Tool for SubagentListTool {
             let mut rendered = String::from(LIST_HEADER);
             for snapshot in snapshots {
                 rendered.push_str(&format!(
-                    "- {} | {} | {} | model_calls={} | {}\n",
+                    "- {} | {} | {} | model={} | source={} | model_calls={} | {}\n",
                     snapshot.session_id,
                     snapshot.status.as_str(),
                     snapshot.subagent_type,
+                    snapshot.model.as_deref().unwrap_or("-"),
+                    snapshot.model_source.as_deref().unwrap_or("-"),
                     snapshot.model_calls,
                     snapshot.description
                 ));

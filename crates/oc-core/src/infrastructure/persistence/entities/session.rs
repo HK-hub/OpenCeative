@@ -16,6 +16,9 @@ pub struct Model {
     pub delegation_depth: i64,
     pub controller_client_id: Option<String>,
     pub controller_lease_epoch: i64,
+    pub forked_from_session_id: Option<String>,
+    pub forked_from_message_id: Option<String>,
+    pub forked_at_ms: Option<i64>,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
 }

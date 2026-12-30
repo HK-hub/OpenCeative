@@ -339,6 +339,7 @@ impl StateMachineAgentLoop {
             tool_activation: Arc::clone(&state.tool_activation),
             delegation_depth: session.delegation_depth,
             settings: Arc::clone(&state.settings),
+            current_model_policy: Some(state.current_model_policy()),
         }
     }
 }

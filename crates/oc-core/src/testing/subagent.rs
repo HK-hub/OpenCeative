@@ -2,14 +2,60 @@
 
 use oc_protocol::tools as tool_names;
 
+use std::sync::Arc;
+
+use crate::harness::RecoverySettings;
+use crate::harness::model_policy::{ModelExecutionPolicy, ModelSelectionSource};
+use crate::harness::settings::HarnessSettings;
 use crate::harness::subagent::{
     DEFAULT_SUBAGENT_MAX_CONCURRENT, DEFAULT_SUBAGENT_MAX_DEPTH, DEFAULT_SUBAGENT_MAX_MODEL_CALLS,
     DEFAULT_SUBAGENT_MAX_WAIT_MS, DEFAULT_SUBAGENT_TYPE, MAX_SUBAGENT_MAX_CONCURRENT,
     MAX_SUBAGENT_MAX_DEPTH, MAX_SUBAGENT_MAX_MODEL_CALLS, MAX_SUBAGENT_MAX_WAIT_MS,
     MIN_SUBAGENT_MAX_WAIT_MS, PROFILE_EXPLORE, PROFILE_PLAN, SubagentProfile, SubagentRegistry,
-    SubagentSettings, SubagentSnapshot, SubagentStatus, builtin_profiles, effective_allowed_tools,
-    format_notification,
+    SubagentSettings, SubagentSnapshot, SubagentStatus, builtin_profiles, child_settings_provider,
+    effective_allowed_tools, format_notification,
 };
+
+#[test]
+fn child_settings_apply_policy_model_and_preserve_recovery_settings() {
+    let base = HarnessSettings {
+        default_model: "global-model".to_owned(),
+        recovery: RecoverySettings {
+            fallback_models: vec!["fallback-model".to_owned()],
+            ..RecoverySettings::default()
+        },
+        ..HarnessSettings::default()
+    };
+    let profile = SubagentProfile {
+        name: "explore".to_owned(),
+        description: "test".to_owned(),
+        prompt_template: "test".to_owned(),
+        allowed_tools: None,
+        model: None,
+        max_model_calls: None,
+    };
+    let inherited_policy = ModelExecutionPolicy::inherited(
+        "parent-current-model",
+        Some("parent-current-model".to_owned()),
+        true,
+        true,
+    )
+    .expect("继承策略");
+    let inherited = child_settings_provider(Arc::new(base.clone()), &profile, &inherited_policy);
+    let snapshot = inherited.snapshot();
+    assert_eq!(snapshot.default_model, "parent-current-model");
+    assert!(snapshot.recovery.enabled);
+    assert!(!snapshot.recovery.fallback_models.is_empty());
+
+    let explicit_policy =
+        ModelExecutionPolicy::explicit("cheap-model", ModelSelectionSource::Request)
+            .expect("显式策略");
+    let explicit = child_settings_provider(Arc::new(base), &profile, &explicit_policy);
+    let snapshot = explicit.snapshot();
+    assert_eq!(snapshot.default_model, "cheap-model");
+    assert!(snapshot.recovery.enabled);
+    assert!(!snapshot.recovery.fallback_models.is_empty());
+}
 
 #[test]
 fn settings_defaults_and_validation_boundaries() {
@@ -193,6 +239,8 @@ fn snapshot(status: SubagentStatus, body: Option<&str>) -> SubagentSnapshot {
         model_calls: 2,
         final_response: body.map(str::to_owned),
         error: body.map(str::to_owned),
+        model: None,
+        model_source: None,
     }
 }
 

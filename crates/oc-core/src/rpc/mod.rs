@@ -9,6 +9,7 @@ mod dispatch;
 mod handlers;
 mod response;
 mod service;
+mod service_mcp;
 mod state;
 
 pub use service::CoreService;

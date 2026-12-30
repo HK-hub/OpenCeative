@@ -52,6 +52,7 @@ fn max_output_policy_escalates_then_continues_then_fails() {
         settings: &settings,
         provider_attempts: 1,
         finish_reason: Some("max_tokens"),
+        allow_model_fallback: true,
     });
     assert_eq!(first.reason, RecoveryReason::MaxOutputTokensEscalate);
     assert!(matches!(
@@ -66,6 +67,7 @@ fn max_output_policy_escalates_then_continues_then_fails() {
         settings: &settings,
         provider_attempts: 1,
         finish_reason: Some("max_tokens"),
+        allow_model_fallback: true,
     });
     assert_eq!(second.reason, RecoveryReason::MaxOutputTokensContinue);
     state.record_continuation();
@@ -77,6 +79,7 @@ fn max_output_policy_escalates_then_continues_then_fails() {
         settings: &settings,
         provider_attempts: 1,
         finish_reason: Some("max_tokens"),
+        allow_model_fallback: true,
     });
     assert_eq!(exhausted.action, RecoveryAction::Fail);
 }
@@ -96,6 +99,7 @@ fn overload_policy_switches_model_only_after_threshold() {
         settings: &settings,
         provider_attempts: 2,
         finish_reason: None,
+        allow_model_fallback: true,
     });
     assert_eq!(below.action, RecoveryAction::Fail);
     let at = policy.decide(RecoveryInput {
@@ -104,6 +108,7 @@ fn overload_policy_switches_model_only_after_threshold() {
         settings: &settings,
         provider_attempts: 3,
         finish_reason: None,
+        allow_model_fallback: true,
     });
     assert_eq!(
         at.action,
@@ -132,6 +137,7 @@ fn fallback_chain_advances_without_repeating_models() {
         settings: &settings,
         provider_attempts: 1,
         finish_reason: None,
+        allow_model_fallback: true,
     });
     assert_eq!(
         first.action,
@@ -146,6 +152,7 @@ fn fallback_chain_advances_without_repeating_models() {
         settings: &settings,
         provider_attempts: 1,
         finish_reason: None,
+        allow_model_fallback: true,
     });
     assert_eq!(
         second.action,
@@ -160,6 +167,7 @@ fn fallback_chain_advances_without_repeating_models() {
         settings: &settings,
         provider_attempts: 1,
         finish_reason: None,
+        allow_model_fallback: true,
     });
     assert_eq!(exhausted.action, RecoveryAction::Fail);
 }
@@ -178,6 +186,7 @@ fn stream_retry_and_tool_failure_state_are_bounded() {
         settings: &settings,
         provider_attempts: 1,
         finish_reason: None,
+        allow_model_fallback: true,
     });
     assert!(matches!(retry.action, RecoveryAction::RetryStream { .. }));
     state.record_stream_retry();
@@ -187,6 +196,7 @@ fn stream_retry_and_tool_failure_state_are_bounded() {
         settings: &settings,
         provider_attempts: 1,
         finish_reason: None,
+        allow_model_fallback: true,
     });
     assert_eq!(exhausted.action, RecoveryAction::Fail);
 
@@ -225,6 +235,7 @@ fn disabled_recovery_fails_without_action() {
         settings: &settings,
         provider_attempts: 1,
         finish_reason: Some("length"),
+        allow_model_fallback: true,
     });
     assert_eq!(decision.action, RecoveryAction::Fail);
 }
