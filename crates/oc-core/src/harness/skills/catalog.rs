@@ -9,10 +9,14 @@ use std::path::{Path, PathBuf};
 use super::builtin::{builtin_document, builtin_documents};
 use super::error::SkillError;
 use super::types::{SkillDocument, SkillMetadata, SkillResources, SkillScope};
-use agent_skills::SkillDirectory;
+use agent_skills::LenientSkillDirectory;
 
 const APP_DIR: &str = ".opencreative";
 const SKILLS_DIR: &str = "skills";
+const MAX_SKILL_MODEL_CHARS: usize = 256;
+const MODEL_METADATA_KEY: &str = "model";
+const MODEL_FIELD: &str = "model";
+const DISABLE_MODEL_INVOCATION_FIELD: &str = "disable-model-invocation";
 
 /// Skill 目录端口：列表只加载元数据，正文按需加载（渐进式披露）。
 pub trait SkillCatalog: Send + Sync {
@@ -119,11 +123,11 @@ impl SkillCatalog for FileSkillCatalog {
         if metadata.scope == SkillScope::Builtin {
             return builtin_document(name).ok_or_else(|| SkillError::NotFound(name.to_owned()));
         }
-        let loaded = SkillDirectory::load(&metadata.dir)
+        let loaded = LenientSkillDirectory::load(&metadata.dir)
             .map_err(|error| SkillError::Io(error.to_string()))?;
         Ok(SkillDocument {
             metadata,
-            body: loaded.skill().body_trimmed().to_owned(),
+            body: loaded.skill().body().trim().to_owned(),
         })
     }
 
@@ -213,34 +217,41 @@ fn scan_root(root: &SkillRoot) -> Result<Vec<SkillMetadata>, SkillError> {
             continue;
         }
         // 用 Agent Skills 开放标准实现校验 frontmatter、name/description 与目录布局。
-        let Ok(loaded) = SkillDirectory::load(&dir) else {
+        let Ok(loaded) = LenientSkillDirectory::load(&dir) else {
             continue;
         };
         let skill = loaded.skill();
-        let frontmatter = skill.frontmatter();
+        let metadata: BTreeMap<String, String> = skill
+            .metadata()
+            .map(|metadata| {
+                metadata
+                    .iter()
+                    .map(|(key, value)| (key.to_owned(), value.to_owned()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let extensions = parse_skill_extensions(&entry_file);
+        let model = extensions
+            .model
+            .or_else(|| metadata.get(MODEL_METADATA_KEY).cloned())
+            .filter(|model| valid_model(model));
         skills.push(SkillMetadata {
-            name: frontmatter.name().as_str().to_owned(),
-            description: frontmatter.description().as_str().to_owned(),
+            name: skill.name().to_owned(),
+            description: skill.description().as_str().to_owned(),
             scope: root.scope,
             dir: dir.clone(),
             entry_file,
-            allowed_tools: frontmatter
+            allowed_tools: skill
                 .allowed_tools()
                 .map(|tools| tools.as_slice().to_vec())
                 .unwrap_or_default(),
-            metadata: frontmatter
-                .metadata()
-                .map(|metadata| {
-                    metadata
-                        .iter()
-                        .map(|(key, value)| (key.to_owned(), value.to_owned()))
-                        .collect()
-                })
-                .unwrap_or_default(),
-            license: frontmatter.license().map(str::to_owned),
-            compatibility: frontmatter
+            metadata,
+            license: skill.license().map(str::to_owned),
+            compatibility: skill
                 .compatibility()
                 .map(|compatibility| compatibility.as_str().to_owned()),
+            model,
+            disable_model_invocation: extensions.disable_model_invocation,
         });
     }
     Ok(skills)
@@ -250,4 +261,61 @@ fn scan_root(root: &SkillRoot) -> Result<Vec<SkillMetadata>, SkillError> {
 pub fn home_dir() -> Option<PathBuf> {
     let key = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
     std::env::var_os(key).map(PathBuf::from)
+}
+
+#[derive(Default)]
+struct SkillExtensions {
+    model: Option<String>,
+    disable_model_invocation: bool,
+}
+
+fn parse_skill_extensions(entry_file: &Path) -> SkillExtensions {
+    let Ok(content) = std::fs::read_to_string(entry_file) else {
+        return SkillExtensions::default();
+    };
+    let Some(yaml) = frontmatter_yaml(&content) else {
+        return SkillExtensions::default();
+    };
+    let Ok(serde_yml::Value::Mapping(mapping)) = serde_yml::from_str::<serde_yml::Value>(yaml)
+    else {
+        return SkillExtensions::default();
+    };
+    let lookup = |key: &str| mapping.get(serde_yml::Value::String(key.to_owned()));
+    let model = lookup(MODEL_FIELD)
+        .and_then(|value| value.as_str())
+        .map(str::trim)
+        .filter(|value| valid_model(value))
+        .map(str::to_owned);
+    let disable_model_invocation = lookup(DISABLE_MODEL_INVOCATION_FIELD)
+        .and_then(|value| value.as_bool())
+        .unwrap_or(false);
+    SkillExtensions {
+        model,
+        disable_model_invocation,
+    }
+}
+
+fn frontmatter_yaml(content: &str) -> Option<&str> {
+    let trimmed = content.strip_prefix('\u{feff}').unwrap_or(content);
+    let start = trimmed.find('\n')? + 1;
+    if trimmed[..start].trim() != "---" {
+        return None;
+    }
+    let rest = &trimmed[start..];
+    let mut offset = 0;
+    for line in rest.split_inclusive('\n') {
+        let marker = line.trim_end_matches(['\r', '\n']).trim();
+        if marker == "---" || marker == "..." {
+            return Some(&rest[..offset]);
+        }
+        offset += line.len();
+    }
+    None
+}
+
+fn valid_model(value: &str) -> bool {
+    let trimmed = value.trim();
+    !trimmed.is_empty()
+        && trimmed.chars().count() <= MAX_SKILL_MODEL_CHARS
+        && !trimmed.chars().any(char::is_control)
 }

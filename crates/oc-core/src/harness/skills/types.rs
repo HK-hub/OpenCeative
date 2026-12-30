@@ -64,6 +64,10 @@ pub struct SkillMetadata {
     pub license: Option<String>,
     /// frontmatter `compatibility`。
     pub compatibility: Option<String>,
+    /// 可选模型覆盖（Claude Code 兼容字段 `model` 或标准 `metadata.model`）。
+    pub model: Option<String>,
+    /// 是否禁止模型主动调用/发现该技能（Claude Code 兼容字段 `disable-model-invocation`）。
+    pub disable_model_invocation: bool,
 }
 
 impl SkillMetadata {

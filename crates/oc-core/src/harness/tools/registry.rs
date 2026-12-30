@@ -5,7 +5,7 @@ use std::sync::{Arc, RwLock};
 
 use crate::domain::repositories::SpillRepository;
 use crate::harness::background::BackgroundTaskManager;
-use crate::harness::memory::MemoryStore;
+use crate::harness::memory::{MemoryRetriever, MemoryStore};
 use crate::harness::provider::ToolDefinition;
 use crate::harness::question::QuestionGateway;
 use crate::harness::search::{RipgrepSearch, SearchBackend};
@@ -29,7 +29,7 @@ use super::glob::GlobTool;
 use super::grep::GrepTool;
 use super::list::ListDirTool;
 use super::load_skill::LoadSkillTool;
-use super::memory::{ForgetTool, RememberTool};
+use super::memory::{ForgetTool, MemorySearchTool, RememberTool};
 use super::move_file::MoveFileTool;
 use super::read::ReadFileTool;
 use super::read_spill::ReadSpillTool;
@@ -53,6 +53,8 @@ pub struct BuiltinToolDeps {
     pub web_search: Arc<dyn WebSearchBackend>,
     /// 长期记忆写入端口；为空时不注册 remember/forget 工具。
     pub memory: Option<Arc<dyn MemoryStore>>,
+    /// 长期记忆检索端口；为空时不注册 memory_search 工具。
+    pub memory_retriever: Option<Arc<dyn MemoryRetriever>>,
     /// 技能目录端口；为空时不注册 load_skill 工具。
     pub skills: Option<Arc<dyn SkillCatalog>>,
     /// 会话任务仓储；为空时不注册 task_* 工具。
@@ -75,6 +77,7 @@ impl Default for BuiltinToolDeps {
             web_fetcher: Arc::new(ReqwestWebFetcher::new()),
             web_search: Arc::new(CompositeWebSearchBackend::builtin()),
             memory: None,
+            memory_retriever: None,
             skills: None,
             tasks: None,
             todos: Arc::new(InMemorySessionTodoRepository::new()),
@@ -125,6 +128,7 @@ impl InMemoryToolRegistry {
             web_fetcher,
             web_search,
             memory,
+            memory_retriever,
             skills,
             tasks,
             todos,
@@ -136,6 +140,7 @@ impl InMemoryToolRegistry {
             .into_iter()
             .chain(feature_tools(FeatureToolDeps {
                 memory,
+                memory_retriever,
                 skills,
                 tasks,
                 background,
@@ -156,6 +161,7 @@ impl InMemoryToolRegistry {
 
 struct FeatureToolDeps {
     memory: Option<Arc<dyn MemoryStore>>,
+    memory_retriever: Option<Arc<dyn MemoryRetriever>>,
     skills: Option<Arc<dyn SkillCatalog>>,
     tasks: Option<Arc<dyn crate::domain::repositories::TaskRepository>>,
     background: Option<Arc<dyn BackgroundTaskManager>>,
@@ -191,6 +197,9 @@ fn feature_tools(deps: FeatureToolDeps) -> Vec<Arc<dyn Tool>> {
     if let Some(store) = deps.memory {
         tools.push(Arc::new(RememberTool::new(Arc::clone(&store))));
         tools.push(Arc::new(ForgetTool::new(store)));
+    }
+    if let Some(retriever) = deps.memory_retriever {
+        tools.push(Arc::new(MemorySearchTool::new(retriever)));
     }
     if let Some(catalog) = deps.skills {
         tools.push(Arc::new(LoadSkillTool::new(catalog)));

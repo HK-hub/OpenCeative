@@ -80,7 +80,7 @@ pub use context::{
     InstructionDocument, ProjectInstructions, ProjectInstructionsFragment,
     ProjectInstructionsLoader, PromptCacheRequest, PromptCacheStrategy,
     SystemEnvironmentContextProvider, SystemPromptFragment, TiktokenTokenEstimator, TodoFragment,
-    TokenEstimator, build_prompt_cache_strategy,
+    TokenEstimator, build_prompt_cache_strategy, prune_tool_results,
 };
 pub use credentials::{
     CREDENTIAL_REF_SCHEME, CREDENTIAL_SCHEME_ENV, CREDENTIAL_SCHEME_FILE,

@@ -26,6 +26,7 @@ const HOOK_CONTEXT_HEADER: &str = "\n\n# Harness Hook Context\n";
 pub(super) struct ActiveSkillScope {
     pub(super) name: String,
     pub(super) allowed_tools: Vec<String>,
+    pub(super) model: Option<String>,
 }
 
 /// 单次 turn 循环内的共享可变状态。
@@ -54,6 +55,21 @@ pub(super) struct LoopState<'a> {
 }
 
 impl LoopState<'_> {
+    /// 当前生效模型：恢复 fallback 已切换时以 fallback 为准，否则最近加载的 Skill 覆盖优先。
+    ///
+    /// 不变量：技能覆盖模型失败并触发 fallback 后，不得再被技能覆盖切回已失败模型，
+    /// 否则恢复策略会在同一失败模型上反复重试。
+    pub(super) fn effective_model(&self) -> &str {
+        if self.recovery.switched_model() {
+            return self.recovery.model();
+        }
+        self.active_skills
+            .iter()
+            .rev()
+            .find_map(|skill| skill.model.as_deref())
+            .unwrap_or_else(|| self.recovery.model())
+    }
+
     /// 组装本模型步生效的系统提示词：装配结果 + Hook 注入上下文。
     pub(super) fn system_prompt(&self, base: &str) -> String {
         let mut prompt = base.to_owned();

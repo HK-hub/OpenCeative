@@ -10,13 +10,14 @@ pub const PROFILE_EXPLORE: &str = "explore";
 pub const PROFILE_PLAN: &str = "plan";
 
 /// 只读 profile 允许使用的工具白名单（不含写入、命令、委派工具）。
-pub(crate) const READ_ONLY_TOOLS: [&str; 7] = [
+pub(crate) const READ_ONLY_TOOLS: [&str; 8] = [
     tools::READ_FILE,
     tools::LIST_DIR,
     tools::GLOB,
     tools::GREP,
     tools::WEB_FETCH,
     tools::WEB_SEARCH,
+    tools::MEMORY_SEARCH,
     tools::LOAD_SKILL,
 ];
 

@@ -134,6 +134,8 @@ pub mod tools {
     pub const REMEMBER: &str = "remember";
     /// 按标识删除一条记忆。
     pub const FORGET: &str = "forget";
+    /// 搜索跨会话长期记忆。
+    pub const MEMORY_SEARCH: &str = "memory_search";
     /// 按名称加载 Skill 完整指令（渐进式披露第二层）。
     pub const LOAD_SKILL: &str = "load_skill";
     /// 向用户发起结构化问题并等待回答。

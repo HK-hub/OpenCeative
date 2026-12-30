@@ -55,6 +55,8 @@ impl StateMachineAgentLoop {
                             .failure_classifier
                             .classify_finish_reason(response.finish_reason.as_deref())
                     {
+                        let attempted_model = state.effective_model().to_owned();
+                        state.recovery.record_attempted_model(&attempted_model);
                         let decision = self.decide_recovery(
                             state,
                             failure,
@@ -85,6 +87,8 @@ impl StateMachineAgentLoop {
                     };
                 }
                 Err(error) => {
+                    let attempted_model = state.effective_model().to_owned();
+                    state.recovery.record_attempted_model(&attempted_model);
                     let failure = self.failure_classifier.classify_error(&error);
                     let decision =
                         self.decide_recovery(state, failure, provider_attempts(&error), None);
@@ -111,7 +115,7 @@ impl StateMachineAgentLoop {
         system_prompt: &str,
     ) -> ChatRequest {
         let settings = &state.settings;
-        let model = state.recovery.model().to_owned();
+        let model = state.effective_model().to_owned();
         let prompt_cache = settings.prompt_cache_enabled.then(|| {
             self.prompt_cache.plan(&PromptCacheRequest {
                 model: &model,

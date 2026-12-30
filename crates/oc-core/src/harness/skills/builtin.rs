@@ -64,6 +64,8 @@ fn document(name: &str, description: &str, allowed_tools: &[&str], body: &str) -
             metadata: BTreeMap::new(),
             license: Some("MIT".to_owned()),
             compatibility: Some("opencreative>=0.1".to_owned()),
+            model: None,
+            disable_model_invocation: false,
         },
         body: body.to_owned(),
     }

@@ -202,6 +202,7 @@ impl StateMachineAgentLoop {
                 .push(super::loop_runner::ActiveSkillScope {
                     name: document.metadata.name,
                     allowed_tools: document.metadata.allowed_tools,
+                    model: document.metadata.model,
                 });
         }
     }

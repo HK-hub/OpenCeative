@@ -165,6 +165,8 @@ fn sample_input() -> PromptAssemblyInput {
             metadata: std::collections::BTreeMap::new(),
             license: None,
             compatibility: None,
+            model: None,
+            disable_model_invocation: false,
         }],
         project_instructions: Some(crate::harness::context::ProjectInstructions {
             documents: vec![crate::harness::context::InstructionDocument {

@@ -12,6 +12,7 @@ mod index;
 mod instructions;
 mod ports;
 mod prompt_cache;
+mod prune;
 mod tiktoken;
 mod types;
 
@@ -36,5 +37,6 @@ pub use prompt_cache::{
     DefaultPromptCacheStrategy, DisabledPromptCacheStrategy, PromptCacheRequest,
     PromptCacheStrategy, build_prompt_cache_strategy,
 };
+pub use prune::prune_tool_results;
 pub use tiktoken::TiktokenTokenEstimator;
 pub use types::{ContextProjection, ContextRequest};

@@ -54,7 +54,7 @@ pub use mcp::{
     GetMcpPromptTool, ListMcpPromptsTool, ListMcpResourceTemplatesTool, ListMcpResourcesTool,
     ReadMcpResourceTool, register_mcp_resource_tools,
 };
-pub use memory::{ForgetTool, RememberTool};
+pub use memory::{ForgetTool, MemorySearchTool, RememberTool};
 pub use move_file::MoveFileTool;
 pub use read::ReadFileTool;
 pub use read_spill::ReadSpillTool;

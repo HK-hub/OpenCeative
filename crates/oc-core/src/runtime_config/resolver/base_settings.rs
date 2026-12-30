@@ -12,7 +12,8 @@ use crate::config_system::{
     KEY_HARNESS_KEEP_RECENT_TOKENS, KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS,
     KEY_HARNESS_MAX_PARALLEL_TOOL_CALLS, KEY_HARNESS_PARALLEL_TOOL_CALLS,
     KEY_HARNESS_PROMPT_CACHE_ENABLED, KEY_HARNESS_PROMPT_TEMPLATE, KEY_HARNESS_RESERVE_TOKENS,
-    KEY_HARNESS_STOP_HOOK_BLOCK_CAP, KEY_HOOKS_COMMANDS, KEY_MCP_AUTO_REFRESH,
+    KEY_HARNESS_STOP_HOOK_BLOCK_CAP, KEY_HARNESS_TOOL_RESULT_KEEP_RECENT,
+    KEY_HARNESS_TOOL_RESULT_PRUNE_CHARS, KEY_HOOKS_COMMANDS, KEY_MCP_AUTO_REFRESH,
     KEY_MCP_MAX_LIST_PAGES, KEY_MCP_RESOURCE_MAX_BYTES, KEY_MEMORY_AUTO_EXTRACT_ENABLED,
     KEY_MEMORY_AUTO_EXTRACT_MAX_ITEMS, KEY_MEMORY_DECAY_HALF_LIFE_DAYS, KEY_MEMORY_ENABLED,
     KEY_MEMORY_MAX_CONTENT_CHARS, KEY_MEMORY_RECALL_MAX_TOKENS, KEY_MEMORY_RECALL_TOP_K,
@@ -87,6 +88,10 @@ pub(super) async fn resolve_base_settings(
         )
         .await?,
         compaction_model: optional_string(resolver, KEY_HARNESS_COMPACTION_MODEL, scope).await?,
+        tool_result_keep_recent: usize_value(resolver, KEY_HARNESS_TOOL_RESULT_KEEP_RECENT, scope)
+            .await?,
+        tool_result_prune_chars: usize_value(resolver, KEY_HARNESS_TOOL_RESULT_PRUNE_CHARS, scope)
+            .await?,
         prompt_cache_enabled: bool_value(resolver, KEY_HARNESS_PROMPT_CACHE_ENABLED, scope).await?,
         exact_token_counting: bool_value(resolver, KEY_HARNESS_EXACT_TOKEN_COUNTING, scope).await?,
         parallel_tool_calls: bool_value(resolver, KEY_HARNESS_PARALLEL_TOOL_CALLS, scope).await?,

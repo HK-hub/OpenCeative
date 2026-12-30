@@ -38,3 +38,4 @@
 | 0025 | Harness P2 能力补齐（流式、Provider 多模态/搜索、记忆、Hook/审批/Skill、Worktree、MCP） | 已接受 |
 | 0026 | AskUserQuestion 工具与系统提示词分节装配 | 已接受 |
 | 0027 | Harness 工具能力对齐、溢出闭环与命令护栏加固（Wave 1） | 已接受 |
+| 0028 | Harness Wave 2：旧工具结果裁剪、长期记忆搜索与 Skill 扩展字段 | 已接受 |

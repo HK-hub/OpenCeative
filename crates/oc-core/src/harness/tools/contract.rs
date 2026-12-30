@@ -10,6 +10,7 @@ use oc_protocol::ApprovalRisk;
 use serde_json::Value;
 use tokio::sync::watch;
 
+use crate::harness::clock::{Clock, SystemClock};
 use crate::harness::execution::ExecutionEnvironment;
 use crate::harness::provider::ToolDefinition;
 use crate::harness::settings::HarnessSettings;
@@ -124,6 +125,8 @@ pub struct ToolContext {
     pub execution: Arc<dyn ExecutionEnvironment>,
     /// 终端 shell 解析器（默认读取本机环境）。
     pub shell_resolver: Arc<dyn ShellResolver>,
+    /// 时钟端口；工具需要当前时间时必须经此读取。
+    pub clock: Arc<dyn Clock>,
 }
 
 impl ToolContext {
@@ -149,6 +152,7 @@ impl ToolContext {
             cancel,
             execution,
             shell_resolver: Arc::new(SystemShellResolver::default()),
+            clock: Arc::new(SystemClock),
         })
     }
 
@@ -184,6 +188,12 @@ impl ToolContext {
     /// 注入自定义终端 shell 解析器（组合根或测试替身使用）。
     pub fn with_shell_resolver(mut self, shell_resolver: Arc<dyn ShellResolver>) -> Self {
         self.shell_resolver = shell_resolver;
+        self
+    }
+
+    /// 注入时钟端口。
+    pub fn with_clock(mut self, clock: Arc<dyn Clock>) -> Self {
+        self.clock = clock;
         self
     }
 }

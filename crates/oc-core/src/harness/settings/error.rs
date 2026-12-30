@@ -11,7 +11,10 @@ use crate::harness::telemetry::OtelSettingsError;
 use crate::harness::terminal::MAX_TERMINAL_SHELL_PATH_CHARS;
 use crate::harness::web::WebSearchSettingsError;
 
-use super::constants::{MAX_PARALLEL_TOOL_CALLS, MAX_STOP_HOOK_BLOCK_CAP};
+use super::constants::{
+    MAX_PARALLEL_TOOL_CALLS, MAX_STOP_HOOK_BLOCK_CAP, MAX_TOOL_RESULT_KEEP_RECENT,
+    MAX_TOOL_RESULT_PRUNE_CHARS,
+};
 
 /// HarnessSettings 校验失败的原因。
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -62,6 +65,12 @@ pub enum HarnessSettingsError {
     /// 压缩模型标识无效。
     #[error("compaction_model 必须非空、无控制字符且长度不超过 256")]
     InvalidCompactionModel,
+    /// 工具结果裁剪保留条数无效。
+    #[error("tool_result_keep_recent 必须在 1..={MAX_TOOL_RESULT_KEEP_RECENT} 范围内")]
+    InvalidToolResultKeepRecent,
+    /// 工具结果裁剪字符阈值无效。
+    #[error("tool_result_prune_chars 不能超过 {MAX_TOOL_RESULT_PRUNE_CHARS}")]
+    InvalidToolResultPruneChars,
     /// Web 抓取配置无效。
     #[error("Web 抓取配置无效：{0}")]
     InvalidWebFetch(&'static str),

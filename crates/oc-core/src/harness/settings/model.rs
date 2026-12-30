@@ -32,10 +32,12 @@ use super::constants::{
     DEFAULT_COMMAND_TIMEOUT_MS, DEFAULT_CONTEXT_WINDOW_TOKENS, DEFAULT_KEEP_RECENT_TOKENS,
     DEFAULT_MAX_COMPACTION_INPUT_CHARS, DEFAULT_MAX_FILE_READ_BYTES, DEFAULT_MAX_LIST_ENTRIES,
     DEFAULT_MAX_PARALLEL_TOOL_CALLS, DEFAULT_MAX_TOOL_OUTPUT_CHARS, DEFAULT_MODEL_ID,
-    DEFAULT_RESERVE_TOKENS, DEFAULT_STOP_HOOK_BLOCK_CAP, DEFAULT_WEB_FETCH_MAX_BYTES,
-    DEFAULT_WEB_FETCH_MAX_CHARS, DEFAULT_WEB_FETCH_MAX_REDIRECTS, DEFAULT_WEB_FETCH_TIMEOUT_MS,
-    DEFAULT_WEB_FETCH_USER_AGENT, MAX_COMPACTION_MODEL_CHARS, MAX_PARALLEL_TOOL_CALLS,
-    MAX_STOP_HOOK_BLOCK_CAP, MAX_WEB_FETCH_REDIRECTS, MAX_WEB_FETCH_USER_AGENT_LENGTH,
+    DEFAULT_RESERVE_TOKENS, DEFAULT_STOP_HOOK_BLOCK_CAP, DEFAULT_TOOL_RESULT_KEEP_RECENT,
+    DEFAULT_TOOL_RESULT_PRUNE_CHARS, DEFAULT_WEB_FETCH_MAX_BYTES, DEFAULT_WEB_FETCH_MAX_CHARS,
+    DEFAULT_WEB_FETCH_MAX_REDIRECTS, DEFAULT_WEB_FETCH_TIMEOUT_MS, DEFAULT_WEB_FETCH_USER_AGENT,
+    MAX_COMPACTION_MODEL_CHARS, MAX_PARALLEL_TOOL_CALLS, MAX_STOP_HOOK_BLOCK_CAP,
+    MAX_TOOL_RESULT_KEEP_RECENT, MAX_TOOL_RESULT_PRUNE_CHARS, MAX_WEB_FETCH_REDIRECTS,
+    MAX_WEB_FETCH_USER_AGENT_LENGTH,
 };
 use super::error::HarnessSettingsError;
 
@@ -82,6 +84,10 @@ pub struct HarnessSettings {
     pub max_compaction_input_chars: usize,
     /// 压缩摘要专用模型；`None` 表示复用当前 turn 模型。
     pub compaction_model: Option<String>,
+    /// 投影到模型前保留的最近工具结果条数（不裁剪）。
+    pub tool_result_keep_recent: usize,
+    /// 较早工具结果超过该字符数时裁剪为占位说明；0 表示关闭裁剪。
+    pub tool_result_prune_chars: usize,
     /// 是否启用 Prompt Cache 前缀策略与缓存 usage 统计。
     pub prompt_cache_enabled: bool,
     /// 是否在模型请求前调用 Provider 精确 token 计数。
@@ -159,6 +165,8 @@ impl Default for HarnessSettings {
             keep_recent_tokens: DEFAULT_KEEP_RECENT_TOKENS,
             max_compaction_input_chars: DEFAULT_MAX_COMPACTION_INPUT_CHARS,
             compaction_model: None,
+            tool_result_keep_recent: DEFAULT_TOOL_RESULT_KEEP_RECENT,
+            tool_result_prune_chars: DEFAULT_TOOL_RESULT_PRUNE_CHARS,
             prompt_cache_enabled: true,
             exact_token_counting: false,
             parallel_tool_calls: true,
@@ -293,6 +301,14 @@ impl HarnessSettings {
                 || model.chars().any(char::is_control))
         {
             return Err(HarnessSettingsError::InvalidCompactionModel);
+        }
+        if self.tool_result_keep_recent == 0
+            || self.tool_result_keep_recent > MAX_TOOL_RESULT_KEEP_RECENT
+        {
+            return Err(HarnessSettingsError::InvalidToolResultKeepRecent);
+        }
+        if self.tool_result_prune_chars > MAX_TOOL_RESULT_PRUNE_CHARS {
+            return Err(HarnessSettingsError::InvalidToolResultPruneChars);
         }
         Ok(())
     }

@@ -16,6 +16,7 @@ use crate::harness::compaction::{
 };
 use crate::harness::context::{
     ContextBudgetInput, ContextProjection, ContextRequest, EnvironmentContext, ProjectInstructions,
+    prune_tool_results,
 };
 use crate::harness::error::HarnessError;
 use crate::harness::hooks::{HookContext, HookDecision, HookScope};
@@ -81,7 +82,7 @@ impl StateMachineAgentLoop {
                 cancel.clone(),
             )
             .await?;
-        let model = state.recovery.model().to_owned();
+        let model = state.effective_model().to_owned();
         let budget = self.budget_planner.plan(ContextBudgetInput {
             capabilities: &self.provider.capabilities(&model),
             configured_context_window_tokens: state.settings.context_window_tokens,
@@ -171,7 +172,7 @@ impl StateMachineAgentLoop {
         &self,
         state: &LoopState<'_>,
     ) -> Result<ModelContext, HarnessError> {
-        let messages = self.messages.list_messages(&state.session.id).await?;
+        let messages = self.load_model_messages(state).await?;
         let compaction = self
             .compactions
             .latest_compaction(&state.session.id)
@@ -198,6 +199,19 @@ impl StateMachineAgentLoop {
             environment,
             todos,
         })
+    }
+
+    async fn load_model_messages(
+        &self,
+        state: &LoopState<'_>,
+    ) -> Result<Vec<MessageNode>, HarnessError> {
+        let mut messages = self.messages.list_messages(&state.session.id).await?;
+        prune_tool_results(
+            &mut messages,
+            state.settings.tool_result_keep_recent,
+            state.settings.tool_result_prune_chars,
+        );
+        Ok(messages)
     }
 
     /// 按会话模式装配本模型步系统提示词；显式覆盖（子代理/Agent 定义）优先。
@@ -276,7 +290,7 @@ impl StateMachineAgentLoop {
             .settings
             .compaction_model
             .clone()
-            .unwrap_or_else(|| state.recovery.model().to_owned());
+            .unwrap_or_else(|| state.effective_model().to_owned());
         let policy = self.compaction_policy(
             &state.settings,
             &model,
@@ -334,7 +348,7 @@ impl StateMachineAgentLoop {
             .compactions
             .latest_compaction(&state.session.id)
             .await?;
-        context.messages = self.messages.list_messages(&state.session.id).await?;
+        context.messages = self.load_model_messages(state).await?;
         self.telemetry.counter(
             compaction_metric(reason),
             1,

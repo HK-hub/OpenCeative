@@ -13,13 +13,14 @@ use crate::config_system::{
     KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS, KEY_HARNESS_MAX_PARALLEL_TOOL_CALLS,
     KEY_HARNESS_PARALLEL_TOOL_CALLS, KEY_HARNESS_PROMPT_CACHE_ENABLED, KEY_HARNESS_PROMPT_TEMPLATE,
     KEY_HARNESS_RESERVE_TOKENS, KEY_HARNESS_STOP_HOOK_BLOCK_CAP,
+    KEY_HARNESS_TOOL_RESULT_KEEP_RECENT, KEY_HARNESS_TOOL_RESULT_PRUNE_CHARS,
 };
 
 pub(super) fn seeds() -> Vec<SeedConfig> {
     SEEDS.to_vec()
 }
 
-const SEEDS: [SeedConfig; 28] = [
+const SEEDS: [SeedConfig; 30] = [
     SeedConfig {
         key: KEY_EXECUTION_ENVIRONMENT,
         category: "execution",
@@ -298,6 +299,26 @@ const SEEDS: [SeedConfig; 28] = [
         default_value_json: "8",
         description: "Stop Hook 连续阻断并触发续跑的最大次数（1..=100），达到后按当前答复结束 turn",
         constraints_json: r#"{"min":1,"max":100}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_HARNESS_TOOL_RESULT_KEEP_RECENT,
+        category: "harness",
+        tags_json: r#"["context","tools","pruning"]"#,
+        value_type: "integer",
+        default_value_json: "6",
+        description: "投影到模型前保留的最近工具结果条数（不做裁剪，1..=100）",
+        constraints_json: r#"{"min":1,"max":100}"#,
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_HARNESS_TOOL_RESULT_PRUNE_CHARS,
+        category: "harness",
+        tags_json: r#"["context","tools","pruning"]"#,
+        value_type: "integer",
+        default_value_json: "4000",
+        description: "较早工具结果超过该字符数时裁剪为占位说明；0 表示关闭裁剪",
+        constraints_json: r#"{"min":0,"max":1000000}"#,
         is_secret_ref: false,
     },
 ];

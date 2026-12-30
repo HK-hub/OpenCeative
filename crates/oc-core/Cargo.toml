@@ -51,6 +51,7 @@ opentelemetry_sdk.workspace = true
 opentelemetry-otlp.workspace = true
 regex.workspace = true
 agent-skills.workspace = true
+serde_yml.workspace = true
 croner.workspace = true
 jiff.workspace = true
 

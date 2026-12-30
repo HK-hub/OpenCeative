@@ -20,6 +20,14 @@ pub const DEFAULT_RESERVE_TOKENS: u64 = 16_000;
 pub const DEFAULT_KEEP_RECENT_TOKENS: u64 = 20_000;
 /// 压缩摘要输入文本的最大字符数。
 pub const DEFAULT_MAX_COMPACTION_INPUT_CHARS: usize = 64 * 1024;
+/// 投影到模型前保留的最近工具结果条数（不做裁剪）。
+pub const DEFAULT_TOOL_RESULT_KEEP_RECENT: usize = 6;
+/// 保留最近工具结果条数的上限。
+pub const MAX_TOOL_RESULT_KEEP_RECENT: usize = 100;
+/// 较早工具结果裁剪阈值（字符数）；0 表示关闭裁剪。
+pub const DEFAULT_TOOL_RESULT_PRUNE_CHARS: usize = 4_000;
+/// 工具结果裁剪阈值上限（字符数）。
+pub const MAX_TOOL_RESULT_PRUNE_CHARS: usize = 1_000_000;
 /// 单批工具调用默认并发上限。
 pub const DEFAULT_MAX_PARALLEL_TOOL_CALLS: usize = 4;
 /// 单批工具调用允许的最大并发上限。

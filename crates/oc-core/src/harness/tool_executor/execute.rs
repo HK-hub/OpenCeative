@@ -54,6 +54,7 @@ impl DefaultToolExecutor {
         .with_run_context(request.run_id.clone(), request.turn_id.clone())
         .with_tool_call_id(request.call.id.clone())
         .with_controller_epoch(request.controller_epoch)
+        .with_clock(Arc::clone(&self.deps.clock))
         .with_shell_resolver(Arc::clone(&self.deps.shell_resolver));
         let PreparedCall {
             tool, arguments, ..

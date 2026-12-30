@@ -2589,6 +2589,7 @@ dependencies = [
  "secrecy",
  "serde",
  "serde_json",
+ "serde_yml",
  "sse-stream",
  "thiserror 2.0.24",
  "tiktoken-rs",

@@ -195,6 +195,7 @@ pub struct RecoveryDecision {
 #[derive(Debug, Clone)]
 pub struct RecoveryState {
     model: String,
+    model_switched: bool,
     max_output_tokens_override: Option<u64>,
     output_escalated: bool,
     continuations: u32,
@@ -212,6 +213,7 @@ impl RecoveryState {
         Self {
             tried_models: vec![model.clone()],
             model,
+            model_switched: false,
             max_output_tokens_override: None,
             output_escalated: false,
             continuations: 0,
@@ -259,12 +261,22 @@ impl RecoveryState {
 
     /// 是否已切换过 fallback 模型。
     pub fn switched_model(&self) -> bool {
-        self.tried_models.len() > 1
+        self.model_switched
     }
 
     /// 返回模型是否已在本 turn 尝试过（含初始模型）。
     pub fn has_tried(&self, model: &str) -> bool {
         self.tried_models.iter().any(|tried| tried == model)
+    }
+
+    /// 记录本 turn 实际尝试过的模型，防止 fallback 重复选中已失败模型。
+    ///
+    /// 与 [`Self::switch_model`] 不同：仅加入已尝试集合，不改变当前生效模型，
+    /// 也不改变 [`Self::switched_model`] 语义（技能模型覆盖仍可继续生效）。
+    pub fn record_attempted_model(&mut self, model: &str) {
+        if !self.tried_models.iter().any(|tried| tried == model) {
+            self.tried_models.push(model.to_owned());
+        }
     }
 
     /// 记录输出 token 升级。
@@ -300,6 +312,7 @@ impl RecoveryState {
             self.tried_models.push(model.clone());
         }
         self.model = model;
+        self.model_switched = true;
     }
 
     /// 记录一次工具失败并返回连续失败次数。

@@ -100,6 +100,11 @@ impl StateMachineAgentLoop {
                 return Vec::new();
             }
         };
+        // disable-model-invocation 技能不由模型自动发现；仅保留可由模型加载的技能。
+        let skills: Vec<_> = skills
+            .into_iter()
+            .filter(|skill| !skill.disable_model_invocation)
+            .collect();
         let bounded = skills_budget(skills, settings.max_tokens, |text| {
             self.estimator.estimate_text(text)
         });

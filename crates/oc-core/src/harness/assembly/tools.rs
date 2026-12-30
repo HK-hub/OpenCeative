@@ -92,6 +92,8 @@ fn register_builtin_tools(
     };
     registry.register_builtin_tools(BuiltinToolDeps {
         memory: Some(Arc::clone(&parts.repositories.memories)),
+        // 使用组合根装配的混合检索端口，使 memory_search 与模型步召回共享词面+语义检索语义。
+        memory_retriever: Some(Arc::clone(&parts.loop_runtime.memory_retriever)),
         skills,
         tasks: Some(Arc::clone(&parts.repositories.tasks)),
         background: Some(Arc::clone(background)),

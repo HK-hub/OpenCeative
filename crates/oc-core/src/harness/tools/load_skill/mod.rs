@@ -16,6 +16,8 @@ const SKILL_ALLOWED_TOOLS_HINT: &str = "\n\n推荐工具白名单（frontmatter 
 const SKILL_RESOURCES_HEADER: &str = "\n\n技能附带资源（相对技能目录，可用 read_file 读取）：";
 const SKILL_ARGS_HEADER: &str = "\n\n调用参数（用户/任务提供，仅作为技能执行上下文）：\n";
 const MAX_SKILL_ARGS_CHARS: usize = 2_000;
+const SKILL_MODEL_DISABLED: &str =
+    "该技能禁止模型调用（disable-model-invocation=true），只能由用户显式触发";
 
 #[derive(Debug, Clone, Deserialize)]
 struct LoadSkillArgs {
@@ -101,6 +103,9 @@ impl Tool for LoadSkillTool {
             .map_err(|error| ToolError::Io(error.to_string()))?;
             match loaded {
                 Ok((document, resources)) => {
+                    if document.metadata.disable_model_invocation {
+                        return Ok(ToolOutput::error(SKILL_MODEL_DISABLED));
+                    }
                     let mut output = format!(
                         "{SKILL_BODY_HEADER}{}{SKILL_DIR_HINT}{}",
                         document.body,
@@ -109,6 +114,10 @@ impl Tool for LoadSkillTool {
                     if !document.metadata.allowed_tools.is_empty() {
                         output.push_str(SKILL_ALLOWED_TOOLS_HINT);
                         output.push_str(&document.metadata.allowed_tools.join(" "));
+                    }
+                    if let Some(model) = &document.metadata.model {
+                        output.push_str("\n\n技能模型覆盖：");
+                        output.push_str(model);
                     }
                     if !document.metadata.metadata.is_empty() {
                         output.push_str("\n\n技能元数据：");
