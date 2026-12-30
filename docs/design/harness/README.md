@@ -78,6 +78,7 @@
 | 20 | [工具与技能发现机制](./20-工具与技能发现机制.md) | `tool_search`、`skill_search`、延迟工具 turn 级激活（方案 B）、技能索引省略提示与配置 | 已实施（2026-12-30，方案 B） |
 | 21 | [目标设定与自动续跑](./21-目标设定与自动续跑.md) | 会话级 Goal 状态机、`get_goal/create_goal/update_goal`、`goal.*` RPC、自动续跑、预算与上下文注入 | 已实施（2026-12-30，方案 A） |
 | 22 | [Harness 运行时差距补齐](./22-Harness运行时差距补齐.md) | 工具调用期拒绝可恢复、空响应恢复接线、用户级全局指令、嵌套配置按字段深度 overlay | 已实施（2026-12-30，方案 A） |
+| 23 | [会话分叉（Session Fork）](./23-会话分叉（Session Fork）.md) | `session.fork` RPC、事务内复制消息/待办/worktree、血缘事件与 controller 校验 | 已实施（2026-12-30） |
 
 ## 统一方案模板
 

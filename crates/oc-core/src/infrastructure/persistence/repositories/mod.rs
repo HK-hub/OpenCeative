@@ -21,6 +21,7 @@ mod project;
 mod question;
 mod run_snapshot;
 mod session;
+mod session_fork;
 pub(crate) mod session_summary;
 mod session_todo;
 mod spill;

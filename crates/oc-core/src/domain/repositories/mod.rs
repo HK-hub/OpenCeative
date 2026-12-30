@@ -78,6 +78,15 @@ pub trait SessionRepository: Send + Sync {
         parent_session_id: &str,
         title: String,
     ) -> RepoFuture<'_, Result<Session, StoreError>>;
+    /// 以顶层会话为源创建分叉会话：复制会话元数据、全部消息与当前待办清单。
+    ///
+    /// 目标/任务板/定时任务/团队等会话级运行态不复制；子代理会话不允许分叉。
+    fn fork_session(
+        &self,
+        source_session_id: &str,
+        title: Option<String>,
+        up_to_message_id: Option<String>,
+    ) -> RepoFuture<'_, Result<Session, StoreError>>;
     /// 按标识读取会话。
     fn get_session(&self, session_id: &str) -> RepoFuture<'_, Result<Option<Session>, StoreError>>;
     /// 列出全部会话。

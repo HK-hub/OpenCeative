@@ -40,6 +40,7 @@ impl CoreService {
             methods::PROJECT_ADD => self.handle_project_add(id, params).await,
             methods::PROJECT_LIST => self.handle_project_list(id).await,
             methods::SESSION_CREATE => self.handle_session_create(id, params).await,
+            methods::SESSION_FORK => self.handle_session_fork(id, params).await,
             methods::SESSION_GET => self.handle_session_get(id, params).await,
             methods::SESSION_LIST => self.handle_session_list(id).await,
             methods::SESSION_SUMMARY => self.handle_session_summary(id, params).await,

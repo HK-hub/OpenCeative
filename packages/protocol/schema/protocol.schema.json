@@ -2489,6 +2489,45 @@
       ],
       "type": "object"
     },
+    "SessionForkParams": {
+      "description": "`session.fork` 请求参数：以现有顶层会话为源创建分叉会话。",
+      "properties": {
+        "client_id": {
+          "description": "调用方客户端标识。",
+          "type": "string"
+        },
+        "lease_epoch": {
+          "description": "调用方当前持有的 controller 租约 epoch。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "source_session_id": {
+          "description": "源会话标识。",
+          "type": "string"
+        },
+        "title": {
+          "description": "可选新会话标题；省略时使用「源标题 (fork)」。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "up_to_message_id": {
+          "description": "可选分叉边界消息 id（含该消息）；省略时复制源会话全部历史。",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "source_session_id",
+        "client_id",
+        "lease_epoch"
+      ],
+      "type": "object"
+    },
     "SessionGoal": {
       "description": "会话级目标记录。",
       "properties": {
@@ -3556,6 +3595,10 @@
       "$ref": "#/$defs/SessionCreateResult",
       "description": "`session.create` 返回结果。"
     },
+    "session_fork_params": {
+      "$ref": "#/$defs/SessionForkParams",
+      "description": "`session.fork` 请求参数。"
+    },
     "session_goal": {
       "$ref": "#/$defs/SessionGoal",
       "description": "会话级目标记录。"
@@ -3650,6 +3693,7 @@
     "create_session_params",
     "session",
     "session_create_result",
+    "session_fork_params",
     "session_id_params",
     "session_list_result",
     "session_summary",

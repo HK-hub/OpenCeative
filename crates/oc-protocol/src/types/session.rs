@@ -80,6 +80,23 @@ pub struct SessionCreateResult {
     pub session: Session,
 }
 
+/// `session.fork` 请求参数：以现有顶层会话为源创建分叉会话。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SessionForkParams {
+    /// 源会话标识。
+    pub source_session_id: String,
+    /// 调用方客户端标识。
+    pub client_id: String,
+    /// 调用方当前持有的 controller 租约 epoch。
+    pub lease_epoch: u64,
+    /// 可选新会话标题；省略时使用「源标题 (fork)」。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// 可选分叉边界消息 id（含该消息）；省略时复制源会话全部历史。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub up_to_message_id: Option<String>,
+}
+
 /// 只包含会话标识的参数。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SessionIdParams {

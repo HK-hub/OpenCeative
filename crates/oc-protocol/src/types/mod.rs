@@ -62,7 +62,8 @@ pub use question::{
 pub use session::{
     ControllerClaimParams, ControllerClaimResult, ControllerMutationResult,
     ControllerReleaseParams, ControllerTransferParams, CreateSessionParams, Session,
-    SessionController, SessionCreateResult, SessionIdParams, SessionListResult, WorktreeRef,
+    SessionController, SessionCreateResult, SessionForkParams, SessionIdParams, SessionListResult,
+    WorktreeRef,
 };
 pub use session_summary::{SessionSummary, SessionSummaryResult};
 pub use system::{

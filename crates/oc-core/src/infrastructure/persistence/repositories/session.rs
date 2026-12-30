@@ -63,6 +63,28 @@ impl SessionRepository for SqliteSessionRepository {
         })
     }
 
+    fn fork_session(
+        &self,
+        source_session_id: &str,
+        title: Option<String>,
+        up_to_message_id: Option<String>,
+    ) -> RepoFuture<'_, Result<Session, StoreError>> {
+        let db = self.db.clone();
+        let source_session_id = source_session_id.to_owned();
+        Box::pin(async move {
+            let tx = db.begin().await?;
+            let session = super::session_fork::fork_session_in_tx(
+                &tx,
+                &source_session_id,
+                title,
+                up_to_message_id.as_deref(),
+            )
+            .await?;
+            tx.commit().await?;
+            Ok(session)
+        })
+    }
+
     fn get_session(&self, session_id: &str) -> RepoFuture<'_, Result<Option<Session>, StoreError>> {
         let db = self.db.clone();
         let session_id = session_id.to_owned();

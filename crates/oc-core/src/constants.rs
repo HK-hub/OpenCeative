@@ -109,6 +109,7 @@ pub(crate) mod event_payload {
     pub(crate) const GOAL: &str = "goal";
     pub(crate) const GOAL_ID: &str = "goal_id";
     pub(crate) const GOAL_ACTION: &str = "action";
+    pub(crate) const FORKED_FROM_SESSION_ID: &str = "forked_from_session_id";
 }
 
 pub(crate) mod message_role {

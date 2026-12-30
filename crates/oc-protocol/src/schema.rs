@@ -18,10 +18,10 @@ use crate::{
     ProjectAddParams, ProjectListResult, PromptListResult, PromptPreviewParams,
     PromptPreviewResult, PromptTemplateDescriptor, RpcNotification, RpcRequest, RpcResponse,
     RuntimeCostParams, RuntimeCostResult, Session, SessionCompactParams, SessionCompactResult,
-    SessionCreateResult, SessionGoal, SessionIdParams, SessionListResult, SessionSummary,
-    SessionSummaryResult, TaskDeleteParams, TaskDeleteResult, TaskItemDto, TaskListParams,
-    TaskListResult, TodoItem, TodoListResult, TodoStatus, ToolCall, ToolTicket, TurnCancelParams,
-    TurnCancelResult, TurnStartParams, TurnStartResult, TurnSubmitResult,
+    SessionCreateResult, SessionForkParams, SessionGoal, SessionIdParams, SessionListResult,
+    SessionSummary, SessionSummaryResult, TaskDeleteParams, TaskDeleteResult, TaskItemDto,
+    TaskListParams, TaskListResult, TodoItem, TodoListResult, TodoStatus, ToolCall, ToolTicket,
+    TurnCancelParams, TurnCancelResult, TurnStartParams, TurnStartResult, TurnSubmitResult,
 };
 
 /// 包含全部公开协议 DTO 的聚合 Schema 根。
@@ -54,6 +54,8 @@ pub struct ProtocolSchema {
     pub session: Session,
     /// `session.create` 返回结果。
     pub session_create_result: SessionCreateResult,
+    /// `session.fork` 请求参数。
+    pub session_fork_params: SessionForkParams,
     /// 只引用会话标识的请求参数。
     pub session_id_params: SessionIdParams,
     /// `session.list` 返回结果。

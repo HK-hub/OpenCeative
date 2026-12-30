@@ -38,12 +38,13 @@ pub use types::{
     PromptTemplateDescriptor, QuestionListParams, QuestionListResult, QuestionRespondParams,
     QuestionRespondResult, QuestionSelectionMode, RuntimeCostParams, RuntimeCostResult,
     RuntimeStatus, Session, SessionCompactParams, SessionCompactResult, SessionController,
-    SessionCreateResult, SessionGoal, SessionIdParams, SessionListResult, SessionSummary,
-    SessionSummaryResult, SkillDescriptor, SkillListParams, SkillListResult, SkillLoadParams,
-    SkillLoadResult, TaskDeleteParams, TaskDeleteResult, TaskItemDto, TaskListParams,
-    TaskListResult, TodoItem, TodoListResult, TodoStatus, ToolCall, ToolCallSpec, ToolStatus,
-    ToolTicket, TransientEvent, TransientEventNotification, TurnCancelParams, TurnCancelResult,
-    TurnResultStatus, TurnStartParams, TurnStartResult, TurnSubmitResult, WorktreeRef,
+    SessionCreateResult, SessionForkParams, SessionGoal, SessionIdParams, SessionListResult,
+    SessionSummary, SessionSummaryResult, SkillDescriptor, SkillListParams, SkillListResult,
+    SkillLoadParams, SkillLoadResult, TaskDeleteParams, TaskDeleteResult, TaskItemDto,
+    TaskListParams, TaskListResult, TodoItem, TodoListResult, TodoStatus, ToolCall, ToolCallSpec,
+    ToolStatus, ToolTicket, TransientEvent, TransientEventNotification, TurnCancelParams,
+    TurnCancelResult, TurnResultStatus, TurnStartParams, TurnStartResult, TurnSubmitResult,
+    WorktreeRef,
 };
 
 /// 在 `initialize` 握手阶段协商的协议版本标识。
@@ -242,6 +243,8 @@ pub mod methods {
     pub const PROJECT_LIST: &str = "project.list";
     /// 创建绑定项目与固定工作目录的会话。
     pub const SESSION_CREATE: &str = "session.create";
+    /// 以现有顶层会话为源创建分叉会话（复制消息与待办）。
+    pub const SESSION_FORK: &str = "session.fork";
     /// 按标识读取会话。
     pub const SESSION_GET: &str = "session.get";
     /// 列出全部本地会话。

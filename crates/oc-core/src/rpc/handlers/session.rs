@@ -5,10 +5,12 @@ use std::time::Instant;
 
 use oc_protocol::{
     CreateSessionParams, RequestId, RpcResponse, SessionCompactParams, SessionCompactResult,
-    SessionCreateResult, SessionIdParams, SessionListResult, SessionSummaryResult, modes,
+    SessionCreateResult, SessionForkParams, SessionIdParams, SessionListResult,
+    SessionSummaryResult, modes,
 };
 use serde_json::Value;
 
+use crate::domain::error::StoreError;
 use crate::domain::models::ModelCallKind;
 use crate::harness::HarnessError;
 use crate::harness::compaction::{
@@ -19,7 +21,7 @@ use crate::harness::provider::CostRecordRequest;
 use crate::harness::settings::HarnessSettings;
 
 use super::super::response::{
-    harness_error_response, parse_params, rpc_success, store_error_response,
+    harness_error_response, parse_params, rpc_error, rpc_success, store_error_response,
 };
 use super::super::service::CoreService;
 
@@ -87,6 +89,44 @@ impl CoreService {
                 oc_protocol::JsonRpcErrorCode::NOT_FOUND,
                 crate::constants::error_message::NOT_FOUND,
             ),
+            Err(error) => store_error_response(id, error),
+        }
+    }
+
+    pub(in crate::rpc) async fn handle_session_fork(
+        &self,
+        id: RequestId,
+        params: Option<Value>,
+    ) -> RpcResponse {
+        let params: SessionForkParams = match parse_params(id.clone(), params) {
+            Ok(params) => params,
+            Err(response) => return *response,
+        };
+        if let Err(response) = self
+            .require_controller(
+                id.clone(),
+                &params.source_session_id,
+                &params.client_id,
+                params.lease_epoch,
+            )
+            .await
+        {
+            return *response;
+        }
+        match self
+            .repositories
+            .sessions
+            .fork_session(
+                &params.source_session_id,
+                params.title,
+                params.up_to_message_id,
+            )
+            .await
+        {
+            Ok(session) => rpc_success(id, &SessionCreateResult { session }),
+            Err(StoreError::InvalidData(message)) => {
+                rpc_error(id, oc_protocol::JsonRpcErrorCode::INVALID_PARAMS, message)
+            }
             Err(error) => store_error_response(id, error),
         }
     }
