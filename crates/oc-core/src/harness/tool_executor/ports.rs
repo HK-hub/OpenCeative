@@ -25,4 +25,18 @@ pub trait ToolResultPolicy: Send + Sync {
         tool_name: String,
         output: ToolOutput,
     ) -> ToolExecutionFuture<'_, Result<ToolOutput, HarnessError>>;
+
+    /// 使用调用方给定的输出上限（通常来自本 turn 会话作用域设置快照）。
+    ///
+    /// 默认实现忽略上限并委托 [`Self::apply`]，便于自定义策略保持既有行为；
+    /// `DefaultToolResultPolicy` 覆写为按给定上限截断与写溢出。
+    fn apply_with_limit(
+        &self,
+        session_id: String,
+        tool_name: String,
+        output: ToolOutput,
+        _max_chars: usize,
+    ) -> ToolExecutionFuture<'_, Result<ToolOutput, HarnessError>> {
+        self.apply(session_id, tool_name, output)
+    }
 }

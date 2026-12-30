@@ -75,7 +75,7 @@ impl ConfigScopeResolver {
             .await
             .map_err(|error| HarnessError::Internal(format!("解析会话配置失败：{error}")))?;
         let mut settings = base.as_ref().clone();
-        overlay_explicit(&mut settings, &runtime.settings);
+        overlay_explicit(&mut settings, &runtime.settings)?;
         if settings.prompt_template == DEFAULT_PROMPT_TEMPLATE
             && mode.prompt_template != DEFAULT_PROMPT_TEMPLATE
         {

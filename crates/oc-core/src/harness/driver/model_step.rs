@@ -80,6 +80,32 @@ impl StateMachineAgentLoop {
                             }
                         }
                     }
+                    if response.tool_calls.is_empty()
+                        && response
+                            .content
+                            .as_deref()
+                            .is_none_or(|content| content.trim().is_empty())
+                    {
+                        let failure = self
+                            .failure_classifier
+                            .classify_error(&HarnessError::EmptyModelResponse);
+                        let decision = self.decide_recovery(
+                            state,
+                            failure,
+                            1,
+                            response.finish_reason.as_deref(),
+                        );
+                        match self
+                            .apply_model_recovery(state, &decision, None, &cancel)
+                            .await?
+                        {
+                            RecoveryOutcome::Retried => continue,
+                            RecoveryOutcome::FinishTruncated | RecoveryOutcome::NotRecoverable => {
+                                self.record_recovery_exhausted(failure);
+                                return Err(HarnessError::EmptyModelResponse);
+                            }
+                        }
+                    }
                     return if response.tool_calls.is_empty() {
                         self.finish_text_response(state, run, response).await
                     } else {
@@ -278,15 +304,6 @@ impl StateMachineAgentLoop {
         run: &mut AgentRun,
         response: ChatResponse,
     ) -> Result<(), HarnessError> {
-        if let Some(allowed) = state.effective_allowed_tools() {
-            for call in &response.tool_calls {
-                if !allowed.contains(&call.name) {
-                    return Err(HarnessError::ToolNotAllowed {
-                        tool: call.name.clone(),
-                    });
-                }
-            }
-        }
         let reasoning = to_message_reasoning(&response.reasoning);
         let content = response.content.unwrap_or_default();
         let tool_calls = response.tool_calls;

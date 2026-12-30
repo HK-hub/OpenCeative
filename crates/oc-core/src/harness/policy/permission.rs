@@ -38,7 +38,10 @@ impl PermissionPolicyEvaluator {
 
 impl PolicyEvaluator for PermissionPolicyEvaluator {
     fn evaluate(&self, input: &PolicyInput) -> PolicyDecision {
-        let snapshot = self.settings.snapshot();
+        let snapshot = input
+            .settings
+            .clone()
+            .unwrap_or_else(|| self.settings.snapshot());
         evaluate_permission(&snapshot, input)
     }
 }

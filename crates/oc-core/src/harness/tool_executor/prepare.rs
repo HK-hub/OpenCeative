@@ -2,15 +2,18 @@
 
 use std::sync::Arc;
 
+use oc_protocol::tools;
 use serde_json::Value;
 
 use crate::harness::error::HarnessError;
+use crate::harness::goal::is_goal_tool;
 use crate::harness::policy::{PolicyAction, PolicyDecision, PolicyInput};
 use crate::harness::tools::{Tool, ToolOutput};
 
 use super::constants::{
     DENIED_BY_POLICY, INVALID_ARGUMENTS_PREFIX, SCHEMA_INVALID_PREFIX, STATUS_DENIED,
-    STATUS_INVALID_ARGUMENTS, STATUS_UNKNOWN_TOOL, UNKNOWN_TOOL_PREFIX,
+    STATUS_INVALID_ARGUMENTS, STATUS_TOOL_DISABLED, STATUS_TOOL_NOT_ALLOWED, STATUS_UNKNOWN_TOOL,
+    SUBAGENT_GOAL_DENIED, TOOL_DISABLED_SUFFIX, TOOL_NOT_ALLOWED_SUFFIX, UNKNOWN_TOOL_PREFIX,
 };
 use super::events::record_completed;
 use super::executor::DefaultToolExecutor;
@@ -40,7 +43,18 @@ impl DefaultToolExecutor {
         &self,
         request: &ToolExecutionRequest,
     ) -> Result<CallStage, HarnessError> {
-        let Some(tool) = self.deps.tools.get(&request.call.name) else {
+        let tool = self.deps.tools.get(&request.call.name);
+        if let Some(rejection) = configuration_rejection(&request.call.name, request) {
+            return self
+                .reject_before_policy(
+                    request,
+                    rejection.status,
+                    rejection.message,
+                    rejection.reason,
+                )
+                .await;
+        }
+        let Some(tool) = tool else {
             return self
                 .reject_before_policy(
                     request,
@@ -115,7 +129,8 @@ impl DefaultToolExecutor {
             arguments.clone(),
             request.cwd.clone(),
             request.policy_scope.clone(),
-        );
+        )
+        .with_settings(Arc::clone(&request.settings));
         self.deps.policy.evaluate(&input)
     }
 
@@ -136,6 +151,56 @@ impl DefaultToolExecutor {
             approval_id: None,
             status: status.to_owned(),
         }))
+    }
+}
+
+/// 调用期统一守卫：配置禁用、子代理目标工具与模式/画像/Skill 白名单。
+///
+/// 拒绝在参数校验、策略审批与执行环境解析之前完成，确保不产生任何副作用；
+/// 拒绝结果作为工具错误回传模型，由模型决定换用其他工具或结束 turn。
+fn configuration_rejection(
+    name: &str,
+    request: &ToolExecutionRequest,
+) -> Option<ArgumentRejection> {
+    if name == tools::ASK_USER_QUESTION && !request.settings.question.enabled {
+        return Some(disabled_rejection(name, "用户提问工具已通过配置禁用"));
+    }
+    if is_goal_tool(name) {
+        if !request.settings.goal.enabled {
+            return Some(disabled_rejection(name, "会话目标子系统已通过配置禁用"));
+        }
+        if request.delegation_depth > 0 {
+            return Some(not_allowed_rejection(name, Some(SUBAGENT_GOAL_DENIED)));
+        }
+    }
+    if let Some(allowed) = &request.allowed_tools
+        && !allowed.contains(name)
+    {
+        return Some(not_allowed_rejection(name, None));
+    }
+    None
+}
+
+fn disabled_rejection(name: &str, reason: &str) -> ArgumentRejection {
+    ArgumentRejection {
+        status: STATUS_TOOL_DISABLED,
+        message: format!("工具 {name} {TOOL_DISABLED_SUFFIX}（{reason}）"),
+        reason: reason.to_owned(),
+    }
+}
+
+fn not_allowed_rejection(name: &str, reason: Option<&str>) -> ArgumentRejection {
+    match reason {
+        Some(reason) => ArgumentRejection {
+            status: STATUS_TOOL_NOT_ALLOWED,
+            message: format!("{reason}（工具 {name}）"),
+            reason: reason.to_owned(),
+        },
+        None => ArgumentRejection {
+            status: STATUS_TOOL_NOT_ALLOWED,
+            message: format!("工具 {name} {TOOL_NOT_ALLOWED_SUFFIX}"),
+            reason: TOOL_NOT_ALLOWED_SUFFIX.to_owned(),
+        },
     }
 }
 

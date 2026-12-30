@@ -25,7 +25,7 @@ fn loader_orders_root_to_workspace_and_honors_override_priority() {
     fs::write(project.join("AGENTS.md"), "ignored rules").expect("写入被覆盖指令");
     fs::write(workspace.join("CLAUDE.md"), "sub rules").expect("写入子目录指令");
 
-    let loader = FileProjectInstructionsLoader::new();
+    let loader = FileProjectInstructionsLoader::with_user_dir(None);
     let instructions = loader.load(&workspace);
     let contents: Vec<&str> = instructions
         .documents
@@ -44,7 +44,7 @@ fn loader_truncates_oversized_file_and_invalidates_cache() {
     let root = temp_root("oc-instructions-budget");
     let content = "x".repeat(70 * 1024);
     fs::write(root.join("AGENTS.md"), &content).expect("写入超限指令");
-    let loader = FileProjectInstructionsLoader::new();
+    let loader = FileProjectInstructionsLoader::with_user_dir(None);
     let first = loader.load(&root);
     let document = first.documents.first().expect("应读到指令");
     assert!(document.truncated, "超限文件应标记截断");
@@ -73,6 +73,34 @@ fn environment_snapshot_detects_platform_and_git_branch() {
     assert_eq!(snapshot.git_branch.as_deref(), Some("feature/demo"));
     assert!(!snapshot.platform.is_empty());
     assert!(snapshot.render().contains("feature/demo"));
+}
+
+#[test]
+fn loader_loads_user_global_instructions_first_and_invalidates_cache() {
+    let home = temp_root("oc-instructions-global-home");
+    let user_dir = home.join(".opencreative");
+    fs::create_dir_all(&user_dir).expect("创建全局指令目录");
+    fs::write(user_dir.join("AGENTS.md"), "global rules").expect("写入全局指令");
+    fs::write(user_dir.join("CLAUDE.md"), "ignored claude rules").expect("写入 CLAUDE.md");
+    let workspace = temp_root("oc-instructions-global-work");
+    fs::write(workspace.join("AGENTS.md"), "project rules").expect("写入项目指令");
+
+    let loader = FileProjectInstructionsLoader::with_user_dir(Some(user_dir.clone()));
+    let instructions = loader.load(&workspace);
+    let contents: Vec<&str> = instructions
+        .documents
+        .iter()
+        .map(|document| document.content.as_str())
+        .collect();
+    assert_eq!(contents, vec!["global rules", "project rules"]);
+    assert!(instructions.render().contains("用户全局指令"));
+    assert!(!instructions.render().contains("ignored claude rules"));
+
+    fs::write(user_dir.join("AGENTS.override.md"), "global override").expect("写入覆盖指令");
+    let updated = loader.load(&workspace);
+    assert_eq!(updated.documents.len(), 2);
+    assert_eq!(updated.documents[0].content, "global override");
+    assert_eq!(updated.documents[1].content, "project rules");
 }
 
 #[tokio::test]

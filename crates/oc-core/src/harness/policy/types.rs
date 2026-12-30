@@ -1,12 +1,14 @@
 //! 策略评估的输入、输出、动作与义务值对象。
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use oc_protocol::ApprovalRisk;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::harness::execution::ExecutionEnvironmentKind;
+use crate::harness::settings::HarnessSettings;
 
 /// 策略引擎对一次工具调用的处置。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -57,6 +59,8 @@ pub struct PolicyInput {
     pub cwd: PathBuf,
     /// 当前作用域上下文。
     pub scope: PolicyScope,
+    /// 本 turn 解析后的会话作用域设置快照；直接调用策略且未注入时使用全局快照。
+    pub settings: Option<Arc<HarnessSettings>>,
 }
 
 impl PolicyInput {
@@ -74,7 +78,14 @@ impl PolicyInput {
             arguments,
             cwd: cwd.into(),
             scope,
+            settings: None,
         }
+    }
+
+    /// 注入本 turn 的会话作用域设置快照，使权限模式与规则遵循项目/模式/会话覆盖。
+    pub fn with_settings(mut self, settings: Arc<HarnessSettings>) -> Self {
+        self.settings = Some(settings);
+        self
     }
 }
 

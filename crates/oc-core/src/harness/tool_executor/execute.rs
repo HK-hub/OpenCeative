@@ -118,10 +118,11 @@ impl DefaultToolExecutor {
         }
         self.deps
             .result_policy
-            .apply(
+            .apply_with_limit(
                 request.session_id.clone(),
                 tool.name().to_owned(),
                 raw_output,
+                request.settings.max_tool_output_chars,
             )
             .await
     }
