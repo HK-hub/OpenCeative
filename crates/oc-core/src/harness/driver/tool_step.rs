@@ -147,6 +147,9 @@ impl StateMachineAgentLoop {
         record: ToolExecutionRecord,
     ) -> Result<(), HarnessError> {
         let is_error = record.output.is_error;
+        if call.name != oc_protocol::tools::GET_GOAL {
+            state.progress_tool_calls = state.progress_tool_calls.saturating_add(1);
+        }
         self.activate_skill_if_loaded(state, &call, is_error).await;
         let fingerprint = format!("{}:{}", call.name, arguments_digest(&call.arguments));
         run.record_tool_result(ToolResult {
@@ -296,6 +299,8 @@ impl StateMachineAgentLoop {
                 .map(|controller| controller.lease_epoch),
             allowed_tools,
             tool_activation: Arc::clone(&state.tool_activation),
+            delegation_depth: session.delegation_depth,
+            settings: Arc::clone(&state.settings),
         }
     }
 }

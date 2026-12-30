@@ -9,6 +9,7 @@ use crate::harness::execution::{
     DEFAULT_PTY_CAPTURE_BYTES, DEFAULT_TERMINAL_COLS, DEFAULT_TERMINAL_ROWS, MAX_PTY_CAPTURE_BYTES,
     MAX_TERMINAL_DIMENSION, MIN_PTY_CAPTURE_BYTES,
 };
+use crate::harness::goal::GoalSettings;
 use crate::harness::hooks::HooksSettings;
 use crate::harness::mcp::McpSettings;
 use crate::harness::memory::MemorySettings;
@@ -143,6 +144,8 @@ pub struct HarnessSettings {
     pub question: QuestionSettings,
     /// 工具发现、延迟加载与激活配置。
     pub tool_search: ToolSearchSettings,
+    /// 会话目标（Goal）开关、预算与阈值。
+    pub goal: GoalSettings,
 }
 
 impl Default for HarnessSettings {
@@ -197,6 +200,7 @@ impl Default for HarnessSettings {
             prompts: PromptSettings::default(),
             question: QuestionSettings::default(),
             tool_search: ToolSearchSettings::default(),
+            goal: GoalSettings::default(),
         }
     }
 }
@@ -257,6 +261,7 @@ impl HarnessSettings {
         self.tool_search
             .validate()
             .map_err(HarnessSettingsError::Tools)?;
+        self.goal.validate().map_err(HarnessSettingsError::Goal)?;
         Ok(())
     }
 

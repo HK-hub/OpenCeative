@@ -1054,6 +1054,16 @@
           "const": "question_resolved",
           "description": "用户已回答或问题组已过期/取消。",
           "type": "string"
+        },
+        {
+          "const": "goal_updated",
+          "description": "会话目标已创建、替换或更新（含状态与用量变更）。",
+          "type": "string"
+        },
+        {
+          "const": "goal_cleared",
+          "description": "会话目标已被清除。",
+          "type": "string"
         }
       ]
     },
@@ -1109,6 +1119,146 @@
         "after_seq"
       ],
       "type": "object"
+    },
+    "GoalControlParams": {
+      "description": "`goal.pause` / `goal.resume` / `goal.clear` 请求参数。",
+      "properties": {
+        "client_id": {
+          "description": "调用方客户端标识。",
+          "type": "string"
+        },
+        "lease_epoch": {
+          "description": "调用方当前持有的 controller 租约 epoch。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "session_id": {
+          "description": "目标会话标识。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "client_id",
+        "lease_epoch"
+      ],
+      "type": "object"
+    },
+    "GoalGetParams": {
+      "description": "`goal.get` 请求参数。",
+      "properties": {
+        "session_id": {
+          "description": "目标会话标识。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id"
+      ],
+      "type": "object"
+    },
+    "GoalResult": {
+      "description": "全部 `goal.*` RPC 的统一返回结果。",
+      "properties": {
+        "changed": {
+          "description": "本次调用是否实际改变了目标状态。",
+          "type": "boolean"
+        },
+        "goal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SessionGoal"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "操作后的当前目标；目标不存在或已清除时为 `None`。"
+        }
+      },
+      "required": [
+        "changed"
+      ],
+      "type": "object"
+    },
+    "GoalSetParams": {
+      "description": "`goal.set` 请求参数。",
+      "properties": {
+        "client_id": {
+          "description": "调用方客户端标识。",
+          "type": "string"
+        },
+        "lease_epoch": {
+          "description": "调用方当前持有的 controller 租约 epoch。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_turns": {
+          "description": "可选的轮次上限；省略时使用 `goal.max_turns`。",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "objective": {
+          "description": "目标描述；长度受 `goal.max_objective_chars` 约束。",
+          "type": "string"
+        },
+        "session_id": {
+          "description": "目标会话标识。",
+          "type": "string"
+        },
+        "token_budget": {
+          "description": "可选的 token 预算；省略表示不限制。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "session_id",
+        "client_id",
+        "lease_epoch",
+        "objective"
+      ],
+      "type": "object"
+    },
+    "GoalStatus": {
+      "description": "会话目标状态。",
+      "oneOf": [
+        {
+          "const": "active",
+          "description": "进行中：turn 结束后允许自动续跑。",
+          "type": "string"
+        },
+        {
+          "const": "paused",
+          "description": "已暂停：用户暂停、达到轮次/无进展阈值，或 turn 取消/失败自动暂停。",
+          "type": "string"
+        },
+        {
+          "const": "blocked",
+          "description": "模型报告受阻：等待用户干预后恢复。",
+          "type": "string"
+        },
+        {
+          "const": "complete",
+          "description": "目标已达成。",
+          "type": "string"
+        },
+        {
+          "const": "budget_limited",
+          "description": "token 预算耗尽：等待用户恢复并开启新预算窗口。",
+          "type": "string"
+        }
+      ]
     },
     "HealthResult": {
       "description": "`runtime.health` 返回的健康快照。",
@@ -2339,6 +2489,94 @@
       ],
       "type": "object"
     },
+    "SessionGoal": {
+      "description": "会话级目标记录。",
+      "properties": {
+        "created_at_ms": {
+          "description": "创建时间，UTC Unix 毫秒。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "goal_id": {
+          "description": "目标唯一标识（UUID）。",
+          "type": "string"
+        },
+        "last_reason": {
+          "description": "最近一次状态变更原因。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "max_turns": {
+          "description": "当前激活窗口的轮次上限。",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "no_progress_turns": {
+          "description": "连续无进展轮数。",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "objective": {
+          "description": "用户设定的目标描述。",
+          "type": "string"
+        },
+        "revision": {
+          "description": "乐观并发版本号；每次变更递增。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status": {
+          "$ref": "#/$defs/GoalStatus",
+          "description": "当前状态。"
+        },
+        "token_budget": {
+          "description": "可选的当前窗口 token 预算；`None` 表示不限制。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "tokens_used": {
+          "description": "当前激活窗口累计消耗的 token。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "turn_count": {
+          "description": "当前激活窗口内已完成的目标轮数。",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "updated_at_ms": {
+          "description": "最近更新时间，UTC Unix 毫秒。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "goal_id",
+        "objective",
+        "status",
+        "turn_count",
+        "max_turns",
+        "tokens_used",
+        "no_progress_turns",
+        "revision",
+        "created_at_ms",
+        "updated_at_ms"
+      ],
+      "type": "object"
+    },
     "SessionIdParams": {
       "description": "只包含会话标识的参数。",
       "properties": {
@@ -3174,6 +3412,26 @@
       "$ref": "#/$defs/EventSubscribeResult",
       "description": "`event.subscribe` 返回结果。"
     },
+    "goal_control_params": {
+      "$ref": "#/$defs/GoalControlParams",
+      "description": "`goal.pause` / `goal.resume` / `goal.clear` 请求参数。"
+    },
+    "goal_get_params": {
+      "$ref": "#/$defs/GoalGetParams",
+      "description": "`goal.get` 请求参数。"
+    },
+    "goal_result": {
+      "$ref": "#/$defs/GoalResult",
+      "description": "全部 `goal.*` RPC 的统一返回结果。"
+    },
+    "goal_set_params": {
+      "$ref": "#/$defs/GoalSetParams",
+      "description": "`goal.set` 请求参数。"
+    },
+    "goal_status": {
+      "$ref": "#/$defs/GoalStatus",
+      "description": "目标状态。"
+    },
     "health_result": {
       "$ref": "#/$defs/HealthResult",
       "description": "`runtime.health` 返回结果。"
@@ -3297,6 +3555,10 @@
     "session_create_result": {
       "$ref": "#/$defs/SessionCreateResult",
       "description": "`session.create` 返回结果。"
+    },
+    "session_goal": {
+      "$ref": "#/$defs/SessionGoal",
+      "description": "会话级目标记录。"
     },
     "session_id_params": {
       "$ref": "#/$defs/SessionIdParams",
@@ -3427,6 +3689,12 @@
     "todo_status",
     "todo_item",
     "todo_list_result",
+    "goal_status",
+    "session_goal",
+    "goal_get_params",
+    "goal_set_params",
+    "goal_control_params",
+    "goal_result",
     "prompt_template_descriptor",
     "prompt_list_result",
     "prompt_preview_params",

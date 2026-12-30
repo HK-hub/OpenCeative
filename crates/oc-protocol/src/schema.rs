@@ -10,17 +10,18 @@ use crate::{
     ConfigResolvedDto, ConfigSetParams, ConfigUnsetParams, ConfigUnsetResult, ConfigValueDto,
     ControllerClaimParams, ControllerClaimResult, ControllerMutationResult,
     ControllerReleaseParams, ControllerTransferParams, CreateSessionParams, Event,
-    EventDesyncNotice, EventNotification, EventSubscribeParams, EventSubscribeResult, HealthResult,
+    EventDesyncNotice, EventNotification, EventSubscribeParams, EventSubscribeResult,
+    GoalControlParams, GoalGetParams, GoalResult, GoalSetParams, GoalStatus, HealthResult,
     InitializeParams, InitializeResult, ListEventsParams, ListEventsResult, MemoryDeleteParams,
     MemoryDeleteResult, MemoryEntryDto, MemoryListParams, MemoryListResult, MessageNode,
     ModeCapabilityPack, ModeListResult, ModelCostSummaryDto, PluginDescriptor, Project,
     ProjectAddParams, ProjectListResult, PromptListResult, PromptPreviewParams,
     PromptPreviewResult, PromptTemplateDescriptor, RpcNotification, RpcRequest, RpcResponse,
     RuntimeCostParams, RuntimeCostResult, Session, SessionCompactParams, SessionCompactResult,
-    SessionCreateResult, SessionIdParams, SessionListResult, SessionSummary, SessionSummaryResult,
-    TaskDeleteParams, TaskDeleteResult, TaskItemDto, TaskListParams, TaskListResult, TodoItem,
-    TodoListResult, TodoStatus, ToolCall, ToolTicket, TurnCancelParams, TurnCancelResult,
-    TurnStartParams, TurnStartResult, TurnSubmitResult,
+    SessionCreateResult, SessionGoal, SessionIdParams, SessionListResult, SessionSummary,
+    SessionSummaryResult, TaskDeleteParams, TaskDeleteResult, TaskItemDto, TaskListParams,
+    TaskListResult, TodoItem, TodoListResult, TodoStatus, ToolCall, ToolTicket, TurnCancelParams,
+    TurnCancelResult, TurnStartParams, TurnStartResult, TurnSubmitResult,
 };
 
 /// 包含全部公开协议 DTO 的聚合 Schema 根。
@@ -131,6 +132,18 @@ pub struct ProtocolSchema {
     pub todo_item: TodoItem,
     /// `todo.list` 返回结果。
     pub todo_list_result: TodoListResult,
+    /// 目标状态。
+    pub goal_status: GoalStatus,
+    /// 会话级目标记录。
+    pub session_goal: SessionGoal,
+    /// `goal.get` 请求参数。
+    pub goal_get_params: GoalGetParams,
+    /// `goal.set` 请求参数。
+    pub goal_set_params: GoalSetParams,
+    /// `goal.pause` / `goal.resume` / `goal.clear` 请求参数。
+    pub goal_control_params: GoalControlParams,
+    /// 全部 `goal.*` RPC 的统一返回结果。
+    pub goal_result: GoalResult,
     /// 系统提示词模板描述。
     pub prompt_template_descriptor: PromptTemplateDescriptor,
     /// `prompt.list` 返回结果。

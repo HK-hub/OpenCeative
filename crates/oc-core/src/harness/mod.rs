@@ -19,6 +19,7 @@ pub mod driver;
 pub mod error;
 pub mod eval;
 pub mod execution;
+pub mod goal;
 pub mod hooks;
 pub mod mcp;
 pub mod memory;
@@ -77,7 +78,7 @@ pub use context::{
     ContextBudgetPlanner, ContextFragmentProvider, ContextProjection, ContextRequest,
     ConversationFragment, DefaultContextAssembler, DefaultContextBudgetPlanner,
     DefaultPromptCacheStrategy, DisabledPromptCacheStrategy, EnvironmentContext,
-    EnvironmentContextProvider, EnvironmentFragment, FileProjectInstructionsLoader,
+    EnvironmentContextProvider, EnvironmentFragment, FileProjectInstructionsLoader, GoalFragment,
     InstructionDocument, ProjectInstructions, ProjectInstructionsFragment,
     ProjectInstructionsLoader, PromptCacheRequest, PromptCacheStrategy,
     SystemEnvironmentContextProvider, SystemPromptFragment, TiktokenTokenEstimator, TodoFragment,
@@ -129,6 +130,14 @@ pub use execution::{
     MAX_PTY_CAPTURE_BYTES, MAX_TERMINAL_DIMENSION, MIN_PTY_CAPTURE_BYTES,
     NativeExecutionEnvironment, PreparedExecution, SandboxedExecutionEnvironment, StreamingProcess,
     TerminalSize,
+};
+pub use goal::{
+    DEFAULT_GOAL_BLOCKED_AFTER_TURNS, DEFAULT_GOAL_MAX_OBJECTIVE_CHARS, DEFAULT_GOAL_MAX_TURNS,
+    DEFAULT_GOAL_NO_PROGRESS_TURNS, DefaultGoalManager, GOAL_TOOLS, GoalAgentUpdateRequest,
+    GoalContinuationPolicy, GoalError, GoalFuture, GoalManager, GoalSetRequest, GoalSettings,
+    GoalSettingsError, GoalTurnDecision, GoalTurnOutcome, GoalTurnRecord, MAX_GOAL_TURNS,
+    ModelReportedContinuationPolicy, escape_untrusted, is_goal_tool, render_goal_context,
+    render_goal_continuation,
 };
 pub use hooks::{
     AuditHook, CommandHookRunner, Hook, HookCommandConfig, HookContext, HookDecision, HookEvent,

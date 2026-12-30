@@ -13,7 +13,7 @@ mod prompt;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use oc_protocol::{Compaction, MessageNode, TodoItem};
+use oc_protocol::{Compaction, MessageNode, SessionGoal, TodoItem};
 use tokio::sync::watch;
 
 use crate::harness::budget::{BudgetExceeded, BudgetKind};
@@ -23,6 +23,7 @@ use crate::harness::context::{
     prune_tool_results,
 };
 use crate::harness::error::HarnessError;
+use crate::harness::goal::is_goal_tool;
 use crate::harness::memory::MemorySnippet;
 use crate::harness::provider::{ProviderError, ToolDefinition};
 use crate::harness::skills::SkillMetadata;
@@ -48,6 +49,7 @@ pub(super) struct ModelContext {
     pub(super) instructions: ProjectInstructions,
     pub(super) environment: EnvironmentContext,
     pub(super) todos: Vec<TodoItem>,
+    pub(super) goal: Option<SessionGoal>,
 }
 
 /// 单个模型步的 Turn Packet：系统提示词、上下文投影与动态工具池。
@@ -77,6 +79,7 @@ impl StateMachineAgentLoop {
             project_instructions: Some(&context.instructions),
             environment: Some(&context.environment),
             todos: &context.todos,
+            goal: context.goal.as_ref(),
         });
         let estimated_tokens = self
             .exact_or_estimated_tokens(
@@ -188,6 +191,14 @@ impl StateMachineAgentLoop {
         let instructions = self.recall_instructions(state).await;
         let environment = self.snapshot_environment(state).await;
         let todos = self.todos.list(&state.session.id).await?;
+        let goal = if state.settings.goal.enabled {
+            self.goals.get(&state.session.id).await.map_err(|error| {
+                tracing::warn!(session_id = %state.session.id, error = %error, "读取会话目标失败");
+                HarnessError::Internal("读取会话目标失败".to_owned())
+            })?
+        } else {
+            None
+        };
         Ok(ModelContext {
             messages,
             compaction,
@@ -199,6 +210,7 @@ impl StateMachineAgentLoop {
             instructions,
             environment,
             todos,
+            goal,
         })
     }
 
@@ -214,6 +226,11 @@ impl StateMachineAgentLoop {
         let mut entries = filter_allowed_entries(catalog.entries(), allowed.as_ref());
         if !state.settings.question.enabled {
             entries.retain(|entry| entry.definition.name != oc_protocol::tools::ASK_USER_QUESTION);
+        }
+        let top_level =
+            state.session.parent_session_id.is_none() && state.session.delegation_depth == 0;
+        if !top_level || !state.settings.goal.enabled {
+            entries.retain(|entry| !is_goal_tool(&entry.definition.name));
         }
         let policy = ToolExposurePolicy::from_settings(&state.settings.tool_search)
             .map_err(|error| HarnessError::ToolSetup(error.to_string()))?;

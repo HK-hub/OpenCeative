@@ -91,6 +91,12 @@ fn register_builtin_tools(
     } else {
         None
     };
+    let goals = parts
+        .settings
+        .snapshot()
+        .goal
+        .enabled
+        .then(|| Arc::clone(&parts.loop_runtime.goal_manager));
     registry.register_builtin_tools(BuiltinToolDeps {
         memory: Some(Arc::clone(&parts.repositories.memories)),
         // 使用组合根装配的混合检索端口，使 memory_search 与模型步召回共享词面+语义检索语义。
@@ -101,6 +107,7 @@ fn register_builtin_tools(
         question: Some(Arc::clone(parts.questions) as Arc<dyn QuestionGateway>),
         spills: Some(Arc::clone(&parts.repositories.spills)),
         todos: Arc::clone(&parts.repositories.todos),
+        goals,
         ..BuiltinToolDeps::default()
     });
     let snapshot = parts.settings.snapshot();

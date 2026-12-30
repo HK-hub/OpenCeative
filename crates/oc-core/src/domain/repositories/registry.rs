@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use crate::domain::repositories::{
     ApprovalRepository, BackgroundTaskRepository, CompactionRepository, ConfigRepository,
-    ControllerLeaseRepository, CronRepository, EventRepository, MessageRepository,
+    ControllerLeaseRepository, CronRepository, EventRepository, GoalRepository, MessageRepository,
     ModelCallRepository, OutboxRepository, ProjectRepository, Projection, QuestionRepository,
     RunSnapshotRepository, SessionRepository, SessionSummaryRepository, SessionTodoRepository,
     SpillRepository, TaskRepository, TeamRepository, TeamRequestRepository, UnitOfWorkFactory,
@@ -43,6 +43,8 @@ pub struct Repositories {
     pub tasks: Arc<dyn TaskRepository>,
     /// 会话待办清单仓储。
     pub todos: Arc<dyn SessionTodoRepository>,
+    /// 会话目标仓储。
+    pub goals: Arc<dyn GoalRepository>,
     /// 后台任务持久化仓储（s13 补全）。
     pub background_tasks: Arc<dyn BackgroundTaskRepository>,
     /// Worktree 注册表仓储（s18 任务级隔离）。

@@ -20,6 +20,7 @@ pub mod question_request;
 pub mod run_snapshot;
 pub mod schema_migration;
 pub mod session;
+pub mod session_goal;
 pub mod session_summary;
 pub mod session_todo;
 pub mod spill;

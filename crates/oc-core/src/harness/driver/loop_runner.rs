@@ -61,6 +61,8 @@ pub(super) struct LoopState<'a> {
     pub(super) active_skills: Vec<ActiveSkillScope>,
     /// 本 turn 的延迟工具激活集合；turn 结束自动释放（方案 B，不持久化）。
     pub(super) tool_activation: Arc<dyn ToolActivation>,
+    /// 本 turn 已执行的非 `get_goal` 工具调用数；用于目标无进展判定。
+    pub(super) progress_tool_calls: u32,
 }
 
 impl LoopState<'_> {

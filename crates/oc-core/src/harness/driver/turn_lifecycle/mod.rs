@@ -1,31 +1,50 @@
-//! Turn 生命周期：入口封装、turn 启动/收尾协调与工作目录校验。
+//! Turn 生命周期：入口封装、单轮执行与目标续跑编排。
 //!
 //! - `start`：SessionStart/UserPromptSubmit Hook、用户消息与 TurnStarted 持久化；
-//! - `finish`：成功/取消/失败事件、快照与 Stop Hook 收尾。
+//! - `finish`：成功/取消/失败事件、快照与 Stop Hook 收尾；
+//! - `goal_driver`：turn 结束后的目标记账（tokens/轮次/无进展）。
+//!
+//! 目标续跑在同一 `TurnGuard` 内顺序执行：每轮都有独立 run/turn 标识、
+//! 预算、事件与快照，避免释放会话锁后被其他客户端插入。
 
 mod finish;
+mod goal_driver;
 mod start;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
 use oc_agent::{AgentRun, AgentRunConfig};
-use oc_protocol::{MessageAttachment, TurnStartResult};
+use oc_protocol::{MessageAttachment, Session, TurnStartResult};
 use tokio::sync::watch;
 
 use crate::domain::error::StoreError;
 use crate::harness::budget::BudgetLimits;
 use crate::harness::error::HarnessError;
+use crate::harness::goal::render_goal_continuation;
 use crate::harness::recovery::RecoveryState;
+use crate::harness::settings::HarnessSettings;
 use crate::harness::telemetry::{ATTR_SESSION_ID, SpanSpec};
 
 use super::loop_runner::LoopState;
 use super::state_machine::StateMachineAgentLoop;
 use super::types::{TurnIdentifiers, TurnMeta};
+use goal_driver::SingleTurnOutcome;
 
 const TURN_SPAN: &str = "turn";
 const TURN_LATENCY_METRIC: &str = "turn.latency_ms";
+
+struct SingleTurnRequest<'a> {
+    session: &'a Session,
+    settings: &'a Arc<HarnessSettings>,
+    allowed_tools: Option<Vec<String>>,
+    cwd: &'a Path,
+    prompt: Option<String>,
+    attachments: Vec<MessageAttachment>,
+    identifiers: Option<TurnIdentifiers>,
+    cancel: watch::Receiver<bool>,
+}
 
 impl StateMachineAgentLoop {
     /// 执行一轮对话：用户输入 → 模型 → 工具/审批 → 模型 → 最终答复。
@@ -149,11 +168,66 @@ impl StateMachineAgentLoop {
         settings.validate()?;
         let allowed_tools = resolved.allowed_tools;
         let effective_cwd = resolve_effective_cwd(&session.cwd, cwd_override)?;
+        let mut pending_prompt = prompt;
+        let mut pending_attachments = attachments;
+        let mut pending_identifiers = identifiers;
+        loop {
+            let outcome = self
+                .run_single_turn(SingleTurnRequest {
+                    session: &session,
+                    settings: &settings,
+                    allowed_tools: allowed_tools.clone(),
+                    cwd: &effective_cwd,
+                    prompt: pending_prompt.take(),
+                    attachments: std::mem::take(&mut pending_attachments),
+                    identifiers: pending_identifiers.take(),
+                    cancel: cancel.clone(),
+                })
+                .await;
+            let Some(decision) = self.account_goal_turn(&session, &settings, &outcome).await else {
+                return outcome.result;
+            };
+            if !self
+                .goal_continuation
+                .should_continue(&decision, &settings.goal)
+                || *cancel.borrow()
+            {
+                return outcome.result;
+            }
+            let Some(goal) = decision.goal.as_ref() else {
+                return outcome.result;
+            };
+            pending_prompt = Some(render_goal_continuation(goal));
+        }
+    }
+
+    async fn run_single_turn(&self, request: SingleTurnRequest<'_>) -> SingleTurnOutcome {
+        let SingleTurnRequest {
+            session,
+            settings,
+            allowed_tools,
+            cwd,
+            prompt,
+            attachments,
+            identifiers,
+            cancel,
+        } = request;
+        let session_id = session.id.as_str();
         let TurnIdentifiers { run_id, turn_id } = identifiers.unwrap_or_else(|| TurnIdentifiers {
             run_id: self.ids.new_id(),
             turn_id: self.ids.new_id(),
         });
-        let config = AgentRunConfig::from_settings(&run_id, session_id, &turn_id, &settings.agent)?;
+        let config =
+            match AgentRunConfig::from_settings(&run_id, session_id, &turn_id, &settings.agent) {
+                Ok(config) => config,
+                Err(error) => {
+                    return SingleTurnOutcome {
+                        result: Err(error.into()),
+                        tokens_used: 0,
+                        progress: false,
+                    };
+                }
+            };
         let mut run = AgentRun::new(config);
         let meta = TurnMeta {
             session_id,
@@ -166,27 +240,28 @@ impl StateMachineAgentLoop {
         let started = Instant::now();
         let limits = BudgetLimits::from_agent_settings(&settings.agent);
         self.budget.begin_run(&run_id, limits, self.clock.now_ms());
-        let result = match self
-            .start_turn(meta, prompt, attachments, &effective_cwd, &run)
-            .await
-        {
+        let mut progress_tool_calls = 0_u32;
+        let result = match self.start_turn(meta, prompt, attachments, cwd, &run).await {
             Ok(hook_context) => {
                 let recovery = RecoveryState::new(settings.default_model.clone());
                 let mut state = LoopState {
-                    session: &session,
+                    session,
                     meta,
                     pending_tool_calls: Vec::new(),
                     completed_tool_calls: Vec::new(),
                     hook_context,
-                    cwd: effective_cwd.clone(),
-                    settings,
+                    cwd: cwd.to_path_buf(),
+                    settings: Arc::clone(settings),
                     recovery,
                     allowed_tools,
                     transient_seq: 0,
                     active_skills: Vec::new(),
                     tool_activation: Arc::new(crate::harness::tools::InMemoryToolActivation::new()),
+                    progress_tool_calls: 0,
                 };
-                self.run_loop(&mut state, &mut run, cancel).await
+                let outcome = self.run_loop(&mut state, &mut run, cancel).await;
+                progress_tool_calls = state.progress_tool_calls;
+                outcome
             }
             Err(error) => Err(error),
         };
@@ -195,11 +270,18 @@ impl StateMachineAgentLoop {
             started.elapsed().as_secs_f64() * 1_000.0,
             &[],
         );
-        let outcome = self
-            .finish_turn(meta, &mut run, result, &effective_cwd, span)
-            .await;
+        let outcome = self.finish_turn(meta, &mut run, result, cwd, span).await;
+        let tokens_used = self
+            .budget
+            .snapshot(&run_id, self.clock.now_ms())
+            .usage
+            .total_tokens;
         self.budget.clear(&run_id);
-        outcome
+        SingleTurnOutcome {
+            result: outcome,
+            tokens_used,
+            progress: progress_tool_calls > 0,
+        }
     }
 }
 

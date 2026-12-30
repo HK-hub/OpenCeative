@@ -9,6 +9,7 @@ mod config;
 mod conversation;
 mod core;
 mod cron;
+mod goal;
 mod memory;
 mod projection;
 mod question;
@@ -37,6 +38,7 @@ pub(super) async fn migrate(tx: &DatabaseTransaction) -> Result<(), StoreError> 
     run_state::create(tx).await?;
     task::create(tx).await?;
     todo::create(tx).await?;
+    goal::create(tx).await?;
     cron::create(tx).await?;
     team::create(tx).await?;
     worktree::create(tx).await?;

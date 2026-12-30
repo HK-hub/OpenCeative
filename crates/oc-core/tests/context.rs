@@ -63,6 +63,7 @@ fn assembler_orders_fragments_and_projects_compaction() {
         project_instructions: None,
         environment: None,
         todos: &[],
+        goal: None,
     };
     let estimator: Arc<dyn oc_core::harness::context::TokenEstimator> =
         Arc::new(TiktokenTokenEstimator::new());
@@ -111,6 +112,7 @@ fn conversation_projection_defers_injected_notice_until_after_tool_results() {
         project_instructions: None,
         environment: None,
         todos: &[],
+        goal: None,
     };
     let projected = ConversationFragment.provide(&request);
     assert_eq!(projected.len(), 3);

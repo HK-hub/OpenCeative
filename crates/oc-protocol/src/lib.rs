@@ -27,23 +27,23 @@ pub use types::{
     ControllerTransferParams, CreateSessionParams, CronDeleteParams, CronDeleteResult,
     CronListParams, CronListResult, CronRunNowParams, CronRunNowResult, CronScheduleDto,
     DEFAULT_CONFIG_ACTOR, Event, EventDesyncNotice, EventKind, EventNotification,
-    EventSubscribeParams, EventSubscribeResult, HealthResult, InitializeParams, InitializeResult,
-    ListEventsParams, ListEventsResult, MemoryDeleteParams, MemoryDeleteResult, MemoryEntryDto,
-    MemoryListParams, MemoryListResult, MessageAttachment, MessageAttachmentKind, MessageNode,
-    MessageReasoningBlock, MessageReasoningKind, MessageRole, ModeCapabilityPack, ModeListResult,
-    ModelCapabilitiesDto, ModelCostSummaryDto, ModelDescriptorDto, ModelListParams,
-    ModelListResult, PendingQuestion, PermissionExplainParams, PermissionExplainResult,
-    PluginDescriptor, Project, ProjectAddParams, ProjectListResult, PromptListResult,
-    PromptPreviewParams, PromptPreviewResult, PromptTemplateDescriptor, QuestionListParams,
-    QuestionListResult, QuestionRespondParams, QuestionRespondResult, QuestionSelectionMode,
-    RuntimeCostParams, RuntimeCostResult, RuntimeStatus, Session, SessionCompactParams,
-    SessionCompactResult, SessionController, SessionCreateResult, SessionIdParams,
-    SessionListResult, SessionSummary, SessionSummaryResult, SkillDescriptor, SkillListParams,
-    SkillListResult, SkillLoadParams, SkillLoadResult, TaskDeleteParams, TaskDeleteResult,
-    TaskItemDto, TaskListParams, TaskListResult, TodoItem, TodoListResult, TodoStatus, ToolCall,
-    ToolCallSpec, ToolStatus, ToolTicket, TransientEvent, TransientEventNotification,
-    TurnCancelParams, TurnCancelResult, TurnResultStatus, TurnStartParams, TurnStartResult,
-    TurnSubmitResult, WorktreeRef,
+    EventSubscribeParams, EventSubscribeResult, GoalControlParams, GoalGetParams, GoalResult,
+    GoalSetParams, GoalStatus, HealthResult, InitializeParams, InitializeResult, ListEventsParams,
+    ListEventsResult, MemoryDeleteParams, MemoryDeleteResult, MemoryEntryDto, MemoryListParams,
+    MemoryListResult, MessageAttachment, MessageAttachmentKind, MessageNode, MessageReasoningBlock,
+    MessageReasoningKind, MessageRole, ModeCapabilityPack, ModeListResult, ModelCapabilitiesDto,
+    ModelCostSummaryDto, ModelDescriptorDto, ModelListParams, ModelListResult, PendingQuestion,
+    PermissionExplainParams, PermissionExplainResult, PluginDescriptor, Project, ProjectAddParams,
+    ProjectListResult, PromptListResult, PromptPreviewParams, PromptPreviewResult,
+    PromptTemplateDescriptor, QuestionListParams, QuestionListResult, QuestionRespondParams,
+    QuestionRespondResult, QuestionSelectionMode, RuntimeCostParams, RuntimeCostResult,
+    RuntimeStatus, Session, SessionCompactParams, SessionCompactResult, SessionController,
+    SessionCreateResult, SessionGoal, SessionIdParams, SessionListResult, SessionSummary,
+    SessionSummaryResult, SkillDescriptor, SkillListParams, SkillListResult, SkillLoadParams,
+    SkillLoadResult, TaskDeleteParams, TaskDeleteResult, TaskItemDto, TaskListParams,
+    TaskListResult, TodoItem, TodoListResult, TodoStatus, ToolCall, ToolCallSpec, ToolStatus,
+    ToolTicket, TransientEvent, TransientEventNotification, TurnCancelParams, TurnCancelResult,
+    TurnResultStatus, TurnStartParams, TurnStartResult, TurnSubmitResult, WorktreeRef,
 };
 
 /// 在 `initialize` 握手阶段协商的协议版本标识。
@@ -102,6 +102,8 @@ pub mod capabilities {
     pub const CONFIG_MANAGE: &str = "config.manage";
     /// 客户端可查询持久化模型调用账单。
     pub const COST_LEDGER: &str = "cost.ledger";
+    /// 客户端可读取并控制会话目标（Goal）。
+    pub const GOAL_MANAGE: &str = "goal.manage";
 }
 
 /// 内置工具名称，策略、注册表与插件必须引用同一组常量。
@@ -144,6 +146,12 @@ pub mod tools {
     pub const SKILL_SEARCH: &str = "skill_search";
     /// 向用户发起结构化问题并等待回答。
     pub const ASK_USER_QUESTION: &str = "ask_user_question";
+    /// 读取当前会话目标状态。
+    pub const GET_GOAL: &str = "get_goal";
+    /// 在用户明确要求时创建会话目标。
+    pub const CREATE_GOAL: &str = "create_goal";
+    /// 更新目标状态（完成/阻塞/暂停）。
+    pub const UPDATE_GOAL: &str = "update_goal";
     /// 按溢出引用分页读取被截断的完整工具输出。
     pub const READ_SPILL: &str = "read_spill";
     /// 创建一条会话任务（可带依赖）。
@@ -292,6 +300,16 @@ pub mod methods {
     pub const AGENT_LIST: &str = "agent.list";
     /// 读取会话当前待办清单。
     pub const TODO_LIST: &str = "todo.list";
+    /// 读取会话当前目标。
+    pub const GOAL_GET: &str = "goal.get";
+    /// 创建或替换会话目标。
+    pub const GOAL_SET: &str = "goal.set";
+    /// 暂停会话目标。
+    pub const GOAL_PAUSE: &str = "goal.pause";
+    /// 恢复会话目标并开启新窗口。
+    pub const GOAL_RESUME: &str = "goal.resume";
+    /// 清除会话目标。
+    pub const GOAL_CLEAR: &str = "goal.clear";
     /// 列出内置与自定义系统提示词模板。
     pub const PROMPT_LIST: &str = "prompt.list";
     /// 按模板与变量预览渲染后的系统提示词。

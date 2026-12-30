@@ -9,7 +9,6 @@ use crate::harness::execution::ExecutionEnvironmentResolver;
 use crate::harness::hooks::HookRegistry;
 use crate::harness::policy::PermissionRuleWriter;
 use crate::harness::policy::PolicyEvaluator;
-use crate::harness::settings::SettingsProvider;
 use crate::harness::telemetry::TelemetrySink;
 use crate::harness::terminal::ShellResolver;
 use crate::harness::tool_schema::ToolSchemaValidator;
@@ -39,8 +38,6 @@ pub struct ToolExecutorDeps {
     pub events: Arc<dyn EventRepository>,
     /// 审批记录仓储（可选）。
     pub approval_store: Option<Arc<dyn ApprovalRepository>>,
-    /// 运行期设置提供者；每次工具执行读取当前快照。
-    pub settings: Arc<dyn SettingsProvider>,
     /// 时钟。
     pub clock: Arc<dyn Clock>,
     /// 标识生成器。

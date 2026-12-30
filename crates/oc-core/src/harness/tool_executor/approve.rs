@@ -189,14 +189,7 @@ impl DefaultToolExecutor {
             .decision
             .obligations
             .approval_ttl_ms
-            .unwrap_or_else(|| {
-                self.deps
-                    .settings
-                    .snapshot()
-                    .permission
-                    .approval_ttl_ms
-                    .max(1)
-            });
+            .unwrap_or_else(|| request.settings.permission.approval_ttl_ms.max(1));
         let now_ms = self.deps.clock.now_ms();
         let risk = prepared.tool.risk();
         let (approval_session_id, origin_session_id, origin_label) = scope

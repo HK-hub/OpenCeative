@@ -14,6 +14,7 @@ use crate::harness::compaction::{CompactionEngine, CompactionTrigger};
 use crate::harness::context::{ContextAssembler, ContextBudgetPlanner, PromptCacheStrategy};
 use crate::harness::context::{EnvironmentContextProvider, ProjectInstructionsLoader};
 use crate::harness::error::HarnessError;
+use crate::harness::goal::{GoalContinuationPolicy, GoalManager};
 use crate::harness::hooks::HookRegistry;
 use crate::harness::memory::{MemoryExtractor, MemoryRetriever, MemoryStore};
 use crate::harness::prompts::PromptAssembler;
@@ -66,6 +67,8 @@ pub struct StateMachineAgentLoop {
     pub(super) todos: Arc<dyn SessionTodoRepository>,
     pub(super) transient_events: Arc<dyn TransientEventSink>,
     pub(super) memory_extractor: Arc<dyn MemoryExtractor>,
+    pub(super) goals: Arc<dyn GoalManager>,
+    pub(super) goal_continuation: Arc<dyn GoalContinuationPolicy>,
 }
 
 impl StateMachineAgentLoop {

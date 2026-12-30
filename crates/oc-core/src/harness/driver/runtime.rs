@@ -18,6 +18,9 @@ use crate::harness::context::{
     TiktokenTokenEstimator, TokenEstimator,
 };
 use crate::harness::credentials::CompositeCredentialProvider;
+use crate::harness::goal::{
+    DefaultGoalManager, GoalContinuationPolicy, GoalManager, ModelReportedContinuationPolicy,
+};
 use crate::harness::memory::{
     ConfigOpenAiEmbeddingProvider, EmbeddingProvider, HybridMemoryRetriever, MemoryExtractor,
     MemoryRetriever, ProviderMemoryExtractor,
@@ -100,6 +103,10 @@ pub struct LoopRuntime {
     pub memory_retriever: Arc<dyn MemoryRetriever>,
     /// Turn 后自动提炼长期记忆端口。
     pub memory_extractor: Arc<dyn MemoryExtractor>,
+    /// 会话目标管理端口（Goal 子系统）。
+    pub goal_manager: Arc<dyn GoalManager>,
+    /// 目标续跑策略端口（默认模型报告 + 主机状态机）。
+    pub goal_continuation: Arc<dyn GoalContinuationPolicy>,
 }
 
 impl LoopRuntime {
@@ -150,6 +157,11 @@ impl LoopRuntime {
             config,
             embedder,
         ));
+        let goal_manager: Arc<dyn GoalManager> = Arc::new(DefaultGoalManager::new(
+            deps.repositories.goals.clone(),
+            Arc::clone(&clock),
+            Arc::clone(&ids),
+        ));
         Self {
             clock: Arc::clone(&clock),
             ids: Arc::clone(&ids),
@@ -178,6 +190,8 @@ impl LoopRuntime {
             transient_events: Arc::new(TransientEventBus::new()),
             memory_retriever,
             memory_extractor: Arc::new(ProviderMemoryExtractor::new(Arc::clone(deps.provider))),
+            goal_manager,
+            goal_continuation: Arc::new(ModelReportedContinuationPolicy),
         }
     }
 

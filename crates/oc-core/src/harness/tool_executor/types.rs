@@ -9,6 +9,7 @@ use std::sync::Arc;
 use crate::config_system::EffectiveScope;
 use crate::harness::policy::{PolicyDecision, PolicyScope};
 use crate::harness::provider::ProviderToolCall;
+use crate::harness::settings::HarnessSettings;
 use crate::harness::tools::{ToolActivation, ToolOutput};
 
 /// 工具执行管线异步结果类型。
@@ -39,6 +40,10 @@ pub struct ToolExecutionRequest {
     pub allowed_tools: Option<Arc<BTreeSet<String>>>,
     /// 当前 turn 的延迟工具激活状态。
     pub tool_activation: Arc<dyn ToolActivation>,
+    /// 当前会话的委派深度；顶层会话为 0，子代理会话大于 0。
+    pub delegation_depth: u32,
+    /// 本 turn 解析后的会话作用域设置快照（含项目/模式/画像/会话覆盖）。
+    pub settings: Arc<HarnessSettings>,
 }
 
 /// 一次工具执行的完整记录。

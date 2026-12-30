@@ -6,8 +6,10 @@ use super::index::compaction_start_index;
 use super::ports::{ContextAssembler, ContextFragmentProvider, TokenEstimator};
 use super::types::{ContextProjection, ContextRequest};
 use crate::harness::context::fragments::{
-    CompactionSummaryFragment, ConversationFragment, SystemPromptFragment, TodoFragment,
+    CompactionSummaryFragment, ConversationFragment, GoalFragment, SystemPromptFragment,
+    TodoFragment,
 };
+use crate::harness::goal::render_goal_context;
 use crate::harness::memory::{MemoryFragment, render_memory};
 use crate::harness::todo::render_todo_list;
 
@@ -28,6 +30,7 @@ impl DefaultContextAssembler {
                 Arc::new(CompactionSummaryFragment),
                 Arc::new(MemoryFragment),
                 Arc::new(TodoFragment),
+                Arc::new(GoalFragment),
                 Arc::new(ConversationFragment),
             ],
             estimator,
@@ -89,6 +92,10 @@ impl ContextAssembler for DefaultContextAssembler {
                 self.estimator
                     .estimate_text(&render_todo_list(request.todos)),
             );
+        }
+        if let Some(goal) = request.goal {
+            tokens =
+                tokens.saturating_add(self.estimator.estimate_text(&render_goal_context(goal)));
         }
         let start = compaction_start_index(request.messages, request.compaction);
         for message in &request.messages[start..] {

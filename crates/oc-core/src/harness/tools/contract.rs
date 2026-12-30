@@ -104,6 +104,9 @@ pub enum ToolError {
     /// 用户提问工具校验、等待或持久化失败。
     #[error("用户提问错误：{0}")]
     Question(String),
+    /// 会话目标工具或存储失败。
+    #[error("目标工具错误：{0}")]
+    Goal(String),
 }
 
 /// 工具执行上下文。
@@ -137,6 +140,8 @@ pub struct ToolContext {
     pub tool_catalog: Option<Arc<dyn ToolCatalog>>,
     /// 当前 turn 的延迟工具激活状态。
     pub tool_activation: Arc<dyn ToolActivation>,
+    /// 当前会话的委派深度；顶层会话为 0，子代理会话大于 0。
+    pub delegation_depth: u32,
 }
 
 impl ToolContext {
@@ -166,6 +171,7 @@ impl ToolContext {
             allowed_tools: None,
             tool_catalog: None,
             tool_activation: Arc::new(InMemoryToolActivation::new()),
+            delegation_depth: 0,
         })
     }
 
@@ -225,6 +231,12 @@ impl ToolContext {
     /// 注入当前 turn 的延迟工具激活状态。
     pub fn with_tool_activation(mut self, activation: Arc<dyn ToolActivation>) -> Self {
         self.tool_activation = activation;
+        self
+    }
+
+    /// 注入当前会话的委派深度（0 表示顶层会话）。
+    pub fn with_delegation_depth(mut self, delegation_depth: u32) -> Self {
+        self.delegation_depth = delegation_depth;
         self
     }
 }

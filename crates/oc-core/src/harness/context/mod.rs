@@ -24,7 +24,7 @@ pub use environment::{
     EnvironmentContext, EnvironmentContextProvider, SystemEnvironmentContextProvider,
 };
 pub use fragments::{
-    CompactionSummaryFragment, ConversationFragment, EnvironmentFragment,
+    CompactionSummaryFragment, ConversationFragment, EnvironmentFragment, GoalFragment,
     ProjectInstructionsFragment, SystemPromptFragment, TodoFragment,
 };
 pub(crate) use index::compaction_start_index;

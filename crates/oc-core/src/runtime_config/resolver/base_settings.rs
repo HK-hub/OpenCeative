@@ -7,6 +7,8 @@ use crate::config_system::{
     KEY_AGENT_MAX_OUTPUT_TOKENS, KEY_AGENT_MAX_TOOL_CALLS, KEY_AGENT_MAX_TOTAL_TOKENS,
     KEY_AGENT_MAX_WALL_TIME_MS, KEY_CRON_CATCH_UP, KEY_CRON_ENABLED, KEY_CRON_MAX_AGE_DAYS,
     KEY_CRON_MAX_CONCURRENT, KEY_CRON_MAX_SCHEDULES, KEY_CRON_POLL_INTERVAL_MS,
+    KEY_GOAL_AUTO_CONTINUE, KEY_GOAL_BLOCKED_AFTER_TURNS, KEY_GOAL_ENABLED,
+    KEY_GOAL_MAX_OBJECTIVE_CHARS, KEY_GOAL_MAX_TURNS, KEY_GOAL_NO_PROGRESS_TURNS,
     KEY_HARNESS_AUTO_COMPACT, KEY_HARNESS_COMPACTION_MODEL, KEY_HARNESS_CONTEXT_WINDOW_TOKENS,
     KEY_HARNESS_DEFAULT_MODEL, KEY_HARNESS_EXACT_TOKEN_COUNTING, KEY_HARNESS_IDENTITY_PROMPT,
     KEY_HARNESS_KEEP_RECENT_TOKENS, KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS,
@@ -34,6 +36,7 @@ use crate::config_system::{
     KEY_WORKTREE_ENABLED,
 };
 use crate::harness::cron::CronSettings;
+use crate::harness::goal::GoalSettings;
 use crate::harness::hooks::HooksSettings;
 use crate::harness::mcp::McpSettings;
 use crate::harness::memory::MemorySettings;
@@ -114,8 +117,35 @@ pub(super) async fn resolve_base_settings(
         prompts: resolve_prompt_settings(resolver, scope).await?,
         question: resolve_question_settings(resolver, scope).await?,
         tool_search: resolve_tool_search_settings(resolver, scope).await?,
+        goal: resolve_goal_settings(resolver, scope).await?,
         ..HarnessSettings::default()
     })
+}
+
+async fn resolve_goal_settings(
+    resolver: &dyn ConfigResolver,
+    scope: &EffectiveScope,
+) -> Result<GoalSettings, RuntimeConfigError> {
+    let max_turns = u32::try_from(u64_value(resolver, KEY_GOAL_MAX_TURNS, scope).await?)
+        .map_err(|_| invalid_value(KEY_GOAL_MAX_TURNS, "超出 u32 可表示范围"))?;
+    let blocked_after_turns =
+        u32::try_from(u64_value(resolver, KEY_GOAL_BLOCKED_AFTER_TURNS, scope).await?)
+            .map_err(|_| invalid_value(KEY_GOAL_BLOCKED_AFTER_TURNS, "超出 u32 可表示范围"))?;
+    let no_progress_turns =
+        u32::try_from(u64_value(resolver, KEY_GOAL_NO_PROGRESS_TURNS, scope).await?)
+            .map_err(|_| invalid_value(KEY_GOAL_NO_PROGRESS_TURNS, "超出 u32 可表示范围"))?;
+    let settings = GoalSettings {
+        enabled: bool_value(resolver, KEY_GOAL_ENABLED, scope).await?,
+        auto_continue: bool_value(resolver, KEY_GOAL_AUTO_CONTINUE, scope).await?,
+        max_turns,
+        max_objective_chars: usize_value(resolver, KEY_GOAL_MAX_OBJECTIVE_CHARS, scope).await?,
+        blocked_after_turns,
+        no_progress_turns,
+    };
+    settings
+        .validate()
+        .map_err(|error| invalid_value(KEY_GOAL_MAX_TURNS, error.to_string()))?;
+    Ok(settings)
 }
 
 async fn resolve_hooks_settings(

@@ -5,6 +5,7 @@ use std::sync::{Arc, RwLock};
 
 use crate::domain::repositories::SpillRepository;
 use crate::harness::background::BackgroundTaskManager;
+use crate::harness::goal::GoalManager;
 use crate::harness::memory::{MemoryRetriever, MemoryStore};
 use crate::harness::provider::ToolDefinition;
 use crate::harness::question::QuestionGateway;
@@ -26,6 +27,7 @@ use super::delete::DeleteFileTool;
 use super::edit::EditFileTool;
 use super::fs::{StdWorkspaceFs, WorkspaceFs};
 use super::glob::GlobTool;
+use super::goal::{CreateGoalTool, GetGoalTool, UpdateGoalTool};
 use super::grep::GrepTool;
 use super::list::ListDirTool;
 use super::load_skill::LoadSkillTool;
@@ -67,6 +69,8 @@ pub struct BuiltinToolDeps {
     pub question: Option<Arc<dyn QuestionGateway>>,
     /// 溢出内容仓储；为空时不注册 read_spill 工具。
     pub spills: Option<Arc<dyn SpillRepository>>,
+    /// 会话目标管理端口；为空时不注册 get_goal/create_goal/update_goal 工具。
+    pub goals: Option<Arc<dyn GoalManager>>,
 }
 
 impl Default for BuiltinToolDeps {
@@ -84,6 +88,7 @@ impl Default for BuiltinToolDeps {
             background: None,
             question: None,
             spills: None,
+            goals: None,
         }
     }
 }
@@ -135,6 +140,7 @@ impl InMemoryToolRegistry {
             background,
             question,
             spills,
+            goals,
         } = deps;
         let tools = base_tools(fs, search, web_fetcher, web_search, todos)
             .into_iter()
@@ -146,6 +152,7 @@ impl InMemoryToolRegistry {
                 background,
                 question,
                 spills,
+                goals,
             }));
         for tool in tools {
             ToolRegistry::register(self, tool);
@@ -167,6 +174,7 @@ struct FeatureToolDeps {
     background: Option<Arc<dyn BackgroundTaskManager>>,
     question: Option<Arc<dyn QuestionGateway>>,
     spills: Option<Arc<dyn SpillRepository>>,
+    goals: Option<Arc<dyn GoalManager>>,
 }
 
 fn base_tools(
@@ -224,6 +232,11 @@ fn feature_tools(deps: FeatureToolDeps) -> Vec<Arc<dyn Tool>> {
     }
     if let Some(spills) = deps.spills {
         tools.push(Arc::new(ReadSpillTool::new(spills)));
+    }
+    if let Some(goals) = deps.goals {
+        tools.push(Arc::new(GetGoalTool::new(Arc::clone(&goals))));
+        tools.push(Arc::new(CreateGoalTool::new(Arc::clone(&goals))));
+        tools.push(Arc::new(UpdateGoalTool::new(goals)));
     }
     tools
 }

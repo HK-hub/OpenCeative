@@ -52,6 +52,9 @@ fn work_mode() -> ModeCapability {
             tools::TASK_UPDATE,
             tools::TASK_CLAIM,
             tools::TASK_LIST,
+            tools::GET_GOAL,
+            tools::CREATE_GOAL,
+            tools::UPDATE_GOAL,
         ])),
         ui_surface: Some("work".to_owned()),
     }
@@ -87,6 +90,9 @@ fn design_mode() -> ModeCapability {
             tools::BACKGROUND_LIST,
             tools::BACKGROUND_OUTPUT,
             tools::BACKGROUND_KILL,
+            tools::GET_GOAL,
+            tools::CREATE_GOAL,
+            tools::UPDATE_GOAL,
         ])),
         ui_surface: Some("design".to_owned()),
     }

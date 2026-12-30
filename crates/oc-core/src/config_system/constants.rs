@@ -90,6 +90,18 @@ pub const KEY_SKILLS_MAX_TOKENS: &str = "skills.max_tokens";
 pub const KEY_SKILLS_SEARCH_ENABLED: &str = "skills.search_enabled";
 /// 配置键：技能搜索默认返回数量。
 pub const KEY_SKILLS_SEARCH_DEFAULT_LIMIT: &str = "skills.search_default_limit";
+/// 配置键：是否启用会话目标（Goal）子系统。
+pub const KEY_GOAL_ENABLED: &str = "goal.enabled";
+/// 配置键：active 目标在 turn 结束后是否自动续跑。
+pub const KEY_GOAL_AUTO_CONTINUE: &str = "goal.auto_continue";
+/// 配置键：新建目标的默认轮次上限。
+pub const KEY_GOAL_MAX_TURNS: &str = "goal.max_turns";
+/// 配置键：目标描述允许的最大字符数。
+pub const KEY_GOAL_MAX_OBJECTIVE_CHARS: &str = "goal.max_objective_chars";
+/// 配置键：模型报告 blocked 所需的最少目标轮数。
+pub const KEY_GOAL_BLOCKED_AFTER_TURNS: &str = "goal.blocked_after_turns";
+/// 配置键：连续无进展轮数达到该值后暂停目标。
+pub const KEY_GOAL_NO_PROGRESS_TURNS: &str = "goal.no_progress_turns";
 /// 配置键：单次 Agent run 最大模型调用次数。
 pub const KEY_AGENT_MAX_MODEL_CALLS: &str = "agent.max_model_calls";
 /// 配置键：单次 Agent run 最大工具调用次数。

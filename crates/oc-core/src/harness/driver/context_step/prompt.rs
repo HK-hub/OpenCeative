@@ -67,6 +67,7 @@ impl StateMachineAgentLoop {
             project_instructions: Some(&context.instructions),
             environment: Some(&context.environment),
             todos: &context.todos,
+            goal: context.goal.as_ref(),
         });
         ModelTurnPacket {
             projection,

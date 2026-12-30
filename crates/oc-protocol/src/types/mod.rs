@@ -10,6 +10,7 @@ mod config;
 mod cost;
 mod cron;
 mod event;
+mod goal;
 mod model;
 mod question;
 mod session;
@@ -48,6 +49,9 @@ pub use event::{
     Event, EventDesyncNotice, EventKind, EventNotification, EventSubscribeParams,
     EventSubscribeResult, ListEventsParams, ListEventsResult, TransientEvent,
     TransientEventNotification,
+};
+pub use goal::{
+    GoalControlParams, GoalGetParams, GoalResult, GoalSetParams, GoalStatus, SessionGoal,
 };
 pub use model::{ModelCapabilitiesDto, ModelDescriptorDto, ModelListParams, ModelListResult};
 pub use question::{

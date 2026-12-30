@@ -97,7 +97,6 @@ pub(super) fn build_executor(parts: ExecutorAssembly<'_>) -> Arc<dyn ToolExecuto
         result_policy,
         events: parts.repositories.events.clone(),
         approval_store: Some(parts.repositories.approvals.clone()),
-        settings: parts.settings,
         clock: Arc::clone(&parts.runtime.clock),
         ids: Arc::clone(&parts.runtime.ids),
         telemetry: Arc::clone(&parts.runtime.telemetry),

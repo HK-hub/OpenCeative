@@ -8,6 +8,7 @@ mod context_prune;
 mod cron;
 mod discovery;
 mod eval;
+mod goal;
 mod hooks;
 mod ipc_backpressure;
 mod mcp;

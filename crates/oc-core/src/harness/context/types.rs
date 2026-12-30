@@ -1,11 +1,10 @@
 //! 上下文组装请求与投影值对象。
 
-use oc_protocol::{Compaction, MessageNode};
+use oc_protocol::{Compaction, MessageNode, SessionGoal, TodoItem};
 
 use crate::harness::memory::MemorySnippet;
 use crate::harness::provider::{ChatMessage, ToolDefinition};
 use crate::harness::skills::SkillMetadata;
-use oc_protocol::TodoItem;
 
 use super::environment::EnvironmentContext;
 use super::instructions::ProjectInstructions;
@@ -32,6 +31,8 @@ pub struct ContextRequest<'a> {
     pub environment: Option<&'a EnvironmentContext>,
     /// 当前会话待办清单。
     pub todos: &'a [TodoItem],
+    /// 当前会话目标（Goal）；无目标时为 `None`。
+    pub goal: Option<&'a SessionGoal>,
 }
 
 /// 组装后的模型上下文投影。

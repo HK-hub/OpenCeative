@@ -10,6 +10,7 @@ mod compaction;
 mod config;
 mod cron;
 mod event;
+mod goal;
 mod memory;
 mod message;
 mod model_call;
@@ -34,6 +35,7 @@ pub(crate) use cron::{
     cron_run_to_domain, cron_run_to_model, cron_schedule_to_domain, cron_schedule_to_model,
 };
 pub(crate) use event::{event_kind_to_str, event_to_domain};
+pub(crate) use goal::{goal_from_model, goal_to_model};
 pub(crate) use memory::{memory_to_domain, memory_to_model};
 pub(crate) use message::{message_role_to_str, message_to_domain};
 pub(crate) use model_call::{model_call_to_domain, model_call_to_model};

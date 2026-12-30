@@ -48,6 +48,10 @@ pub enum EventKind {
     QuestionRequested,
     /// 用户已回答或问题组已过期/取消。
     QuestionResolved,
+    /// 会话目标已创建、替换或更新（含状态与用量变更）。
+    GoalUpdated,
+    /// 会话目标已被清除。
+    GoalCleared,
 }
 
 /// 会话事件流中的只追加事件。

@@ -7,6 +7,7 @@ mod config;
 mod controller;
 mod cron;
 mod events;
+mod goal;
 mod memory;
 mod models;
 mod project;

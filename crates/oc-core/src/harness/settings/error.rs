@@ -131,4 +131,7 @@ pub enum HarnessSettingsError {
     /// 工具发现配置无效。
     #[error("工具发现配置无效：{0}")]
     Tools(String),
+    /// 会话目标（Goal）配置无效。
+    #[error("会话目标配置无效：{0}")]
+    Goal(#[from] crate::harness::goal::GoalSettingsError),
 }

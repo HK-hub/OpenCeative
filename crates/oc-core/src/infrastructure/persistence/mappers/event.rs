@@ -30,6 +30,8 @@ pub(crate) fn event_kind_to_str(kind: EventKind) -> &'static str {
         EventKind::TodoUpdated => event_kind::TODO_UPDATED,
         EventKind::QuestionRequested => event_kind::QUESTION_REQUESTED,
         EventKind::QuestionResolved => event_kind::QUESTION_RESOLVED,
+        EventKind::GoalUpdated => event_kind::GOAL_UPDATED,
+        EventKind::GoalCleared => event_kind::GOAL_CLEARED,
     }
 }
 
@@ -55,6 +57,8 @@ pub(crate) fn parse_event_kind(value: &str) -> Option<EventKind> {
         event_kind::TODO_UPDATED => Some(EventKind::TodoUpdated),
         event_kind::QUESTION_REQUESTED => Some(EventKind::QuestionRequested),
         event_kind::QUESTION_RESOLVED => Some(EventKind::QuestionResolved),
+        event_kind::GOAL_UPDATED => Some(EventKind::GoalUpdated),
+        event_kind::GOAL_CLEARED => Some(EventKind::GoalCleared),
         _ => None,
     }
 }

@@ -8,6 +8,7 @@
 pub mod config_support;
 pub mod cron_support;
 pub mod eval_support;
+pub mod goal_support;
 pub mod harness_support;
 pub mod mcp;
 pub mod mcp_handlers;

@@ -45,7 +45,7 @@ impl DefaultToolExecutor {
             .await?;
         let context = ToolContext::new(
             &request.cwd,
-            self.deps.settings.snapshot(),
+            Arc::clone(&request.settings),
             cancel,
             environment,
         )
@@ -58,7 +58,8 @@ impl DefaultToolExecutor {
         .with_shell_resolver(Arc::clone(&self.deps.shell_resolver))
         .with_allowed_tools(request.allowed_tools.clone())
         .with_tool_catalog(Arc::clone(&self.deps.tool_catalog))
-        .with_tool_activation(Arc::clone(&request.tool_activation));
+        .with_tool_activation(Arc::clone(&request.tool_activation))
+        .with_delegation_depth(request.delegation_depth);
         let PreparedCall {
             tool, arguments, ..
         } = prepared;

@@ -125,6 +125,8 @@ impl StateMachineAgentLoop {
             transient_events: Arc::clone(&runtime.transient_events)
                 as Arc<dyn super::TransientEventSink>,
             memory_extractor: Arc::clone(&runtime.memory_extractor),
+            goals: Arc::clone(&runtime.goal_manager),
+            goal_continuation: Arc::clone(&runtime.goal_continuation),
         }
     }
 
@@ -167,6 +169,8 @@ impl StateMachineAgentLoop {
             transient_events: Arc::clone(&runtime.transient_events)
                 as Arc<dyn super::TransientEventSink>,
             memory_extractor: Arc::clone(&runtime.memory_extractor),
+            goals: Arc::clone(&runtime.goal_manager),
+            goal_continuation: Arc::clone(&runtime.goal_continuation),
         }
     }
 }
@@ -205,7 +209,6 @@ fn assemble_executor(parts: ExecutorParts<'_>) -> Arc<dyn ToolExecutor> {
         result_policy,
         events: parts.repositories.events.clone(),
         approval_store: Some(parts.repositories.approvals.clone()),
-        settings: parts.settings,
         clock,
         ids,
         telemetry,

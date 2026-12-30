@@ -10,7 +10,7 @@ use sea_orm::{ConnectOptions, Database, DatabaseConnection};
 use crate::domain::error::StoreError;
 use crate::domain::repositories::{
     ApprovalRepository, BackgroundTaskRepository, CompactionRepository, ConfigRepository,
-    ControllerLeaseRepository, CronRepository, EventRepository, MessageRepository,
+    ControllerLeaseRepository, CronRepository, EventRepository, GoalRepository, MessageRepository,
     ModelCallRepository, OutboxRepository, ProjectRepository, QuestionRepository, Repositories,
     RunSnapshotRepository, SessionRepository, SessionSummaryRepository, SessionTodoRepository,
     SpillRepository, TeamRepository, TeamRequestRepository, UnitOfWorkFactory, WorktreeRepository,
@@ -21,11 +21,11 @@ use super::projections::SqliteSessionSummaryProjection;
 use super::repositories::{
     SqliteApprovalRepository, SqliteBackgroundTaskRepository, SqliteCompactionRepository,
     SqliteConfigRepository, SqliteControllerLeaseRepository, SqliteCronRepository,
-    SqliteEventRepository, SqliteMemoryRetriever, SqliteMemoryStore, SqliteMessageRepository,
-    SqliteModelCallRepository, SqliteOutboxRepository, SqliteProjectRepository,
-    SqliteQuestionRepository, SqliteRunSnapshotRepository, SqliteSessionRepository,
-    SqliteSessionSummaryRepository, SqliteSessionTodoRepository, SqliteSpillRepository,
-    SqliteTaskRepository, SqliteTeamRepository, SqliteTeamRequestRepository,
+    SqliteEventRepository, SqliteGoalRepository, SqliteMemoryRetriever, SqliteMemoryStore,
+    SqliteMessageRepository, SqliteModelCallRepository, SqliteOutboxRepository,
+    SqliteProjectRepository, SqliteQuestionRepository, SqliteRunSnapshotRepository,
+    SqliteSessionRepository, SqliteSessionSummaryRepository, SqliteSessionTodoRepository,
+    SqliteSpillRepository, SqliteTaskRepository, SqliteTeamRepository, SqliteTeamRequestRepository,
     SqliteWorktreeRepository,
 };
 use super::unit_of_work::SqliteUnitOfWorkFactory;
@@ -127,6 +127,7 @@ pub(crate) fn build_repositories(
         tasks: Arc::new(SqliteTaskRepository::new(conn.clone())),
         todos: Arc::new(SqliteSessionTodoRepository::new(conn.clone()))
             as Arc<dyn SessionTodoRepository>,
+        goals: Arc::new(SqliteGoalRepository::new(conn.clone())) as Arc<dyn GoalRepository>,
         background_tasks: Arc::new(SqliteBackgroundTaskRepository::new(conn.clone()))
             as Arc<dyn BackgroundTaskRepository>,
         cron: Arc::new(SqliteCronRepository::new(conn.clone())) as Arc<dyn CronRepository>,
