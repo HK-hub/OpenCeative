@@ -18,6 +18,7 @@ mod question;
 mod run_state;
 mod runtime;
 mod runtime_lease;
+mod session_log;
 mod session_runner;
 mod task;
 mod team;
@@ -33,6 +34,7 @@ use super::seeds::{baseline_seeds, seed_configs};
 pub(super) async fn migrate(tx: &DatabaseTransaction) -> Result<(), StoreError> {
     core::create(tx).await?;
     conversation::create(tx).await?;
+    session_log::create(tx).await?;
     question::create(tx).await?;
     projection::create(tx).await?;
     memory::create(tx).await?;

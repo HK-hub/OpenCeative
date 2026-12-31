@@ -26,6 +26,7 @@ pub mod session_checkpoint_restore;
 pub mod session_goal;
 pub mod session_inbox;
 pub mod session_inbox_state;
+pub mod session_log;
 pub mod session_summary;
 pub mod session_timeline;
 pub mod session_todo;

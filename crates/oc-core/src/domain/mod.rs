@@ -8,3 +8,4 @@ pub mod error;
 pub mod models;
 pub mod projection;
 pub mod repositories;
+pub mod session_log;

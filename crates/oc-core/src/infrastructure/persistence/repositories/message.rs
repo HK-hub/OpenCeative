@@ -115,6 +115,7 @@ impl MessageRepository for SqliteMessageRepository {
             if timeline.is_some() {
                 advance_timeline(&tx, &draft.session_id, &message.id, now).await?;
             }
+            super::session_log::append_message_log(&tx, &message, now).await?;
             tx.commit().await?;
             Ok(message)
         })
@@ -176,20 +177,21 @@ impl MessageRepository for SqliteMessageRepository {
             match existing {
                 Some(model) => {
                     let mut active: entities::session_timeline::ActiveModel = model.into();
-                    active.head_message_id = ActiveValue::Set(head);
+                    active.head_message_id = ActiveValue::Set(head.clone());
                     active.updated_at_ms = ActiveValue::Set(mappers::to_i64(now_ms));
                     active.update(&tx).await?;
                 }
                 None => {
                     entities::session_timeline::ActiveModel {
                         session_id: ActiveValue::Set(session_id.clone()),
-                        head_message_id: ActiveValue::Set(head),
+                        head_message_id: ActiveValue::Set(head.clone()),
                         updated_at_ms: ActiveValue::Set(mappers::to_i64(now_ms)),
                     }
                     .insert(&tx)
                     .await?;
                 }
             }
+            super::session_log::append_head_log(&tx, &session_id, head.as_deref(), now_ms).await?;
             tx.commit().await?;
             Ok(())
         })

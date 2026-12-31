@@ -1,6 +1,6 @@
 //! 会话分叉事务实现：按已确认计划复制会话、活动消息前缀、待办、worktree 与基线检查点。
 
-use oc_protocol::{EventKind, Session, TodoStatus, WorktreeRef};
+use oc_protocol::{EventKind, MessageNode, Session, TodoStatus, WorktreeRef};
 use sea_orm::{ActiveModelTrait, ActiveValue, ConnectionTrait};
 use serde_json::json;
 
@@ -115,6 +115,19 @@ async fn copy_messages<C: ConnectionTrait>(
         }
         .insert(connection)
         .await?;
+        let node = MessageNode {
+            id: message_id.clone(),
+            session_id: plan.target_session_id.clone(),
+            parent_id: previous_id.clone(),
+            role: message.role,
+            content: message.content.clone(),
+            attachments: message.attachments.clone(),
+            reasoning: message.reasoning.clone(),
+            tool_calls: message.tool_calls.clone(),
+            tool_call_id: message.tool_call_id.clone(),
+            created_at_ms: message.created_at_ms,
+        };
+        super::session_log::append_message_log(connection, &node, message.created_at_ms).await?;
         previous_id = Some(message_id);
     }
     Ok(previous_id)

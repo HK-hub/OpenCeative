@@ -62,3 +62,4 @@
 | 0049 | 子代理 Worktree 隔离（`isolation: worktree`） | 已接受（2026-12-31，已实施） |
 | 0050 | 流式工具执行（Streaming Tool Execution） | 已接受（2026-12-31） |
 | 0051 | 后台异步压缩（Background Async Compaction） | 已接受（2026-12-31） |
+| 0052 | 事件溯源会话日志（Session Log）与 deriveMessages | 已接受（2026-12-31） |

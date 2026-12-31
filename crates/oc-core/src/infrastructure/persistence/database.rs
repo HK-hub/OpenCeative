@@ -15,9 +15,9 @@ use crate::domain::repositories::{
     ControllerLeaseRepository, CronRepository, EventRepository, GoalRepository, MessageRepository,
     ModelCallRepository, OutboxRepository, ProjectRepository, QuestionRepository, Repositories,
     RunSnapshotRepository, RuntimeLeaseRepository, SessionCheckpointRepository,
-    SessionInboxRepository, SessionRepository, SessionRunnerRepository, SessionSummaryRepository,
-    SessionTodoRepository, SpillRepository, TeamRepository, TeamRequestRepository,
-    UnitOfWorkFactory, WorktreeRepository,
+    SessionInboxRepository, SessionLogRepository, SessionRepository, SessionRunnerRepository,
+    SessionSummaryRepository, SessionTodoRepository, SpillRepository, TeamRepository,
+    TeamRequestRepository, UnitOfWorkFactory, WorktreeRepository,
 };
 
 use super::connection::SqliteConn;
@@ -29,9 +29,10 @@ use super::repositories::{
     SqliteMessageRepository, SqliteModelCallRepository, SqliteOutboxRepository,
     SqliteProjectRepository, SqliteQuestionRepository, SqliteRunSnapshotRepository,
     SqliteRuntimeLeaseRepository, SqliteSessionCheckpointRepository, SqliteSessionInboxRepository,
-    SqliteSessionRepository, SqliteSessionRunnerRepository, SqliteSessionSummaryRepository,
-    SqliteSessionTodoRepository, SqliteSpillRepository, SqliteTaskRepository, SqliteTeamRepository,
-    SqliteTeamRequestRepository, SqliteWorktreeRepository,
+    SqliteSessionLogRepository, SqliteSessionRepository, SqliteSessionRunnerRepository,
+    SqliteSessionSummaryRepository, SqliteSessionTodoRepository, SqliteSpillRepository,
+    SqliteTaskRepository, SqliteTeamRepository, SqliteTeamRequestRepository,
+    SqliteWorktreeRepository,
 };
 use super::unit_of_work::SqliteUnitOfWorkFactory;
 
@@ -146,6 +147,8 @@ pub(crate) fn build_repositories(
             as Arc<dyn ControllerLeaseRepository>,
         messages: Arc::new(SqliteMessageRepository::new(conn.clone()))
             as Arc<dyn MessageRepository>,
+        session_log: Arc::new(SqliteSessionLogRepository::new(conn.clone()))
+            as Arc<dyn SessionLogRepository>,
         events: Arc::new(SqliteEventRepository::new(conn.clone())) as Arc<dyn EventRepository>,
         compactions: Arc::new(SqliteCompactionRepository::new(conn.clone()))
             as Arc<dyn CompactionRepository>,

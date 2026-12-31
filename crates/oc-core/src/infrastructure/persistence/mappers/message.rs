@@ -1,6 +1,7 @@
 //! 消息角色枚举与实体到领域消息映射。
 
 use oc_protocol::{MessageNode, MessageRole, ToolCallSpec};
+use sea_orm::ActiveValue;
 
 use super::common::to_u64;
 use crate::constants::message_role;
@@ -46,5 +47,23 @@ pub(crate) fn message_to_domain(
         tool_calls,
         tool_call_id: model.tool_call_id,
         created_at_ms: to_u64(model.created_at_ms),
+    })
+}
+
+/// 将消息领域/协议对象转换为 SeaORM ActiveModel（用于日志重建投影）。
+pub(crate) fn message_to_active_model(
+    message: &MessageNode,
+) -> Result<entities::message::ActiveModel, StoreError> {
+    Ok(entities::message::ActiveModel {
+        id: ActiveValue::Set(message.id.clone()),
+        session_id: ActiveValue::Set(message.session_id.clone()),
+        parent_id: ActiveValue::Set(message.parent_id.clone()),
+        role: ActiveValue::Set(message_role_to_str(message.role).to_owned()),
+        content_json: ActiveValue::Set(serde_json::to_string(&message.content)?),
+        attachments_json: ActiveValue::Set(serde_json::to_string(&message.attachments)?),
+        tool_calls_json: ActiveValue::Set(serde_json::to_string(&message.tool_calls)?),
+        reasoning_json: ActiveValue::Set(serde_json::to_string(&message.reasoning)?),
+        tool_call_id: ActiveValue::Set(message.tool_call_id.clone()),
+        created_at_ms: ActiveValue::Set(super::common::to_i64(message.created_at_ms)),
     })
 }
