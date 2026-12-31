@@ -145,6 +145,7 @@ fn read_only_profiles_never_include_mutating_or_delegation_tools() {
             tool_names::SUBAGENT_LIST,
             tool_names::SUBAGENT_WAIT,
             tool_names::SUBAGENT_KILL,
+            tool_names::SUBAGENT_RESUME,
         ] {
             assert!(
                 !allowed.iter().any(|tool| tool == forbidden),
@@ -183,6 +184,7 @@ fn effective_tools_remove_delegation_tools_at_depth_limit() {
         tool_names::SUBAGENT_LIST.to_owned(),
         tool_names::SUBAGENT_WAIT.to_owned(),
         tool_names::SUBAGENT_KILL.to_owned(),
+        tool_names::SUBAGENT_RESUME.to_owned(),
     ];
     assert_eq!(
         effective_allowed_tools(general, true, &all_tools),

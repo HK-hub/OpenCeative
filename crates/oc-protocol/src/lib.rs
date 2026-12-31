@@ -218,6 +218,8 @@ pub mod tools {
     pub const SUBAGENT_WAIT: &str = "subagent_wait";
     /// 终止一个运行中的后台子代理。
     pub const SUBAGENT_KILL: &str = "subagent_kill";
+    /// 续聊一个已完成/空闲的子代理会话（复用其历史上下文）。
+    pub const SUBAGENT_RESUME: &str = "subagent_resume";
     /// 创建一条定时提示词调度（cron 或一次性）。
     pub const CRON_CREATE: &str = "cron_create";
     /// 列出当前会话的定时任务。

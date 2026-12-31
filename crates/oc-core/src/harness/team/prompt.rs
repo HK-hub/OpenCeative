@@ -87,6 +87,7 @@ fn is_disallowed_tool(name: &str) -> bool {
             | tool_names::SUBAGENT_LIST
             | tool_names::SUBAGENT_WAIT
             | tool_names::SUBAGENT_KILL
+            | tool_names::SUBAGENT_RESUME
             | tool_names::CRON_CREATE
             | tool_names::CRON_LIST
             | tool_names::CRON_DELETE

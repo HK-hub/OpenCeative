@@ -16,7 +16,15 @@ impl DefaultSubagentManager {
         &self,
         request: SubagentRequest,
     ) -> Result<SubagentSnapshot, SubagentError> {
-        let prepared = self.prepare(&request).await?;
+        let prepared = self.prepare_new(&request).await?;
+        self.start_background_prepared(prepared, request).await
+    }
+
+    pub(super) async fn start_background_prepared(
+        &self,
+        prepared: PreparedSpawn,
+        request: SubagentRequest,
+    ) -> Result<SubagentSnapshot, SubagentError> {
         self.emit_started(&prepared, &request.description, true)
             .await?;
         let (cancel_tx, cancel_rx) = watch::channel(false);

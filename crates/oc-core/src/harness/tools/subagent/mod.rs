@@ -15,10 +15,12 @@ use crate::harness::subagent::{
 
 mod kill;
 mod list;
+mod resume;
 mod wait;
 
 pub use kill::SubagentKillTool;
 pub use list::SubagentListTool;
+pub use resume::SubagentResumeTool;
 pub use wait::SubagentWaitTool;
 
 pub(super) const NO_SESSION: &str = "子代理工具需要会话上下文";

@@ -71,7 +71,9 @@ pub use read::ReadFileTool;
 pub use read_spill::ReadSpillTool;
 pub use registry::{BuiltinToolDeps, InMemoryToolRegistry};
 pub use skill_search::SkillSearchTool;
-pub use subagent::{SubagentKillTool, SubagentListTool, SubagentTool, SubagentWaitTool};
+pub use subagent::{
+    SubagentKillTool, SubagentListTool, SubagentResumeTool, SubagentTool, SubagentWaitTool,
+};
 pub use tasks::{
     TaskClaimTool, TaskCreateTool, TaskDeleteTool, TaskGetTool, TaskListTool, TaskUpdateTool,
 };

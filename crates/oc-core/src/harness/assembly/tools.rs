@@ -21,7 +21,8 @@ use crate::harness::tools::{
     CronResumeTool, InMemoryToolRegistry, KeepWorktreeTool, MergeWorktreeTool,
     PlanApprovalResponseTool, RemoveWorktreeTool, SendMessageTool, ShutdownResponseTool,
     ShutdownTeammateTool, SkillSearchTool, SpawnTeammateTool, SubagentKillTool, SubagentListTool,
-    SubagentTool, SubagentWaitTool, SubmitPlanTool, TeamListTool, ToolRegistry, ToolSearchTool,
+    SubagentResumeTool, SubagentTool, SubagentWaitTool, SubmitPlanTool, TeamListTool, ToolRegistry,
+    ToolSearchTool,
 };
 use crate::harness::worktree::WorktreeManager;
 
@@ -215,5 +216,6 @@ fn register_subagent_tools(registry: &InMemoryToolRegistry, parts: &ToolAssembly
     registry.register(Arc::new(SubagentTool::new(Arc::clone(&manager))));
     registry.register(Arc::new(SubagentListTool::new(Arc::clone(&manager))));
     registry.register(Arc::new(SubagentWaitTool::new(Arc::clone(&manager))));
+    registry.register(Arc::new(SubagentResumeTool::new(Arc::clone(&manager))));
     registry.register(Arc::new(SubagentKillTool::new(manager)));
 }

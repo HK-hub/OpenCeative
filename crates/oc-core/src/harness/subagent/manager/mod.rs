@@ -28,7 +28,7 @@ use super::runtime::SubagentRuntime;
 use super::state::{BackgroundState, wait_for_terminal};
 use super::types::{
     SubagentError, SubagentLaunch, SubagentOutcome, SubagentProfile, SubagentProfileInfo,
-    SubagentRequest, SubagentSnapshot,
+    SubagentRequest, SubagentResumeRequest, SubagentSnapshot,
 };
 use context::fork_parent_messages;
 use support::{PreparedSpawn, check_depth, completed_snapshot, validate_request};
@@ -71,7 +71,7 @@ impl DefaultSubagentManager {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    async fn prepare(&self, request: &SubagentRequest) -> Result<PreparedSpawn, SubagentError> {
+    async fn prepare_new(&self, request: &SubagentRequest) -> Result<PreparedSpawn, SubagentError> {
         validate_request(request)?;
         let profile = self.resolve_profile(&request.subagent_type)?;
         let parent = self
@@ -118,6 +118,137 @@ impl DefaultSubagentManager {
             hook_context,
             model_policy,
         })
+    }
+
+    async fn prepare_resume(
+        &self,
+        request: &SubagentResumeRequest,
+    ) -> Result<(PreparedSpawn, SubagentRequest), SubagentError> {
+        let parent = self
+            .runtime
+            .repositories
+            .sessions
+            .get_session(&request.parent_session_id)
+            .await?
+            .ok_or_else(|| {
+                SubagentError::ParentSessionNotFound(request.parent_session_id.clone())
+            })?;
+        let child = self
+            .runtime
+            .repositories
+            .sessions
+            .get_session(&request.session_id)
+            .await?
+            .ok_or_else(|| SubagentError::UnknownSubagent(request.session_id.clone()))?;
+        if child.parent_session_id.as_deref() != Some(parent.id.as_str()) {
+            return Err(SubagentError::UnknownSubagent(request.session_id.clone()));
+        }
+        if self.lock_state().is_running(&child.id) {
+            return Err(SubagentError::NotResumable {
+                session_id: child.id,
+                reason: "子代理正在运行中".to_owned(),
+            });
+        }
+        let profile_name = self
+            .resolve_resume_profile_name(&parent.id, &child.id)
+            .await?
+            .ok_or_else(|| SubagentError::NotResumable {
+                session_id: child.id.clone(),
+                reason: "缺少 SubagentStarted 事件中的 subagent_type 元数据".to_owned(),
+            })?;
+        let profile = self.resolve_profile(&profile_name)?;
+        let settings = self.settings.snapshot();
+        let max_depth = settings.subagent.max_depth;
+        if child.delegation_depth > max_depth {
+            return Err(SubagentError::DepthExceeded {
+                attempted: child.delegation_depth,
+                max: max_depth,
+            });
+        }
+        let can_delegate = child.delegation_depth < max_depth;
+        let description = request
+            .description
+            .clone()
+            .unwrap_or_else(|| "继续子代理会话".to_owned());
+        let synthetic = SubagentRequest {
+            parent_session_id: parent.id.clone(),
+            description: description.clone(),
+            prompt: request.prompt.clone(),
+            subagent_type: profile.name.clone(),
+            run_in_background: request.run_in_background,
+            fork_context: false,
+            model: request.model.clone(),
+            parent_policy: request.parent_policy.clone(),
+        };
+        validate_request(&synthetic)?;
+        let model_policy = self
+            .model_resolver
+            .resolve(&synthetic, &profile, &parent)
+            .await?;
+        let permit = self
+            .slots
+            .clone()
+            .try_acquire_owned()
+            .map_err(|_| SubagentError::ConcurrencyLimit(settings.subagent.max_concurrent))?;
+        let hook_context = self
+            .subagent_start_hook(&parent, &profile, &description)
+            .await?;
+        Ok((
+            PreparedSpawn {
+                parent,
+                child,
+                profile,
+                can_delegate,
+                permit,
+                hook_context,
+                model_policy,
+            },
+            synthetic,
+        ))
+    }
+
+    async fn resolve_resume_profile_name(
+        &self,
+        parent_session_id: &str,
+        child_session_id: &str,
+    ) -> Result<Option<String>, SubagentError> {
+        const PAGE_LIMIT: u32 = 200;
+        const MAX_PAGES: usize = 64;
+        let mut after_seq = 0_u64;
+        let mut found = None;
+        for _ in 0..MAX_PAGES {
+            let page = self
+                .runtime
+                .repositories
+                .events
+                .list_events(parent_session_id, after_seq, PAGE_LIMIT)
+                .await?;
+            if page.events.is_empty() {
+                break;
+            }
+            for event in &page.events {
+                if event.kind != EventKind::SubagentStarted {
+                    continue;
+                }
+                let payload = &event.payload;
+                let matches_child = payload
+                    .get(crate::constants::event_payload::SUBAGENT_SESSION_ID)
+                    .and_then(serde_json::Value::as_str)
+                    == Some(child_session_id);
+                if matches_child
+                    && let Some(name) = payload
+                        .get(crate::constants::event_payload::SUBAGENT_TYPE)
+                        .and_then(serde_json::Value::as_str)
+                {
+                    found = Some(name.to_owned());
+                }
+            }
+            if page.next_after_seq <= after_seq {
+                break;
+            }
+            after_seq = page.next_after_seq;
+        }
+        Ok(found)
     }
 
     async fn subagent_start_hook(
@@ -387,10 +518,29 @@ impl SubagentManager for DefaultSubagentManager {
                 let snapshot = self.start_background(request).await?;
                 return Ok(SubagentLaunch::Started(snapshot));
             }
-            let prepared = self.prepare(&request).await?;
+            let prepared = self.prepare_new(&request).await?;
             self.emit_started(&prepared, &request.description, false)
                 .await?;
             let result = self.run_foreground(&prepared, &request, cancel).await;
+            drop(prepared.permit);
+            result.map(SubagentLaunch::Completed)
+        })
+    }
+
+    fn resume(
+        &self,
+        request: SubagentResumeRequest,
+        cancel: watch::Receiver<bool>,
+    ) -> SubagentFuture<'_, Result<SubagentLaunch, SubagentError>> {
+        Box::pin(async move {
+            let (prepared, synthetic) = self.prepare_resume(&request).await?;
+            if synthetic.run_in_background {
+                let snapshot = self.start_background_prepared(prepared, synthetic).await?;
+                return Ok(SubagentLaunch::Started(snapshot));
+            }
+            self.emit_started(&prepared, &synthetic.description, false)
+                .await?;
+            let result = self.run_foreground(&prepared, &synthetic, cancel).await;
             drop(prepared.permit);
             result.map(SubagentLaunch::Completed)
         })

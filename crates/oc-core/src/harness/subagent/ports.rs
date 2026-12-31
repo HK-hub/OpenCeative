@@ -6,7 +6,8 @@ use std::pin::Pin;
 use tokio::sync::watch;
 
 use super::types::{
-    SubagentError, SubagentLaunch, SubagentProfileInfo, SubagentRequest, SubagentSnapshot,
+    SubagentError, SubagentLaunch, SubagentProfileInfo, SubagentRequest, SubagentResumeRequest,
+    SubagentSnapshot,
 };
 
 /// 子代理异步结果类型。
@@ -25,6 +26,15 @@ pub trait SubagentManager: Send + Sync {
     fn spawn(
         &self,
         request: SubagentRequest,
+        cancel: watch::Receiver<bool>,
+    ) -> SubagentFuture<'_, Result<SubagentLaunch, SubagentError>>;
+
+    /// 续聊已有子代理会话：复用其消息历史与类型元数据，追加新任务。
+    ///
+    /// 子会话必须属于 `parent_session_id`；运行中或深度超限时拒绝。
+    fn resume(
+        &self,
+        request: SubagentResumeRequest,
         cancel: watch::Receiver<bool>,
     ) -> SubagentFuture<'_, Result<SubagentLaunch, SubagentError>>;
 

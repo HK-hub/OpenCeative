@@ -63,6 +63,25 @@ pub struct SubagentRequest {
     pub parent_policy: Option<ModelExecutionPolicy>,
 }
 
+/// 一次子代理续聊请求：复用已有子会话历史并追加新任务。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SubagentResumeRequest {
+    /// 发起续聊的父会话。
+    pub parent_session_id: String,
+    /// 要续聊的子代理会话标识。
+    pub session_id: String,
+    /// 追加给子代理的新任务说明。
+    pub prompt: String,
+    /// 可选任务标签；省略时使用子会话标题。
+    pub description: Option<String>,
+    /// 是否后台运行；`true` 立即返回快照并在后台继续。
+    pub run_in_background: bool,
+    /// 可选模型覆盖；`None` 时使用 profile 或父会话当前模型。
+    pub model: Option<String>,
+    /// 调用时刻父循环的当前模型与锁定策略；由工具上下文注入。
+    pub parent_policy: Option<ModelExecutionPolicy>,
+}
+
 /// 子代理运行状态。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SubagentStatus {
@@ -176,6 +195,14 @@ pub enum SubagentError {
     /// 后台子代理不存在或不属于当前父会话。
     #[error("后台子代理不存在或不属于当前会话：{0}")]
     UnknownSubagent(String),
+    /// 子代理会话不可续聊（缺少类型元数据或状态不允许）。
+    #[error("子代理会话不可续聊（session_id={session_id}）：{reason}")]
+    NotResumable {
+        /// 子会话标识。
+        session_id: String,
+        /// 不可续聊原因。
+        reason: String,
+    },
     /// 子代理运行失败（携带子会话 id 与失败原因）。
     #[error("子代理执行失败（session_id={session_id}）：{reason}")]
     Failed {

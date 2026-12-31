@@ -97,6 +97,13 @@ impl BackgroundState {
         snapshots
     }
 
+    /// 指定子代理会话是否仍在运行中。
+    pub(crate) fn is_running(&self, session_id: &str) -> bool {
+        self.entries
+            .get(session_id)
+            .is_some_and(|entry| !entry.snapshot.status.is_terminal())
+    }
+
     /// 订阅父会话变更版本；调用方应在读取快照前调用以避免漏掉更新。
     pub(crate) fn subscribe(&mut self, parent_session_id: &str) -> watch::Receiver<u64> {
         self.changes
