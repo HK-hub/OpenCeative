@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use crate::domain::repositories::Repositories;
+use crate::domain::repositories::WakeSource;
 use crate::harness::agent::AgentRegistry;
 use crate::harness::approval::ApprovalGateway;
 use crate::harness::background::BackgroundTaskManager;
@@ -20,8 +21,7 @@ use crate::harness::context::{
 use crate::harness::cron::CronScheduler;
 use crate::harness::driver::TurnRegistry;
 use crate::harness::driver::{
-    AgentLoopFactory, AgentLoopFactoryDeps, LoopRuntime, LoopRuntimeDeps, OuterPolicyBus,
-    WakeSource,
+    AgentLoopFactory, AgentLoopFactoryDeps, LoopRuntime, LoopRuntimeDeps,
 };
 use crate::harness::execution::ExecutionEnvironmentResolver;
 use crate::harness::hooks::HookRegistry;
@@ -29,6 +29,7 @@ use crate::harness::mode::ModeRegistry;
 use crate::harness::policy::PolicyEvaluator;
 use crate::harness::provider::{ChatProvider, CostRecorder};
 use crate::harness::question::QuestionBroker;
+use crate::harness::session_runner::{DefaultSessionRunner, SessionRunner, SessionRunnerDeps};
 use crate::harness::settings::{
     HarnessSettings, HarnessSettingsError, LiveSettings, SettingsProvider,
 };
@@ -102,8 +103,8 @@ pub struct Harness {
     pub loop_runtime: Arc<LoopRuntime>,
     /// AgentLoop 统一组合根（普通/注入/子代理/团队/Cron/后台循环共用）。
     pub loop_factory: Arc<AgentLoopFactory>,
-    /// 外层策略总线（Inbox/后台/子代理/团队/Cron/问题恢复统一唤醒）。
-    pub outer_policy: Arc<OuterPolicyBus>,
+    /// 统一会话调度器（Inbox/后台/子代理/团队/Cron/问题恢复统一唤醒）。
+    pub session_runner: Arc<dyn SessionRunner>,
     /// 任务级 Git worktree 管理器端口。
     pub worktree: Arc<dyn WorktreeManager>,
     /// 后台任务管理端口。
@@ -187,7 +188,7 @@ impl Harness {
             modes: Arc::clone(&runtime.modes),
             loop_runtime: runtime,
             loop_factory: parts.loop_factory,
-            outer_policy: parts.outer_policy,
+            session_runner: parts.session_runner,
             worktree: parts.worktree,
             background: parts.background,
             questions: parts.questions,
@@ -203,8 +204,9 @@ impl Harness {
 
     /// 会话空闲时在后台启动注入 turn 续跑；忙碌时跳过（已写入的 tool result 会在当前或下一 turn 被读取）。
     pub fn spawn_resume_turn(&self, session_id: impl Into<String>) {
-        self.outer_policy
-            .request_wake(session_id, WakeSource::QuestionResume);
+        let session_id = session_id.into();
+        self.session_runner
+            .request_wake(&session_id, WakeSource::QuestionResume);
     }
 }
 
@@ -275,7 +277,7 @@ struct ToolRuntime {
     tools: super::tools::AssembledTools,
     executor: Arc<dyn ToolExecutor>,
     loop_factory: Arc<AgentLoopFactory>,
-    outer_policy: Arc<OuterPolicyBus>,
+    session_runner: Arc<dyn SessionRunner>,
 }
 
 fn build_tool_runtime(input: ToolRuntimeInput<'_>) -> ToolRuntime {
@@ -307,11 +309,15 @@ fn build_tool_runtime(input: ToolRuntimeInput<'_>) -> ToolRuntime {
         hooks: Arc::clone(&hooks),
         tools: Arc::clone(&default_tools),
     }));
-    let outer_policy = Arc::new(OuterPolicyBus::new(
-        Arc::clone(&loop_factory),
-        Arc::clone(input.turns),
-        Arc::clone(&input.loop_runtime.telemetry),
-    ));
+    let session_runner: Arc<dyn SessionRunner> =
+        Arc::new(DefaultSessionRunner::new(SessionRunnerDeps {
+            factory: Arc::clone(&loop_factory),
+            turns: Arc::clone(input.turns),
+            repositories: input.repositories.clone(),
+            scope_resolver: Arc::clone(&input.loop_runtime.scope_resolver),
+            telemetry: Arc::clone(&input.loop_runtime.telemetry),
+            clock: Arc::clone(&input.loop_runtime.clock),
+        }));
     let tools = assemble_tools(
         ToolAssembly {
             repositories: input.repositories,
@@ -322,7 +328,7 @@ fn build_tool_runtime(input: ToolRuntimeInput<'_>) -> ToolRuntime {
             worktree: &worktree,
             loop_runtime: input.loop_runtime,
             loop_factory: &loop_factory,
-            outer_policy: &outer_policy,
+            session_runner: &session_runner,
             skills: &input.loop_runtime.skills,
             questions: &questions,
         },
@@ -351,7 +357,7 @@ fn build_tool_runtime(input: ToolRuntimeInput<'_>) -> ToolRuntime {
         tools,
         executor,
         loop_factory,
-        outer_policy,
+        session_runner,
     }
 }
 
@@ -383,7 +389,7 @@ fn into_assembled(input: AssembledInput) -> HarnessAssembled {
         environment_resolver: input.tools.environment_resolver,
         loop_runtime: input.loop_runtime,
         loop_factory: input.tools.loop_factory,
-        outer_policy: input.tools.outer_policy,
+        session_runner: input.tools.session_runner,
         worktree: input.tools.worktree,
         questions: input.tools.questions,
         approvals: input.approvals,

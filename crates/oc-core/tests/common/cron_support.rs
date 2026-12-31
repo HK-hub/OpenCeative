@@ -6,9 +6,9 @@ use oc_core::Repositories;
 use oc_core::harness::{
     AgentLoopFactory, AgentLoopFactoryDeps, AutoApprovalGateway, ChatProvider, ChatResponse, Clock,
     CronCreateRequest, CronRuntime, CronSchedule, CronScheduler, CronSettings,
-    DefaultCronScheduler, HarnessSettings, HookRegistry, InMemoryTelemetry, InMemoryToolRegistry,
-    LoopRuntime, ManualClock, MockProvider, OuterPolicyBus, RulePolicyEvaluator, TelemetrySink,
-    TurnRegistry, default_code_rules,
+    DefaultCronScheduler, DefaultSessionRunner, HarnessSettings, HookRegistry, InMemoryTelemetry,
+    InMemoryToolRegistry, LoopRuntime, ManualClock, MockProvider, RulePolicyEvaluator,
+    SessionRunnerDeps, TelemetrySink, TurnRegistry, default_code_rules,
 };
 use oc_protocol::{ApprovalDecision, CreateSessionParams};
 
@@ -124,8 +124,9 @@ fn build_scheduler(
         Arc::clone(&clock_dyn),
     ));
     let settings_provider: Arc<dyn oc_core::harness::SettingsProvider> = Arc::new(settings.clone());
+    let loop_runtime = Arc::new(LoopRuntime::for_repositories(&provider, repositories));
     let loop_factory = Arc::new(AgentLoopFactory::new(AgentLoopFactoryDeps {
-        runtime: Arc::new(LoopRuntime::for_repositories(&provider, repositories)),
+        runtime: Arc::clone(&loop_runtime),
         repositories: repositories.clone(),
         provider: Arc::clone(&provider),
         policy: Arc::new(RulePolicyEvaluator::new(default_code_rules())),
@@ -134,14 +135,18 @@ fn build_scheduler(
         hooks: Arc::new(HookRegistry::empty()),
         tools: Arc::new(InMemoryToolRegistry::builtin_code()),
     }));
-    let outer_policy = Arc::new(OuterPolicyBus::new(
-        Arc::clone(&loop_factory),
-        Arc::clone(&turns),
-        Arc::new(InMemoryTelemetry::new()) as Arc<dyn TelemetrySink>,
-    ));
+    let telemetry: Arc<dyn TelemetrySink> = Arc::new(InMemoryTelemetry::new());
+    let session_runner = Arc::new(DefaultSessionRunner::new(SessionRunnerDeps {
+        factory: Arc::clone(&loop_factory),
+        turns: Arc::clone(&turns),
+        repositories: repositories.clone(),
+        scope_resolver: Arc::clone(&loop_runtime.scope_resolver),
+        telemetry: Arc::clone(&telemetry),
+        clock: Arc::clone(&clock_dyn),
+    })) as Arc<dyn oc_core::harness::SessionRunner>;
     let runtime = CronRuntime {
         repositories: repositories.clone(),
-        outer_policy,
+        session_runner,
     };
     let scheduler: Arc<dyn CronScheduler> = Arc::new(DefaultCronScheduler::new(
         runtime,

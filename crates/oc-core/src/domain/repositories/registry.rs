@@ -7,9 +7,9 @@ use crate::domain::repositories::{
     ControllerLeaseRepository, CronRepository, EventRepository, GoalRepository, MessageRepository,
     ModelCallRepository, OutboxRepository, ProjectRepository, Projection, QuestionRepository,
     RunSnapshotRepository, RuntimeLeaseRepository, SessionCheckpointRepository,
-    SessionInboxRepository, SessionRepository, SessionSummaryRepository, SessionTodoRepository,
-    SpillRepository, TaskRepository, TeamRepository, TeamRequestRepository, UnitOfWorkFactory,
-    WorktreeRepository,
+    SessionInboxRepository, SessionRepository, SessionRunnerRepository, SessionSummaryRepository,
+    SessionTodoRepository, SpillRepository, TaskRepository, TeamRepository, TeamRequestRepository,
+    UnitOfWorkFactory, WorktreeRepository,
 };
 use crate::harness::memory::{MemoryRetriever, MemoryStore};
 
@@ -74,4 +74,6 @@ pub struct Repositories {
     pub inbox: Arc<dyn SessionInboxRepository>,
     /// 会话检查点仓储。
     pub checkpoints: Arc<dyn SessionCheckpointRepository>,
+    /// 会话唤醒 doorbell 仓储。
+    pub session_runner: Arc<dyn SessionRunnerRepository>,
 }

@@ -1,18 +1,19 @@
-//! lead 邮箱投递：通过外层策略总线获取会话许可、注入 `<teammate-message>` 并运行 turn。
+//! lead 邮箱投递：原子领取邮箱、注入 `<teammate-message>`、写入 doorbell 并唤醒 runner。
 
 use oc_protocol::MessageRole;
 
 use crate::domain::models::MessageDraft;
-use crate::harness::driver::WakeSource;
+use crate::domain::repositories::{WakeSource, with_unit_of_work};
+use crate::harness::error::HarnessError;
 use crate::harness::hooks::{HookContext, HookScope, NotificationPayload};
 
 use super::message;
 use super::runtime::TeamRuntime;
-use super::types::{MAX_TEAM_INBOX_BATCH, TeamMessage};
+use super::types::MAX_TEAM_INBOX_BATCH;
 
-/// 在后台投递 lead 待处理邮箱消息；发送方不等待 lead 的模型 turn。
+/// 在后台领取并投递 lead 待处理邮箱消息；发送方不等待 lead 的模型 turn。
 pub(crate) fn spawn_lead_delivery(runtime: TeamRuntime, lead_session_id: String) {
-    // 每个 lead 的投递任务由邮箱 claim 去重：多个任务并发时只有领取到消息的任务会执行 turn。
+    // 邮箱 claim 原子去重：并发投递任务只会各自领取到不同批次。
     drop(tokio::spawn(async move {
         deliver_lead_messages(runtime, lead_session_id).await;
     }));
@@ -20,64 +21,59 @@ pub(crate) fn spawn_lead_delivery(runtime: TeamRuntime, lead_session_id: String)
 
 async fn deliver_lead_messages(runtime: TeamRuntime, lead_session_id: String) {
     loop {
-        let permit = match runtime
-            .outer_policy
-            .try_start(&lead_session_id, WakeSource::Team)
-            .await
-        {
-            Ok(Some(permit)) => permit,
-            Ok(None) => {
-                runtime.outer_policy.wait_idle(&lead_session_id).await;
-                continue;
+        runtime.session_runner.wait_idle(&lead_session_id).await;
+        match deliver_batch(&runtime, &lead_session_id).await {
+            Ok(Some(prompt)) => {
+                emit_notification(&runtime, &lead_session_id, prompt).await;
+                runtime
+                    .session_runner
+                    .request_wake(&lead_session_id, WakeSource::Team);
             }
+            Ok(None) => return,
             Err(error) => {
-                tracing::warn!(error = %error, "登记 lead 团队消息 turn 失败");
+                tracing::warn!(error = %error, "lead 团队消息投递失败");
                 return;
             }
-        };
-        let Some(messages) = claim_lead_messages(&runtime, &lead_session_id).await else {
-            drop(permit);
-            return;
-        };
-        if !append_lead_prompt(&runtime, &lead_session_id, &messages).await {
-            drop(permit);
-            return;
-        }
-        if let Err(error) = permit.run_injected().await {
-            tracing::warn!(error = %error, "lead 处理团队消息的 turn 失败");
         }
     }
 }
 
-async fn claim_lead_messages(
+async fn deliver_batch(
     runtime: &TeamRuntime,
     lead_session_id: &str,
-) -> Option<Vec<TeamMessage>> {
-    match runtime
-        .repositories
-        .team
-        .claim_pending_messages(
-            lead_session_id,
-            MAX_TEAM_INBOX_BATCH,
-            runtime.clock.now_ms(),
-        )
-        .await
-    {
-        Ok(messages) if messages.is_empty() => None,
-        Ok(messages) => Some(messages),
-        Err(error) => {
-            tracing::warn!(error = %error, "读取 lead 团队邮箱失败");
-            None
-        }
-    }
+) -> Result<Option<String>, HarnessError> {
+    let now_ms = runtime.clock.now_ms();
+    let session_id = lead_session_id.to_owned();
+    with_unit_of_work(
+        &*runtime.repositories.unit_of_work,
+        async |repos| -> Result<Option<String>, HarnessError> {
+            let messages = repos
+                .team
+                .claim_pending_messages(&session_id, MAX_TEAM_INBOX_BATCH, now_ms)
+                .await?;
+            if messages.is_empty() {
+                return Ok(None);
+            }
+            let prompt = message::format_inbox_prompt(&messages);
+            repos
+                .messages
+                .append_message(MessageDraft::text(
+                    session_id.clone(),
+                    MessageRole::User,
+                    prompt.clone(),
+                ))
+                .await?;
+            repos
+                .session_runner
+                .mark_wake(&session_id, WakeSource::Team, now_ms)
+                .await?;
+            Ok(Some(prompt))
+        },
+    )
+    .await
 }
 
-async fn append_lead_prompt(
-    runtime: &TeamRuntime,
-    lead_session_id: &str,
-    messages: &[TeamMessage],
-) -> bool {
-    let prompt = message::format_inbox_prompt(messages);
+async fn emit_notification(runtime: &TeamRuntime, lead_session_id: &str, prompt: String) {
     let session = runtime
         .repositories
         .sessions
@@ -93,7 +89,7 @@ async fn append_lead_prompt(
     let scope = match &session {
         Some(session) => HookScope::for_session(
             session,
-            runtime.outer_policy.provider().as_ref(),
+            runtime.session_runner.provider().as_ref(),
             "",
             "",
             std::path::Path::new(&cwd),
@@ -107,24 +103,8 @@ async fn append_lead_prompt(
         Some(lead_session_id.to_owned()),
     );
     let _ = runtime
-        .outer_policy
+        .session_runner
         .hooks()
         .evaluate_async(&HookContext::notification(scope, payload))
         .await;
-    match runtime
-        .repositories
-        .messages
-        .append_message(MessageDraft::text(
-            lead_session_id.to_owned(),
-            MessageRole::User,
-            prompt,
-        ))
-        .await
-    {
-        Ok(_) => true,
-        Err(error) => {
-            tracing::warn!(error = %error, "写入 lead 团队消息失败");
-            false
-        }
-    }
 }

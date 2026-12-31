@@ -1,4 +1,4 @@
-//! Goal 续跑与 Inbox 优先让出策略：外层续跑决策的唯一入口。
+//! Goal 续跑与 Inbox 优先让出策略：Turn 内续跑决策的唯一入口。
 
 use oc_protocol::Session;
 use tokio::sync::watch;
@@ -6,8 +6,8 @@ use tokio::sync::watch;
 use crate::harness::goal::render_goal_continuation;
 use crate::harness::settings::HarnessSettings;
 
-use super::super::state_machine::StateMachineAgentLoop;
-use super::super::turn_lifecycle::SingleTurnOutcome;
+use super::state_machine::StateMachineAgentLoop;
+use super::turn_lifecycle::SingleTurnOutcome;
 
 const GOAL_CONTINUATION_YIELDED_METRIC: &str = "goal.continuation.yielded";
 const ATTR_REASON: &str = "reason";
@@ -18,7 +18,7 @@ const REASON_INBOX_QUERY_FAILED: &str = "inbox_query_failed";
 ///
 /// - 目标记账后若策略不继续或已取消 → `None`；
 /// - 存在 pending 用户消息 → 记录 `goal.continuation.yielded{reason=inbox_pending}`
-///   并让出控制权，由 Inbox dispatcher 处理；
+///   并让出控制权，由 SessionRunner 处理 Inbox；
 /// - Inbox 查询失败 → 记录 `inbox_query_failed` 并 fail closed 停止自动续跑。
 pub(in crate::harness::driver) async fn next_goal_prompt(
     agent: &StateMachineAgentLoop,

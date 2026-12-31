@@ -18,6 +18,7 @@ mod question;
 mod run_state;
 mod runtime;
 mod runtime_lease;
+mod session_runner;
 mod task;
 mod team;
 mod todo;
@@ -38,6 +39,7 @@ pub(super) async fn migrate(tx: &DatabaseTransaction) -> Result<(), StoreError> 
     billing::create(tx).await?;
     runtime::create(tx).await?;
     runtime_lease::create(tx).await?;
+    session_runner::create(tx).await?;
     config::create(tx).await?;
     run_state::create(tx).await?;
     task::create(tx).await?;

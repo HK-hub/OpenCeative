@@ -7,6 +7,7 @@
 
 mod assembly;
 mod context_step;
+mod continuation;
 mod error;
 mod factory;
 mod hook_events;
@@ -14,7 +15,6 @@ mod loop_runner;
 mod memory_extract;
 mod model_step;
 mod model_stream;
-mod outer_policy;
 mod pipeline;
 mod ports;
 mod prompt_input;
@@ -36,7 +36,6 @@ mod types;
 pub use assembly::AgentLoopDeps;
 pub use error::TurnError;
 pub use factory::{AgentLoopFactory, AgentLoopFactoryDeps};
-pub use outer_policy::{OuterPolicyBus, SessionTurnPermit, WakeSource};
 pub use ports::{AgentLoop, TurnCoordinator};
 pub use runtime::{LoopRuntime, LoopRuntimeDeps};
 pub use state_machine::StateMachineAgentLoop;

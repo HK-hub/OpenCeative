@@ -5,9 +5,10 @@ use std::sync::Arc;
 use oc_protocol::MessageRole;
 
 use crate::domain::models::MessageDraft;
-use crate::domain::repositories::Repositories;
-use crate::harness::driver::{OuterPolicyBus, WakeSource};
+use crate::domain::repositories::{Repositories, WakeSource, with_unit_of_work};
+use crate::harness::error::HarnessError;
 use crate::harness::hooks::{HookContext, HookScope, NotificationPayload};
+use crate::harness::session_runner::SessionRunner;
 
 use super::error::BackgroundError;
 use super::ports::{BackgroundCompletionSink, BackgroundFuture};
@@ -22,8 +23,8 @@ const NO_OUTPUT: &str = "(无输出)";
 pub struct BackgroundRuntime {
     /// 仓储集合（会话/消息/事件/快照等）。
     pub repositories: Repositories,
-    /// 外层策略总线（统一唤醒许可/注入 turn/遥测）。
-    pub outer_policy: Arc<OuterPolicyBus>,
+    /// 统一会话调度器（唤醒许可/注入 turn/遥测）。
+    pub session_runner: Arc<dyn SessionRunner>,
 }
 
 /// 默认完成回灌实现：写入会话消息并在空闲时唤醒 turn。
@@ -82,7 +83,7 @@ async fn deliver(
     let message = format_notification(
         completion,
         runtime
-            .outer_policy
+            .session_runner
             .settings()
             .snapshot()
             .max_tool_output_chars,
@@ -99,7 +100,7 @@ async fn deliver(
         .map(|session| session.cwd.clone())
         .unwrap_or_default();
     let model = runtime
-        .outer_policy
+        .session_runner
         .settings()
         .snapshot()
         .default_model
@@ -107,7 +108,7 @@ async fn deliver(
     let scope = match &session {
         Some(session) => HookScope::for_session(
             session,
-            runtime.outer_policy.provider().as_ref(),
+            runtime.session_runner.provider().as_ref(),
             "",
             "",
             std::path::Path::new(&cwd),
@@ -118,26 +119,37 @@ async fn deliver(
     let payload =
         NotificationPayload::new("background_task", message.clone(), Some(session_id.clone()));
     let _ = runtime
-        .outer_policy
+        .session_runner
         .hooks()
         .evaluate_async(&HookContext::notification(scope, payload))
         .await;
-    if let Err(error) = runtime
-        .repositories
-        .messages
-        .append_message(MessageDraft::text(
-            session_id.clone(),
-            MessageRole::User,
-            message,
-        ))
-        .await
-    {
+    let now_ms = runtime.session_runner.clock().now_ms();
+    let delivered = with_unit_of_work(
+        &*runtime.repositories.unit_of_work,
+        async |repos| -> Result<(), HarnessError> {
+            repos
+                .messages
+                .append_message(MessageDraft::text(
+                    session_id.clone(),
+                    MessageRole::User,
+                    message,
+                ))
+                .await?;
+            repos
+                .session_runner
+                .mark_wake(&session_id, WakeSource::Background, now_ms)
+                .await?;
+            Ok(())
+        },
+    )
+    .await;
+    if let Err(error) = delivered {
         tracing::warn!(error = %error, session_id = %session_id, "后台任务完成通知写入会话失败");
         return Err(BackgroundError::Store(error.to_string()));
     }
     runtime
-        .outer_policy
-        .request_wake(session_id, WakeSource::Background);
+        .session_runner
+        .request_wake(&session_id, WakeSource::Background);
     Ok(())
 }
 

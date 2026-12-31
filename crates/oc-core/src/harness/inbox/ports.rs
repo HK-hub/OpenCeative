@@ -56,9 +56,3 @@ pub trait InboxService: Send + Sync {
     /// 空闲会话收到用户 Stop 时暂停自动推进（存在 pending 且无 Immediate）。
     fn pause_after_user_stop(&self, session_id: &str) -> InboxFuture<'_, Result<(), InboxError>>;
 }
-
-/// 会话 Inbox 调度器端口；`wake` 必须合并重复唤醒且不阻塞调用方。
-pub trait SessionInboxDispatcher: Send + Sync {
-    /// 请求尽快评估并推进指定会话。
-    fn wake(&self, session_id: &str);
-}

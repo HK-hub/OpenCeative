@@ -78,7 +78,7 @@ impl<'a> TurnPipeline<'a> {
                 .await;
             prepared.pending_from_inbox = false;
             prepared.pending_resolve_input = false;
-            let Some(next_prompt) = super::outer_policy::next_goal_prompt(
+            let Some(next_prompt) = super::continuation::next_goal_prompt(
                 self.agent,
                 &prepared.session,
                 &prepared.settings,

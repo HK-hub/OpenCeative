@@ -5,7 +5,9 @@ use std::collections::HashSet;
 use oc_protocol::{AskQuestionAnswer, AskUserQuestionResult, EventKind, MessageNode, MessageRole};
 
 use crate::domain::models::MessageDraft;
-use crate::domain::repositories::{QuestionTransition, Repositories, with_unit_of_work};
+use crate::domain::repositories::{
+    QuestionTransition, Repositories, WakeSource, with_unit_of_work,
+};
 
 use super::super::error::QuestionError;
 use super::super::types::{QuestionRecord, QuestionResolveOutcome, QuestionStatus};
@@ -187,6 +189,10 @@ impl QuestionBroker {
                     .append_event(&record.session_id, EventKind::QuestionResolved, payload)
                     .await?;
                 append_tool_results(repos, &record, &tool_output).await?;
+                repos
+                    .session_runner
+                    .mark_wake(&record.session_id, WakeSource::QuestionResume, input.now_ms)
+                    .await?;
                 Ok(QuestionResolveOutcome::ResolvedRecovered {
                     session_id: record.session_id.clone(),
                 })

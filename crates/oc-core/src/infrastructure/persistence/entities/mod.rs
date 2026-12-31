@@ -29,6 +29,7 @@ pub mod session_inbox_state;
 pub mod session_summary;
 pub mod session_timeline;
 pub mod session_todo;
+pub mod session_wakeup;
 pub mod spill;
 pub mod task;
 pub mod team;

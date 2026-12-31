@@ -1,14 +1,12 @@
 //! 持久化消息队列（Inbox）：排队、steer、编辑、排序、立即发送与崩溃恢复。
 
-mod dispatcher;
 mod error;
 mod ports;
 mod service;
 mod settings;
 
-pub use dispatcher::DefaultInboxDispatcher;
 pub use error::InboxError;
-pub use ports::{InboxFuture, InboxService, SessionInboxDispatcher};
+pub use ports::{InboxFuture, InboxService};
 pub(crate) use service::support::pause_inbox_if_needed;
 pub use service::{DefaultInboxService, InboxServiceDeps};
 

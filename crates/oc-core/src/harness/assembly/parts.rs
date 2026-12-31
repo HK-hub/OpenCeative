@@ -10,13 +10,13 @@ use crate::harness::clock::Clock;
 use crate::harness::cron::CronScheduler;
 use crate::harness::driver::AgentLoopFactory;
 use crate::harness::driver::LoopRuntime;
-use crate::harness::driver::OuterPolicyBus;
 use crate::harness::driver::TurnRegistry;
 use crate::harness::execution::ExecutionEnvironmentResolver;
 use crate::harness::hooks::HookRegistry;
 use crate::harness::policy::PolicyEvaluator;
 use crate::harness::provider::ChatProvider;
 use crate::harness::question::QuestionBroker;
+use crate::harness::session_runner::SessionRunner;
 use crate::harness::settings::{LiveSettings, SettingsProvider};
 use crate::harness::skills::SkillCatalog;
 use crate::harness::team::TeamManager;
@@ -35,7 +35,7 @@ pub(super) struct ToolAssembly<'a> {
     pub(super) worktree: &'a Arc<dyn WorktreeManager>,
     pub(super) loop_runtime: &'a Arc<LoopRuntime>,
     pub(super) loop_factory: &'a Arc<AgentLoopFactory>,
-    pub(super) outer_policy: &'a Arc<OuterPolicyBus>,
+    pub(super) session_runner: &'a Arc<dyn SessionRunner>,
     pub(super) skills: &'a Arc<dyn SkillCatalog>,
     pub(super) questions: &'a Arc<QuestionBroker>,
 }
@@ -55,7 +55,7 @@ pub(super) struct HarnessAssembled {
     pub(super) environment_resolver: Arc<ExecutionEnvironmentResolver>,
     pub(super) loop_runtime: Arc<LoopRuntime>,
     pub(super) loop_factory: Arc<AgentLoopFactory>,
-    pub(super) outer_policy: Arc<OuterPolicyBus>,
+    pub(super) session_runner: Arc<dyn SessionRunner>,
     pub(super) worktree: Arc<dyn WorktreeManager>,
     pub(super) background: Arc<dyn BackgroundTaskManager>,
     pub(super) questions: Arc<QuestionBroker>,

@@ -47,6 +47,8 @@ const CHECKPOINT_RECOVERED_PREFIX: &str = "启动恢复：已标记中断的检�
 const CHECKPOINT_RECOVERY_FAILED_PREFIX: &str = "检查点恢复操作恢复失败：";
 const QUESTION_EXPIRED_PREFIX: &str = "启动恢复：已关闭超时问题组数量：";
 const QUESTION_RECOVERY_FAILED_PREFIX: &str = "问题恢复失败：";
+const SESSION_WAKES_RECOVERED_PREFIX: &str = "启动恢复：已重新调度会话数量：";
+const SESSION_WAKE_RECOVERY_FAILED_PREFIX: &str = "会话唤醒恢复失败：";
 const MCP_INIT_FAILED_PREFIX: &str = "MCP 初始化失败：";
 const TELEMETRY_SHUTDOWN_FAILED_PREFIX: &str = "遥测关闭刷出失败：";
 const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -255,6 +257,13 @@ async fn report_recovery(service: &CoreService) {
         Ok(count) if count > 0 => eprintln!("{CHECKPOINT_RECOVERED_PREFIX}{count}"),
         Ok(_) => {}
         Err(error) => eprintln!("{CHECKPOINT_RECOVERY_FAILED_PREFIX}{error}"),
+    }
+    match service.recover_pending_wakes().await {
+        Ok(report) if !report.sessions.is_empty() => {
+            eprintln!("{SESSION_WAKES_RECOVERED_PREFIX}{}", report.sessions.len());
+        }
+        Ok(_) => {}
+        Err(error) => eprintln!("{SESSION_WAKE_RECOVERY_FAILED_PREFIX}{error}"),
     }
 }
 

@@ -21,7 +21,7 @@
 - 不重写为 DeepSeek Harness 式完整事件溯源 Session Log（`deriveMessages` 替换消息表/压缩/分叉/检查点）。
 - 不实现流式模型与工具并发执行（需要可更新 assistant 流式状态/StepAttempt 持久化与副作用结算协议）。
 - 不新增 `agent/pre-step`/`request-finish`/`turn-stopping` 全量瀑布扩展点；不替换现有 Hook 总线。
-- 不统一 Inbox dispatcher 与 OuterPolicyBus 为单 SessionRunner（保留下一阶段）；本轮 Step 脊柱对两者透明。
+- 不统一 Inbox dispatcher 与 OuterPolicyBus 为单 SessionRunner（已由 38 号方案/ADR-0047 实现）；本轮 Step 脊柱对两者透明。
 - 不新增依赖、不改变默认系统提示与工具 schema。
 
 ## 2. 目标流程

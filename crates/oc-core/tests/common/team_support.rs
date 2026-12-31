@@ -12,10 +12,10 @@ use oc_core::harness::tools::{
 };
 use oc_core::harness::{
     AgentLoopFactory, AgentLoopFactoryDeps, ApprovalGateway, AutoApprovalGateway, BuiltinToolDeps,
-    ChatProvider, ChatResponse, Clock, DefaultTeamManager, HarnessSettings, HookRegistry,
-    InMemoryTelemetry, InMemoryToolRegistry, LoopRuntime, ManualClock, OuterPolicyBus,
-    PolicyEvaluator, RulePolicyEvaluator, SettingsProvider, TeamManager, TeamRuntime, TeamSettings,
-    TelemetrySink, ToolRegistry, TurnRegistry, default_code_rules,
+    ChatProvider, ChatResponse, Clock, DefaultSessionRunner, DefaultTeamManager, HarnessSettings,
+    HookRegistry, InMemoryTelemetry, InMemoryToolRegistry, LoopRuntime, ManualClock,
+    PolicyEvaluator, RulePolicyEvaluator, SessionRunnerDeps, SettingsProvider, TeamManager,
+    TeamRuntime, TeamSettings, TelemetrySink, ToolRegistry, TurnRegistry, default_code_rules,
 };
 use oc_protocol::ApprovalDecision;
 
@@ -71,8 +71,9 @@ pub async fn case_with_routes(
     let base_tools: Arc<dyn ToolRegistry> = Arc::new(registry.clone());
     let settings = Arc::new(settings);
     let settings_provider: Arc<dyn SettingsProvider> = settings.clone();
+    let loop_runtime = Arc::new(LoopRuntime::for_repositories(&provider, &repositories));
     let loop_factory = Arc::new(AgentLoopFactory::new(AgentLoopFactoryDeps {
-        runtime: Arc::new(LoopRuntime::for_repositories(&provider, &repositories)),
+        runtime: Arc::clone(&loop_runtime),
         repositories: repositories.clone(),
         provider: Arc::clone(&provider),
         policy: Arc::clone(&policy),
@@ -81,11 +82,15 @@ pub async fn case_with_routes(
         hooks: Arc::new(HookRegistry::empty()),
         tools: Arc::clone(&base_tools),
     }));
-    let outer_policy = Arc::new(OuterPolicyBus::new(
-        Arc::clone(&loop_factory),
-        Arc::clone(&turns),
-        Arc::new(InMemoryTelemetry::new()) as Arc<dyn TelemetrySink>,
-    ));
+    let telemetry: Arc<dyn TelemetrySink> = Arc::new(InMemoryTelemetry::new());
+    let session_runner = Arc::new(DefaultSessionRunner::new(SessionRunnerDeps {
+        factory: Arc::clone(&loop_factory),
+        turns: Arc::clone(&turns),
+        repositories: repositories.clone(),
+        scope_resolver: Arc::clone(&loop_runtime.scope_resolver),
+        telemetry: Arc::clone(&telemetry),
+        clock: Arc::clone(&clock_dyn),
+    })) as Arc<dyn oc_core::harness::SessionRunner>;
     let runtime = TeamRuntime {
         repositories: repositories.clone(),
         tools: Arc::clone(&base_tools),
@@ -94,7 +99,7 @@ pub async fn case_with_routes(
         settings: settings_provider,
         clock: clock_dyn,
         loop_factory,
-        outer_policy,
+        session_runner,
     };
     let manager: Arc<dyn TeamManager> = Arc::new(DefaultTeamManager::new(runtime));
     registry.register(Arc::new(SpawnTeammateTool::new(&manager)));

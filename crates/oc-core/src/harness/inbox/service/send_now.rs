@@ -5,7 +5,8 @@ use serde_json::json;
 
 use crate::constants::event_payload;
 use crate::domain::repositories::{
-    InboxDelivery, InboxEnqueue, InboxItem, InboxPriority, InboxStatus, with_unit_of_work,
+    InboxDelivery, InboxEnqueue, InboxItem, InboxPriority, InboxStatus, WakeSource,
+    with_unit_of_work,
 };
 
 use super::super::error::InboxError;
@@ -51,7 +52,8 @@ impl DefaultInboxService {
             false
         };
         if item.status == InboxStatus::Pending {
-            self.dispatcher.wake(&session_id);
+            self.session_runner
+                .request_wake(&session_id, WakeSource::Inbox);
         }
         Ok(InboxSendNowResult {
             item: item_dto(&item),
@@ -109,6 +111,10 @@ impl DefaultInboxService {
                     .inbox
                     .prune_terminal(session_id, settings.inbox.max_terminal_items)
                     .await?;
+                repos
+                    .session_runner
+                    .mark_wake(session_id, WakeSource::Inbox, now)
+                    .await?;
                 Ok(updated)
             },
         )
@@ -161,6 +167,12 @@ impl DefaultInboxService {
                     .prune_terminal(&session_id, max_terminal)
                     .await?;
                 let should_signal = outcome.item.status == InboxStatus::Pending;
+                if should_signal {
+                    repos
+                        .session_runner
+                        .mark_wake(&session_id, WakeSource::Inbox, now)
+                        .await?;
+                }
                 Ok((outcome.item, should_signal))
             },
         )

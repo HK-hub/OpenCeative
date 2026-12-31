@@ -13,14 +13,15 @@ use oc_protocol::{
     MessageAttachment,
 };
 
-use crate::domain::repositories::{InboxPauseReason, Repositories, with_unit_of_work};
+use crate::domain::repositories::{InboxPauseReason, Repositories, WakeSource, with_unit_of_work};
 use crate::harness::clock::Clock;
 use crate::harness::driver::TurnRegistry;
+use crate::harness::session_runner::SessionRunner;
 use crate::harness::session_scope::SessionSettingsResolver;
 use crate::harness::settings::{HarnessSettings, SettingsProvider};
 
 use super::error::InboxError;
-use super::ports::{InboxFuture, InboxService, SessionInboxDispatcher};
+use super::ports::{InboxFuture, InboxService};
 use support::{append_resumed_event, item_dto, pause_dto, pause_inbox_if_needed};
 
 /// 默认 Inbox 应用服务。
@@ -30,7 +31,7 @@ pub struct DefaultInboxService {
     pub(super) settings: Arc<dyn SettingsProvider>,
     pub(super) scope_resolver: Arc<dyn SessionSettingsResolver>,
     pub(super) turns: Arc<TurnRegistry>,
-    pub(super) dispatcher: Arc<dyn SessionInboxDispatcher>,
+    pub(super) session_runner: Arc<dyn SessionRunner>,
 }
 
 /// 默认 Inbox 应用服务的装配依赖。
@@ -45,8 +46,8 @@ pub struct InboxServiceDeps {
     pub scope_resolver: Arc<dyn SessionSettingsResolver>,
     /// turn 协调器。
     pub turns: Arc<TurnRegistry>,
-    /// Inbox 调度器。
-    pub dispatcher: Arc<dyn SessionInboxDispatcher>,
+    /// 统一会话调度器。
+    pub session_runner: Arc<dyn SessionRunner>,
 }
 
 impl DefaultInboxService {
@@ -58,7 +59,7 @@ impl DefaultInboxService {
             settings,
             scope_resolver,
             turns,
-            dispatcher,
+            session_runner,
         } = deps;
         Self {
             repositories,
@@ -66,7 +67,7 @@ impl DefaultInboxService {
             settings,
             scope_resolver,
             turns,
-            dispatcher,
+            session_runner,
         }
     }
 
@@ -211,13 +212,20 @@ impl InboxService for DefaultInboxService {
                     repos.inbox.clear_paused(&session_id, now).await?;
                     let count = repos.inbox.count_pending(&session_id).await?;
                     append_resumed_event(repos, &session_id, count).await?;
+                    if count > 0 {
+                        repos
+                            .session_runner
+                            .mark_wake(&session_id, WakeSource::Inbox, now)
+                            .await?;
+                    }
                     Ok(count)
                 },
             )
             .await?;
             let list = self.list_result(&session_id).await?;
             if pending_count > 0 {
-                self.dispatcher.wake(&session_id);
+                self.session_runner
+                    .request_wake(&session_id, WakeSource::Inbox);
             }
             Ok(InboxResumeResult {
                 items: list.items,
@@ -231,7 +239,12 @@ impl InboxService for DefaultInboxService {
         Box::pin(async move {
             let (_session, settings) = self.session_and_settings(&session_id).await?;
             if settings.inbox.auto_start_on_controller_claim {
-                self.dispatcher.wake(&session_id);
+                self.repositories
+                    .session_runner
+                    .mark_wake(&session_id, WakeSource::Inbox, self.clock.now_ms())
+                    .await?;
+                self.session_runner
+                    .request_wake(&session_id, WakeSource::Inbox);
             }
             Ok(())
         })

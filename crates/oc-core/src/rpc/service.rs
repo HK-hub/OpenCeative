@@ -12,10 +12,7 @@ use crate::domain::repositories::{Projection, Repositories};
 use crate::harness::checkpoint::CheckpointManager;
 use crate::harness::driver::{TurnCoordinator, TurnError};
 use crate::harness::hooks::HOOK_SESSION_END_REASON_SHUTDOWN;
-use crate::harness::inbox::{
-    DefaultInboxDispatcher, DefaultInboxService, InboxService, InboxServiceDeps,
-    SessionInboxDispatcher,
-};
+use crate::harness::inbox::{DefaultInboxService, InboxService, InboxServiceDeps};
 use crate::harness::mcp::{McpElicitationBroker, McpToolSyncHandle};
 use crate::harness::outbox::{
     ConfigChangeNotifier, DefaultOutboxDispatcher, OutboxDispatcher, OutboxHandler,
@@ -220,6 +217,13 @@ impl CoreService {
         self.checkpoints.recover_interrupted_restores().await
     }
 
+    /// 启动恢复：扫描持久 doorbell 与 pending Inbox，并重新 kick 会话 runner。
+    pub async fn recover_pending_wakes(
+        &self,
+    ) -> Result<crate::harness::SessionRecoveryReport, crate::harness::HarnessError> {
+        self.harness.session_runner.recover_pending().await
+    }
+
     /// 供 IPC 事件订阅泵读取游标之后的持久事件页。
     pub(crate) async fn list_events_page(
         &self,
@@ -370,14 +374,13 @@ fn build_session_services(
     repositories: &Repositories,
     harness: &Harness,
 ) -> (Arc<dyn InboxService>, Arc<dyn SessionForkService>) {
-    let inbox_dispatcher = Arc::new(DefaultInboxDispatcher::new(harness.clone()));
     let inbox: Arc<dyn InboxService> = Arc::new(DefaultInboxService::new(InboxServiceDeps {
         repositories: repositories.clone(),
         clock: Arc::clone(&harness.clock),
         settings: Arc::clone(&harness.settings) as Arc<dyn SettingsProvider>,
         scope_resolver: Arc::clone(&harness.loop_runtime.scope_resolver),
         turns: Arc::clone(&harness.turns),
-        dispatcher: Arc::clone(&inbox_dispatcher) as Arc<dyn SessionInboxDispatcher>,
+        session_runner: Arc::clone(&harness.session_runner),
     }));
     let worktree_settings: Arc<dyn SettingsProvider> = harness.settings.clone();
     let provisioner: Arc<dyn ForkWorkspaceProvisioner> =

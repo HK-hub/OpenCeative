@@ -5,7 +5,8 @@ use std::sync::Arc;
 use oc_protocol::MessageRole;
 
 use crate::domain::models::MessageDraft;
-use crate::harness::driver::WakeSource;
+use crate::domain::repositories::{WakeSource, with_unit_of_work};
+use crate::harness::error::HarnessError;
 use crate::harness::hooks::{HookContext, HookScope, NotificationPayload};
 use crate::harness::settings::SettingsProvider;
 
@@ -80,7 +81,7 @@ pub(crate) async fn deliver(
     let scope = match &parent {
         Some(parent) => HookScope::for_session(
             parent,
-            runtime.outer_policy.provider().as_ref(),
+            runtime.session_runner.provider().as_ref(),
             "",
             "",
             std::path::Path::new(&cwd),
@@ -91,26 +92,37 @@ pub(crate) async fn deliver(
     let payload =
         NotificationPayload::new("subagent", message.clone(), Some(parent_session_id.clone()));
     let _ = runtime
-        .outer_policy
+        .session_runner
         .hooks()
         .evaluate_async(&HookContext::notification(scope, payload))
         .await;
-    if let Err(error) = runtime
-        .repositories
-        .messages
-        .append_message(MessageDraft::text(
-            parent_session_id.clone(),
-            MessageRole::User,
-            message,
-        ))
-        .await
-    {
+    let now_ms = runtime.session_runner.clock().now_ms();
+    let delivered = with_unit_of_work(
+        &*runtime.repositories.unit_of_work,
+        async |repos| -> Result<(), HarnessError> {
+            repos
+                .messages
+                .append_message(MessageDraft::text(
+                    parent_session_id.clone(),
+                    MessageRole::User,
+                    message,
+                ))
+                .await?;
+            repos
+                .session_runner
+                .mark_wake(&parent_session_id, WakeSource::Subagent, now_ms)
+                .await?;
+            Ok(())
+        },
+    )
+    .await;
+    if let Err(error) = delivered {
         tracing::warn!(error = %error, "子代理完成通知写入父会话失败");
         return;
     }
     runtime
-        .outer_policy
-        .request_wake(parent_session_id, WakeSource::Subagent);
+        .session_runner
+        .request_wake(&parent_session_id, WakeSource::Subagent);
 }
 
 fn truncate_chars(text: &str, max_chars: usize) -> String {

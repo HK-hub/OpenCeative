@@ -37,6 +37,7 @@ pub mod question;
 pub mod recovery;
 pub mod search;
 pub mod session_fork;
+pub mod session_runner;
 pub mod session_scope;
 pub mod settings;
 pub mod skills;
@@ -52,6 +53,7 @@ pub mod tools;
 pub mod web;
 pub mod worktree;
 
+pub use crate::domain::repositories::WakeSource;
 pub use agent::{
     Agent, AgentBuildContext, AgentDefinition, AgentKind, AgentRegistry, ReActAgent,
     ReActAgentBuilder, ReActCore, ScopedToolRegistry, validate_definition,
@@ -119,9 +121,8 @@ pub use cron::{
 };
 pub use driver::{
     AgentLoop, AgentLoopDeps, AgentLoopFactory, AgentLoopFactoryDeps, AgentLoopFuture,
-    CrashRecoveryAction, LoopRequest, LoopRuntime, LoopRuntimeDeps, OuterPolicyBus, RecoveredRun,
-    RecoveryReport, SessionTurnPermit, StateMachineAgentLoop, TurnCoordinator, TurnError,
-    TurnGuard, TurnRegistry, WakeSource,
+    CrashRecoveryAction, LoopRequest, LoopRuntime, LoopRuntimeDeps, RecoveredRun, RecoveryReport,
+    StateMachineAgentLoop, TurnCoordinator, TurnError, TurnGuard, TurnRegistry,
 };
 pub use error::HarnessError;
 pub use eval::{
@@ -172,10 +173,10 @@ pub use hooks::{
 };
 pub use inbox::{
     DEFAULT_INBOX_MAX_ATTACHMENTS, DEFAULT_INBOX_MAX_CONTENT_CHARS,
-    DEFAULT_INBOX_MAX_PENDING_ITEMS, DEFAULT_INBOX_MAX_TERMINAL_ITEMS, DefaultInboxDispatcher,
-    DefaultInboxService, InboxError, InboxFuture, InboxService, InboxServiceDeps, InboxSettings,
-    InboxSettingsError, MAX_INBOX_MAX_ATTACHMENTS, MAX_INBOX_MAX_CONTENT_CHARS,
-    MAX_INBOX_MAX_PENDING_ITEMS, MAX_INBOX_MAX_TERMINAL_ITEMS, SessionInboxDispatcher,
+    DEFAULT_INBOX_MAX_PENDING_ITEMS, DEFAULT_INBOX_MAX_TERMINAL_ITEMS, DefaultInboxService,
+    InboxError, InboxFuture, InboxService, InboxServiceDeps, InboxSettings, InboxSettingsError,
+    MAX_INBOX_MAX_ATTACHMENTS, MAX_INBOX_MAX_CONTENT_CHARS, MAX_INBOX_MAX_PENDING_ITEMS,
+    MAX_INBOX_MAX_TERMINAL_ITEMS,
 };
 pub use lease::{
     DEFAULT_LEASE_RENEW_INTERVAL_MS, DEFAULT_LEASE_TTL_MS, LeaseGuard, LeaseSettings,
@@ -270,6 +271,10 @@ pub use search::{
 pub use session_fork::{
     DefaultSessionForkService, ForkError, ForkFuture, ForkWorkspacePlan, ForkWorkspaceProvisioner,
     GitForkWorkspaceProvisioner, ProvisionedWorkspace, SessionForkDeps, SessionForkService,
+};
+pub use session_runner::{
+    DefaultSessionRunner, SessionRecoveryReport, SessionRunner, SessionRunnerDeps,
+    SessionRunnerFuture, SessionTurnPermit,
 };
 pub use session_scope::{
     ConfigScopeResolver, PassthroughScopeResolver, ResolvedSessionScope, SessionSettingsResolver,

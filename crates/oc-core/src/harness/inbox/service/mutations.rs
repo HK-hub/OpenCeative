@@ -10,7 +10,8 @@ use serde_json::json;
 use crate::constants::event_payload;
 use crate::domain::error::StoreError;
 use crate::domain::repositories::{
-    InboxDelivery, InboxEnqueue, InboxItem, InboxPriority, InboxStatus, with_unit_of_work,
+    InboxDelivery, InboxEnqueue, InboxItem, InboxPriority, InboxStatus, WakeSource,
+    with_unit_of_work,
 };
 
 use super::super::error::InboxError;
@@ -56,13 +57,18 @@ impl DefaultInboxService {
                         .inbox
                         .prune_terminal(&session_id, settings.inbox.max_terminal_items)
                         .await?;
+                    repos
+                        .session_runner
+                        .mark_wake(&session_id, WakeSource::Inbox, now)
+                        .await?;
                 }
                 Ok((outcome.item, outcome.created))
             },
         )
         .await?;
         if created {
-            self.dispatcher.wake(&item.session_id);
+            self.session_runner
+                .request_wake(&item.session_id, WakeSource::Inbox);
         }
         Ok(InboxEnqueueResult {
             item: item_dto(&item),
@@ -216,11 +222,16 @@ impl DefaultInboxService {
                         }),
                     )
                     .await?;
+                repos
+                    .session_runner
+                    .mark_wake(&session_id, WakeSource::Inbox, now)
+                    .await?;
                 Ok(updated)
             },
         )
         .await?;
-        self.dispatcher.wake(&session_id);
+        self.session_runner
+            .request_wake(&session_id, WakeSource::Inbox);
         Ok(InboxSteerResult {
             item: item_dto(&item),
         })

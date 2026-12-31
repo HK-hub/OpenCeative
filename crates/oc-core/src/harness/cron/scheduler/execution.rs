@@ -3,9 +3,10 @@
 use oc_protocol::{MessageRole, TurnResultStatus, TurnStartResult};
 
 use crate::domain::models::MessageDraft;
-use crate::harness::driver::{SessionTurnPermit, WakeSource};
+use crate::domain::repositories::WakeSource;
 use crate::harness::error::HarnessError;
 use crate::harness::hooks::{HookContext, HookScope, NotificationPayload};
+use crate::harness::session_runner::SessionTurnPermit;
 
 use super::super::error::CronError;
 use super::super::message;
@@ -25,9 +26,8 @@ impl DefaultCronScheduler {
         let session_id = schedule.session_id.clone();
         let permit = match self
             .runtime
-            .outer_policy
+            .session_runner
             .try_start(&session_id, WakeSource::Cron)
-            .await
         {
             Ok(Some(permit)) => permit,
             Ok(None) => {
@@ -68,9 +68,8 @@ impl DefaultCronScheduler {
         let session_id = task.schedule.session_id.clone();
         let permit = match self
             .runtime
-            .outer_policy
+            .session_runner
             .try_start(&session_id, WakeSource::Cron)
-            .await
         {
             Ok(Some(permit)) => permit,
             Ok(None) => {
@@ -124,7 +123,7 @@ impl DefaultCronScheduler {
         let scope = match &session {
             Some(session) => HookScope::for_session(
                 session,
-                self.runtime.outer_policy.provider().as_ref(),
+                self.runtime.session_runner.provider().as_ref(),
                 "",
                 "",
                 std::path::Path::new(&cwd),
@@ -136,7 +135,7 @@ impl DefaultCronScheduler {
             NotificationPayload::new("cron", injected.clone(), Some(session_id.to_owned()));
         let _ = self
             .runtime
-            .outer_policy
+            .session_runner
             .hooks()
             .evaluate_async(&HookContext::notification(scope, payload))
             .await;

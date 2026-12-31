@@ -5,7 +5,8 @@ use std::sync::Arc;
 use crate::domain::repositories::Repositories;
 use crate::harness::approval::ApprovalGateway;
 use crate::harness::clock::Clock;
-use crate::harness::driver::{AgentLoopFactory, OuterPolicyBus, TurnRegistry};
+use crate::harness::driver::{AgentLoopFactory, TurnRegistry};
+use crate::harness::session_runner::SessionRunner;
 use crate::harness::settings::{HarnessSettings, SettingsProvider};
 use crate::harness::tools::ToolRegistry;
 
@@ -28,8 +29,8 @@ pub struct TeamRuntime {
     pub clock: Arc<dyn Clock>,
     /// 统一 Loop 工厂（teammate 与 lead 注入 turn 共用运行时/执行器/策略/Hooks）。
     pub loop_factory: Arc<AgentLoopFactory>,
-    /// 外层策略总线（lead 邮箱投递统一唤醒）。
-    pub outer_policy: Arc<OuterPolicyBus>,
+    /// 统一会话调度器（lead 邮箱投递统一唤醒）。
+    pub session_runner: Arc<dyn SessionRunner>,
 }
 
 impl TeamRuntime {

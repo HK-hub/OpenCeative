@@ -15,8 +15,9 @@ use crate::domain::repositories::{
     ControllerLeaseRepository, CronRepository, EventRepository, GoalRepository, MessageRepository,
     ModelCallRepository, OutboxRepository, ProjectRepository, QuestionRepository, Repositories,
     RunSnapshotRepository, RuntimeLeaseRepository, SessionCheckpointRepository,
-    SessionInboxRepository, SessionRepository, SessionSummaryRepository, SessionTodoRepository,
-    SpillRepository, TeamRepository, TeamRequestRepository, UnitOfWorkFactory, WorktreeRepository,
+    SessionInboxRepository, SessionRepository, SessionRunnerRepository, SessionSummaryRepository,
+    SessionTodoRepository, SpillRepository, TeamRepository, TeamRequestRepository,
+    UnitOfWorkFactory, WorktreeRepository,
 };
 
 use super::connection::SqliteConn;
@@ -28,9 +29,9 @@ use super::repositories::{
     SqliteMessageRepository, SqliteModelCallRepository, SqliteOutboxRepository,
     SqliteProjectRepository, SqliteQuestionRepository, SqliteRunSnapshotRepository,
     SqliteRuntimeLeaseRepository, SqliteSessionCheckpointRepository, SqliteSessionInboxRepository,
-    SqliteSessionRepository, SqliteSessionSummaryRepository, SqliteSessionTodoRepository,
-    SqliteSpillRepository, SqliteTaskRepository, SqliteTeamRepository, SqliteTeamRequestRepository,
-    SqliteWorktreeRepository,
+    SqliteSessionRepository, SqliteSessionRunnerRepository, SqliteSessionSummaryRepository,
+    SqliteSessionTodoRepository, SqliteSpillRepository, SqliteTaskRepository, SqliteTeamRepository,
+    SqliteTeamRequestRepository, SqliteWorktreeRepository,
 };
 use super::unit_of_work::SqliteUnitOfWorkFactory;
 
@@ -179,6 +180,8 @@ pub(crate) fn build_repositories(
         runtime_leases: activity.runtime_leases,
         inbox: activity.inbox,
         checkpoints: activity.checkpoints,
+        session_runner: Arc::new(SqliteSessionRunnerRepository::new(conn.clone()))
+            as Arc<dyn SessionRunnerRepository>,
     }
 }
 
