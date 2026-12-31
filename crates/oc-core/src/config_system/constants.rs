@@ -96,6 +96,22 @@ pub const KEY_HOOKS_LISTENER_TIMEOUT_MS: &str = "hooks.listener_timeout_ms";
 pub const KEY_HOOKS_LISTENER_FAILURE_MODE: &str = "hooks.listener_failure_mode";
 /// 配置键：Stop Hook 反馈的最大字符数。
 pub const KEY_HOOKS_STOP_FEEDBACK_MAX_CHARS: &str = "hooks.stop_feedback_max_chars";
+/// 配置键：项目指令向上检索目录层数。
+pub const KEY_INSTRUCTIONS_MAX_DIRS: &str = "instructions.max_dirs";
+/// 配置键：单个指令文件最大字节数。
+pub const KEY_INSTRUCTIONS_MAX_FILE_BYTES: &str = "instructions.max_file_bytes";
+/// 配置键：指令加载总字节预算。
+pub const KEY_INSTRUCTIONS_MAX_TOTAL_BYTES: &str = "instructions.max_total_bytes";
+/// 配置键：指令加载缓存工作区数量。
+pub const KEY_INSTRUCTIONS_MAX_CACHED_WORKSPACES: &str = "instructions.max_cached_workspaces";
+/// 配置键：单 turn 追踪的子目录数量上限。
+pub const KEY_INSTRUCTIONS_MAX_TRACKED_DIRS: &str = "instructions.max_tracked_dirs";
+/// 配置键：会话待办条数上限。
+pub const KEY_TODO_MAX_ITEMS: &str = "todo.max_items";
+/// 配置键：待办内容最大字符数。
+pub const KEY_TODO_MAX_CONTENT_CHARS: &str = "todo.max_content_chars";
+/// 配置键：待办 active_form 最大字符数。
+pub const KEY_TODO_MAX_ACTIVE_FORM_CHARS: &str = "todo.max_active_form_chars";
 /// 配置键：是否启用 Skill 技能注入。
 pub const KEY_SKILLS_ENABLED: &str = "skills.enabled";
 /// 配置键：单次注入技能片段的 token 预算。

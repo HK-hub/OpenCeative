@@ -15,15 +15,12 @@ use crate::config_system::{
     KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS, KEY_HARNESS_MAX_PARALLEL_TOOL_CALLS,
     KEY_HARNESS_PARALLEL_TOOL_CALLS, KEY_HARNESS_PROMPT_CACHE_ENABLED, KEY_HARNESS_PROMPT_TEMPLATE,
     KEY_HARNESS_RESERVE_TOKENS, KEY_HARNESS_STOP_HOOK_BLOCK_CAP,
-    KEY_HARNESS_TOOL_RESULT_KEEP_RECENT, KEY_HARNESS_TOOL_RESULT_PRUNE_CHARS, KEY_HOOKS_COMMANDS,
-    KEY_HOOKS_ENABLED, KEY_HOOKS_LISTENER_FAILURE_MODE, KEY_HOOKS_LISTENER_TIMEOUT_MS,
-    KEY_HOOKS_MAX_BACKGROUND_TASKS, KEY_HOOKS_MAX_CONTEXT_CHARS, KEY_HOOKS_PARALLEL_LISTENERS,
-    KEY_HOOKS_STOP_FEEDBACK_MAX_CHARS, KEY_MCP_AUTO_REFRESH, KEY_MCP_ELICITATION_TIMEOUT_MS,
-    KEY_MCP_MAX_LIST_PAGES, KEY_MCP_RESOURCE_MAX_BYTES, KEY_MCP_RESTART_BASE_MS,
-    KEY_MCP_RESTART_MAX_MS, KEY_MEMORY_AUTO_EXTRACT_ENABLED, KEY_MEMORY_AUTO_EXTRACT_MAX_ITEMS,
-    KEY_MEMORY_DECAY_HALF_LIFE_DAYS, KEY_MEMORY_ENABLED, KEY_MEMORY_MAX_CONTENT_CHARS,
-    KEY_MEMORY_RECALL_MAX_TOKENS, KEY_MEMORY_RECALL_TOP_K, KEY_MEMORY_WRITE_ENABLED,
-    KEY_OUTBOX_BATCH_SIZE, KEY_OUTBOX_ENABLED, KEY_OUTBOX_MAX_ATTEMPTS,
+    KEY_HARNESS_TOOL_RESULT_KEEP_RECENT, KEY_HARNESS_TOOL_RESULT_PRUNE_CHARS, KEY_MCP_AUTO_REFRESH,
+    KEY_MCP_ELICITATION_TIMEOUT_MS, KEY_MCP_MAX_LIST_PAGES, KEY_MCP_RESOURCE_MAX_BYTES,
+    KEY_MCP_RESTART_BASE_MS, KEY_MCP_RESTART_MAX_MS, KEY_MEMORY_AUTO_EXTRACT_ENABLED,
+    KEY_MEMORY_AUTO_EXTRACT_MAX_ITEMS, KEY_MEMORY_DECAY_HALF_LIFE_DAYS, KEY_MEMORY_ENABLED,
+    KEY_MEMORY_MAX_CONTENT_CHARS, KEY_MEMORY_RECALL_MAX_TOKENS, KEY_MEMORY_RECALL_TOP_K,
+    KEY_MEMORY_WRITE_ENABLED, KEY_OUTBOX_BATCH_SIZE, KEY_OUTBOX_ENABLED, KEY_OUTBOX_MAX_ATTEMPTS,
     KEY_OUTBOX_POLL_INTERVAL_MS, KEY_OUTBOX_RETRY_BASE_DELAY_MS, KEY_OUTBOX_RETRY_MAX_DELAY_MS,
     KEY_PERMISSION_APPROVAL_TTL_MS, KEY_PERMISSION_MODE, KEY_PERMISSION_RULES,
     KEY_RECOVERY_ENABLED, KEY_RECOVERY_ESCALATED_MAX_OUTPUT_TOKENS, KEY_RECOVERY_FALLBACK_MODELS,
@@ -37,7 +34,6 @@ use crate::config_system::{
 };
 use crate::harness::cron::CronSettings;
 use crate::harness::goal::GoalSettings;
-use crate::harness::hooks::{HookCommandConfig, HookFailureMode, HooksSettings};
 use crate::harness::mcp::McpSettings;
 use crate::harness::memory::MemorySettings;
 use crate::harness::outbox::OutboxSettings;
@@ -54,6 +50,9 @@ use crate::runtime_config::readers::{
 use super::telemetry_settings::{resolve_lease_settings, resolve_telemetry_settings};
 use crate::runtime_config::types::RuntimeConfigError;
 
+use super::extensions::{
+    resolve_hooks_settings, resolve_instructions_settings, resolve_todo_settings,
+};
 use super::prompt_settings::{resolve_prompt_settings, resolve_question_settings};
 use super::session_settings::{resolve_checkpoint_settings, resolve_inbox_settings};
 use super::tooling_settings::{
@@ -157,6 +156,8 @@ async fn apply_feature_settings(
     settings.memory = resolve_memory_settings(resolver, scope).await?;
     settings.permission = resolve_permission_settings(resolver, scope).await?;
     settings.hooks = resolve_hooks_settings(resolver, scope).await?;
+    settings.instructions = resolve_instructions_settings(resolver, scope).await?;
+    settings.todo = resolve_todo_settings(resolver, scope).await?;
     settings.tool_search = resolve_tool_search_settings(resolver, scope).await?;
     settings.goal = resolve_goal_settings(resolver, scope).await?;
     settings.lease = resolve_lease_settings(resolver, scope).await?;
@@ -190,45 +191,6 @@ async fn resolve_goal_settings(
     settings
         .validate()
         .map_err(|error| invalid_value(KEY_GOAL_MAX_TURNS, error.to_string()))?;
-    Ok(settings)
-}
-
-async fn resolve_hooks_settings(
-    resolver: &dyn ConfigResolver,
-    scope: &EffectiveScope,
-) -> Result<HooksSettings, RuntimeConfigError> {
-    let resolved = resolver
-        .resolve(KEY_HOOKS_COMMANDS, scope)
-        .await
-        .map_err(RuntimeConfigError::Config)?;
-    let commands: Vec<HookCommandConfig> =
-        serde_json::from_value(resolved.value).map_err(|error| {
-            invalid_value(
-                KEY_HOOKS_COMMANDS,
-                format!("解析命令 Hook 数组失败：{error}"),
-            )
-        })?;
-    let failure_mode_raw = string_value(resolver, KEY_HOOKS_LISTENER_FAILURE_MODE, scope).await?;
-    let listener_failure_mode = HookFailureMode::parse(&failure_mode_raw).ok_or_else(|| {
-        invalid_value(
-            KEY_HOOKS_LISTENER_FAILURE_MODE,
-            format!("不支持的 Hook 失败策略：{failure_mode_raw}"),
-        )
-    })?;
-    let settings = HooksSettings {
-        commands,
-        enabled: bool_value(resolver, KEY_HOOKS_ENABLED, scope).await?,
-        parallel_listeners: bool_value(resolver, KEY_HOOKS_PARALLEL_LISTENERS, scope).await?,
-        max_background_tasks: usize_value(resolver, KEY_HOOKS_MAX_BACKGROUND_TASKS, scope).await?,
-        max_context_chars: usize_value(resolver, KEY_HOOKS_MAX_CONTEXT_CHARS, scope).await?,
-        listener_timeout_ms: u64_value(resolver, KEY_HOOKS_LISTENER_TIMEOUT_MS, scope).await?,
-        listener_failure_mode,
-        stop_feedback_max_chars: usize_value(resolver, KEY_HOOKS_STOP_FEEDBACK_MAX_CHARS, scope)
-            .await?,
-    };
-    settings.validate().map_err(|error| {
-        invalid_value(KEY_HOOKS_COMMANDS, format!("Hook 配置校验失败：{error}"))
-    })?;
     Ok(settings)
 }
 

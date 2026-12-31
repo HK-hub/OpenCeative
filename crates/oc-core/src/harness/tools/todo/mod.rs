@@ -7,7 +7,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::domain::repositories::SessionTodoRepository;
-use crate::harness::todo::{MAX_TODO_ACTIVE_FORM_CHARS, MAX_TODO_CONTENT_CHARS, MAX_TODO_ITEMS};
+use crate::harness::todo::{MAX_TODO_MAX_ACTIVE_FORM_CHARS, TodoSettings};
 
 use super::contract::{Tool, ToolContext, ToolError, ToolFuture, ToolOutput};
 use super::support::{check_cancelled, parse_arguments};
@@ -51,7 +51,7 @@ impl Tool for TodoWriteTool {
                         "properties": {
                             "content": {"type": "string"},
                             "status": {"type": "string", "enum": ["pending", "in_progress", "completed"]},
-                            "active_form": {"type": "string", "maxLength": MAX_TODO_ACTIVE_FORM_CHARS, "description": "进行时描述（可选，用于 in_progress 事项）"}
+                            "active_form": {"type": "string", "maxLength": MAX_TODO_MAX_ACTIVE_FORM_CHARS, "description": "进行时描述（可选，用于 in_progress 事项）"}
                         },
                         "required": ["content"],
                         "additionalProperties": false
@@ -75,7 +75,7 @@ impl Tool for TodoWriteTool {
         Box::pin(async move {
             check_cancelled(&context.cancel)?;
             let args: TodoArgs = parse_arguments(arguments)?;
-            validate_items(&args.items)?;
+            validate_items(&args.items, context.settings.todo)?;
             let session_id = context.session_id.as_deref().ok_or_else(|| {
                 ToolError::InvalidArguments("todo_write 需要会话上下文".to_owned())
             })?;
@@ -105,10 +105,11 @@ impl Tool for TodoWriteTool {
     }
 }
 
-fn validate_items(items: &[TodoItem]) -> Result<(), ToolError> {
-    if items.len() > MAX_TODO_ITEMS {
+fn validate_items(items: &[TodoItem], settings: TodoSettings) -> Result<(), ToolError> {
+    if items.len() > settings.max_items {
         return Err(ToolError::InvalidArguments(format!(
-            "待办事项不能超过 {MAX_TODO_ITEMS} 条"
+            "待办事项不能超过 {} 条",
+            settings.max_items
         )));
     }
     for item in items {
@@ -118,16 +119,18 @@ fn validate_items(items: &[TodoItem]) -> Result<(), ToolError> {
                 "待办事项内容不能为空".to_owned(),
             ));
         }
-        if content.chars().count() > MAX_TODO_CONTENT_CHARS {
+        if content.chars().count() > settings.max_content_chars {
             return Err(ToolError::InvalidArguments(format!(
-                "单条待办内容不能超过 {MAX_TODO_CONTENT_CHARS} 个字符"
+                "单条待办内容不能超过 {} 个字符",
+                settings.max_content_chars
             )));
         }
         if let Some(active_form) = &item.active_form {
             let trimmed = active_form.trim();
-            if trimmed.is_empty() || trimmed.chars().count() > MAX_TODO_ACTIVE_FORM_CHARS {
+            if trimmed.is_empty() || trimmed.chars().count() > settings.max_active_form_chars {
                 return Err(ToolError::InvalidArguments(format!(
-                    "单条待办 active_form 必须为 1..={MAX_TODO_ACTIVE_FORM_CHARS} 个字符"
+                    "单条待办 active_form 必须为 1..={} 个字符",
+                    settings.max_active_form_chars
                 )));
             }
         }

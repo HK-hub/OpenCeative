@@ -6,6 +6,7 @@
 //! - `web_search`：Web 抓取与多 Provider 搜索配置解析。
 
 mod base_settings;
+mod extensions;
 mod pipeline;
 mod prompt_settings;
 mod session_settings;

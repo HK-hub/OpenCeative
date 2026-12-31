@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::harness::background::BackgroundSettings;
 use crate::harness::checkpoint::CheckpointSettings;
+use crate::harness::context::InstructionSettings;
 use crate::harness::cron::CronSettings;
 use crate::harness::execution::{
     DEFAULT_PTY_CAPTURE_BYTES, DEFAULT_TERMINAL_COLS, DEFAULT_TERMINAL_ROWS,
@@ -28,6 +29,7 @@ use crate::harness::subagent::SubagentSettings;
 use crate::harness::team::TeamSettings;
 use crate::harness::telemetry::OtelSettings;
 use crate::harness::terminal::TerminalShell;
+use crate::harness::todo::TodoSettings;
 use crate::harness::tools::ToolSearchSettings;
 use crate::harness::web::WebSearchSettings;
 use crate::harness::worktree::WorktreeSettings;
@@ -152,6 +154,10 @@ pub struct HarnessSettings {
     pub checkpoint: CheckpointSettings,
     /// 持久化消息队列与引导设置。
     pub inbox: InboxSettings,
+    /// 项目/用户指令加载限制。
+    pub instructions: InstructionSettings,
+    /// 会话待办清单限制。
+    pub todo: TodoSettings,
 }
 
 impl Default for HarnessSettings {
@@ -210,6 +216,8 @@ impl Default for HarnessSettings {
             lease: LeaseSettings::default(),
             checkpoint: CheckpointSettings::default(),
             inbox: InboxSettings::default(),
+            instructions: InstructionSettings::default(),
+            todo: TodoSettings::default(),
         }
     }
 }
@@ -290,6 +298,10 @@ impl HarnessSettings {
             .validate()
             .map_err(HarnessSettingsError::Checkpoint)?;
         self.inbox.validate().map_err(HarnessSettingsError::Inbox)?;
+        self.instructions
+            .validate()
+            .map_err(HarnessSettingsError::Instructions)?;
+        self.todo.validate().map_err(HarnessSettingsError::Todo)?;
         Ok(())
     }
 

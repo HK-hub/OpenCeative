@@ -14,7 +14,8 @@ use crate::harness::checkpoint::{
 use crate::harness::clock::{Clock, IdGenerator};
 use crate::harness::compaction::{CompactionEngine, CompactionTrigger};
 use crate::harness::context::{
-    ContextAssembler, ContextBudgetPlanner, PromptCacheStrategy, TokenEstimator,
+    ContextAssembler, ContextBudgetPlanner, FileProjectInstructionsLoader, PromptCacheStrategy,
+    TokenEstimator,
 };
 use crate::harness::cron::CronScheduler;
 use crate::harness::driver::TurnRegistry;
@@ -249,6 +250,7 @@ fn build_loop_subsystem(input: LoopSubsystemInput<'_>) -> LoopSubsystem {
     let skills: Arc<dyn SkillCatalog> = Arc::new(FileSkillCatalog::user_default());
     let modes = Arc::new(ModeRegistry::builtin());
     let agents = Arc::new(AgentRegistry::builtin());
+    let instruction_settings = Arc::clone(&input.settings);
     let mut runtime = LoopRuntime::assemble(LoopRuntimeDeps {
         provider: input.provider,
         repositories: input.repositories,
@@ -257,6 +259,8 @@ fn build_loop_subsystem(input: LoopSubsystemInput<'_>) -> LoopSubsystem {
         modes,
         agents,
     });
+    runtime.instructions_loader =
+        Arc::new(FileProjectInstructionsLoader::new().with_settings(instruction_settings));
     let turns = build_turns(input.repositories, &runtime.clock);
     let checkpoints: Arc<dyn CheckpointManager> =
         Arc::new(DefaultCheckpointManager::new(CheckpointManagerDeps {

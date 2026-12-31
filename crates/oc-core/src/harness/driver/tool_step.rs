@@ -31,9 +31,6 @@ use super::state_machine::StateMachineAgentLoop;
 mod instruction_hints;
 
 const MISSING_PROVIDER_CALL: &str = "工具 ticket 缺少对应的 Provider 调用";
-/// 单个 turn 最多跟踪的嵌套指令目录数。
-const MAX_TRACKED_INSTRUCTION_DIRS: usize = 16;
-
 impl StateMachineAgentLoop {
     pub(super) async fn tool_step(
         &self,
@@ -293,7 +290,8 @@ impl StateMachineAgentLoop {
     }
 
     async fn record_instruction_hints(&self, state: &mut LoopState<'_>, arguments: &str) {
-        if state.instruction_dirs.len() >= MAX_TRACKED_INSTRUCTION_DIRS {
+        let max_tracked_dirs = state.settings.instructions.max_tracked_dirs;
+        if state.instruction_dirs.len() >= max_tracked_dirs {
             return;
         }
         let cwd = state.cwd.clone();
@@ -304,7 +302,7 @@ impl StateMachineAgentLoop {
         .await
         .unwrap_or_default();
         for dir in dirs {
-            if state.instruction_dirs.len() >= MAX_TRACKED_INSTRUCTION_DIRS {
+            if state.instruction_dirs.len() >= max_tracked_dirs {
                 break;
             }
             state.instruction_dirs.insert(dir);

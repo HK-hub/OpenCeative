@@ -2,13 +2,11 @@
 
 mod memory;
 mod render;
+mod settings;
 
 pub use memory::InMemorySessionTodoRepository;
 pub use render::render_todo_list;
-
-/// 单个会话最多保存的待办条数。
-pub const MAX_TODO_ITEMS: usize = 100;
-/// 单条待办内容的最大字符数。
-pub const MAX_TODO_CONTENT_CHARS: usize = 500;
-/// 单条待办进行时描述的最大字符数。
-pub const MAX_TODO_ACTIVE_FORM_CHARS: usize = 200;
+pub use settings::{
+    DEFAULT_TODO_MAX_ACTIVE_FORM_CHARS, DEFAULT_TODO_MAX_CONTENT_CHARS, DEFAULT_TODO_MAX_ITEMS,
+    MAX_TODO_MAX_ACTIVE_FORM_CHARS, MAX_TODO_MAX_CONTENT_CHARS, MAX_TODO_MAX_ITEMS, TodoSettings,
+};

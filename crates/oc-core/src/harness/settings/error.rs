@@ -143,4 +143,10 @@ pub enum HarnessSettingsError {
     /// Inbox 配置无效。
     #[error("Inbox 配置无效：{0}")]
     Inbox(#[from] crate::harness::inbox::InboxSettingsError),
+    /// 项目指令加载配置无效。
+    #[error("项目指令配置无效：{0}")]
+    Instructions(String),
+    /// 待办清单配置无效。
+    #[error("待办配置无效：{0}")]
+    Todo(String),
 }

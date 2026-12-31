@@ -7,6 +7,7 @@ mod goal;
 mod harness;
 mod hooks;
 mod inbox;
+mod instructions;
 mod lease;
 mod mcp;
 mod memory;
@@ -19,6 +20,7 @@ mod skills;
 mod subagent;
 mod team;
 mod telemetry;
+mod todo;
 mod tools;
 mod web_search;
 mod worktree;
@@ -49,5 +51,7 @@ pub(crate) fn baseline_seeds() -> Vec<SeedConfig> {
     seeds.extend(tools::seeds());
     seeds.extend(web_search::seeds());
     seeds.extend(worktree::seeds());
+    seeds.extend(instructions::seeds());
+    seeds.extend(todo::seeds());
     seeds
 }

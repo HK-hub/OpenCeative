@@ -13,6 +13,7 @@ mod instructions;
 mod ports;
 mod prompt_cache;
 mod prune;
+mod settings;
 mod tiktoken;
 mod types;
 
@@ -38,5 +39,14 @@ pub use prompt_cache::{
     PromptCacheStrategy, build_prompt_cache_strategy,
 };
 pub use prune::prune_tool_results;
+pub use settings::{
+    DEFAULT_INSTRUCTION_MAX_CACHED_WORKSPACES, DEFAULT_INSTRUCTION_MAX_DIRS,
+    DEFAULT_INSTRUCTION_MAX_FILE_BYTES, DEFAULT_INSTRUCTION_MAX_TOTAL_BYTES,
+    DEFAULT_INSTRUCTION_MAX_TRACKED_DIRS, InstructionSettings,
+    MAX_INSTRUCTION_MAX_CACHED_WORKSPACES, MAX_INSTRUCTION_MAX_DIRS,
+    MAX_INSTRUCTION_MAX_FILE_BYTES, MAX_INSTRUCTION_MAX_TOTAL_BYTES,
+    MAX_INSTRUCTION_MAX_TRACKED_DIRS, MIN_INSTRUCTION_MAX_DIRS, MIN_INSTRUCTION_MAX_FILE_BYTES,
+    MIN_INSTRUCTION_MAX_TOTAL_BYTES,
+};
 pub use tiktoken::TiktokenTokenEstimator;
 pub use types::{ContextProjection, ContextRequest};
