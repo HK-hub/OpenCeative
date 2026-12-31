@@ -16,6 +16,9 @@ pub(in crate::harness::driver) struct TurnInvocation {
     pub(in crate::harness::driver) identifiers: Option<TurnIdentifiers>,
     pub(in crate::harness::driver) from_inbox: bool,
     pub(in crate::harness::driver) model_policy: Option<ModelExecutionPolicy>,
+    /// 是否对直接用户提示词执行 `@file`/`$skill`/`/command` 解析。
+    /// Goal 自动续跑等内部合成提示必须为 `false`。
+    pub(in crate::harness::driver) resolve_input: bool,
 }
 
 /// 解析本次 turn 的实际工作目录：显式覆盖必须存在且为目录，否则 fail closed。

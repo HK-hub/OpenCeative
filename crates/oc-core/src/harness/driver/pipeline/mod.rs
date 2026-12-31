@@ -60,6 +60,7 @@ impl<'a> TurnPipeline<'a> {
             let attachments = std::mem::take(&mut prepared.pending_attachments);
             let identifiers = prepared.pending_identifiers.take();
             let from_inbox = prepared.pending_from_inbox;
+            let resolve_input = prepared.pending_resolve_input;
             let outcome = self
                 .run_single_turn(SingleTurnRequest {
                     session: &prepared.session,
@@ -69,12 +70,14 @@ impl<'a> TurnPipeline<'a> {
                     prompt,
                     attachments,
                     from_inbox,
+                    resolve_input,
                     model_policy: prepared.model_policy.clone(),
                     identifiers,
                     cancel: cancel.clone(),
                 })
                 .await;
             prepared.pending_from_inbox = false;
+            prepared.pending_resolve_input = false;
             let Some(next_prompt) = super::outer_policy::next_goal_prompt(
                 self.agent,
                 &prepared.session,

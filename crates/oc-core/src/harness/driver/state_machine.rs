@@ -18,6 +18,7 @@ use crate::harness::error::HarnessError;
 use crate::harness::goal::{GoalContinuationPolicy, GoalManager};
 use crate::harness::hooks::HookRegistry;
 use crate::harness::memory::{MemoryExtractor, MemoryRetriever, MemoryStore};
+use crate::harness::prompt_input::PromptInputResolver;
 use crate::harness::prompts::PromptAssembler;
 use crate::harness::provider::{ChatProvider, CostRecorder};
 use crate::harness::recovery::{FailureClassifier, RecoveryPolicy};
@@ -49,6 +50,7 @@ pub struct StateMachineAgentLoop {
     pub(super) budget_planner: Arc<dyn ContextBudgetPlanner>,
     pub(super) prompt_cache: Arc<dyn PromptCacheStrategy>,
     pub(super) prompt_assembler: Arc<dyn PromptAssembler>,
+    pub(super) prompt_input: Arc<dyn PromptInputResolver>,
     pub(super) compaction: Arc<dyn CompactionEngine>,
     pub(super) compaction_trigger: Arc<dyn CompactionTrigger>,
     pub(super) tools: Arc<dyn ToolRegistry>,

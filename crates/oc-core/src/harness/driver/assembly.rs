@@ -114,6 +114,7 @@ impl StateMachineAgentLoop {
             budget_planner: Arc::clone(&runtime.budget_planner),
             prompt_cache: Arc::clone(&runtime.prompt_cache),
             prompt_assembler: Arc::clone(&runtime.prompt_assembler),
+            prompt_input: Arc::clone(&runtime.prompt_input),
             compaction: Arc::clone(&runtime.compaction),
             compaction_trigger: Arc::clone(&runtime.compaction_trigger),
             tools: parts.tools,

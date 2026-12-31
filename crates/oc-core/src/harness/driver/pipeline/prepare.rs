@@ -25,6 +25,7 @@ pub(super) struct PreparedTurn {
     pub(super) pending_attachments: Vec<MessageAttachment>,
     pub(super) pending_identifiers: Option<TurnIdentifiers>,
     pub(super) pending_from_inbox: bool,
+    pub(super) pending_resolve_input: bool,
 }
 
 impl TurnPipeline<'_> {
@@ -58,6 +59,7 @@ impl TurnPipeline<'_> {
             pending_attachments: invocation.attachments,
             pending_identifiers: invocation.identifiers,
             pending_from_inbox: invocation.from_inbox,
+            pending_resolve_input: invocation.resolve_input,
         })
     }
 }

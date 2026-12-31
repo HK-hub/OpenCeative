@@ -27,6 +27,9 @@ use crate::harness::memory::{
     MemoryRetriever, ProviderMemoryExtractor,
 };
 use crate::harness::mode::ModeRegistry;
+use crate::harness::prompt_input::{
+    DefaultPromptInputResolver, FileCommandCatalog, PromptInputResolver,
+};
 use crate::harness::prompts::{PromptAssembler, TemplatePromptAssembler};
 use crate::harness::provider::{ChatProvider, CostRecorder, build_persistent_cost_recorder};
 use crate::harness::recovery::{
@@ -35,6 +38,7 @@ use crate::harness::recovery::{
 use crate::harness::session_scope::{ConfigScopeResolver, SessionSettingsResolver};
 use crate::harness::skills::{FileSkillCatalog, SkillCatalog};
 use crate::harness::telemetry::{InMemoryTelemetry, TelemetrySink};
+use crate::harness::tools::{StdWorkspaceFs, WorkspaceFs};
 
 use super::transient::TransientEventBus;
 
@@ -72,6 +76,8 @@ pub struct LoopRuntime {
     pub prompt_cache: Arc<dyn PromptCacheStrategy>,
     /// 系统提示词分节装配器（每模型步按需重算变化 section）。
     pub prompt_assembler: Arc<dyn PromptAssembler>,
+    /// 多模态提示词输入解析端口（@文件/$Skill/斜杠命令）。
+    pub prompt_input: Arc<dyn PromptInputResolver>,
     /// 压缩引擎。
     pub compaction: Arc<dyn CompactionEngine>,
     /// 自动压缩触发策略。
@@ -135,6 +141,12 @@ impl LoopRuntime {
             Arc::new(DefaultContextAssembler::builtin(Arc::clone(&estimator)));
         let compaction = build_compaction_engine(&deps, Arc::clone(&estimator), Arc::clone(&clock));
         let services = build_runtime_services(&deps, Arc::clone(&clock), Arc::clone(&ids));
+        let workspace_fs: Arc<dyn WorkspaceFs> = Arc::new(StdWorkspaceFs);
+        let prompt_input: Arc<dyn PromptInputResolver> = Arc::new(DefaultPromptInputResolver::new(
+            Arc::clone(&deps.skills),
+            Arc::new(FileCommandCatalog::user_default()),
+            workspace_fs,
+        ));
         Self {
             clock: Arc::clone(&clock),
             ids: Arc::clone(&ids),
@@ -148,6 +160,7 @@ impl LoopRuntime {
             budget_planner: Arc::new(DefaultContextBudgetPlanner),
             prompt_cache: Arc::new(DefaultPromptCacheStrategy),
             prompt_assembler: Arc::new(TemplatePromptAssembler::new()),
+            prompt_input,
             compaction,
             compaction_trigger: Arc::new(ThresholdCompactionTrigger),
             budget: Arc::new(InMemoryBudgetManager::default()),

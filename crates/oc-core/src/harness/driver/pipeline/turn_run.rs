@@ -28,6 +28,7 @@ pub(super) struct SingleTurnRequest<'a> {
     pub(super) prompt: Option<String>,
     pub(super) attachments: Vec<MessageAttachment>,
     pub(super) from_inbox: bool,
+    pub(super) resolve_input: bool,
     pub(super) model_policy: Option<ModelExecutionPolicy>,
     pub(super) identifiers: Option<TurnIdentifiers>,
     pub(super) cancel: watch::Receiver<bool>,
@@ -140,6 +141,7 @@ impl TurnPipeline<'_> {
                     prompt: request.prompt.take(),
                     attachments: std::mem::take(&mut request.attachments),
                     from_inbox: request.from_inbox,
+                    resolve_input: request.resolve_input,
                     top_level: request.session.parent_session_id.is_none()
                         && request.session.delegation_depth == 0,
                 },
@@ -148,10 +150,10 @@ impl TurnPipeline<'_> {
                 request.settings,
             )
             .await;
-        let mut hook_context = match started {
-            Ok(context) => {
+        let (mut hook_context, initial_skills) = match started {
+            Ok(started) => {
                 start.finish_ok();
-                context
+                (started.hook_context, started.active_skills)
             }
             Err(error) => {
                 start.finish_error(error.failure_code());
@@ -182,7 +184,7 @@ impl TurnPipeline<'_> {
             allowed_tools: request.allowed_tools.clone(),
             instruction_dirs: std::collections::BTreeSet::new(),
             transient_seq: 0,
-            active_skills: Vec::new(),
+            active_skills: initial_skills,
             tool_activation: Arc::new(crate::harness::tools::InMemoryToolActivation::new()),
             progress_tool_calls: 0,
             steer_boundary_ready: false,

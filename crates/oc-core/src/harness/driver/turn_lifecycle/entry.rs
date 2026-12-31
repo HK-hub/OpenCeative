@@ -28,6 +28,7 @@ impl StateMachineAgentLoop {
                 identifiers: None,
                 from_inbox: false,
                 model_policy: None,
+                resolve_input: true,
             },
             cancel,
         )
@@ -51,6 +52,7 @@ impl StateMachineAgentLoop {
                 identifiers: None,
                 from_inbox: false,
                 model_policy: None,
+                resolve_input: true,
             },
             cancel,
         )
@@ -74,6 +76,7 @@ impl StateMachineAgentLoop {
                 identifiers: None,
                 from_inbox: false,
                 model_policy: None,
+                resolve_input: true,
             },
             cancel,
         )
@@ -98,6 +101,7 @@ impl StateMachineAgentLoop {
                 identifiers: None,
                 from_inbox: false,
                 model_policy: None,
+                resolve_input: false,
             },
             cancel,
         )
@@ -121,6 +125,7 @@ impl StateMachineAgentLoop {
                 identifiers: Some(identifiers),
                 from_inbox: false,
                 model_policy: None,
+                resolve_input: true,
             },
             cancel,
         )
@@ -145,6 +150,7 @@ impl StateMachineAgentLoop {
                 identifiers: Some(identifiers),
                 from_inbox: false,
                 model_policy: None,
+                resolve_input: true,
             },
             cancel,
         )
@@ -166,6 +172,7 @@ impl StateMachineAgentLoop {
                 identifiers: None,
                 from_inbox: true,
                 model_policy: None,
+                resolve_input: true,
             },
             cancel,
         )
@@ -186,6 +193,7 @@ impl StateMachineAgentLoop {
                 identifiers: None,
                 from_inbox: false,
                 model_policy: request.model_policy,
+                resolve_input: true,
             },
             cancel,
         )

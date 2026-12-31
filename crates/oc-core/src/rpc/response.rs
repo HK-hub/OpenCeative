@@ -94,6 +94,9 @@ pub(super) fn harness_error_response(id: RequestId, error: HarnessError) -> RpcR
         HarnessError::ActiveTurnExists => {
             rpc_error(id, JsonRpcErrorCode::CONFLICT, error_message::TURN_CONFLICT)
         }
+        HarnessError::PromptInput(error) => {
+            rpc_error(id, JsonRpcErrorCode::INVALID_PARAMS, error.to_string())
+        }
         other => {
             tracing::warn!(code = other.failure_code(), "{TURN_FAILED_LOG}");
             rpc_error(

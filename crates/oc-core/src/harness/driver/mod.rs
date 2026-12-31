@@ -17,6 +17,7 @@ mod model_stream;
 mod outer_policy;
 mod pipeline;
 mod ports;
+mod prompt_input;
 mod recall;
 mod recovery;
 mod recovery_step;
