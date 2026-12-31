@@ -6,8 +6,9 @@ use std::sync::Arc;
 
 use oc_core::config_system::{
     ConfigFilter, ConfigService, ConfigWrite, DefaultConfigValidator, EffectiveScope,
-    KEY_HOOKS_COMMANDS, KEY_HOOKS_LISTENER_FAILURE_MODE, KEY_HOOKS_LISTENER_TIMEOUT_MS,
-    KEY_HOOKS_MAX_CONTEXT_CHARS, KEY_HOOKS_STOP_FEEDBACK_MAX_CHARS,
+    KEY_HOOKS_COMMANDS, KEY_HOOKS_ENABLED, KEY_HOOKS_LISTENER_FAILURE_MODE,
+    KEY_HOOKS_LISTENER_TIMEOUT_MS, KEY_HOOKS_MAX_BACKGROUND_TASKS, KEY_HOOKS_MAX_CONTEXT_CHARS,
+    KEY_HOOKS_PARALLEL_LISTENERS, KEY_HOOKS_STOP_FEEDBACK_MAX_CHARS,
 };
 use oc_core::harness::HarnessSettings;
 use oc_core::{ConfigScopeType, Repositories, RuntimeConfig};
@@ -50,11 +51,14 @@ async fn hook_config_seeds_and_defaults_resolve_from_single_baseline() {
         })
         .await
         .expect("查询 hooks 配置");
-    assert_eq!(definitions.len(), 5, "hooks 分类应包含 5 条配置种子");
+    assert_eq!(definitions.len(), 8, "hooks 分类应包含 8 条配置种子");
     let defaults = RuntimeConfig::resolve(&config, &EffectiveScope::default())
         .await
         .expect("默认配置可解析");
     assert_eq!(defaults.settings, HarnessSettings::default());
+    assert!(defaults.settings.hooks.enabled);
+    assert!(defaults.settings.hooks.parallel_listeners);
+    assert_eq!(defaults.settings.hooks.max_background_tasks, 16);
     assert_eq!(defaults.settings.hooks.max_context_chars, 16_000);
     assert_eq!(defaults.settings.hooks.listener_timeout_ms, 10_000);
     assert_eq!(
@@ -84,6 +88,15 @@ async fn hook_config_accepts_scalar_overrides_and_command_array() {
     set_value(&config, KEY_HOOKS_MAX_CONTEXT_CHARS, json!(2048))
         .await
         .expect("写入上下文字符上限");
+    set_value(&config, KEY_HOOKS_ENABLED, json!(false))
+        .await
+        .expect("写入 Hook 总开关");
+    set_value(&config, KEY_HOOKS_PARALLEL_LISTENERS, json!(false))
+        .await
+        .expect("写入并行监听器策略");
+    set_value(&config, KEY_HOOKS_MAX_BACKGROUND_TASKS, json!(4))
+        .await
+        .expect("写入后台任务上限");
     set_value(&config, KEY_HOOKS_LISTENER_TIMEOUT_MS, json!(2500))
         .await
         .expect("写入监听器超时");
@@ -98,6 +111,9 @@ async fn hook_config_accepts_scalar_overrides_and_command_array() {
         .await
         .expect("覆盖配置可解析");
     let hooks = &runtime.settings.hooks;
+    assert!(!hooks.enabled);
+    assert!(!hooks.parallel_listeners);
+    assert_eq!(hooks.max_background_tasks, 4);
     assert_eq!(hooks.max_context_chars, 2048);
     assert_eq!(hooks.listener_timeout_ms, 2500);
     assert_eq!(hooks.listener_failure_mode.as_str(), "block");
@@ -115,6 +131,8 @@ async fn hook_config_rejects_invalid_failure_mode_and_timeout() {
     assert!(invalid_mode.is_err(), "非法失败策略必须被配置校验拒绝");
     let invalid_timeout = set_value(&config, KEY_HOOKS_LISTENER_TIMEOUT_MS, json!(0)).await;
     assert!(invalid_timeout.is_err(), "0ms 监听器超时必须被拒绝");
+    let invalid_background = set_value(&config, KEY_HOOKS_MAX_BACKGROUND_TASKS, json!(257)).await;
+    assert!(invalid_background.is_err(), "后台任务上限越界必须被拒绝");
     set_value(&config, KEY_HOOKS_COMMANDS, json!({"id": "legacy"}))
         .await
         .expect("config_center 的 json 类型允许写入任意 JSON，运行时解析负责拒绝");

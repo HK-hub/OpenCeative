@@ -35,6 +35,10 @@ pub const MAX_HOOK_MAX_CONTEXT_CHARS: usize = 1_000_000;
 pub const DEFAULT_HOOK_STOP_FEEDBACK_MAX_CHARS: usize = 4_000;
 /// Stop Hook 反馈的最大字符上限。
 pub const MAX_HOOK_STOP_FEEDBACK_MAX_CHARS: usize = 100_000;
+/// 后台 Hook 任务默认并发上限。
+pub const DEFAULT_HOOK_MAX_BACKGROUND_TASKS: usize = 16;
+/// 后台 Hook 任务最大并发上限。
+pub const MAX_HOOK_MAX_BACKGROUND_TASKS: usize = 256;
 
 const FAILURE_CONTINUE: &str = "continue";
 const FAILURE_BLOCK: &str = "block";
@@ -239,6 +243,12 @@ impl HookCommandConfig {
 pub struct HooksSettings {
     /// 命令 Hook 列表。
     pub commands: Vec<HookCommandConfig>,
+    /// Hook 总开关。
+    pub enabled: bool,
+    /// 阻塞监听器是否并行执行。
+    pub parallel_listeners: bool,
+    /// 后台监听器/命令 Hook 并发上限。
+    pub max_background_tasks: usize,
     /// 单条 Hook 注上下文的字符上限（超出截断）。
     pub max_context_chars: usize,
     /// 进程内监听器单次事件执行超时（毫秒）。
@@ -253,6 +263,9 @@ impl Default for HooksSettings {
     fn default() -> Self {
         Self {
             commands: Vec::new(),
+            enabled: true,
+            parallel_listeners: true,
+            max_background_tasks: DEFAULT_HOOK_MAX_BACKGROUND_TASKS,
             max_context_chars: DEFAULT_HOOK_MAX_CONTEXT_CHARS,
             listener_timeout_ms: DEFAULT_HOOK_LISTENER_TIMEOUT_MS,
             listener_failure_mode: HookFailureMode::Continue,
@@ -276,6 +289,13 @@ impl HooksSettings {
             if !seen.insert(command.id.as_str()) {
                 return Err(format!("命令 Hook id 重复：{}", command.id));
             }
+        }
+        if self.max_background_tasks == 0
+            || self.max_background_tasks > MAX_HOOK_MAX_BACKGROUND_TASKS
+        {
+            return Err(format!(
+                "hooks.max_background_tasks 必须在 1..={MAX_HOOK_MAX_BACKGROUND_TASKS} 范围内"
+            ));
         }
         if self.max_context_chars == 0 || self.max_context_chars > MAX_HOOK_MAX_CONTEXT_CHARS {
             return Err(format!(

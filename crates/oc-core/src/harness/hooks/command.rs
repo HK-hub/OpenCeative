@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::harness::memory::redact_secrets;
 
+use super::background::BackgroundLimiter;
 use super::context::HookContext;
 use super::outcome::{HookOutcome, NamedHookOutcome};
 use super::settings::{HookCommandConfig, HookExecutionMode, HookFailureMode, HooksSettings};
@@ -34,13 +35,19 @@ const DECISION_ALLOW: &str = "allow";
 const DEFAULT_BLOCK_REASON: &str = "命令 Hook 返回 block";
 
 /// 配置化命令 Hook 执行器：按 `hooks.commands` 匹配事件并运行。
-#[derive(Debug, Clone, Copy, Default)]
-pub struct CommandHookRunner;
+#[derive(Clone, Default)]
+pub struct CommandHookRunner {
+    background: BackgroundLimiter,
+}
 
 impl CommandHookRunner {
     /// 创建命令 Hook 执行器。
     pub fn new() -> Self {
-        Self
+        Self::default()
+    }
+
+    pub(super) fn with_limiter(background: BackgroundLimiter) -> Self {
+        Self { background }
     }
 
     /// 执行全部匹配的命令 Hook：阻塞命令并发运行并按配置顺序返回结果；
@@ -67,10 +74,40 @@ impl CommandHookRunner {
                         NamedHookOutcome { name, outcome }
                     });
                 }
-                HookExecutionMode::Background => spawn_background(command, context.clone()),
+                HookExecutionMode::Background => {
+                    self.spawn_background(command, context.clone(), hooks);
+                }
             }
         }
         join_all(pending).await
+    }
+
+    fn spawn_background(
+        &self,
+        command: HookCommandConfig,
+        context: HookContext,
+        hooks: &HooksSettings,
+    ) {
+        let Some(slot) = self
+            .background
+            .try_acquire(hooks.max_background_tasks, context.event())
+        else {
+            tracing::warn!(hook = %command.id, "后台命令 Hook 超过并发上限，已丢弃本次执行");
+            return;
+        };
+        let Ok(handle) = tokio::runtime::Handle::try_current() else {
+            tracing::warn!(hook = %command.id, "无 Tokio 运行时，跳过后台命令 Hook");
+            return;
+        };
+        handle.spawn(async move {
+            let _slot = slot;
+            let outcome = execute_one(&command, &context).await;
+            if let Some(reason) = outcome.block_reason() {
+                tracing::warn!(hook = %command.id, %reason, "后台命令 Hook 返回阻断判定，按观察模式忽略");
+            } else {
+                tracing::debug!(hook = %command.id, event = context.event().as_str(), "后台命令 Hook 完成");
+            }
+        });
     }
 }
 
@@ -91,21 +128,6 @@ fn matches_command(command: &HookCommandConfig, context: &HookContext) -> bool {
         return false;
     };
     regex::Regex::new(matcher).is_ok_and(|regex| regex.is_match(value))
-}
-
-fn spawn_background(command: HookCommandConfig, context: HookContext) {
-    let Ok(handle) = tokio::runtime::Handle::try_current() else {
-        tracing::warn!(hook = %command.id, "无 Tokio 运行时，跳过后台命令 Hook");
-        return;
-    };
-    handle.spawn(async move {
-        let outcome = execute_one(&command, &context).await;
-        if let Some(reason) = outcome.block_reason() {
-            tracing::warn!(hook = %command.id, %reason, "后台命令 Hook 返回阻断判定，按观察模式忽略");
-        } else {
-            tracing::debug!(hook = %command.id, event = context.event().as_str(), "后台命令 Hook 完成");
-        }
-    });
 }
 
 async fn execute_one(command: &HookCommandConfig, context: &HookContext) -> HookOutcome {

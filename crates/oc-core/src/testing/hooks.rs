@@ -2,6 +2,7 @@
 
 use std::future::pending;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use serde_json::json;
@@ -263,6 +264,114 @@ async fn background_listener_does_not_block_main_flow() {
     tokio::time::timeout(WAIT_TIMEOUT, finished.notified())
         .await
         .expect("后台监听器应在放行后完成");
+}
+
+#[tokio::test]
+async fn disabled_hook_registry_skips_all_listeners() {
+    let settings = HarnessSettings {
+        hooks: HooksSettings {
+            enabled: false,
+            ..HooksSettings::default()
+        },
+        ..HarnessSettings::default()
+    };
+    let registry =
+        HookRegistry::builtin_with_settings(Arc::new(InMemoryTelemetry::new()), Arc::new(settings));
+    let hook = Arc::new(RecordingHook::new(
+        "blocked",
+        Some(HookEvent::SessionStart),
+        "不应执行",
+    ));
+    registry.register(hook.clone());
+    let outcome = registry
+        .evaluate_async(&context(HookEvent::SessionStart))
+        .await;
+    assert!(outcome.is_continue());
+    assert!(hook.events().is_empty(), "总开关关闭时不得执行监听器");
+}
+
+#[tokio::test]
+async fn sequential_listener_mode_runs_in_registration_order_without_overlap() {
+    let settings = HarnessSettings {
+        hooks: HooksSettings {
+            parallel_listeners: false,
+            ..HooksSettings::default()
+        },
+        ..HarnessSettings::default()
+    };
+    let registry =
+        HookRegistry::builtin_with_settings(Arc::new(InMemoryTelemetry::new()), Arc::new(settings));
+    let active = Arc::new(AtomicUsize::new(0));
+    let peak = Arc::new(AtomicUsize::new(0));
+    for name in ["first", "second"] {
+        let active = Arc::clone(&active);
+        let peak = Arc::clone(&peak);
+        registry.register(Arc::new(AsyncEventListener::new(name, move |_context| {
+            let active = Arc::clone(&active);
+            let peak = Arc::clone(&peak);
+            Box::pin(async move {
+                let current = active.fetch_add(1, Ordering::SeqCst) + 1;
+                peak.fetch_max(current, Ordering::SeqCst);
+                tokio::task::yield_now().await;
+                active.fetch_sub(1, Ordering::SeqCst);
+                HookOutcome::continue_()
+            })
+        })));
+    }
+    registry
+        .evaluate_async(&context(HookEvent::SessionStart))
+        .await;
+    assert_eq!(peak.load(Ordering::SeqCst), 1, "串行模式不得重叠执行");
+}
+
+#[tokio::test]
+async fn background_listener_limit_drops_excess_tasks() {
+    let settings = HarnessSettings {
+        hooks: HooksSettings {
+            max_background_tasks: 1,
+            ..HooksSettings::default()
+        },
+        ..HarnessSettings::default()
+    };
+    let telemetry = Arc::new(InMemoryTelemetry::new());
+    let registry = HookRegistry::builtin_with_settings(telemetry.clone(), Arc::new(settings));
+    let gate = Arc::new(Notify::new());
+    let first_gate = Arc::clone(&gate);
+    registry.register(Arc::new(
+        AsyncEventListener::new("holder", move |_context| {
+            let gate = Arc::clone(&first_gate);
+            Box::pin(async move {
+                gate.notified().await;
+                HookOutcome::continue_()
+            })
+        })
+        .background(),
+    ));
+    registry
+        .evaluate_async(&context(HookEvent::SessionStart))
+        .await;
+    let called = Arc::new(AtomicBool::new(false));
+    let second_called = Arc::clone(&called);
+    registry.register(Arc::new(
+        AsyncEventListener::new("excess", move |_context| {
+            second_called.store(true, Ordering::SeqCst);
+            Box::pin(async { HookOutcome::continue_() })
+        })
+        .background(),
+    ));
+    registry.evaluate_async(&context(HookEvent::Stop)).await;
+    assert!(
+        !called.load(Ordering::SeqCst),
+        "超过上限的后台监听器应被丢弃"
+    );
+    assert!(
+        telemetry
+            .snapshot()
+            .counter_total("hook.background.dropped")
+            >= 1,
+        "超限后台任务必须记录丢弃指标"
+    );
+    gate.notify_one();
 }
 
 #[tokio::test]

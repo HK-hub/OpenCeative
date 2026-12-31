@@ -82,6 +82,12 @@ pub const KEY_PERMISSION_RULES: &str = "permission.rules";
 pub const KEY_PERMISSION_APPROVAL_TTL_MS: &str = "permission.approval_ttl_ms";
 /// 配置键：命令 Hook 配置列表。
 pub const KEY_HOOKS_COMMANDS: &str = "hooks.commands";
+/// 配置键：Hook 总开关。
+pub const KEY_HOOKS_ENABLED: &str = "hooks.enabled";
+/// 配置键：阻塞监听器是否并行执行。
+pub const KEY_HOOKS_PARALLEL_LISTENERS: &str = "hooks.parallel_listeners";
+/// 配置键：后台 Hook 任务并发上限。
+pub const KEY_HOOKS_MAX_BACKGROUND_TASKS: &str = "hooks.max_background_tasks";
 /// 配置键：Hook 附加上下文单条字符上限。
 pub const KEY_HOOKS_MAX_CONTEXT_CHARS: &str = "hooks.max_context_chars";
 /// 配置键：Hook 监听器单次事件超时（毫秒）。

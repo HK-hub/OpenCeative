@@ -9,6 +9,7 @@ use futures_util::future::join_all;
 use crate::harness::settings::SettingsProvider;
 use crate::harness::telemetry::{ATTR_TOOL, TelemetrySink};
 
+use super::background::BackgroundLimiter;
 use super::command::CommandHookRunner;
 use super::context::HookContext;
 use super::event::HookEvent;
@@ -33,6 +34,7 @@ pub struct HookRegistry {
     settings: Option<Arc<dyn SettingsProvider>>,
     telemetry: Option<Arc<dyn TelemetrySink>>,
     active_sessions: Arc<Mutex<BTreeMap<String, String>>>,
+    background: BackgroundLimiter,
 }
 
 impl Default for HookRegistry {
@@ -43,6 +45,7 @@ impl Default for HookRegistry {
             settings: None,
             telemetry: None,
             active_sessions: Arc::new(Mutex::new(BTreeMap::new())),
+            background: BackgroundLimiter::default(),
         }
     }
 }
@@ -55,11 +58,15 @@ impl HookRegistry {
 
     /// 内置注册表：包含审计监听器。
     pub fn builtin(telemetry: Arc<dyn TelemetrySink>) -> Self {
+        let audit_telemetry = Arc::clone(&telemetry);
         let registry = Self {
             telemetry: Some(Arc::clone(&telemetry)),
+            background: BackgroundLimiter::new(Some(telemetry)),
             ..Self::default()
         };
-        registry.register(Arc::new(AuditHook { telemetry }));
+        registry.register(Arc::new(AuditHook {
+            telemetry: audit_telemetry,
+        }));
         registry
     }
 
@@ -69,7 +76,9 @@ impl HookRegistry {
         settings: Arc<dyn SettingsProvider>,
     ) -> Self {
         let mut registry = Self::builtin(telemetry);
-        registry.commands = Some(Arc::new(CommandHookRunner::new()));
+        registry.commands = Some(Arc::new(CommandHookRunner::with_limiter(
+            registry.background.clone(),
+        )));
         registry.settings = Some(settings);
         registry
     }
@@ -94,21 +103,36 @@ impl HookRegistry {
 
     /// 分发一次事件：阻塞监听器与命令 Hook 并发执行并聚合；后台监听器异步执行。
     pub async fn evaluate_async(&self, context: &HookContext) -> HookOutcome {
-        self.note_session(context);
         let hooks = self.hooks_settings();
+        if !hooks.enabled {
+            return HookOutcome::continue_();
+        }
+        self.note_session(context);
         let listeners = self.listeners_snapshot();
-        let mut pending = Vec::new();
+        let mut blocking = Vec::new();
         for listener in listeners {
             match listener.mode() {
-                ListenerMode::Blocking => {
-                    pending.push(self.dispatch_blocking(listener, context.clone(), hooks.clone()));
-                }
+                ListenerMode::Blocking => blocking.push(listener),
                 ListenerMode::Background => {
                     self.spawn_background(listener, context.clone(), hooks.clone());
                 }
             }
         }
-        let mut outcomes = join_all(pending).await;
+        let mut outcomes = if hooks.parallel_listeners {
+            let pending = blocking
+                .into_iter()
+                .map(|listener| self.dispatch_blocking(listener, context.clone(), hooks.clone()));
+            join_all(pending).await
+        } else {
+            let mut results = Vec::with_capacity(blocking.len());
+            for listener in blocking {
+                results.push(
+                    self.dispatch_blocking(listener, context.clone(), hooks.clone())
+                        .await,
+                );
+            }
+            results
+        };
         if let Some(commands) = &self.commands {
             outcomes.extend(commands.evaluate_async(context, &hooks).await);
         }
@@ -193,6 +217,17 @@ impl HookRegistry {
         context: HookContext,
         hooks: HooksSettings,
     ) {
+        let Some(slot) = self
+            .background
+            .try_acquire(hooks.max_background_tasks, context.event())
+        else {
+            tracing::warn!(
+                listener = listener.name(),
+                event = context.event().as_str(),
+                "后台 Hook 监听器超过并发上限，已丢弃本次执行"
+            );
+            return;
+        };
         let Ok(handle) = tokio::runtime::Handle::try_current() else {
             tracing::warn!(
                 listener = listener.name(),
@@ -202,6 +237,7 @@ impl HookRegistry {
         };
         let telemetry = self.telemetry.clone();
         handle.spawn(async move {
+            let _slot = slot;
             let name = listener.name().to_owned();
             let event = context.event();
             let timeout = Duration::from_millis(hooks.listener_timeout_ms);
