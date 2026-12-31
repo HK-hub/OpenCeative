@@ -21,7 +21,7 @@ const TURN_FAILED_METRIC: &str = "turn.failed";
 const TURN_BLOCKED_METRIC: &str = "turn.blocked";
 
 impl StateMachineAgentLoop {
-    pub(super) async fn finish_turn(
+    pub(in crate::harness::driver) async fn finish_turn(
         &self,
         meta: TurnMeta<'_>,
         run: &mut AgentRun,

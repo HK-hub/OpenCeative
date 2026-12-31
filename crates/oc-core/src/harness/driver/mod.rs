@@ -14,6 +14,7 @@ mod loop_runner;
 mod memory_extract;
 mod model_step;
 mod model_stream;
+mod pipeline;
 mod ports;
 mod recall;
 mod recovery;

@@ -11,17 +11,17 @@ use crate::harness::settings::HarnessSettings;
 use super::super::state_machine::StateMachineAgentLoop;
 
 /// 单轮 turn 执行结果与目标记账指标。
-pub(super) struct SingleTurnOutcome {
-    pub(super) result: Result<TurnStartResult, HarnessError>,
-    pub(super) tokens_used: u64,
-    pub(super) requests_used: u64,
-    pub(super) active_time_ms: u64,
-    pub(super) progress: bool,
+pub(in crate::harness::driver) struct SingleTurnOutcome {
+    pub(in crate::harness::driver) result: Result<TurnStartResult, HarnessError>,
+    pub(in crate::harness::driver) tokens_used: u64,
+    pub(in crate::harness::driver) requests_used: u64,
+    pub(in crate::harness::driver) active_time_ms: u64,
+    pub(in crate::harness::driver) progress: bool,
 }
 
 impl StateMachineAgentLoop {
     /// 目标记账；返回 `None` 表示无需继续（禁用、无目标、记账失败或 Hook 阻断）。
-    pub(super) async fn account_goal_turn(
+    pub(in crate::harness::driver) async fn account_goal_turn(
         &self,
         session: &Session,
         settings: &HarnessSettings,

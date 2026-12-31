@@ -24,11 +24,11 @@ use super::start_hooks::TurnHookSummary;
 const TURN_STARTED_METRIC: &str = "turn.started";
 const MISSING_USER_DRAFT_ERROR: &str = "用户输入缺少消息草稿";
 
-pub(super) struct StartTurnInput {
-    pub(super) prompt: Option<String>,
-    pub(super) attachments: Vec<MessageAttachment>,
-    pub(super) from_inbox: bool,
-    pub(super) top_level: bool,
+pub(in crate::harness::driver) struct StartTurnInput {
+    pub(in crate::harness::driver) prompt: Option<String>,
+    pub(in crate::harness::driver) attachments: Vec<MessageAttachment>,
+    pub(in crate::harness::driver) from_inbox: bool,
+    pub(in crate::harness::driver) top_level: bool,
 }
 
 struct UserInput {
@@ -44,7 +44,7 @@ struct InboxMeta {
 }
 
 impl StateMachineAgentLoop {
-    pub(super) async fn start_turn(
+    pub(in crate::harness::driver) async fn start_turn(
         &self,
         meta: TurnMeta<'_>,
         scope: &HookScope,

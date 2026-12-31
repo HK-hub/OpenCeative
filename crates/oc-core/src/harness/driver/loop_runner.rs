@@ -1,26 +1,18 @@
-//! Agent Loop 主循环与 turn 完成收尾。
+//! 单次 Turn 循环内的共享可变状态 `LoopState` 与生效模型/工具白名单计算。
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use oc_agent::AgentRun;
-use oc_protocol::{AgentRunStep, EventKind, Session, TurnResultStatus, TurnStartResult};
-use serde_json::json;
-use tokio::sync::watch;
+use oc_protocol::Session;
 
-use crate::constants::event_payload;
-use crate::domain::repositories::with_unit_of_work;
-use crate::harness::error::HarnessError;
 use crate::harness::model_policy::{ModelExecutionPolicy, ModelSelectionSource};
 use crate::harness::provider::ProviderToolCall;
 use crate::harness::recovery::RecoveryState;
 use crate::harness::settings::HarnessSettings;
 use crate::harness::tools::ToolActivation;
 
-use super::state_machine::StateMachineAgentLoop;
 use super::types::TurnMeta;
 
-const TURN_COMPLETED_METRIC: &str = "turn.completed";
 pub(super) const HOOK_CONTEXT_HEADER: &str = "\n\n# Harness Hook Context\n";
 /// 只读发现原语：技能白名单收窄工具时仍允许发现/加载技能与延迟工具。
 const DISCOVERY_TOOLS: [&str; 3] = [
@@ -169,138 +161,4 @@ impl LoopState<'_> {
         }
         Some(allowed.into_iter().collect())
     }
-}
-
-impl StateMachineAgentLoop {
-    pub(super) async fn run_loop(
-        &self,
-        state: &mut LoopState<'_>,
-        run: &mut AgentRun,
-        cancel: watch::Receiver<bool>,
-    ) -> Result<TurnStartResult, HarnessError> {
-        let mut stop_state = StopHookState::default();
-        loop {
-            if *cancel.borrow() {
-                return Err(HarnessError::Cancelled);
-            }
-            self.budget
-                .check_wall_time(state.meta.run_id, self.clock.now_ms())?;
-            match run.next_step()? {
-                AgentRunStep::CallModel { .. } => {
-                    if state.steer_boundary_ready {
-                        self.deliver_boundary_steers(state).await?;
-                        state.steer_boundary_ready = false;
-                    }
-                    self.model_step(state, run, cancel.clone()).await?;
-                }
-                AgentRunStep::CallTools { tickets } => {
-                    self.tool_step(state, run, tickets, cancel.clone()).await?;
-                    state.steer_boundary_ready = true;
-                }
-                AgentRunStep::Done { final_response } => {
-                    if let Some(result) = self
-                        .handle_done_step(
-                            state,
-                            run,
-                            final_response,
-                            cancel.clone(),
-                            &mut stop_state,
-                        )
-                        .await?
-                    {
-                        return Ok(result);
-                    }
-                }
-            }
-        }
-    }
-
-    async fn handle_done_step(
-        &self,
-        state: &mut LoopState<'_>,
-        run: &mut AgentRun,
-        final_response: String,
-        cancel: watch::Receiver<bool>,
-        stop_state: &mut StopHookState,
-    ) -> Result<Option<TurnStartResult>, HarnessError> {
-        state.steer_boundary_ready = false;
-        if let Some(feedback) = self
-            .stop_hook_feedback(
-                state,
-                &final_response,
-                stop_state.active,
-                stop_state.continuations,
-            )
-            .await
-        {
-            stop_state.continuations = stop_state.continuations.saturating_add(1);
-            self.deliver_stop_feedback(state, stop_state.continuations, &feedback)
-                .await?;
-            run.continue_after_stop_hook()?;
-            stop_state.active = true;
-            let snapshot = self.build_snapshot(state.meta, run, Vec::new());
-            self.save_snapshot(snapshot).await?;
-            return Ok(None);
-        }
-        self.maybe_extract_memories(state, cancel).await;
-        Ok(Some(self.complete_turn(state, run, final_response).await?))
-    }
-
-    async fn maybe_extract_memories(&self, state: &LoopState<'_>, cancel: watch::Receiver<bool>) {
-        if !state.settings.memory.auto_extract_enabled {
-            return;
-        }
-        match self.messages.list_messages(&state.session.id).await {
-            Ok(messages) => {
-                self.extract_turn_memories(state, &messages, cancel).await;
-            }
-            Err(error) => {
-                tracing::warn!(error = %error, "读取消息失败，跳过自动记忆提炼");
-            }
-        }
-    }
-
-    async fn complete_turn(
-        &self,
-        state: &LoopState<'_>,
-        run: &AgentRun,
-        final_response: String,
-    ) -> Result<TurnStartResult, HarnessError> {
-        let payload = json!({
-            event_payload::RUN_ID: state.meta.run_id,
-            event_payload::TURN_ID: state.meta.turn_id,
-            event_payload::CONTENT: final_response.as_str(),
-            event_payload::MODEL_CALLS: run.model_calls(),
-        });
-        let snapshot = self
-            .build_snapshot(state.meta, run, Vec::new())
-            .finish(None, self.clock.now_ms());
-        let session_id = state.session.id.as_str();
-        with_unit_of_work(
-            &*self.unit_of_work,
-            async |repos| -> Result<(), HarnessError> {
-                repos
-                    .events
-                    .append_event(session_id, EventKind::TurnCompleted, payload)
-                    .await?;
-                repos.run_snapshots.save(snapshot).await?;
-                Ok(())
-            },
-        )
-        .await?;
-        self.telemetry.counter(TURN_COMPLETED_METRIC, 1, &[]);
-        Ok(TurnStartResult {
-            run_id: state.meta.run_id.to_owned(),
-            turn_id: state.meta.turn_id.to_owned(),
-            status: TurnResultStatus::Completed,
-            final_response,
-            model_calls: run.model_calls(),
-        })
-    }
-}
-
-#[derive(Default)]
-struct StopHookState {
-    active: bool,
-    continuations: u32,
 }
