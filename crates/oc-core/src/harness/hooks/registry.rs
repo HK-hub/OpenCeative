@@ -21,6 +21,8 @@ const EVENT_ATTR: &str = "event";
 const LISTENER_TIMEOUT_METRIC: &str = "hook.listener.timeout";
 const BACKGROUND_COMPLETED_METRIC: &str = "hook.background.completed";
 const BACKGROUND_TIMEOUT_METRIC: &str = "hook.background.timeout";
+/// Core/CLI 正常关闭时触发 `SessionEnd` 的稳定原因。
+pub const HOOK_SESSION_END_REASON_SHUTDOWN: &str = "shutdown";
 
 /// Hook 注册表：共享、运行期可追加；阻塞监听器并发求值并按注册顺序确定性聚合，
 /// 后台监听器在 Tokio 任务中执行且不阻塞主流程。

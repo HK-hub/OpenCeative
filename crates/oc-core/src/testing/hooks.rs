@@ -8,10 +8,11 @@ use serde_json::json;
 use tokio::sync::Notify;
 
 use crate::harness::hooks::{
-    AsyncEventListener, CompactPayload, ContextPayload, EnvironmentPayload, HookContext, HookEvent,
-    HookFailureMode, HookOutcome, HookPayload, HookRegistry, HookScope, HooksSettings,
-    PermissionPayload, PromptPayload, RecordingHook, SessionPayload, StopOutcome, ToolBatchPayload,
-    ToolPayload, TurnPayload, UserPromptPayload,
+    AsyncEventListener, CompactPayload, ContextPayload, EnvironmentPayload,
+    HOOK_SESSION_END_REASON_SHUTDOWN, HookContext, HookEvent, HookFailureMode, HookOutcome,
+    HookPayload, HookRegistry, HookScope, HooksSettings, PermissionPayload, PromptPayload,
+    RecordingHook, SessionPayload, StopOutcome, ToolBatchPayload, ToolPayload, TurnPayload,
+    UserPromptPayload,
 };
 use crate::harness::settings::{HarnessSettings, HarnessSettingsError};
 use crate::harness::telemetry::InMemoryTelemetry;
@@ -262,6 +263,40 @@ async fn background_listener_does_not_block_main_flow() {
     tokio::time::timeout(WAIT_TIMEOUT, finished.notified())
         .await
         .expect("后台监听器应在放行后完成");
+}
+
+#[tokio::test]
+async fn end_active_sessions_emits_session_end_once_and_clears_sessions() {
+    let registry = HookRegistry::empty();
+    let hook = Arc::new(RecordingHook::new("observer", None, ""));
+    registry.register(hook.clone());
+    assert!(
+        registry
+            .evaluate_async(&context(HookEvent::SessionStart))
+            .await
+            .is_continue()
+    );
+    assert!(
+        registry
+            .evaluate_async(&context(HookEvent::UserPromptSubmit))
+            .await
+            .is_continue()
+    );
+    registry
+        .end_active_sessions(HOOK_SESSION_END_REASON_SHUTDOWN)
+        .await;
+    assert_eq!(
+        hook.events(),
+        vec![
+            HookEvent::SessionStart,
+            HookEvent::UserPromptSubmit,
+            HookEvent::SessionEnd
+        ]
+    );
+    registry
+        .end_active_sessions(HOOK_SESSION_END_REASON_SHUTDOWN)
+        .await;
+    assert_eq!(hook.events().len(), 3, "清空后不得重复触发 SessionEnd");
 }
 
 #[tokio::test]

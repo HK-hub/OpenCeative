@@ -11,6 +11,7 @@ use crate::domain::projection::session_summary::ProjectionRebuildReport;
 use crate::domain::repositories::{Projection, Repositories};
 use crate::harness::checkpoint::CheckpointManager;
 use crate::harness::driver::{TurnCoordinator, TurnError};
+use crate::harness::hooks::HOOK_SESSION_END_REASON_SHUTDOWN;
 use crate::harness::inbox::{
     DefaultInboxDispatcher, DefaultInboxService, InboxService, InboxServiceDeps,
     SessionInboxDispatcher,
@@ -304,6 +305,16 @@ impl CoreService {
             Some(guard) => guard.shutdown(),
             None => Ok(()),
         }
+    }
+
+    /// 服务关闭时为当前活跃会话触发 `SessionEnd` Hook。
+    ///
+    /// 每个监听器/命令仍受当前 Hook 超时与失败策略约束；无活跃会话时为空操作。
+    pub async fn shutdown_hooks(&self) {
+        self.harness
+            .hooks
+            .end_active_sessions(HOOK_SESSION_END_REASON_SHUTDOWN)
+            .await;
     }
 }
 

@@ -33,7 +33,7 @@ pub use payload::{
     ToolBatchItemPayload, ToolBatchPayload, ToolPayload, TurnPayload, UserPromptPayload,
 };
 pub use recording::RecordingHook;
-pub use registry::{AuditHook, HookRegistry};
+pub use registry::{AuditHook, HOOK_SESSION_END_REASON_SHUTDOWN, HookRegistry};
 pub use scope::HookScope;
 pub use settings::{
     DEFAULT_HOOK_LISTENER_TIMEOUT_MS, DEFAULT_HOOK_MAX_CONTEXT_CHARS,

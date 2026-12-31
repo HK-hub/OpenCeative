@@ -302,6 +302,7 @@ async fn run_server(
         let _ = worker.await;
     }
     shutdown_service.shutdown_mcp().await;
+    shutdown_service.shutdown_hooks().await;
     if let Err(error) = shutdown_service.shutdown_telemetry() {
         eprintln!("{TELEMETRY_SHUTDOWN_FAILED_PREFIX}{error}");
     }
