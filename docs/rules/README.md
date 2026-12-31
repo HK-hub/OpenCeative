@@ -26,6 +26,7 @@
 | 安全与凭据规范 | `docs/standards/security.md` | 密钥扫描、安全评审 |
 | Git 与评审规范 | `docs/standards/git.md` | PR 模板、CI 必过项 |
 | 技术选型与实施前调研前置（本地全量 + 网络检索 + 理论/论文） | `docs/rules/reference-research.md`、`docs/standards/research.md`、`docs/research/0000-template.md` | 项目 Skill、调研记录、检索日志、论文映射、选项式确认 |
+| 端到端流程与少量多次提交 | `.agents/skills/technical-selection-research/SKILL.md`、`docs/rules/reference-research.md`、`docs/standards/git.md` | 探查/对比/自我否定批评/research/对齐实施、单元 commit、下一单元前自动提交 |
 | 依赖复用与自研边界 | `docs/standards/rust.md`、`docs/rules/reference-research.md` | 调研记录、ADR、评审 |
 | 主流 Agent 已验证组件优先 | `docs/standards/agent-verified-components.md`、`docs/rules/reference-research.md` | 调研记录、依赖对比表、评审 |
 | 无内部兼容与单一命名 | `docs/standards/rust.md`、`docs/standards/architecture.md`、`docs/standards/sqlite.md` | 代码扫描、评审、旧库拒绝测试 |
@@ -58,3 +59,4 @@
 22. **MUST NOT** 在开发阶段保留内部兼容：禁止兼容别名/兼容门面/旧类型名、旧表/旧字段/旧配置键、双读双写、兼容反序列化与“兼容旧调用”的构造器/转发层；同一概念只允许一个规范名称与定义；重构必须同步替换全部调用方并删除旧实现，旧数据库/旧快照由版本校验直接拒绝。对外协议版本协商、MCP 外部协议代际与 OpenAI 兼容端点属于规范兼容，不在禁止范围。0.x 开发期（首次正式发布前）`PROTOCOL_VERSION` 固定为 `0.1.0`，破坏性协议变更直接更新 schema/生成物并删除旧实现，禁止递增版本号。
 23. **MUST** 在编码前检查参考 Agent 的依赖清单（`Cargo.toml`/`package.json`/`go.mod`）与 `docs/standards/agent-verified-components.md`；若参考 Agent 已使用同类组件/SDK/算法，优先采用；若参考 Agent 未采用或选型不同，必须在 `docs/research/` 写明实证与原因。
 24. **MUST** 在任何模块、组件、算法、架构、协议、存储、UI/TUI/桌面、依赖/SDK 落地前执行项目 Skill `technical-selection-research`：遍历 `references/` 全部项目 + 实际网络检索至少 3 个外部 Agent 框架（候选池含 AgentScope、rig-core 等，权重相同）+ 理论与前沿论文 + 高星开源组件成熟度对比，记录检索日志/URL/版本并完成用户选项确认；禁止凭模型记忆或“先写 demo”跳过调研与已验证组件。
+25. **MUST** 按“探查 → 对比 → 自我否定批评 → research → 选项确认 → 对齐设计 → 对齐实施 → 验证自审 → 小步提交”执行每个技术单元；自我否定批评与修订轨迹必须留痕；每个组件/模块/方案/算法验证通过后立即独立 commit；开始下一单元前若上一单元已完成但未提交，必须自动提交现有未提交内容；禁止大杂烩提交与提交不可编译/测试失败的半成品。
