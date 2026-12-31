@@ -11,6 +11,7 @@ use crate::harness::error::HarnessError;
 
 use super::super::loop_runner::LoopState;
 use super::super::state_machine::StateMachineAgentLoop;
+use super::stage::{StageTimer, TurnStage};
 
 const TURN_COMPLETED_METRIC: &str = "turn.completed";
 
@@ -67,15 +68,17 @@ impl StateMachineAgentLoop {
         stop_state: &mut StopHookState,
     ) -> Result<Option<TurnStartResult>, HarnessError> {
         state.steer_boundary_ready = false;
-        if let Some(feedback) = self
+        let stop = StageTimer::start(self, TurnStage::Stop);
+        let feedback = self
             .stop_hook_feedback(
                 state,
                 &final_response,
                 stop_state.active,
                 stop_state.continuations,
             )
-            .await
-        {
+            .await;
+        stop.finish_ok();
+        if let Some(feedback) = feedback {
             stop_state.continuations = stop_state.continuations.saturating_add(1);
             self.deliver_stop_feedback(state, stop_state.continuations, &feedback)
                 .await?;

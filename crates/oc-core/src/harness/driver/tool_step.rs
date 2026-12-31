@@ -26,6 +26,7 @@ use crate::harness::tool_executor::{
 
 use super::hook_events::{hook_blocked, push_hook_context};
 use super::loop_runner::LoopState;
+use super::pipeline::stage::{StageTimer, TurnStage};
 use super::state_machine::StateMachineAgentLoop;
 
 mod instruction_hints;
@@ -33,6 +34,22 @@ mod instruction_hints;
 const MISSING_PROVIDER_CALL: &str = "工具 ticket 缺少对应的 Provider 调用";
 impl StateMachineAgentLoop {
     pub(super) async fn tool_step(
+        &self,
+        state: &mut LoopState<'_>,
+        run: &mut AgentRun,
+        tickets: Vec<ToolTicket>,
+        cancel: watch::Receiver<bool>,
+    ) -> Result<(), HarnessError> {
+        let timer = StageTimer::start(self, TurnStage::Tool);
+        let result = self.execute_tool_step(state, run, tickets, cancel).await;
+        match &result {
+            Ok(()) => timer.finish_ok(),
+            Err(error) => timer.finish_error(error.failure_code()),
+        }
+        result
+    }
+
+    async fn execute_tool_step(
         &self,
         state: &mut LoopState<'_>,
         run: &mut AgentRun,

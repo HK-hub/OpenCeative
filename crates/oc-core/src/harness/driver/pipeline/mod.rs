@@ -6,7 +6,7 @@
 
 mod cycle;
 mod prepare;
-mod stage;
+pub(super) mod stage;
 mod turn_run;
 
 use oc_agent::{AgentRun, AgentRunConfig};

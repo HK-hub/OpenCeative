@@ -20,6 +20,7 @@ use crate::harness::telemetry::{SpanSpec, SpanStatus};
 
 use super::context_step::ModelTurnPacket;
 use super::loop_runner::LoopState;
+use super::pipeline::stage::{StageTimer, TurnStage};
 use super::recovery_step::{RecoveryOutcome, provider_attempts};
 use super::state_machine::StateMachineAgentLoop;
 use super::support::{elapsed_ms, usage_update};
@@ -39,7 +40,17 @@ impl StateMachineAgentLoop {
     ) -> Result<(), HarnessError> {
         loop {
             let resolved = self.emit_model_resolved(state).await?;
-            let packet = self.prepare_model_context(state, cancel.clone()).await?;
+            let context_timer = StageTimer::start(self, TurnStage::Context);
+            let packet = match self.prepare_model_context(state, cancel.clone()).await {
+                Ok(packet) => {
+                    context_timer.finish_ok();
+                    packet
+                }
+                Err(error) => {
+                    context_timer.finish_error(error.failure_code());
+                    return Err(error);
+                }
+            };
             self.emit_pre_model_request(state, &packet, &resolved)
                 .await?;
             let ModelTurnPacket {
@@ -49,7 +60,12 @@ impl StateMachineAgentLoop {
             } = packet;
             let request = self.chat_request(state, projection, tools, &system_prompt);
             let started = Instant::now();
+            let model_timer = StageTimer::start(self, TurnStage::Model);
             let result = self.complete_model(state, request, cancel.clone()).await;
+            match &result {
+                Ok(_) => model_timer.finish_ok(),
+                Err(error) => model_timer.finish_error(error.failure_code()),
+            }
             let latency_ms = elapsed_ms(started);
             let flow = match result {
                 Ok(response) => {

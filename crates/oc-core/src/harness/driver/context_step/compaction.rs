@@ -13,6 +13,7 @@ use crate::harness::error::HarnessError;
 use crate::harness::hooks::{CompactPayload, HookContext};
 
 use super::super::loop_runner::LoopState;
+use super::super::pipeline::stage::{StageTimer, TurnStage};
 use super::super::state_machine::StateMachineAgentLoop;
 use super::super::support::{elapsed_ms, usage_update};
 use super::ModelContext;
@@ -23,6 +24,25 @@ const COMPACTION_TRIGGER_ATTR: &str = "trigger";
 
 impl StateMachineAgentLoop {
     pub(super) async fn compact_context(
+        &self,
+        state: &LoopState<'_>,
+        context: &mut ModelContext,
+        reason: CompactionReason,
+        cancel: watch::Receiver<bool>,
+        system_prompt: &str,
+    ) -> Result<bool, HarnessError> {
+        let timer = StageTimer::start(self, TurnStage::Compaction);
+        let result = self
+            .compact_context_inner(state, context, reason, cancel, system_prompt)
+            .await;
+        match &result {
+            Ok(_) => timer.finish_ok(),
+            Err(error) => timer.finish_error(error.failure_code()),
+        }
+        result
+    }
+
+    async fn compact_context_inner(
         &self,
         state: &LoopState<'_>,
         context: &mut ModelContext,
