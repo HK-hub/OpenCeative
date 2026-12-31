@@ -56,6 +56,7 @@
 - **Harness 配置抽取与 Hook 事件补齐（2026-12-31，方案 A，已实施）**：Hook 事件 26→37，新增 `PermissionDenied`、`InstructionsLoaded`、`FileChanged`、`Notification`、`ConfigChange`、`PreModelSwitch`/`PostModelSwitch`、`TaskCreated`/`TaskCompleted`、`WorktreeCreate`/`WorktreeRemove` 并全部接入真实链路（权限/指令/文件/通知/热重载/恢复切换/任务与 worktree 工具）；新增 `hooks.enabled`、`hooks.parallel_listeners`、`hooks.max_background_tasks` 策略配置，`instructions.max_*` 5 项、`todo.max_*` 3 项与 `worktree.*_timeout_ms` 2 项配置进入配置中心（配置总数 191→201）；`ToolContext` 增加可选 Hook 端口，任务/worktree 工具支持副作用前阻断；研究/ADR 见 `docs/research/20261231-harness-config-hook-parity.md`、ADR-0042，设计见 33 号方案。
 - **Harness 剩余能力补齐（2026-12-31）**：合并默认/作用域执行器为单一 `assemble_tool_executor`；`TurnStage` 扩展 Context/Model/Tool/Compaction/Stop 子阶段遥测；新增 `OuterPolicyBus` 统一 Inbox/后台/子代理/团队/Cron/问题恢复的许可与执行，Goal 续跑/Inbox 让出收敛到 `outer_policy::continuation`；新增 `subagent_resume` 工具与 `SubagentManager::resume`（类型元数据取 `SubagentStarted` 事件，续聊复用历史且运行中/深度超限拒绝），补充子代理审批冒泡回归；`ToolOutput` 支持多模态附件、`read_file` 内联图片/PDF、工具消息持久化/投影与 Anthropic/Responses/OpenAI Chat 三协议映射（`base64 0.22.1` 直接依赖）；MCP OAuth 支持授权码 + PKCE + 环回回调 + 受限文件持久化（默认仍为客户端凭据）；新增 Kata Containers microVM 沙箱后端；研究/设计/ADR 见 `docs/research/20261231-remaining-harness-capabilities.md`、35 号方案、ADR-0044。
 - **多模态提示词输入（2026-12-31）**：新增 `harness/prompt_input/` 与 `PromptInputResolver` 端口；在 direct/Inbox/steer 统一解析 `@file`（引号路径、`#Lx-Ly`、目录、图片/PDF 附件）、`$skill`（显式调用、`<skill>` 块、工具白名单/模型覆盖激活、允许 `disable-model-invocation`）与起始 `/command`（内置 `/help`、`/skill`、`.opencreative/commands/*.md` 模板 `$ARGUMENTS`/`$1..$9`）；Skill/文件正文不二次扫描；11 项 `prompt_input.*` 配置进入配置中心（配置 211→222）；研究/设计/ADR 见 `docs/research/20261231-multimodal-prompt-input.md`、36 号方案、ADR-0045。
+- **AgentLoop 逻辑 Step 脊柱（2026-12-31）**：`run_loop` 将“模型请求 + 工具批次”组织为一个逻辑 Step；新增持久 `StepStarted`（提示词 SHA-256、模型、消息/工具/token/压缩/记忆/技能统计）与 `StepEnded`（状态/outcome/耗时/token/错误码）事件；`StepToolCatalog` 固定每步允许工具（含 deferred）与工具实例，`ToolExecutionRequest.tool_binding` 绑定同一快照；重试复用已准备上下文，仅在压缩/模型切换/续写时重建；live 取消/失败与启动崩溃恢复为未完成 tool call 合成 `not_started`/`outcome_unknown` 工具结果，保持历史配对；拆分 `start.rs` 与 `tool_step.rs`；研究/设计/ADR 见 `docs/research/20261231-agentloop-step-spine.md`、37 号方案、ADR-0046。
 - **尚待后续阶段**：持久 PTY 跨重启 supervisor 与后台 PTY/多会话终端/TUI 终端流、ACP/Sidecar、OTLP 日志桥接（tracing→OTel logs）、Cron update/事件触发/UI/无人值守审批、更多厂商精确 tokenizer、压缩评测集、microVM 出口代理白名单与 guest agent 资产编排、子代理 worktree 隔离、MCP 设备码/OAuth 客户端元数据文档配置、EvalRunner 跨平台 cassette 扩展、跨平台/内存峰值基准与夜间性能作业、桌面端/TUI 客户端接入。
 
 ## 方案清单
@@ -99,6 +100,7 @@
 | 34 | [AgentLoop 编排与 Harness 一体化](./34-AgentLoop编排与Harness一体化.md) | 统一 `AgentLoopFactory`/共享执行器、幂等策略管道、完整 `HookScope`、显式 Turn 阶段与遥测、Goal/Inbox 公平性 | 已实施（2026-12-31，方案 A；选项工具在 Default 模式不可用，按规则记录后采用推荐方案） |
 | 35 | [Harness 剩余能力补齐](./35-Harness剩余能力补齐.md) | 单一执行器装配、子阶段遥测、外层策略总线、子代理续聊/审批镜像、多模态工具结果、MCP 交互式 OAuth、Kata microVM | 已实施（2026-12-31，方案 A；用户明确要求） |
 | 36 | [多模态提示词输入与引用解析](./36-多模态提示词输入与引用解析.md) | `@file`/`$skill`/`/command` 服务端统一解析、附件材料化、Skill 激活、Inbox/steer 联动与配置中心 | 已实施（2026-12-31，方案 A；选项工具不可用，按规则记录后采用推荐方案） |
+| 37 | [AgentLoop步骤脊柱与执行组织](./37-AgentLoop步骤脊柱与执行组织.md) | 逻辑 Step（模型+工具）、StepStarted/StepEnded、工具快照绑定、重试上下文复用、缺失工具结果结算 | 已实施（2026-12-31，方案 A） |
 
 ## 统一方案模板
 
