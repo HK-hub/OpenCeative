@@ -72,6 +72,7 @@ async fn tool_result_policy_spills_large_output() {
             ToolOutput {
                 content: full_content.clone(),
                 is_error: false,
+                attachments: Vec::new(),
             },
         )
         .await

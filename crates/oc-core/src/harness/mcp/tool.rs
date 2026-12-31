@@ -106,6 +106,7 @@ impl Tool for McpToolAdapter {
             Ok(ToolOutput {
                 content: result.content,
                 is_error: result.is_error,
+                attachments: Vec::new(),
             })
         })
     }

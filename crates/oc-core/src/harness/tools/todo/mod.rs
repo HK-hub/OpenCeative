@@ -100,6 +100,7 @@ impl Tool for TodoWriteTool {
             Ok(ToolOutput {
                 content: format!("{TODO_WRITE_HEADER}{pretty}"),
                 is_error: false,
+                attachments: Vec::new(),
             })
         })
     }

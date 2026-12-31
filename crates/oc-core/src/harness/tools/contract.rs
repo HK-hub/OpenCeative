@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
 
-use oc_protocol::ApprovalRisk;
+use oc_protocol::{ApprovalRisk, MessageAttachment};
 use serde_json::Value;
 use tokio::sync::watch;
 
@@ -32,6 +32,8 @@ pub struct ToolOutput {
     pub content: String,
     /// 是否表示工具级失败。
     pub is_error: bool,
+    /// 工具结果附带的多模态附件（图片/PDF 等）；文本工具为空。
+    pub attachments: Vec<MessageAttachment>,
 }
 
 impl ToolOutput {
@@ -40,6 +42,7 @@ impl ToolOutput {
         Self {
             content: content.into(),
             is_error: false,
+            attachments: Vec::new(),
         }
     }
 
@@ -48,7 +51,14 @@ impl ToolOutput {
         Self {
             content: content.into(),
             is_error: true,
+            attachments: Vec::new(),
         }
+    }
+
+    /// 追加工具结果附件并返回自身。
+    pub fn with_attachments(mut self, attachments: Vec<MessageAttachment>) -> Self {
+        self.attachments = attachments;
+        self
     }
 }
 

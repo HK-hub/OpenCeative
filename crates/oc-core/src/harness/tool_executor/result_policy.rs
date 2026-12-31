@@ -80,6 +80,7 @@ impl DefaultToolResultPolicy {
         Ok(ToolOutput {
             content: truncated,
             is_error: output.is_error,
+            attachments: output.attachments,
         })
     }
 }

@@ -103,11 +103,25 @@ fn project_message(node: &MessageNode) -> Option<ChatMessage> {
         MessageRole::System => None,
         MessageRole::User => Some(user_message(node)),
         MessageRole::Assistant => Some(project_assistant(node)),
-        MessageRole::Tool => Some(ChatMessage::tool(
-            node.tool_call_id.clone().unwrap_or_default(),
-            node.content.clone(),
-        )),
+        MessageRole::Tool => Some(tool_message(node)),
     }
+}
+
+fn tool_message(node: &MessageNode) -> ChatMessage {
+    let call_id = node.tool_call_id.clone().unwrap_or_default();
+    if node.attachments.is_empty() {
+        return ChatMessage::tool(call_id, node.content.clone());
+    }
+    let mut parts = Vec::with_capacity(node.attachments.len() + 1);
+    if !node.content.is_empty() {
+        parts.push(ChatContentPart::text(node.content.clone()));
+    }
+    for attachment in &node.attachments {
+        if let Some(part) = attachment_part(attachment) {
+            parts.push(part);
+        }
+    }
+    ChatMessage::tool_parts(call_id, parts)
 }
 
 fn user_message(node: &MessageNode) -> ChatMessage {

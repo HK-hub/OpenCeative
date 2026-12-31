@@ -224,7 +224,9 @@ impl StateMachineAgentLoop {
             event_payload::TOOL_NAME: call.name.as_str(),
             event_payload::STATUS: record.status.as_str(),
         });
-        let draft = MessageDraft::tool(state.session.id.clone(), record.output.content, call.id);
+        let attachments = record.output.attachments.clone();
+        let draft = MessageDraft::tool(state.session.id.clone(), record.output.content, call.id)
+            .with_attachments(attachments);
         self.persist_tool_result(draft, snapshot, event).await?;
         self.finish_tool_outcome(state, &call.name, failure_attempts)
             .await?;

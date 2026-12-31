@@ -89,15 +89,26 @@ impl AnthropicRequest {
                     }
                 }
                 ChatRole::Assistant => push_assistant_blocks(message, &mut messages)?,
-                ChatRole::Tool => push_block(
-                    &mut messages,
-                    ROLE_USER,
-                    json!({
-                        "type": BLOCK_TYPE_TOOL_RESULT,
-                        "tool_use_id": message.tool_call_id.clone().unwrap_or_default(),
-                        "content": message.text_lossy(),
-                    }),
-                ),
+                ChatRole::Tool => {
+                    let text_only = message
+                        .content
+                        .iter()
+                        .all(|part| matches!(part, ChatContentPart::Text { .. }));
+                    let content = if text_only {
+                        json!(message.text_lossy())
+                    } else {
+                        Value::Array(anthropic_user_blocks(message)?)
+                    };
+                    push_block(
+                        &mut messages,
+                        ROLE_USER,
+                        json!({
+                            "type": BLOCK_TYPE_TOOL_RESULT,
+                            "tool_use_id": message.tool_call_id.clone().unwrap_or_default(),
+                            "content": content,
+                        }),
+                    );
+                }
             }
         }
         let cache_enabled = request

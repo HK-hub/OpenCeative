@@ -110,7 +110,7 @@ pub struct MessageDraft {
     pub role: MessageRole,
     /// 消息文本内容。
     pub content: String,
-    /// 用户消息附带的多模态附件。
+    /// 消息附带的多模态附件（用户附件或工具结果附件）。
     pub attachments: Vec<MessageAttachment>,
     /// 助手 reasoning 历史。
     pub reasoning: Vec<MessageReasoningBlock>,
@@ -173,7 +173,7 @@ impl MessageDraft {
         }
     }
 
-    /// 替换消息附件；仅用户消息应携带附件。
+    /// 替换消息附件；用户消息与工具结果消息可携带附件。
     pub fn with_attachments(mut self, attachments: Vec<MessageAttachment>) -> Self {
         self.attachments = attachments;
         self

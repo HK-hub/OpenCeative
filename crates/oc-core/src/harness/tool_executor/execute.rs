@@ -174,6 +174,7 @@ impl DefaultToolExecutor {
             Err(error) => ToolOutput {
                 content: format!("{TOOL_FAILED_PREFIX}{error}"),
                 is_error: true,
+                attachments: Vec::new(),
             },
         };
         if tool.exposure() == ToolExposure::Deferred {
@@ -232,6 +233,7 @@ impl DefaultToolExecutor {
             output: ToolOutput {
                 content: message,
                 is_error: true,
+                attachments: Vec::new(),
             },
             policy: decision.clone(),
             approval_id,

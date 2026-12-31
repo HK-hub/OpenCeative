@@ -77,6 +77,7 @@ impl Tool for DeleteFileTool {
             Ok(ToolOutput {
                 content: format!("已删除文件：{}", args.path),
                 is_error: false,
+                attachments: Vec::new(),
             })
         })
     }

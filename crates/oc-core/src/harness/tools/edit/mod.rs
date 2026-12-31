@@ -105,6 +105,7 @@ impl Tool for EditFileTool {
             Ok(ToolOutput {
                 content: format!("已替换 {replaced} 处文本：{}", args.path),
                 is_error: false,
+                attachments: Vec::new(),
             })
         })
     }

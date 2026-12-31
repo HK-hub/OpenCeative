@@ -83,6 +83,7 @@ impl Tool for MoveFileTool {
             Ok(ToolOutput {
                 content: format!("已移动：{} -> {}", args.from, args.to),
                 is_error: false,
+                attachments: Vec::new(),
             })
         })
     }

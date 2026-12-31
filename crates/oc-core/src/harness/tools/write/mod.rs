@@ -76,6 +76,7 @@ impl Tool for WriteFileTool {
             Ok(ToolOutput {
                 content: format!("已写入 {} 字节：{}（{action}）", bytes.len(), args.path),
                 is_error: false,
+                attachments: Vec::new(),
             })
         })
     }

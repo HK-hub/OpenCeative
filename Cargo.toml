@@ -74,6 +74,7 @@ vt100 = "=0.18.1"
 governor = { version = "=0.10.4", default-features = false, features = ["std"] }
 atomic-circuit-breaker = "=16.0.0"
 httpdate = "=1.0.3"
+base64 = "=0.22.1"
 tiktoken-rs = { version = "=0.12.1", default-features = false }
 lru = { version = "=0.19.2", default-features = false }
 arc-swap = "=1.9.5"

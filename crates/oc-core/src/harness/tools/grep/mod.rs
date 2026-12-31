@@ -157,6 +157,7 @@ async fn run_grep(
     Ok(ToolOutput {
         content: truncate_output(content, context.settings.max_tool_output_chars),
         is_error: false,
+        attachments: Vec::new(),
     })
 }
 

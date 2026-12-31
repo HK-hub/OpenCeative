@@ -195,5 +195,6 @@ fn format_search_output(response: &WebSearchResponse) -> ToolOutput {
     ToolOutput {
         content,
         is_error: false,
+        attachments: Vec::new(),
     }
 }

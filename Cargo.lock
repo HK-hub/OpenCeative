@@ -2572,6 +2572,7 @@ dependencies = [
  "arc-swap",
  "async-trait",
  "atomic-circuit-breaker",
+ "base64 0.22.1",
  "bm25",
  "bytes",
  "criterion",

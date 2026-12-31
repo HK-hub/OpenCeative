@@ -43,11 +43,7 @@ impl OpenAiChatRequest {
         };
         Ok(Self {
             model: request.model.clone(),
-            messages: request
-                .messages
-                .iter()
-                .map(OpenAiMessage::from_chat_message)
-                .collect::<Result<Vec<_>, _>>()?,
+            messages: messages_from_request(&request.messages)?,
             tools: request
                 .tools
                 .iter()
@@ -131,6 +127,72 @@ impl OpenAiMessage {
             tool_call_id: message.tool_call_id.clone(),
         })
     }
+
+    fn user_parts(parts: Vec<Value>) -> Self {
+        Self {
+            role: ChatRole::User,
+            content: Some(Value::Array(parts)),
+            reasoning_content: None,
+            tool_calls: Vec::new(),
+            tool_call_id: None,
+        }
+    }
+}
+
+fn messages_from_request(messages: &[ChatMessage]) -> Result<Vec<OpenAiMessage>, ProviderError> {
+    let mut output = Vec::with_capacity(messages.len());
+    for message in messages {
+        let has_media = message
+            .content
+            .iter()
+            .any(|part| !matches!(part, ChatContentPart::Text { .. }));
+        if message.role != ChatRole::Tool || !has_media {
+            output.push(OpenAiMessage::from_chat_message(message)?);
+            continue;
+        }
+        let call_id = message.tool_call_id.clone().unwrap_or_default();
+        output.push(OpenAiMessage {
+            role: ChatRole::Tool,
+            content: Some(Value::String(message.text_lossy())),
+            reasoning_content: None,
+            tool_calls: Vec::new(),
+            tool_call_id: Some(call_id.clone()),
+        });
+        let mut parts = vec![serde_json::json!({
+            "type": "text",
+            "text": format!("[tool_result {call_id} 的附件]"),
+        })];
+        for part in &message.content {
+            match part {
+                ChatContentPart::Text { .. } => {}
+                ChatContentPart::Image { url, detail } => {
+                    let mut image = serde_json::Map::new();
+                    image.insert("url".to_owned(), Value::String(url.clone()));
+                    if let Some(detail) = detail {
+                        image.insert(
+                            "detail".to_owned(),
+                            Value::String(image_detail_label(*detail).to_owned()),
+                        );
+                    }
+                    parts.push(serde_json::json!({
+                        "type": "image_url",
+                        "image_url": Value::Object(image),
+                    }));
+                }
+                ChatContentPart::File {
+                    name, mime_type, ..
+                } => {
+                    let label = name.clone().unwrap_or_else(|| "attachment".to_owned());
+                    parts.push(serde_json::json!({
+                        "type": "text",
+                        "text": format!("[文件附件 {label}（{mime_type}）无法在 openai_chat 协议内联]"),
+                    }));
+                }
+            }
+        }
+        output.push(OpenAiMessage::user_parts(parts));
+    }
+    Ok(output)
 }
 
 fn openai_content(message: &ChatMessage) -> Result<Option<Value>, ProviderError> {

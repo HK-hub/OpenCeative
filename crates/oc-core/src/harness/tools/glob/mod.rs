@@ -109,6 +109,7 @@ impl Tool for GlobTool {
             Ok(ToolOutput {
                 content: truncate_output(content, context.settings.max_tool_output_chars),
                 is_error: false,
+                attachments: Vec::new(),
             })
         })
     }

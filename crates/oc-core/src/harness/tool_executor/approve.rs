@@ -325,6 +325,7 @@ impl DefaultToolExecutor {
             output: ToolOutput {
                 content: message.to_owned(),
                 is_error: true,
+                attachments: Vec::new(),
             },
             policy: prepared.decision.clone(),
             approval_id: Some(approval_id),

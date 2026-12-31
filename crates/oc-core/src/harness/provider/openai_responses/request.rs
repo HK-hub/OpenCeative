@@ -60,11 +60,22 @@ impl ResponsesRequest {
                 ChatRole::Assistant => {
                     push_assistant_input(message, &mut input);
                 }
-                ChatRole::Tool => input.push(json!({
-                    "type": "function_call_output",
-                    "call_id": message.tool_call_id.clone().unwrap_or_default(),
-                    "output": message.text_lossy(),
-                })),
+                ChatRole::Tool => {
+                    let text_only = message
+                        .content
+                        .iter()
+                        .all(|part| matches!(part, ChatContentPart::Text { .. }));
+                    let output = if text_only {
+                        json!(message.text_lossy())
+                    } else {
+                        Value::Array(responses_user_content(message)?)
+                    };
+                    input.push(json!({
+                        "type": "function_call_output",
+                        "call_id": message.tool_call_id.clone().unwrap_or_default(),
+                        "output": output,
+                    }));
+                }
             }
         }
         let mut tools: Vec<Value> = request.tools.iter().map(tool_to_value).collect();

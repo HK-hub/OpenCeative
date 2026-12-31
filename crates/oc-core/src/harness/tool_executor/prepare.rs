@@ -229,6 +229,7 @@ impl DefaultToolExecutor {
             output: ToolOutput {
                 content: message,
                 is_error: true,
+                attachments: Vec::new(),
             },
             policy: PolicyDecision::deny(policy_reason),
             approval_id: None,

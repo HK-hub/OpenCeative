@@ -114,5 +114,6 @@ fn format_fetch_output(response: &WebFetchResponse) -> ToolOutput {
     ToolOutput {
         content,
         is_error: response.status >= 400,
+        attachments: Vec::new(),
     }
 }

@@ -89,6 +89,7 @@ impl Tool for ListDirTool {
             Ok(ToolOutput {
                 content,
                 is_error: false,
+                attachments: Vec::new(),
             })
         })
     }

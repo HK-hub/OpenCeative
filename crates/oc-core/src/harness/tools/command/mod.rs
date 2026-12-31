@@ -115,6 +115,7 @@ impl Tool for RunCommandTool {
             Ok(ToolOutput {
                 content,
                 is_error: !output.success,
+                attachments: Vec::new(),
             })
         })
     }

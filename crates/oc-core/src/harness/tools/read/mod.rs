@@ -1,8 +1,10 @@
 //! `read_file` 工具：读取工作区内文本文件，超限截断并标记。
 
+use std::path::Path;
 use std::sync::Arc;
 
-use oc_protocol::{ApprovalRisk, tools as tool_names};
+use base64::Engine as _;
+use oc_protocol::{ApprovalRisk, MessageAttachment, MessageAttachmentKind, tools as tool_names};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -80,6 +82,19 @@ impl Tool for ReadFileTool {
             let (bytes, truncated) = self
                 .fs
                 .read_limited(&path, context.settings.max_file_read_bytes)?;
+            if let Some((mime_type, kind, label)) = media_kind(&path) {
+                return read_media(
+                    args,
+                    MediaContent {
+                        path,
+                        bytes,
+                        truncated,
+                        mime_type,
+                        kind,
+                        label,
+                    },
+                );
+            }
             if bytes.iter().take(BINARY_SNIFF_BYTES).any(|byte| *byte == 0) {
                 return Err(ToolError::BinaryFile(args.path));
             }
@@ -99,9 +114,71 @@ impl Tool for ReadFileTool {
             Ok(ToolOutput {
                 content,
                 is_error: false,
+                attachments: Vec::new(),
             })
         })
     }
+}
+
+fn media_kind(path: &Path) -> Option<(&'static str, MessageAttachmentKind, &'static str)> {
+    let extension = path.extension()?.to_str()?.to_ascii_lowercase();
+    match extension.as_str() {
+        "png" => Some(("image/png", MessageAttachmentKind::Image, "图片")),
+        "jpg" | "jpeg" => Some(("image/jpeg", MessageAttachmentKind::Image, "图片")),
+        "gif" => Some(("image/gif", MessageAttachmentKind::Image, "图片")),
+        "webp" => Some(("image/webp", MessageAttachmentKind::Image, "图片")),
+        "pdf" => Some(("application/pdf", MessageAttachmentKind::File, "PDF")),
+        _ => None,
+    }
+}
+
+struct MediaContent<'a> {
+    path: std::path::PathBuf,
+    bytes: Vec<u8>,
+    truncated: bool,
+    mime_type: &'a str,
+    kind: MessageAttachmentKind,
+    label: &'a str,
+}
+
+fn read_media(args: ReadFileArgs, media: MediaContent<'_>) -> Result<ToolOutput, ToolError> {
+    let MediaContent {
+        path,
+        bytes,
+        truncated,
+        mime_type,
+        kind,
+        label,
+    } = media;
+    if args.start_line.is_some() || args.end_line.is_some() || args.line_numbers.unwrap_or(false) {
+        return Err(ToolError::InvalidArguments(format!(
+            "{label} 文件不支持按行读取"
+        )));
+    }
+    if truncated {
+        return Ok(ToolOutput::error(format!(
+            "{label} 文件超过 max_file_read_bytes 上限，未附加多模态内容：{}",
+            args.path
+        )));
+    }
+    let encoded = base64::engine::general_purpose::STANDARD.encode(&bytes);
+    let name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .map(str::to_owned);
+    let attachment = MessageAttachment {
+        kind,
+        name,
+        mime_type: mime_type.to_owned(),
+        data_base64: Some(encoded),
+        url: None,
+    };
+    let content = format!(
+        "已读取{label}：{}（{mime_type}，{} 字节），内容见附件。",
+        args.path,
+        bytes.len()
+    );
+    Ok(ToolOutput::success(content).with_attachments(vec![attachment]))
 }
 
 fn format_lines(

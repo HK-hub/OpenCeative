@@ -307,6 +307,17 @@ impl ChatMessage {
         }
     }
 
+    /// 创建带有序多模态内容块的工具结果消息（供工具返回图片/文档）。
+    pub fn tool_parts(tool_call_id: impl Into<String>, content: Vec<ChatContentPart>) -> Self {
+        Self {
+            role: ChatRole::Tool,
+            content,
+            tool_calls: Vec::new(),
+            tool_call_id: Some(tool_call_id.into()),
+            reasoning: Vec::new(),
+        }
+    }
+
     /// 创建带有序多模态内容块的用户消息。
     pub fn user_parts(parts: Vec<ChatContentPart>) -> Self {
         Self {
