@@ -14,8 +14,8 @@ use crate::harness::eval::{
     validate_workspace_relative_path,
 };
 use crate::harness::provider::{
-    CassetteRequestCanonicalizer, ChatMessage, ChatRequest, CostSource, IdentityCanonicalizer,
-    PathSubstitutionCanonicalizer, PromptCachePlan, WORKSPACE_PLACEHOLDER,
+    CassetteRequestCanonicalizer, ChatMessage, ChatRequest, CostSource, DATE_PLACEHOLDER,
+    IdentityCanonicalizer, PathSubstitutionCanonicalizer, PromptCachePlan, WORKSPACE_PLACEHOLDER,
 };
 use crate::harness::settings::HarnessSettings;
 
@@ -153,7 +153,9 @@ fn path_substitution_canonicalizer_normalizes_both_separators() {
     let request = ChatRequest {
         model: "gpt-4o-mini".to_owned(),
         messages: vec![
-            ChatMessage::system(r"工作区 C:\work\eval-1 与 C:/work/eval-1"),
+            ChatMessage::system(
+                r"工作区 C:\work\eval-1 与 C:/work/eval-1；当前 UTC 日期：2026-12-30；Today's date is 2026-12-30",
+            ),
             ChatMessage::user("保持原样"),
         ],
         tools: Vec::new(),
@@ -166,7 +168,9 @@ fn path_substitution_canonicalizer_normalizes_both_separators() {
     };
     let canonicalizer = PathSubstitutionCanonicalizer::new(r"C:\work\eval-1\");
     let normalized = canonicalizer.canonicalize(request.clone());
-    let expected = format!("工作区 {WORKSPACE_PLACEHOLDER} 与 {WORKSPACE_PLACEHOLDER}");
+    let expected = format!(
+        "工作区 {WORKSPACE_PLACEHOLDER} 与 {WORKSPACE_PLACEHOLDER}；当前 UTC 日期：{DATE_PLACEHOLDER}；Today's date is {DATE_PLACEHOLDER}"
+    );
     assert_eq!(
         normalized.messages[0].text().as_deref(),
         Some(expected.as_str())

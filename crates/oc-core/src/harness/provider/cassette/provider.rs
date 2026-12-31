@@ -198,7 +198,7 @@ fn replay_stream(
             CassetteError::Exhausted(id.to_string()).to_string(),
         ));
     };
-    if next.request != request {
+    if canonicalizer.canonicalize(next.request.clone()) != request {
         return Err(ProviderError::Cassette(
             CassetteError::RequestMismatch {
                 id: id.to_string(),

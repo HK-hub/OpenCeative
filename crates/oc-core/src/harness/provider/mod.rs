@@ -26,8 +26,8 @@ pub use anthropic::{AnthropicConfig, AnthropicMessagesProvider};
 pub use cassette::{
     CASSETTE_VERSION, Cassette, CassetteError, CassetteFuture, CassetteId, CassetteInteraction,
     CassetteOutcome, CassetteProvider, CassetteRequestCanonicalizer, CassetteStore,
-    FileCassetteStore, IdentityCanonicalizer, InMemoryCassetteStore, PathSubstitutionCanonicalizer,
-    WORKSPACE_PLACEHOLDER,
+    DATE_PLACEHOLDER, FileCassetteStore, IdentityCanonicalizer, InMemoryCassetteStore,
+    PathSubstitutionCanonicalizer, WORKSPACE_PLACEHOLDER,
 };
 pub use catalog::{
     CatalogError, ModelCapabilities, ModelCatalog, ModelDescriptor, StaticModelCatalog,

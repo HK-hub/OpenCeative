@@ -1,16 +1,24 @@
 //! Cassette 请求规范化：录制与回放共用同一规则，消除工作区路径等环境相关字段。
 //!
 //! 默认的恒等规范化器保持严格逐字段比较；评测回放使用路径替换规范化器，把
-//! 临时工作区绝对路径替换为占位符，使同一 cassette 可在不同目录/机器复现。
+//! 临时工作区绝对路径与运行环境日期替换为占位符，使同一 cassette 可在不同
+//! 目录/机器/日期复现。
 
 use std::path::Path;
+use std::sync::LazyLock;
 
+use regex::Regex;
 use serde_json::Value;
 
 use crate::harness::provider::ChatRequest;
 
 /// 工作区路径占位符。
 pub const WORKSPACE_PLACEHOLDER: &str = "{{workspace}}";
+/// 运行环境日期占位符。
+pub const DATE_PLACEHOLDER: &str = "{{date}}";
+/// 系统提示中的环境日期行；录制时写入占位符，回放时把实际日期归一化。
+static ENVIRONMENT_DATE_PATTERN: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new(r"(当前 UTC 日期：|Today's date is )\d{4}-\d{2}-\d{2}").ok());
 
 /// Cassette 请求规范化端口。
 pub trait CassetteRequestCanonicalizer: Send + Sync {
@@ -60,9 +68,6 @@ impl PathSubstitutionCanonicalizer {
 
 impl CassetteRequestCanonicalizer for PathSubstitutionCanonicalizer {
     fn canonicalize(&self, request: ChatRequest) -> ChatRequest {
-        if self.variants.is_empty() {
-            return request;
-        }
         let Ok(mut value) = serde_json::to_value(&request) else {
             return request;
         };
@@ -106,6 +111,7 @@ fn replace_in_value(value: &mut Value, variants: &[String]) {
                     *text = text.replace(variant.as_str(), WORKSPACE_PLACEHOLDER);
                 }
             }
+            normalize_environment_date(text);
         }
         Value::Array(items) => {
             for item in items {
@@ -119,4 +125,17 @@ fn replace_in_value(value: &mut Value, variants: &[String]) {
         }
         _ => {}
     }
+}
+
+fn normalize_environment_date(text: &mut String) {
+    let Some(pattern) = ENVIRONMENT_DATE_PATTERN.as_ref() else {
+        return;
+    };
+    if !pattern.is_match(text) {
+        return;
+    }
+    let replaced = pattern.replace_all(text, |captures: &regex::Captures<'_>| {
+        format!("{}{}", &captures[1], DATE_PLACEHOLDER)
+    });
+    *text = replaced.into_owned();
 }

@@ -11,8 +11,8 @@ mod store;
 mod types;
 
 pub use canonical::{
-    CassetteRequestCanonicalizer, IdentityCanonicalizer, PathSubstitutionCanonicalizer,
-    WORKSPACE_PLACEHOLDER,
+    CassetteRequestCanonicalizer, DATE_PLACEHOLDER, IdentityCanonicalizer,
+    PathSubstitutionCanonicalizer, WORKSPACE_PLACEHOLDER,
 };
 pub use error::CassetteError;
 pub use provider::CassetteProvider;
