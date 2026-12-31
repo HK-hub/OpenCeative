@@ -56,7 +56,9 @@ fn ensure_builtin_still_applies_guardrails_to_raw_evaluator() {
     let wrapped = PolicyPipeline::ensure_builtin(counter.clone());
     assert!(wrapped.guardrails_applied());
 
-    let decision = wrapped.evaluate(&command_input(json!({"program": "rm", "args": ["-rf", "/"]})));
+    let decision = wrapped.evaluate(&command_input(
+        json!({"program": "rm", "args": ["-rf", "/"]}),
+    ));
     assert_eq!(decision.action, PolicyAction::Deny);
     assert_eq!(
         counter.calls.load(Ordering::SeqCst),

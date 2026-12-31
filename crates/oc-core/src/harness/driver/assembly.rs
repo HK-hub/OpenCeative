@@ -155,8 +155,7 @@ impl StateMachineAgentLoop {
 /// 策略经 [`PolicyPipeline::ensure_builtin`] 幂等包裹，避免组合根已包装的
 /// 策略管道被再次套层。
 pub(super) fn build_loop_executor(deps: LoopExecutorDeps<'_>) -> Arc<dyn ToolExecutor> {
-    let policy: Arc<dyn PolicyEvaluator> =
-        PolicyPipeline::ensure_builtin(Arc::clone(&deps.policy));
+    let policy: Arc<dyn PolicyEvaluator> = PolicyPipeline::ensure_builtin(Arc::clone(&deps.policy));
     let config_resolver: Arc<dyn ConfigResolver> = Arc::new(ConfigService::new(
         deps.repositories.configs.clone(),
         Arc::new(DefaultConfigValidator),

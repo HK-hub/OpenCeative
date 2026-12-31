@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use oc_core::Repositories;
 use oc_core::harness::{
-    AgentLoopFactory, AgentLoopFactoryDeps, AutoApprovalGateway, ChatProvider, ChatResponse,
-    Clock, CronCreateRequest, CronRuntime, CronSchedule, CronScheduler, CronSettings,
+    AgentLoopFactory, AgentLoopFactoryDeps, AutoApprovalGateway, ChatProvider, ChatResponse, Clock,
+    CronCreateRequest, CronRuntime, CronSchedule, CronScheduler, CronSettings,
     DefaultCronScheduler, HarnessSettings, HookRegistry, InMemoryToolRegistry, LoopRuntime,
     ManualClock, MockProvider, RulePolicyEvaluator, TurnRegistry, default_code_rules,
 };
@@ -123,8 +123,7 @@ fn build_scheduler(
         repositories.events.clone(),
         Arc::clone(&clock_dyn),
     ));
-    let settings_provider: Arc<dyn oc_core::harness::SettingsProvider> =
-        Arc::new(settings.clone());
+    let settings_provider: Arc<dyn oc_core::harness::SettingsProvider> = Arc::new(settings.clone());
     let loop_factory = Arc::new(AgentLoopFactory::new(AgentLoopFactoryDeps {
         runtime: Arc::new(LoopRuntime::for_repositories(&provider, repositories)),
         repositories: repositories.clone(),

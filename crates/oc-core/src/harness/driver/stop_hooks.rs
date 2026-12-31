@@ -92,11 +92,7 @@ impl StateMachineAgentLoop {
     }
 
     /// 观察 turn 失败终止（不续跑）。
-    pub(super) async fn observe_stop_failure(
-        &self,
-        scope: &HookScope,
-        error_code: &str,
-    ) {
+    pub(super) async fn observe_stop_failure(&self, scope: &HookScope, error_code: &str) {
         let context = HookContext::stop_failure(scope.clone(), error_code);
         let _ = self.hooks.evaluate_async(&context).await;
     }

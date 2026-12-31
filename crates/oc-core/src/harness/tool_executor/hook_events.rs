@@ -35,7 +35,11 @@ pub(super) fn hook_scope_for_request(request: &ToolExecutionRequest) -> HookScop
         Some(provider) => scope.with_provider(provider),
         None => scope,
     };
-    match request.protocol.as_deref().filter(|protocol| !protocol.is_empty()) {
+    match request
+        .protocol
+        .as_deref()
+        .filter(|protocol| !protocol.is_empty())
+    {
         Some(protocol) => scope.with_protocol(protocol),
         None => scope,
     }

@@ -102,8 +102,11 @@ impl StateMachineAgentLoop {
         attachments: Vec<MessageAttachment>,
         hook_context: &mut Vec<String>,
     ) -> Result<Option<MessageDraft>, HarnessError> {
-        let context =
-            HookContext::user_prompt_with_attachments(scope.clone(), prompt.clone(), attachments.len());
+        let context = HookContext::user_prompt_with_attachments(
+            scope.clone(),
+            prompt.clone(),
+            attachments.len(),
+        );
         let outcome = self.hooks.evaluate_async(&context).await;
         if let Some(error) = hook_blocked(HookEvent::UserPromptSubmit, &outcome) {
             return Err(error);

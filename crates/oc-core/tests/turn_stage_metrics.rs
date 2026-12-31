@@ -49,8 +49,7 @@ fn stage_names(telemetry: &InMemoryTelemetry) -> Vec<String> {
 async fn successful_turn_emits_all_stage_metrics() {
     let root = temp_root("oc-stage-success");
     let (repositories, session_id) = setup_session(&root).await;
-    let provider: Arc<dyn ChatProvider> =
-        Arc::new(MockProvider::new(vec![final_response("完成")]));
+    let provider: Arc<dyn ChatProvider> = Arc::new(MockProvider::new(vec![final_response("完成")]));
     let (driver, telemetry) = build_driver(&repositories, provider);
     let (_cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
     driver
@@ -59,7 +58,10 @@ async fn successful_turn_emits_all_stage_metrics() {
         .expect("turn 应完成");
     let stages = stage_names(&telemetry);
     for expected in ["prepare", "start", "loop", "finish"] {
-        assert!(stages.iter().any(|stage| stage == expected), "缺少阶段 {expected}");
+        assert!(
+            stages.iter().any(|stage| stage == expected),
+            "缺少阶段 {expected}"
+        );
     }
     let snapshot = telemetry.snapshot();
     let stage_spans: Vec<_> = snapshot
@@ -68,7 +70,11 @@ async fn successful_turn_emits_all_stage_metrics() {
         .filter(|span| span.name == "turn.stage")
         .collect();
     assert_eq!(stage_spans.len(), 4, "每个阶段应产生一个 turn.stage span");
-    assert!(stage_spans.iter().all(|span| span.status == oc_core::harness::SpanStatus::Ok));
+    assert!(
+        stage_spans
+            .iter()
+            .all(|span| span.status == oc_core::harness::SpanStatus::Ok)
+    );
 }
 
 #[tokio::test]
@@ -87,14 +93,18 @@ async fn cancelled_turn_finishes_loop_stage_with_error() {
     assert_eq!(result.status, oc_protocol::TurnResultStatus::Cancelled);
     let stages = stage_names(&telemetry);
     for expected in ["prepare", "start", "loop", "finish"] {
-        assert!(stages.iter().any(|stage| stage == expected), "缺少阶段 {expected}");
+        assert!(
+            stages.iter().any(|stage| stage == expected),
+            "缺少阶段 {expected}"
+        );
     }
     let snapshot = telemetry.snapshot();
     let loop_span = snapshot
         .spans
         .iter()
         .find(|span| {
-            span.name == "turn.stage" && span.attributes.get("stage").map(String::as_str) == Some("loop")
+            span.name == "turn.stage"
+                && span.attributes.get("stage").map(String::as_str) == Some("loop")
         })
         .expect("缺少 loop 阶段 span");
     assert_eq!(
@@ -128,7 +138,9 @@ async fn prepare_failure_emits_error_stage() {
         "准备失败必须以错误状态结束 prepare span"
     );
     assert!(
-        stage_names(&telemetry).iter().any(|stage| stage == "prepare"),
+        stage_names(&telemetry)
+            .iter()
+            .any(|stage| stage == "prepare"),
         "准备失败也必须记录阶段耗时"
     );
 }

@@ -7,8 +7,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use common::harness_support::{final_response, tool_response};
 use common::{setup_session, temp_root};
 use oc_core::harness::{
-    AutoApprovalGateway, ChatProvider, EventListener, Harness, HarnessSettings, HookContext,
-    HookEvent, HookFuture, HookOutcome, HookScope, HOOK_SESSION_END_REASON_SHUTDOWN, MockProvider,
+    AutoApprovalGateway, ChatProvider, EventListener, HOOK_SESSION_END_REASON_SHUTDOWN, Harness,
+    HarnessSettings, HookContext, HookEvent, HookFuture, HookOutcome, HookScope, MockProvider,
     StateMachineAgentLoop,
 };
 use oc_protocol::{ApprovalDecision, tools};
@@ -92,7 +92,11 @@ async fn turn_and_tool_hooks_receive_complete_scope() {
             .map(|(_, scope)| scope)
             .unwrap_or_else(|| panic!("未记录事件 {event:?}"));
         assert_eq!(scope.session_id(), session_id.as_str(), "{event:?}");
-        assert_eq!(scope.mode(), Some(session.mode.as_str()), "{event:?} 缺少 mode");
+        assert_eq!(
+            scope.mode(),
+            Some(session.mode.as_str()),
+            "{event:?} 缺少 mode"
+        );
         assert_eq!(
             scope.model(),
             Some(expected_model.as_str()),

@@ -31,6 +31,8 @@ impl StateMachineAgentLoop {
         invocation: TurnInvocation,
         cancel: watch::Receiver<bool>,
     ) -> Result<TurnStartResult, HarnessError> {
-        TurnPipeline::new(self).run(session_id, invocation, cancel).await
+        TurnPipeline::new(self)
+            .run(session_id, invocation, cancel)
+            .await
     }
 }
