@@ -114,8 +114,8 @@ async fn subagent_approval_bubbles_to_parent_with_origin_metadata() {
         .expect("列出会话");
     let child = sessions
         .iter()
-        .cloned()
         .find(|session| session.parent_session_id.as_deref() == Some(parent_session_id.as_str()))
+        .cloned()
         .unwrap_or_else(|| {
             panic!(
                 "子代理会话应存在：pending tool={:?} origin={:?} sessions={:?}",

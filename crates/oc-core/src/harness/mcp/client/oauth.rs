@@ -62,20 +62,20 @@ async fn authorization_code(
 ) -> Result<AuthorizationManager, McpError> {
     let store = PersistentOAuthStore::for_server(url);
     let mut state = OAuthState::new(url, None).await.map_err(auth_error)?;
-    if let Some(stored) = store.load().await.map_err(auth_error)? {
-        if let Some(token) = stored.token_response.clone() {
-            if state
-                .set_credentials(&stored.client_id, token)
-                .await
-                .is_ok()
-                && let Some(mut manager) = state.into_authorization_manager()
-            {
-                manager.set_credential_store(store);
-                return Ok(manager);
-            }
-            tracing::warn!("缓存的 MCP OAuth 凭据不可用，重新发起交互式授权");
-            state = OAuthState::new(url, None).await.map_err(auth_error)?;
+    if let Some(stored) = store.load().await.map_err(auth_error)?
+        && let Some(token) = stored.token_response.clone()
+    {
+        if state
+            .set_credentials(&stored.client_id, token)
+            .await
+            .is_ok()
+            && let Some(mut manager) = state.into_authorization_manager()
+        {
+            manager.set_credential_store(store);
+            return Ok(manager);
         }
+        tracing::warn!("缓存的 MCP OAuth 凭据不可用，重新发起交互式授权");
+        state = OAuthState::new(url, None).await.map_err(auth_error)?;
     }
     let secret = if oauth.client_secret_ref.trim().is_empty() {
         None
