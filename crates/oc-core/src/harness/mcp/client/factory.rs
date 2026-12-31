@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use http::{HeaderName, HeaderValue};
 use rmcp::transport::TokioChildProcess;
-use rmcp::transport::auth::{AuthClient, ClientCredentialsConfig, OAuthState};
+use rmcp::transport::auth::AuthClient;
 use rmcp::transport::streamable_http_client::{
     StreamableHttpClientTransport, StreamableHttpClientTransportConfig,
 };
@@ -139,25 +139,9 @@ impl RmcpSessionFactory {
             target.credential_prefix,
         )?;
         if let Some(oauth) = target.oauth {
-            let secret = self
-                .credentials
-                .resolve(&oauth.client_secret_ref)
-                .map_err(|error| McpError::Auth(error.to_string()))?;
-            let mut state = OAuthState::new(target.url, None)
-                .await
-                .map_err(|error| McpError::Auth(error.to_string()))?;
-            state
-                .authenticate_client_credentials(ClientCredentialsConfig::ClientSecret {
-                    client_id: oauth.client_id.clone(),
-                    client_secret: secret.expose_secret().to_owned(),
-                    scopes: oauth.scopes.clone(),
-                    resource: oauth.resource.clone(),
-                })
-                .await
-                .map_err(|error| McpError::Auth(error.to_string()))?;
-            let manager = state
-                .into_authorization_manager()
-                .ok_or_else(|| McpError::Auth("OAuth 状态机未进入 Authorized".to_owned()))?;
+            let manager =
+                super::oauth::authorization_manager(target.url, oauth, self.credentials.as_ref())
+                    .await?;
             let client = rmcp_reqwest::Client::builder().build().map_err(|error| {
                 McpError::Transport(format!("创建 OAuth HTTP 客户端失败：{error}"))
             })?;

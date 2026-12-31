@@ -9,6 +9,7 @@ mod factory;
 mod handler;
 mod manager;
 mod mapping;
+mod oauth;
 mod ports;
 mod registration;
 mod session;

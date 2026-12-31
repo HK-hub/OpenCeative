@@ -2,9 +2,34 @@
 
 use serde_json::json;
 
+use crate::harness::mcp::oauth_store::PersistentOAuthStore;
 use crate::harness::mcp::{
     MAX_MCP_LIST_PAGES, MIN_MCP_RESOURCE_MAX_BYTES, McpServerCapabilities, McpSettings,
 };
+
+#[tokio::test]
+async fn persistent_oauth_store_roundtrips_and_clears_credentials() {
+    use rmcp::transport::auth::{CredentialStore, StoredCredentials};
+
+    let path = std::env::temp_dir().join(format!("oc-oauth-{}.json", uuid::Uuid::new_v4()));
+    let store = PersistentOAuthStore::at(path.clone());
+    assert!(store.load().await.expect("首次读取").is_none());
+    store
+        .save(StoredCredentials::new(
+            "client-1".to_owned(),
+            None,
+            vec!["mcp:tools".to_owned()],
+            Some(1),
+        ))
+        .await
+        .expect("写入凭据");
+    let loaded = store.load().await.expect("读取凭据").expect("凭据存在");
+    assert_eq!(loaded.client_id, "client-1");
+    assert_eq!(loaded.granted_scopes, vec!["mcp:tools".to_owned()]);
+    store.clear().await.expect("清除凭据");
+    assert!(store.load().await.expect("清除后读取").is_none());
+    let _ = std::fs::remove_file(path);
+}
 
 #[test]
 fn capabilities_parse_presence_and_list_changed_flags() {

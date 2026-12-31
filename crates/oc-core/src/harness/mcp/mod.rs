@@ -18,6 +18,7 @@ mod constants;
 mod elicitation;
 mod error;
 mod naming;
+pub(crate) mod oauth_store;
 mod server_requests;
 mod settings;
 mod tool;
@@ -31,13 +32,16 @@ pub use client::{
     RmcpSession, RmcpSessionFactory, register_mcp_tools,
 };
 pub use config::{
-    McpClientCapabilities, McpHandshakeMode, McpOAuthConfig, McpServerConfig, McpTransportConfig,
+    McpClientCapabilities, McpHandshakeMode, McpOAuthConfig, McpOAuthFlow, McpServerConfig,
+    McpTransportConfig,
 };
 pub use constants::{
     DEFAULT_CREDENTIAL_HEADER, DEFAULT_CREDENTIAL_PREFIX, DEFAULT_MCP_MAX_LIST_PAGES,
-    DEFAULT_MCP_REQUEST_TIMEOUT_MS, DEFAULT_MCP_RESOURCE_MAX_BYTES, LEGACY_PROTOCOL_VERSION,
-    MAX_MCP_LIST_PAGES, MAX_MCP_RESOURCE_MAX_BYTES, MCP_MAX_MESSAGE_BYTES, MCP_TOOL_NAME_SEPARATOR,
-    MCP_TOOL_PREFIX, MIN_MCP_RESOURCE_MAX_BYTES, STATELESS_PROTOCOL_VERSION,
+    DEFAULT_MCP_OAUTH_CALLBACK_TIMEOUT_MS, DEFAULT_MCP_REQUEST_TIMEOUT_MS,
+    DEFAULT_MCP_RESOURCE_MAX_BYTES, LEGACY_PROTOCOL_VERSION, MAX_MCP_LIST_PAGES,
+    MAX_MCP_OAUTH_CALLBACK_TIMEOUT_MS, MAX_MCP_RESOURCE_MAX_BYTES, MCP_MAX_MESSAGE_BYTES,
+    MCP_TOOL_NAME_SEPARATOR, MCP_TOOL_PREFIX, MIN_MCP_OAUTH_CALLBACK_TIMEOUT_MS,
+    MIN_MCP_RESOURCE_MAX_BYTES, STATELESS_PROTOCOL_VERSION,
 };
 pub use elicitation::{McpElicitationBroker, PendingElicitation};
 pub use error::McpError;

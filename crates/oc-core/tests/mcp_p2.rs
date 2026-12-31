@@ -5,8 +5,9 @@ use std::sync::Arc;
 
 use oc_core::harness::{
     ChatResponse, DenyMcpServerRequestHandler, McpClientCapabilities, McpElicitationAction,
-    McpElicitationRequest, McpOAuthConfig, McpSamplingMessage, McpSamplingRequest, McpServerConfig,
-    McpServerRequestHandler, McpTransportConfig, MockProvider, ProviderMcpServerRequestHandler,
+    McpElicitationRequest, McpOAuthConfig, McpOAuthFlow, McpSamplingMessage, McpSamplingRequest,
+    McpServerConfig, McpServerRequestHandler, McpTransportConfig, MockProvider,
+    ProviderMcpServerRequestHandler,
 };
 
 #[test]
@@ -25,6 +26,7 @@ fn mcp_config_accepts_oauth_and_explicit_capabilities() {
                 client_secret_ref: "credential:env/MCP_CLIENT_SECRET".to_owned(),
                 scopes: vec!["mcp:tools".to_owned()],
                 resource: Some("https://mcp.example.com".to_owned()),
+                ..McpOAuthConfig::default()
             }),
         },
         handshake: Default::default(),
@@ -57,6 +59,7 @@ fn mcp_config_rejects_oauth_without_secret_reference() {
                 client_secret_ref: " ".to_owned(),
                 scopes: Vec::new(),
                 resource: None,
+                ..McpOAuthConfig::default()
             }),
         },
         handshake: Default::default(),
@@ -64,6 +67,53 @@ fn mcp_config_rejects_oauth_without_secret_reference() {
         client_capabilities: Default::default(),
     };
     assert!(config.validate().is_err());
+}
+
+fn auth_code_config(redirect_uri: Option<&str>, timeout_ms: Option<u64>) -> McpServerConfig {
+    McpServerConfig {
+        name: "interactive".to_owned(),
+        enabled: true,
+        transport: McpTransportConfig::StreamableHttp {
+            url: "https://mcp.example.com/mcp".to_owned(),
+            headers: BTreeMap::new(),
+            credential_ref: None,
+            credential_header: None,
+            credential_prefix: None,
+            oauth: Some(McpOAuthConfig {
+                flow: McpOAuthFlow::AuthorizationCode,
+                redirect_uri: redirect_uri.map(str::to_owned),
+                callback_timeout_ms: timeout_ms,
+                open_browser: false,
+                ..McpOAuthConfig::default()
+            }),
+        },
+        handshake: Default::default(),
+        request_timeout_ms: 10_000,
+        client_capabilities: Default::default(),
+    }
+}
+
+#[test]
+fn mcp_oauth_authorization_code_accepts_public_client_and_loopback_redirect() {
+    let config = auth_code_config(Some("http://127.0.0.1:8765/callback"), Some(60_000));
+    config.validate().expect("授权码 + PKCE 公共客户端配置合法");
+    assert!(auth_code_config(None, None).validate().is_ok());
+    assert!(
+        auth_code_config(Some("https://example.com/callback"), None)
+            .validate()
+            .is_err(),
+        "禁止非环回 redirect_uri"
+    );
+    assert!(
+        auth_code_config(Some("http://10.0.0.1:8765/callback"), None)
+            .validate()
+            .is_err(),
+        "禁止非环回主机"
+    );
+    assert!(
+        auth_code_config(None, Some(1_000)).validate().is_err(),
+        "回调超时不得低于最小值"
+    );
 }
 
 #[tokio::test]
