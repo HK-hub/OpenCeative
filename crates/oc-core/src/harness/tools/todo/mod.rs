@@ -7,7 +7,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::domain::repositories::SessionTodoRepository;
-use crate::harness::todo::{MAX_TODO_MAX_ACTIVE_FORM_CHARS, TodoSettings};
+use crate::harness::todo::{DEFAULT_TODO_MAX_ACTIVE_FORM_CHARS, TodoSettings};
 
 use super::contract::{Tool, ToolContext, ToolError, ToolFuture, ToolOutput};
 use super::support::{check_cancelled, parse_arguments};
@@ -51,7 +51,7 @@ impl Tool for TodoWriteTool {
                         "properties": {
                             "content": {"type": "string"},
                             "status": {"type": "string", "enum": ["pending", "in_progress", "completed"]},
-                            "active_form": {"type": "string", "maxLength": MAX_TODO_MAX_ACTIVE_FORM_CHARS, "description": "进行时描述（可选，用于 in_progress 事项）"}
+                            "active_form": {"type": "string", "maxLength": DEFAULT_TODO_MAX_ACTIVE_FORM_CHARS, "description": "进行时描述（可选，用于 in_progress 事项）"}
                         },
                         "required": ["content"],
                         "additionalProperties": false

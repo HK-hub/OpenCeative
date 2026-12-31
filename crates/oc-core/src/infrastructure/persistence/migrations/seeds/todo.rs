@@ -33,8 +33,8 @@ pub(super) fn seeds() -> Vec<SeedConfig> {
             tags_json: r#"["todo","limit"]"#,
             value_type: "integer",
             default_value_json: "200",
-            description: "单条待办 active_form 最大字符数（1..=2000）",
-            constraints_json: r#"{"min":1,"max":2000}"#,
+            description: "单条待办 active_form 最大字符数（1..=200）",
+            constraints_json: r#"{"min":1,"max":200}"#,
             is_secret_ref: false,
         },
     ]

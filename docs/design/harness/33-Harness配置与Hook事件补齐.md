@@ -126,7 +126,7 @@ impl ToolContext {
 |---|---|---|---|---|
 | `todo.max_items` | integer | `100` | `1..=1000` | `MAX_TODO_ITEMS` |
 | `todo.max_content_chars` | usize | `500` | `1..=10000` | `MAX_TODO_CONTENT_CHARS` |
-| `todo.max_active_form_chars` | usize | `200` | `1..=2000` | `MAX_TODO_ACTIVE_FORM_CHARS` |
+| `todo.max_active_form_chars` | usize | `200` | `1..=200` | `MAX_TODO_ACTIVE_FORM_CHARS`（与既有工具 schema 保持一致） |
 
 实现要点：
 

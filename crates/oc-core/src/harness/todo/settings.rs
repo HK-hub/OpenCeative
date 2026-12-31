@@ -12,8 +12,8 @@ pub const DEFAULT_TODO_MAX_CONTENT_CHARS: usize = 500;
 pub const MAX_TODO_MAX_CONTENT_CHARS: usize = 10_000;
 /// 进行时描述默认字符上限。
 pub const DEFAULT_TODO_MAX_ACTIVE_FORM_CHARS: usize = 200;
-/// 进行时描述配置上限。
-pub const MAX_TODO_MAX_ACTIVE_FORM_CHARS: usize = 2_000;
+/// 进行时描述配置上限（与既有工具 schema 保持一致）。
+pub const MAX_TODO_MAX_ACTIVE_FORM_CHARS: usize = 200;
 
 /// 会话待办清单限制设置。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
