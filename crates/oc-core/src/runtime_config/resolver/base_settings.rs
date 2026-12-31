@@ -16,9 +16,10 @@ use crate::config_system::{
     KEY_HARNESS_PARALLEL_TOOL_CALLS, KEY_HARNESS_PROMPT_CACHE_ENABLED, KEY_HARNESS_PROMPT_TEMPLATE,
     KEY_HARNESS_RESERVE_TOKENS, KEY_HARNESS_STOP_HOOK_BLOCK_CAP,
     KEY_HARNESS_TOOL_RESULT_KEEP_RECENT, KEY_HARNESS_TOOL_RESULT_PRUNE_CHARS, KEY_HOOKS_COMMANDS,
-    KEY_MCP_AUTO_REFRESH, KEY_MCP_ELICITATION_TIMEOUT_MS, KEY_MCP_MAX_LIST_PAGES,
-    KEY_MCP_RESOURCE_MAX_BYTES, KEY_MCP_RESTART_BASE_MS, KEY_MCP_RESTART_MAX_MS,
-    KEY_MEMORY_AUTO_EXTRACT_ENABLED, KEY_MEMORY_AUTO_EXTRACT_MAX_ITEMS,
+    KEY_HOOKS_LISTENER_FAILURE_MODE, KEY_HOOKS_LISTENER_TIMEOUT_MS, KEY_HOOKS_MAX_CONTEXT_CHARS,
+    KEY_HOOKS_STOP_FEEDBACK_MAX_CHARS, KEY_MCP_AUTO_REFRESH, KEY_MCP_ELICITATION_TIMEOUT_MS,
+    KEY_MCP_MAX_LIST_PAGES, KEY_MCP_RESOURCE_MAX_BYTES, KEY_MCP_RESTART_BASE_MS,
+    KEY_MCP_RESTART_MAX_MS, KEY_MEMORY_AUTO_EXTRACT_ENABLED, KEY_MEMORY_AUTO_EXTRACT_MAX_ITEMS,
     KEY_MEMORY_DECAY_HALF_LIFE_DAYS, KEY_MEMORY_ENABLED, KEY_MEMORY_MAX_CONTENT_CHARS,
     KEY_MEMORY_RECALL_MAX_TOKENS, KEY_MEMORY_RECALL_TOP_K, KEY_MEMORY_WRITE_ENABLED,
     KEY_OUTBOX_BATCH_SIZE, KEY_OUTBOX_ENABLED, KEY_OUTBOX_MAX_ATTEMPTS,
@@ -35,7 +36,7 @@ use crate::config_system::{
 };
 use crate::harness::cron::CronSettings;
 use crate::harness::goal::GoalSettings;
-use crate::harness::hooks::HooksSettings;
+use crate::harness::hooks::{HookCommandConfig, HookFailureMode, HooksSettings};
 use crate::harness::mcp::McpSettings;
 use crate::harness::memory::MemorySettings;
 use crate::harness::outbox::OutboxSettings;
@@ -199,12 +200,31 @@ async fn resolve_hooks_settings(
         .resolve(KEY_HOOKS_COMMANDS, scope)
         .await
         .map_err(RuntimeConfigError::Config)?;
-    let settings: HooksSettings = serde_json::from_value(resolved.value).map_err(|error| {
-        invalid_value(KEY_HOOKS_COMMANDS, format!("解析 Hook 配置失败：{error}"))
+    let commands: Vec<HookCommandConfig> =
+        serde_json::from_value(resolved.value).map_err(|error| {
+            invalid_value(
+                KEY_HOOKS_COMMANDS,
+                format!("解析命令 Hook 数组失败：{error}"),
+            )
+        })?;
+    let failure_mode_raw = string_value(resolver, KEY_HOOKS_LISTENER_FAILURE_MODE, scope).await?;
+    let listener_failure_mode = HookFailureMode::parse(&failure_mode_raw).ok_or_else(|| {
+        invalid_value(
+            KEY_HOOKS_LISTENER_FAILURE_MODE,
+            format!("不支持的 Hook 失败策略：{failure_mode_raw}"),
+        )
     })?;
-    settings
-        .validate()
-        .map_err(|error| invalid_value(KEY_HOOKS_COMMANDS, error))?;
+    let settings = HooksSettings {
+        commands,
+        max_context_chars: usize_value(resolver, KEY_HOOKS_MAX_CONTEXT_CHARS, scope).await?,
+        listener_timeout_ms: u64_value(resolver, KEY_HOOKS_LISTENER_TIMEOUT_MS, scope).await?,
+        listener_failure_mode,
+        stop_feedback_max_chars: usize_value(resolver, KEY_HOOKS_STOP_FEEDBACK_MAX_CHARS, scope)
+            .await?,
+    };
+    settings.validate().map_err(|error| {
+        invalid_value(KEY_HOOKS_COMMANDS, format!("Hook 配置校验失败：{error}"))
+    })?;
     Ok(settings)
 }
 

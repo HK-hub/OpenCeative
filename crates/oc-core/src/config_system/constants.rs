@@ -82,6 +82,14 @@ pub const KEY_PERMISSION_RULES: &str = "permission.rules";
 pub const KEY_PERMISSION_APPROVAL_TTL_MS: &str = "permission.approval_ttl_ms";
 /// 配置键：命令 Hook 配置列表。
 pub const KEY_HOOKS_COMMANDS: &str = "hooks.commands";
+/// 配置键：Hook 附加上下文单条字符上限。
+pub const KEY_HOOKS_MAX_CONTEXT_CHARS: &str = "hooks.max_context_chars";
+/// 配置键：Hook 监听器单次事件超时（毫秒）。
+pub const KEY_HOOKS_LISTENER_TIMEOUT_MS: &str = "hooks.listener_timeout_ms";
+/// 配置键：Hook 监听器超时后的失败策略。
+pub const KEY_HOOKS_LISTENER_FAILURE_MODE: &str = "hooks.listener_failure_mode";
+/// 配置键：Stop Hook 反馈的最大字符数。
+pub const KEY_HOOKS_STOP_FEEDBACK_MAX_CHARS: &str = "hooks.stop_feedback_max_chars";
 /// 配置键：是否启用 Skill 技能注入。
 pub const KEY_SKILLS_ENABLED: &str = "skills.enabled";
 /// 配置键：单次注入技能片段的 token 预算。
