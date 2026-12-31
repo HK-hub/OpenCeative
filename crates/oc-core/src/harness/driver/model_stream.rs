@@ -5,7 +5,9 @@ use std::collections::BTreeMap;
 use futures_util::StreamExt;
 use oc_protocol::TransientEvent;
 
-use crate::harness::provider::{ChatResponse, ProviderError, ProviderEvent, ProviderStream};
+use crate::harness::provider::{
+    ChatResponse, ProviderError, ProviderEvent, ProviderStream, ProviderToolCall,
+};
 
 use super::loop_runner::LoopState;
 use super::transient::TransientEventSink;
@@ -15,6 +17,7 @@ pub(super) async fn collect_stream_with_events(
     mut stream: ProviderStream,
     state: &mut LoopState<'_>,
     sink: &dyn TransientEventSink,
+    mut on_tool_call: impl FnMut(usize, &ProviderToolCall),
 ) -> Result<ChatResponse, ProviderError> {
     let mut response = ChatResponse::default();
     let mut reasoning = BTreeMap::new();
@@ -31,7 +34,10 @@ pub(super) async fn collect_stream_with_events(
             ProviderEvent::ReasoningCompleted { index, block } => {
                 reasoning.insert(index, block);
             }
-            ProviderEvent::ToolCallCompleted { call, .. } => response.tool_calls.push(call),
+            ProviderEvent::ToolCallCompleted { index, call } => {
+                on_tool_call(index, &call);
+                response.tool_calls.push(call);
+            }
             ProviderEvent::UsageReported { usage } => response.usage = usage,
             ProviderEvent::ResponseCompleted { finish_reason } => {
                 response.finish_reason = finish_reason;

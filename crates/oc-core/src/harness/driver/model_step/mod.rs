@@ -1,7 +1,9 @@
 //! 模型步：上下文准备、自动压缩、Provider 调用、恢复决策与响应落库编排。
 
+mod attempt;
 mod finish;
 mod hooks;
+mod stream_tools;
 
 pub(in crate::harness::driver) use finish::to_message_reasoning;
 pub(super) use hooks::ResolvedModel;
@@ -11,27 +13,18 @@ use std::time::Instant;
 use oc_agent::AgentRun;
 use tokio::sync::watch;
 
-use crate::domain::models::ModelCallKind;
-use crate::harness::budget::{BudgetExceeded, BudgetKind};
 use crate::harness::context::{ContextProjection, PromptCacheRequest};
 use crate::harness::error::HarnessError;
 use crate::harness::hooks::HookEvent;
-use crate::harness::provider::{ChatRequest, ChatResponse, ProviderError, ToolDefinition};
-use crate::harness::telemetry::ATTR_MODEL;
-use crate::harness::telemetry::{SpanSpec, SpanStatus};
+use crate::harness::provider::{ChatRequest, ChatResponse, ToolDefinition};
 
 use super::loop_runner::LoopState;
 use super::pipeline::stage::{StageTimer, TurnStage};
 use super::recovery_step::{RecoveryOutcome, provider_attempts};
 use super::state_machine::StateMachineAgentLoop;
 use super::step::ModelStepSummary;
-use super::support::{elapsed_ms, usage_update};
-
-const MODEL_CALL_SPAN: &str = "model.call";
-const MODEL_LATENCY_METRIC: &str = "model.latency_ms";
-const TOKENS_INPUT_METRIC: &str = "tokens.input";
-const TOKENS_OUTPUT_METRIC: &str = "tokens.output";
-const CANCELLED_REASON: &str = "cancelled";
+use super::support::elapsed_ms;
+use stream_tools::StreamingToolRunner;
 
 impl StateMachineAgentLoop {
     pub(super) async fn model_step(
@@ -58,6 +51,8 @@ impl StateMachineAgentLoop {
             .await?;
         let mut request_finish_retries = 0u32;
         loop {
+            state.prefetched_tickets.clear();
+            state.prefetched_tool_results.clear();
             self.emit_pre_model_request(state, &packet, &resolved)
                 .await?;
             let request = self.chat_request(
@@ -68,7 +63,10 @@ impl StateMachineAgentLoop {
             );
             let started = Instant::now();
             let model_timer = StageTimer::start(self, TurnStage::Model);
-            let result = self.complete_model(state, request, cancel.clone()).await;
+            let mut streaming = StreamingToolRunner::start(self, state, cancel.clone());
+            let result = self
+                .complete_model(state, request, cancel.clone(), &mut streaming)
+                .await;
             match &result {
                 Ok(_) => model_timer.finish_ok(),
                 Err(error) => model_timer.finish_error(error.failure_code()),
@@ -78,10 +76,18 @@ impl StateMachineAgentLoop {
                 Ok(mut response) => {
                     self.emit_post_model_request(state, &resolved, &response, latency_ms)
                         .await;
-                    let finish = self
+                    let finish = match self
                         .evaluate_request_finish(state, &resolved, &response, latency_ms)
-                        .await?;
+                        .await
+                    {
+                        Ok(finish) => finish,
+                        Err(error) => {
+                            streaming.discard();
+                            return Err(error);
+                        }
+                    };
                     if let Some(reason) = finish.retry_reason {
+                        streaming.discard();
                         let max_retries = state.settings.hooks.request_finish_max_retries;
                         if request_finish_retries >= max_retries {
                             return Err(HarnessError::HookRetryExhausted {
@@ -98,11 +104,16 @@ impl StateMachineAgentLoop {
                         if let Some(output) = finish.updated_output {
                             response.content = Some(output);
                         }
+                        streaming.mark_started(state, &response.tool_calls);
+                        let (tickets, records) = streaming.finish().await;
+                        state.prefetched_tickets = tickets;
+                        state.prefetched_tool_results = records;
                         self.on_model_response(state, run, response, &cancel)
                             .await?
                     }
                 }
                 Err(error) => {
+                    streaming.discard();
                     self.emit_model_request_failed(state, &resolved, &error, latency_ms)
                         .await;
                     self.on_model_error(state, error, &cancel).await?
@@ -253,107 +264,6 @@ impl StateMachineAgentLoop {
             prompt_cache: prompt_cache.flatten(),
             max_output_tokens: state.recovery.max_output_tokens_override(),
         }
-    }
-
-    async fn complete_model(
-        &self,
-        state: &mut LoopState<'_>,
-        request: ChatRequest,
-        cancel: watch::Receiver<bool>,
-    ) -> Result<ChatResponse, HarnessError> {
-        let model = request.model.clone();
-        let span = self.telemetry.span(
-            SpanSpec::new(MODEL_CALL_SPAN)
-                .with_attribute(ATTR_MODEL, model.clone())
-                .with_attribute(
-                    crate::harness::telemetry::ATTR_SESSION_ID,
-                    state.session.id.clone(),
-                ),
-        );
-        let started = Instant::now();
-        match self
-            .invoke_model(state, request, cancel, &model, started)
-            .await
-        {
-            Ok(response) => {
-                span.finish(SpanStatus::Ok);
-                Ok(response)
-            }
-            Err(HarnessError::Cancelled) => {
-                span.finish(SpanStatus::Error(CANCELLED_REASON.to_owned()));
-                Err(HarnessError::Cancelled)
-            }
-            Err(HarnessError::Provider(error)) => {
-                span.finish(SpanStatus::Error(error.failure_kind_name().to_owned()));
-                Err(HarnessError::Provider(error))
-            }
-            Err(error) => {
-                span.finish(SpanStatus::Error(error.failure_code().to_owned()));
-                Err(error)
-            }
-        }
-    }
-
-    async fn invoke_model(
-        &self,
-        state: &mut LoopState<'_>,
-        request: ChatRequest,
-        cancel: watch::Receiver<bool>,
-        model: &str,
-        started: Instant,
-    ) -> Result<ChatResponse, HarnessError> {
-        self.budget
-            .check_wall_time(state.meta.run_id, self.clock.now_ms())?;
-        self.check_model_usage_budgets(state.meta.run_id)?;
-        let remaining = self.remaining_wall_time(state.meta.run_id)?;
-        let provider_result = tokio::time::timeout(remaining, async {
-            let stream = self.provider.stream(request, cancel).await?;
-            super::model_stream::collect_stream_with_events(
-                stream,
-                state,
-                self.transient_events.as_ref(),
-            )
-            .await
-        })
-        .await;
-        let response = match provider_result {
-            Ok(Ok(response)) => response,
-            Ok(Err(ProviderError::Cancelled)) => return Err(HarnessError::Cancelled),
-            Ok(Err(error)) => return Err(HarnessError::Provider(error)),
-            Err(_) => {
-                let budget = self.budget.snapshot(state.meta.run_id, self.clock.now_ms());
-                return Err(BudgetExceeded::new(
-                    BudgetKind::WallTimeMs,
-                    budget.usage.elapsed_ms,
-                    budget.limits.max_wall_time_ms,
-                )
-                .into());
-            }
-        };
-        let latency_ms = elapsed_ms(started);
-        let attrs = [(ATTR_MODEL, model)];
-        self.telemetry
-            .histogram_ms(MODEL_LATENCY_METRIC, latency_ms as f64, &attrs);
-        self.telemetry
-            .counter(TOKENS_INPUT_METRIC, response.usage.input_tokens, &attrs);
-        self.telemetry
-            .counter(TOKENS_OUTPUT_METRIC, response.usage.output_tokens, &attrs);
-        let estimate = self
-            .record_model_cost(
-                state,
-                ModelCallKind::Conversation,
-                model,
-                response.usage,
-                latency_ms,
-            )
-            .await?;
-        self.budget.record_model_usage(
-            state.meta.run_id,
-            usage_update(response.usage, estimate.total_cost_micros),
-        )?;
-        self.budget
-            .check_wall_time(state.meta.run_id, self.clock.now_ms())?;
-        Ok(response)
     }
 }
 

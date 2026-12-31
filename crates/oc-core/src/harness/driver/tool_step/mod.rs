@@ -15,6 +15,8 @@ mod instruction_hints;
 mod persist;
 mod request;
 
+pub(in crate::harness::driver) use request::ToolRequestFactory;
+
 use oc_agent::AgentRun;
 use oc_protocol::ToolTicket;
 use tokio::sync::watch;
@@ -54,25 +56,34 @@ impl StateMachineAgentLoop {
         tickets: Vec<ToolTicket>,
         cancel: watch::Receiver<bool>,
     ) -> Result<(), HarnessError> {
-        self.budget
-            .check_wall_time(state.meta.run_id, self.clock.now_ms())?;
+        if let Err(error) = self
+            .budget
+            .check_wall_time(state.meta.run_id, self.clock.now_ms())
+        {
+            state.started_tool_calls.clear();
+            return Err(error.into());
+        }
         let scheduling = DefaultToolSchedulingPolicy::new(
             state.settings.parallel_tool_calls,
             state.settings.max_parallel_tool_calls,
         );
         let count = u32::try_from(tickets.len())
             .map_err(|_| HarnessError::Internal("工具调用数量超过 u32 上限".to_owned()))?;
-        self.budget.reserve_tool_calls(state.meta.run_id, count)?;
+        if let Err(error) = self.budget.reserve_tool_calls(state.meta.run_id, count) {
+            state.started_tool_calls.clear();
+            return Err(error.into());
+        }
         let eligible: Vec<bool> = tickets
             .iter()
             .map(|ticket| self.allows_concurrency(state, &scheduling, ticket))
             .collect();
         let batches = plan_batches(&eligible, scheduling.max_concurrency());
         state.completed_tool_calls.clear();
-        state.started_tool_calls.clear();
         let batch_items = self
             .execute_batches(state, run, &tickets, &batches, cancel)
             .await?;
+        state.prefetched_tickets.clear();
+        state.prefetched_tool_results.clear();
         state.pending_tool_calls.clear();
         state.completed_tool_calls.clear();
         state.started_tool_calls.clear();

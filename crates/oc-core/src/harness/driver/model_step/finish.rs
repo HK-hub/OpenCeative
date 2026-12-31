@@ -13,7 +13,6 @@ use crate::harness::tool_executor::arguments_digest;
 
 use super::super::loop_runner::LoopState;
 use super::super::state_machine::StateMachineAgentLoop;
-use super::super::types::TurnMeta;
 
 impl StateMachineAgentLoop {
     pub(super) async fn finish_text_response(
@@ -70,7 +69,7 @@ impl StateMachineAgentLoop {
         let tool_calls = response.tool_calls;
         let specs = tool_calls.iter().map(tool_call_spec).collect();
         let draft = MessageDraft::assistant(state.session.id.clone(), content, reasoning, specs);
-        let tickets = self.build_tickets(state.meta, &tool_calls)?;
+        let tickets = self.build_tickets(state, &tool_calls)?;
         let mut updated_run = run.clone();
         updated_run.record_model_response(tickets, None)?;
         let pending = tool_calls.clone();
@@ -91,7 +90,7 @@ impl StateMachineAgentLoop {
 
     fn build_tickets(
         &self,
-        meta: TurnMeta<'_>,
+        state: &LoopState<'_>,
         calls: &[ProviderToolCall],
     ) -> Result<Vec<ToolTicket>, HarnessError> {
         calls
@@ -100,9 +99,12 @@ impl StateMachineAgentLoop {
             .map(|(index, call)| {
                 let call_index = u32::try_from(index)
                     .map_err(|_| HarnessError::Internal("工具调用数量超过 u32 上限".to_owned()))?;
+                if let Some(ticket) = state.prefetched_tickets.get(&call_index) {
+                    return Ok(ticket.clone());
+                }
                 Ok(ToolTicket {
                     id: self.ids.new_id(),
-                    run_id: meta.run_id.to_owned(),
+                    run_id: state.meta.run_id.to_owned(),
                     call_index,
                     tool_name: call.name.clone(),
                     arguments_digest: arguments_digest(&call.arguments),

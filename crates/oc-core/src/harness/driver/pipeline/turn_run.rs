@@ -194,6 +194,8 @@ impl TurnPipeline<'_> {
             model_policy: request.model_policy.clone(),
             environment_event_emitted: false,
             emitted_instruction_paths: std::collections::BTreeSet::new(),
+            prefetched_tickets: std::collections::BTreeMap::new(),
+            prefetched_tool_results: std::collections::BTreeMap::new(),
         };
         let loop_timer = StageTimer::start(self.agent, TurnStage::Loop);
         let outcome = self.agent.run_loop(&mut state, run, cancel).await;

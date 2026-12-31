@@ -1,8 +1,11 @@
 //! 工具批次执行与结果应用：串行/并发批次都按 ticket 顺序落库并推进状态机。
 
+use std::sync::Arc;
+
 use futures_util::stream::{self, StreamExt};
 use oc_agent::{AgentRun, ToolResult};
-use oc_protocol::ToolTicket;
+use oc_protocol::{EventKind, ToolTicket};
+use serde_json::json;
 use tokio::sync::watch;
 
 use crate::constants::event_payload;
@@ -18,6 +21,14 @@ use super::super::state_machine::StateMachineAgentLoop;
 use super::request::pending_tool_calls_except;
 
 const MISSING_PROVIDER_CALL: &str = "工具 ticket 缺少对应的 Provider 调用";
+const CACHED_STARTED_STATUS: &str = "ok";
+
+type PreparedBatchItem = (
+    ToolTicket,
+    ProviderToolCall,
+    bool,
+    Result<ToolExecutionRecord, HarnessError>,
+);
 
 impl StateMachineAgentLoop {
     pub(super) async fn execute_ticket(
@@ -28,6 +39,12 @@ impl StateMachineAgentLoop {
         cancel: watch::Receiver<bool>,
     ) -> Result<ToolBatchItemPayload, HarnessError> {
         let call = provider_call(state, ticket.call_index)?;
+        if let Some(record) = state.prefetched_tool_results.remove(&ticket.call_index) {
+            self.record_cached_tool_started(state, &call).await?;
+            return self
+                .apply_tool_result(state, run, ticket, call, record)
+                .await;
+        }
         let request = self.build_tool_request(state, &ticket, &call);
         let record = self.executor.execute(request, cancel).await?;
         self.apply_tool_result(state, run, ticket, call, record)
@@ -42,34 +59,60 @@ impl StateMachineAgentLoop {
         batch: &[usize],
         cancel: watch::Receiver<bool>,
     ) -> Result<Vec<ToolBatchItemPayload>, HarnessError> {
-        let mut prepared = Vec::with_capacity(batch.len());
-        for index in batch {
+        let mut slots: Vec<Option<PreparedBatchItem>> = (0..batch.len()).map(|_| None).collect();
+        let mut futures = Vec::new();
+        for (position, index) in batch.iter().enumerate() {
             let ticket = tickets[*index].clone();
             let call = provider_call(state, ticket.call_index)?;
+            if let Some(record) = state.prefetched_tool_results.remove(&ticket.call_index) {
+                slots[position] = Some((ticket, call, true, Ok(record)));
+                continue;
+            }
             let request = self.build_tool_request(state, &ticket, &call);
-            prepared.push((ticket, call, request));
+            let cancel = cancel.clone();
+            let executor = Arc::clone(&self.executor);
+            futures.push(async move {
+                let record = executor.execute(request, cancel).await;
+                (position, ticket, call, record)
+            });
         }
         // `buffered` 保证并发上限与输出顺序：结果顺序始终与 batch 顺序一致。
-        let futures = prepared.into_iter().map(|(ticket, call, request)| {
-            let cancel = cancel.clone();
-            async move {
-                let record = self.executor.execute(request, cancel).await;
-                (ticket, call, record)
+        let executed = stream::iter(futures)
+            .buffered(batch.len())
+            .collect::<Vec<_>>()
+            .await;
+        for (position, ticket, call, record) in executed {
+            slots[position] = Some((ticket, call, false, record));
+        }
+        let mut items = Vec::with_capacity(batch.len());
+        for slot in slots {
+            let (ticket, call, cached, record) =
+                slot.ok_or_else(|| HarnessError::Internal(MISSING_PROVIDER_CALL.to_owned()))?;
+            if cached {
+                self.record_cached_tool_started(state, &call).await?;
             }
-        });
-        let results: Vec<(
-            ToolTicket,
-            ProviderToolCall,
-            Result<ToolExecutionRecord, HarnessError>,
-        )> = stream::iter(futures).buffered(batch.len()).collect().await;
-        let mut items = Vec::with_capacity(results.len());
-        for (ticket, call, record) in results {
             items.push(
                 self.apply_tool_result(state, run, ticket, call, record?)
                     .await?,
             );
         }
         Ok(items)
+    }
+
+    async fn record_cached_tool_started(
+        &self,
+        state: &LoopState<'_>,
+        call: &ProviderToolCall,
+    ) -> Result<(), HarnessError> {
+        let payload = json!({
+            event_payload::RUN_ID: state.meta.run_id,
+            event_payload::TURN_ID: state.meta.turn_id,
+            event_payload::TOOL_CALL_ID: call.id.as_str(),
+            event_payload::TOOL_NAME: call.name.as_str(),
+            event_payload::STATUS: CACHED_STARTED_STATUS,
+        });
+        self.append_event(&state.session.id, EventKind::ToolCallStarted, payload)
+            .await
     }
 
     async fn apply_tool_result(

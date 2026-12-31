@@ -20,6 +20,15 @@ use super::hook_events::hook_scope_for_request;
 use super::prepare::PreparedCall;
 use super::types::{ToolExecutionRecord, ToolExecutionRequest};
 
+/// 执行准备阶段完成后的调用参数与是否补发 `ToolCallStarted` 事件。
+pub(super) struct PreparedInvocation<'a> {
+    pub(super) request: &'a ToolExecutionRequest,
+    pub(super) prepared: PreparedCall,
+    pub(super) approval_id: Option<String>,
+    pub(super) cancel: CancelToken,
+    pub(super) emit_started_event: bool,
+}
+
 /// 执行环境解析结果：可用环境或 fail-closed 记录。
 pub(super) enum EnvironmentStage {
     Ready(Arc<dyn ExecutionEnvironment>),
@@ -29,11 +38,15 @@ pub(super) enum EnvironmentStage {
 impl DefaultToolExecutor {
     pub(super) async fn execute_prepared(
         &self,
-        request: &ToolExecutionRequest,
-        prepared: PreparedCall,
-        approval_id: Option<String>,
-        cancel: CancelToken,
+        invocation: PreparedInvocation<'_>,
     ) -> Result<ToolExecutionRecord, HarnessError> {
+        let PreparedInvocation {
+            request,
+            prepared,
+            approval_id,
+            cancel,
+            emit_started_event,
+        } = invocation;
         if *cancel.borrow() {
             return Err(HarnessError::Cancelled);
         }
@@ -48,8 +61,10 @@ impl DefaultToolExecutor {
                 return Ok(record);
             }
         };
-        record_event_with_status(&self.deps, request, EventKind::ToolCallStarted, STATUS_OK)
-            .await?;
+        if emit_started_event {
+            record_event_with_status(&self.deps, request, EventKind::ToolCallStarted, STATUS_OK)
+                .await?;
+        }
         let context = self.build_tool_context(request, environment, cancel)?;
         let PreparedCall {
             tool, arguments, ..

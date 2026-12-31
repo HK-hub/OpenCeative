@@ -9,6 +9,7 @@ use crate::harness::model_policy::{ModelExecutionPolicy, ModelSelectionSource};
 use crate::harness::provider::ProviderToolCall;
 use crate::harness::recovery::RecoveryState;
 use crate::harness::settings::HarnessSettings;
+use crate::harness::tool_executor::ToolExecutionRecord;
 use crate::harness::tools::{StepToolCatalog, ToolActivation};
 
 use super::step::StepRuntime;
@@ -73,6 +74,10 @@ pub(super) struct LoopState<'a> {
     pub(super) environment_event_emitted: bool,
     /// 本 turn 已触发 `InstructionsLoaded` 的指令文件路径。
     pub(super) emitted_instruction_paths: std::collections::BTreeSet<String>,
+    /// 流式推测执行复用的工具票据（按 call_index）。
+    pub(super) prefetched_tickets: std::collections::BTreeMap<u32, oc_protocol::ToolTicket>,
+    /// 流式推测执行完成、等待正常结算点落库的工具记录（按 call_index）。
+    pub(super) prefetched_tool_results: std::collections::BTreeMap<u32, ToolExecutionRecord>,
 }
 
 impl LoopState<'_> {

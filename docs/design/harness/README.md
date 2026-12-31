@@ -60,6 +60,7 @@
 - **统一 SessionRunner 与持久化唤醒（2026-12-31）**：新增 `SessionRunner` 端口/`DefaultSessionRunner`/`SessionTurnPermit` 与单一 baseline 表 `session_wakeups`（`WakeSource` 领域值对象 + `SessionRunnerRepository`）；所有会话 turn 许可与唤醒收敛到唯一 runner，每会话一个 worker 合并重复唤醒；Inbox/Background/Subagent/Team/Question 在 UoW 内写入 doorbell；删除 `OuterPolicyBus`、`DefaultInboxDispatcher`、`SessionInboxDispatcher`；Team lead 邮箱投递改为 claim+append+doorbell+kick，Cron 保持直接 permit/SkippedBusy；新增 `CoreService::recover_pending_wakes` 启动恢复；研究/设计/ADR 见 `docs/research/20261231-unified-session-runner.md`、38 号方案、ADR-0047。
 - **AgentLoop Hook 瀑布与步骤扩展点（2026-12-31）**：Hook 事件 37→41，新增 `PreStep`、`RequestFinish`、`StepStarted`、`StepEnded` 并全部接入真实 AgentLoop；`PreStep` 支持阻断/上下文注入，`RequestFinish` 支持有界 retry、`updatedOutput` 改写与阻断，`StepStarted`/`StepEnded` 为只读观察；`Stop` 保持为 turn-stopping 等价点；`HookOutcome` 增加 retry 聚合，命令 Hook 支持 `decision:"retry"`；新增 `hooks.request_finish_max_retries`（默认 1，0..=5，配置总数 222→223）；研究/设计/ADR 见 `docs/research/20261231-agentloop-hook-waterfall.md`、39 号方案、ADR-0048。
 - **子代理 Worktree 隔离（2026-12-31）**：`subagent` 工具新增 `isolation: "none" | "worktree"`；`isolation=worktree` 时经现有 `WorktreeManager` 创建临时 worktree（`subagent-<uuid>`、`<repo_root>/.opencreative/worktrees/<name>`、分支 `oc-wt/<name>`），子代理通过 `LoopRequest.cwd_override` 在 worktree 内执行且提示词 `{{workspace}}` 同步；完成后无改动自动 `remove` 清理，有改动（`Dirty`）自动 `keep` 保留并回传路径/分支与文件/提交计数；`SubagentStarted/Completed` 事件记录 `isolation` 与 worktree 结果，后台通知携带保留信息；续聊从最新 `SubagentStarted` 继承隔离语义（可用则复用、已清理则新建），`worktree.enabled=false` 或管理器缺失时 fail closed（`IsolationUnavailable`）；不新增协议/表/配置/依赖，`PROTOCOL_VERSION` 保持 `0.1.0`；研究/设计/ADR 见 `docs/research/20261231-subagent-worktree-isolation.md`、40 号方案、ADR-0049。
+- **流式工具执行（2026-12-31）**：`ToolExecutor` 新增 `execute_speculative`；`StreamingToolRunner` 在模型流 `ToolCallCompleted` 时对 `concurrency_safe(args)` 且策略 `Allow` 的只读工具经预构建 `ToolTicket` 并发推测执行（受 `parallel_tool_calls=true` 与 `max_parallel_tool_calls` 约束），不写持久事件/不触发审批；响应经 `RequestFinish` 通过后 `finish()` 复用票据与结果，正常工具步按 ticket 顺序补发 `ToolCallStarted` 并落库；retry/block/cancel/错误调用 `discard()` 中止并丢弃；写/命令/需审批工具保持响应后执行；不新增协议/表/配置/依赖；研究/设计/ADR 见 `docs/research/20261231-streaming-tool-execution.md`、41 号方案、ADR-0050。
 - **尚待后续阶段**：持久 PTY 跨重启 supervisor 与后台 PTY/多会话终端/TUI 终端流、ACP/Sidecar、OTLP 日志桥接（tracing→OTel logs）、Cron update/事件触发/UI/无人值守审批、更多厂商精确 tokenizer、压缩评测集、microVM 出口代理白名单与 guest agent 资产编排、MCP 设备码/OAuth 客户端元数据文档配置、EvalRunner 跨平台 cassette 扩展、跨平台/内存峰值基准与夜间性能作业、桌面端/TUI 客户端接入。
 
 ## 方案清单
@@ -107,6 +108,7 @@
 | 38 | [统一SessionRunner与持久化唤醒](./38-统一SessionRunner与持久化唤醒.md) | 单一会话调度端口、持久 doorbell、每会话单 worker、busy 合并、Team/Inbox/后台/问题恢复统一 | 已实施（2026-12-31，方案 A） |
 | 39 | [AgentLoop Hook瀑布与步骤扩展点](./39-AgentLoop Hook瀑布与步骤扩展点.md) | PreStep/RequestFinish/Step Hook、有界 retry、updatedOutput、命令 Hook retry、配置化重试上限 | 已实施并验证（2026-12-31，方案 A） |
 | 40 | [子代理Worktree隔离](./40-子代理Worktree隔离.md) | `subagent` `isolation: worktree`、临时 worktree 隔离执行、无改动自动清理/有改动保留、续聊复用与重建、关闭时 fail closed | 已实施并验证（2026-12-31，方案 A） |
+| 41 | [流式工具执行](./41-流式工具执行.md) | 模型流中并发安全只读工具推测执行、票据/结果复用、RequestFinish 重试丢弃、写/审批工具不提前执行 | 已实施并验证（2026-12-31，方案 A） |
 
 ## 统一方案模板
 
