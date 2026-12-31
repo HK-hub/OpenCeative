@@ -12,6 +12,8 @@ use super::loop_runner::LoopState;
 use super::state_machine::StateMachineAgentLoop;
 use super::types::TurnMeta;
 
+const CWD_CHANGE_REASON_TURN_OVERRIDE: &str = "turn_cwd_override";
+
 impl StateMachineAgentLoop {
     /// 基于当前 LoopState 构造 Hook 作用域（含模型、Provider、协议、模式与画像）。
     pub(super) fn hook_scope(&self, state: &LoopState<'_>) -> HookScope {
@@ -118,7 +120,7 @@ impl StateMachineAgentLoop {
         let scope = self.hook_scope_for_turn(session, meta, cwd, model);
         let payload = HookPayload::Cwd(CwdPayload {
             previous_cwd: session.cwd.clone(),
-            reason: "turn_cwd_override".to_owned(),
+            reason: CWD_CHANGE_REASON_TURN_OVERRIDE.to_owned(),
         });
         let outcome = self
             .observe_hook(scope, HookEvent::CwdChanged, payload)
