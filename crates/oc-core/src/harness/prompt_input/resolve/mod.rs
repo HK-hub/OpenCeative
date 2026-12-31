@@ -115,6 +115,11 @@ impl DefaultPromptInputResolver {
                 required_skill: None,
             });
         };
+        if command.args.chars().count() > request.settings.max_command_args_chars {
+            return Err(PromptInputError::CommandArgsTooLong {
+                max: request.settings.max_command_args_chars,
+            });
+        }
         match command.name.as_str() {
             BUILTIN_COMMAND_HELP => Ok(PreparedText {
                 text: commands::build_help_prompt(
@@ -153,12 +158,6 @@ impl DefaultPromptInputResolver {
         request: &PromptInputRequest,
         command: &parse::CommandInvocation,
     ) -> Result<PreparedText, PromptInputError> {
-        let args_chars = command.args.chars().count();
-        if args_chars > request.settings.max_command_args_chars {
-            return Err(PromptInputError::CommandArgsTooLong {
-                max: request.settings.max_command_args_chars,
-            });
-        }
         let definition = self
             .commands
             .get(&command.name, &request.cwd)?
