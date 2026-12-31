@@ -130,7 +130,7 @@
   | `WorktreeRemove` | `remove_worktree` 删除前 | 可阻断删除 |
   | `ConfigChange` | 配置热重载成功发布后 | 观察（重载已生效，不宣称可回滚） |
 - 新增 Hook 配置键：`hooks.enabled=true`、`hooks.parallel_listeners=true`、`hooks.max_background_tasks=16`（1..=256）。
-- 新增配置中心抽取：`instructions.max_dirs`、`instructions.max_file_bytes`、`instructions.max_total_bytes`、`instructions.max_cached_workspaces`、`instructions.max_tracked_dirs`；`todo.max_items`、`todo.max_content_chars`、`todo.max_active_form_chars`（范围 1..=200，与既有工具 schema 保持一致）。
+- 新增配置中心抽取：`instructions.max_dirs`、`instructions.max_file_bytes`、`instructions.max_total_bytes`、`instructions.max_cached_workspaces`、`instructions.max_tracked_dirs`；`todo.max_items`、`todo.max_content_chars`、`todo.max_active_form_chars`（范围 1..=200，与既有工具 schema 保持一致）；`worktree.git_timeout_ms`、`worktree.gh_timeout_ms`（1000..=600000）。
 - 自研边界：仅领域事件编排、Hook 策略与配置读取；不引入新 crate，不复制 Claude Code 源码。
 
 ## 8. 用户确认

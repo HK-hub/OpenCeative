@@ -137,7 +137,10 @@ async fn disabling_worktree_skips_tool_registration() {
         .expect("内存库")
         .repositories();
     let settings = HarnessSettings {
-        worktree: WorktreeSettings { enabled: false },
+        worktree: WorktreeSettings {
+            enabled: false,
+            ..WorktreeSettings::default()
+        },
         ..HarnessSettings::default()
     };
     let harness = Harness::new(

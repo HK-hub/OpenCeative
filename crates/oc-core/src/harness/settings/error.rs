@@ -149,4 +149,7 @@ pub enum HarnessSettingsError {
     /// 待办清单配置无效。
     #[error("待办配置无效：{0}")]
     Todo(String),
+    /// Worktree 配置无效。
+    #[error("Worktree 配置无效：{0}")]
+    Worktree(String),
 }

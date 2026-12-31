@@ -23,7 +23,11 @@ pub use ports::{
     WorktreeManager, WorktreePullRequest, WorktreePullRequestProvider,
 };
 pub use pr_cli::GhCliPullRequestProvider;
-pub use settings::{DEFAULT_WORKTREE_ENABLED, WorktreeSettings};
+pub use settings::{
+    DEFAULT_WORKTREE_ENABLED, DEFAULT_WORKTREE_GH_TIMEOUT_MS, DEFAULT_WORKTREE_GIT_TIMEOUT_MS,
+    MAX_WORKTREE_GH_TIMEOUT_MS, MAX_WORKTREE_GIT_TIMEOUT_MS, MIN_WORKTREE_GH_TIMEOUT_MS,
+    MIN_WORKTREE_GIT_TIMEOUT_MS, WorktreeSettings,
+};
 pub use types::{
     CleanupWorktreesOutcome, CleanupWorktreesRequest, CreateWorktreePrRequest,
     CreateWorktreeRequest, KeepWorktreeRequest, MergeWorktreeOutcome, MergeWorktreeRequest,

@@ -112,6 +112,10 @@ pub const KEY_TODO_MAX_ITEMS: &str = "todo.max_items";
 pub const KEY_TODO_MAX_CONTENT_CHARS: &str = "todo.max_content_chars";
 /// 配置键：待办 active_form 最大字符数。
 pub const KEY_TODO_MAX_ACTIVE_FORM_CHARS: &str = "todo.max_active_form_chars";
+/// 配置键：Worktree Git 命令超时（毫秒）。
+pub const KEY_WORKTREE_GIT_TIMEOUT_MS: &str = "worktree.git_timeout_ms";
+/// 配置键：Worktree GitHub CLI 超时（毫秒）。
+pub const KEY_WORKTREE_GH_TIMEOUT_MS: &str = "worktree.gh_timeout_ms";
 /// 配置键：是否启用 Skill 技能注入。
 pub const KEY_SKILLS_ENABLED: &str = "skills.enabled";
 /// 配置键：单次注入技能片段的 token 预算。

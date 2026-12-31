@@ -302,6 +302,9 @@ impl HarnessSettings {
             .validate()
             .map_err(HarnessSettingsError::Instructions)?;
         self.todo.validate().map_err(HarnessSettingsError::Todo)?;
+        self.worktree
+            .validate()
+            .map_err(HarnessSettingsError::Worktree)?;
         Ok(())
     }
 

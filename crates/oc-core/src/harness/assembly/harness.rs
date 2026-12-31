@@ -309,7 +309,11 @@ fn build_tool_runtime(input: ToolRuntimeInput<'_>) -> ToolRuntime {
     ));
     let environment_resolver = build_environment_resolver(input.repositories);
     let policy = build_policy(Arc::clone(input.settings));
-    let worktree = build_worktree_manager(input.repositories, &input.loop_runtime.clock);
+    let worktree = build_worktree_manager(
+        input.repositories,
+        &input.loop_runtime.clock,
+        input.settings,
+    );
     let hooks = Arc::new(HookRegistry::builtin_with_settings(
         Arc::clone(&input.loop_runtime.telemetry),
         Arc::clone(input.settings),

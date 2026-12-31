@@ -31,6 +31,7 @@ use crate::config_system::{
     KEY_TEAM_MAX_MESSAGE_CHARS, KEY_TEAM_MAX_MODEL_CALLS, KEY_TEAM_PERMISSION_BUBBLING,
     KEY_TEAM_PLAN_APPROVAL_TIMEOUT_MS, KEY_TEAM_SHUTDOWN_GRACE_MS, KEY_TOOLS_MAX_FILE_READ_BYTES,
     KEY_TOOLS_MAX_LIST_ENTRIES, KEY_TOOLS_MAX_TOOL_OUTPUT_CHARS, KEY_WORKTREE_ENABLED,
+    KEY_WORKTREE_GH_TIMEOUT_MS, KEY_WORKTREE_GIT_TIMEOUT_MS,
 };
 use crate::harness::cron::CronSettings;
 use crate::harness::goal::GoalSettings;
@@ -337,9 +338,15 @@ async fn resolve_worktree_settings(
     resolver: &dyn ConfigResolver,
     scope: &EffectiveScope,
 ) -> Result<WorktreeSettings, RuntimeConfigError> {
-    Ok(WorktreeSettings {
+    let settings = WorktreeSettings {
         enabled: bool_value(resolver, KEY_WORKTREE_ENABLED, scope).await?,
-    })
+        git_timeout_ms: u64_value(resolver, KEY_WORKTREE_GIT_TIMEOUT_MS, scope).await?,
+        gh_timeout_ms: u64_value(resolver, KEY_WORKTREE_GH_TIMEOUT_MS, scope).await?,
+    };
+    settings
+        .validate()
+        .map_err(|error| invalid_value(KEY_WORKTREE_GIT_TIMEOUT_MS, error))?;
+    Ok(settings)
 }
 
 async fn resolve_mcp_settings(

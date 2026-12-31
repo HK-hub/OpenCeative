@@ -2,26 +2,44 @@
 
 use std::ffi::OsString;
 use std::process::Stdio;
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::process::Command;
 
+use crate::harness::settings::SettingsProvider;
+
 use super::error::WorktreeError;
 use super::ports::{WorktreeFuture, WorktreePullRequest, WorktreePullRequestProvider};
+use super::settings::DEFAULT_WORKTREE_GH_TIMEOUT_MS;
 
 const GH_PROGRAM: &str = "gh";
-const GH_TIMEOUT_MS: u64 = 60_000;
 const ENV_PROMPT: &str = "GH_PROMPT_DISABLED";
 const ENV_NO_COLOR: &str = "NO_COLOR";
 
 /// 通过 `gh pr create` 创建 Pull Request。
-#[derive(Debug, Default, Clone, Copy)]
-pub struct GhCliPullRequestProvider;
+#[derive(Clone, Default)]
+pub struct GhCliPullRequestProvider {
+    settings: Option<Arc<dyn SettingsProvider>>,
+}
 
 impl GhCliPullRequestProvider {
     /// 创建适配器。
     pub fn new() -> Self {
-        Self
+        Self::default()
+    }
+
+    /// 注入运行期设置提供者。
+    pub fn with_settings(mut self, settings: Arc<dyn SettingsProvider>) -> Self {
+        self.settings = Some(settings);
+        self
+    }
+
+    fn timeout_ms(&self) -> u64 {
+        self.settings
+            .as_ref()
+            .map(|provider| provider.snapshot().worktree.gh_timeout_ms)
+            .unwrap_or(DEFAULT_WORKTREE_GH_TIMEOUT_MS)
     }
 }
 
@@ -30,6 +48,7 @@ impl WorktreePullRequestProvider for GhCliPullRequestProvider {
         &self,
         request: WorktreePullRequest,
     ) -> WorktreeFuture<'_, Result<String, WorktreeError>> {
+        let timeout_ms = self.timeout_ms();
         Box::pin(async move {
             let mut command = Command::new(GH_PROGRAM);
             command
@@ -52,13 +71,10 @@ impl WorktreePullRequestProvider for GhCliPullRequestProvider {
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped())
                 .kill_on_drop(true);
-            let output =
-                tokio::time::timeout(Duration::from_millis(GH_TIMEOUT_MS), command.output())
-                    .await
-                    .map_err(|_| {
-                        WorktreeError::Git(format!("gh pr create 超时（{GH_TIMEOUT_MS}ms）"))
-                    })?
-                    .map_err(|error| WorktreeError::Git(format!("无法启动 gh：{error}")))?;
+            let output = tokio::time::timeout(Duration::from_millis(timeout_ms), command.output())
+                .await
+                .map_err(|_| WorktreeError::Git(format!("gh pr create 超时（{timeout_ms}ms）")))?
+                .map_err(|error| WorktreeError::Git(format!("无法启动 gh：{error}")))?;
             if !output.status.success() {
                 let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
                 return Err(WorktreeError::Git(if stderr.is_empty() {

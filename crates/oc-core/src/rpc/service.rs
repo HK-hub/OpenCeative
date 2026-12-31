@@ -379,9 +379,11 @@ fn build_session_services(
         turns: Arc::clone(&harness.turns),
         dispatcher: Arc::clone(&inbox_dispatcher) as Arc<dyn SessionInboxDispatcher>,
     }));
-    let provisioner: Arc<dyn ForkWorkspaceProvisioner> = Arc::new(
-        GitForkWorkspaceProvisioner::new(Arc::new(GitCliWorktree::new())),
-    );
+    let worktree_settings: Arc<dyn SettingsProvider> = harness.settings.clone();
+    let provisioner: Arc<dyn ForkWorkspaceProvisioner> =
+        Arc::new(GitForkWorkspaceProvisioner::new(Arc::new(
+            GitCliWorktree::new().with_settings(worktree_settings),
+        )));
     let fork: Arc<dyn SessionForkService> =
         Arc::new(DefaultSessionForkService::new(SessionForkDeps {
             repositories: repositories.clone(),

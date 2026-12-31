@@ -46,12 +46,13 @@ pub(super) fn build_turns(
 pub(super) fn build_worktree_manager(
     repositories: &Repositories,
     clock: &Arc<dyn Clock>,
+    settings: &Arc<dyn SettingsProvider>,
 ) -> Arc<dyn WorktreeManager> {
     Arc::new(DefaultWorktreeManager::new(
         Arc::clone(&repositories.worktrees),
         Arc::clone(&repositories.tasks),
-        Arc::new(GitCliWorktree::new()),
-        Arc::new(GhCliPullRequestProvider::new()),
+        Arc::new(GitCliWorktree::new().with_settings(Arc::clone(settings))),
+        Arc::new(GhCliPullRequestProvider::new().with_settings(Arc::clone(settings))),
         Arc::clone(clock),
     ))
 }

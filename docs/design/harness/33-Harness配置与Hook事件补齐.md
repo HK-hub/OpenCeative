@@ -11,7 +11,7 @@
 
 1. 将 Hook 事件从 26 个扩展到 37 个，新增事件全部有真实生产触发点、类型化 payload、命令 Hook JSON 字段与审计指标；
 2. 新增 3 个 Hook 策略配置：`hooks.enabled`、`hooks.parallel_listeners`、`hooks.max_background_tasks`；
-3. 将项目指令加载限制抽取为 `instructions.*` 配置组，将 Todo 限制抽取为 `todo.*` 配置组，支持配置中心查询、作用域覆盖、校验与热重载；
+3. 将项目指令加载限制抽取为 `instructions.*` 配置组，将 Todo 限制抽取为 `todo.*` 配置组，将 Worktree Git/gh 超时抽取为 `worktree.git_timeout_ms` / `worktree.gh_timeout_ms`，支持配置中心查询、作用域覆盖、校验与热重载；
 4. 为 `ToolContext` 增加可选 Hook 端口（依赖注入，不直接构造），让任务/Worktree 等工具在副作用前触发可阻断事件；
 5. 保持 0.x 无兼容债：不保留旧事件别名/旧配置键/旧硬编码常量兼容，全部调用方同步更新。
 
@@ -113,6 +113,13 @@ impl ToolContext {
 | `instructions.max_cached_workspaces` | integer | `16` | `1..=256` | `MAX_CACHED_WORKSPACES`，加载器 LRU 缓存容量 |
 | `instructions.max_tracked_dirs` | integer | `16` | `1..=64` | `MAX_TRACKED_INSTRUCTION_DIRS`，turn 内按需目录上限 |
 
+### 6.3 `WorktreeSettings`（`worktree.*`）
+
+| 配置键 | 类型 | 默认值 | 范围 | 原常量/用途 |
+|---|---|---|---|---|
+| `worktree.git_timeout_ms` | duration_ms | `60000` | `1000..=600000` | `GitCliWorktree` 外部 git 命令超时 |
+| `worktree.gh_timeout_ms` | duration_ms | `60000` | `1000..=600000` | `GhCliPullRequestProvider` 外部 gh 命令超时 |
+
 实现要点：
 
 - `InstructionSettings` 放在 `harness/context/settings.rs` 并通过 `HarnessSettings.instructions` 注入；`validate()` 校验范围；
@@ -192,7 +199,7 @@ impl ToolContext {
 - hooks 分类：原有 5 条 + 新增 3 条 = 8 条；
 - instructions 分类：5 条；
 - todo 分类：3 条；
-- 配置总数：191 → 199；
+- 配置总数：191 → 201；
 - 所有新 key 在 `config_system/constants.rs` 定义并 re-export，`seeds/{hooks,instructions,todo}.rs` 提供类型/默认值/约束，`runtime_config/resolver` 读取并校验，`HarnessSettings::validate()` 双重校验；`LiveSettings` 热替换后下一次读取生效。
 
 ## 9. 测试与验收
