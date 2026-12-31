@@ -268,6 +268,8 @@ pub struct PermissionPayload {
     pub summary: String,
     /// 审批决定（仅结果事件）。
     pub decision: Option<String>,
+    /// 拒绝/阻断原因（仅 `PermissionDenied`）。
+    pub reason: Option<String>,
 }
 
 /// 上下文压缩负载（`PreCompact`/`PostCompact`）。

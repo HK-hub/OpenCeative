@@ -1,5 +1,5 @@
-//! Hook 事件目录：覆盖会话、环境、提示词/上下文、模型、工具、权限、压缩、
-//! turn 终止与子代理生命周期。
+//! Hook 事件目录：覆盖会话、指令、环境、配置、提示词/上下文、模型、工具、权限、
+//! 文件、压缩、任务、worktree、通知、turn 终止与子代理生命周期。
 
 /// Hook 生命周期事件点。
 ///
@@ -13,10 +13,14 @@ pub enum HookEvent {
     SessionReady,
     /// 会话结束（服务关闭等生命周期终点）。
     SessionEnd,
+    /// 项目/用户指令文件进入模型上下文（每文件一次，turn 内去重）。
+    InstructionsLoaded,
     /// 当前 turn 的执行环境快照已解析（平台/shell/工作区/Git 分支与脏状态）。
     EnvironmentResolved,
     /// 本 turn 生效工作目录与会话工作目录不同（例如 worktree 覆盖）。
     CwdChanged,
+    /// 配置热重载成功发布后（观察事件，不承诺回滚）。
+    ConfigChange,
     /// 用户提交消息前；可阻断提交或注入附加上下文。
     UserPromptSubmit,
     /// turn 开始（用户输入与 turn 启动记录已持久化，尚未进入首个模型步）。
@@ -29,6 +33,10 @@ pub enum HookEvent {
     ContextReady,
     /// 本模型步模型与 Provider 已解析（含选择来源）。
     ModelResolved,
+    /// 自动 fallback 切换模型前；可阻断切换。
+    PreModelSwitch,
+    /// 模型切换成功后（观察事件）。
+    PostModelSwitch,
     /// 即将发起模型请求（请求快照已构建）。
     PreModelRequest,
     /// 模型请求成功返回（含 usage、finish reason、工具调用数与延迟）。
@@ -45,10 +53,24 @@ pub enum HookEvent {
     PostToolBatch,
     /// 策略要求人工审批时、弹出审批前；可允许、阻断或观察。
     PermissionRequest,
+    /// 策略拒绝、审批拒绝/过期或审批 Hook 阻断时（观察事件）。
+    PermissionDenied,
+    /// 内置文件工具成功修改文件后（工具驱动，不是文件系统 watcher）。
+    FileChanged,
     /// 上下文压缩前；可阻断或注入压缩指引。
     PreCompact,
     /// 上下文压缩完成后；可观察摘要与用量。
     PostCompact,
+    /// 任务创建前；可阻断创建。
+    TaskCreated,
+    /// 任务标记完成前；可阻断完成。
+    TaskCompleted,
+    /// worktree 创建前；可阻断创建。
+    WorktreeCreate,
+    /// worktree 删除前；可阻断删除。
+    WorktreeRemove,
+    /// 后台任务/子代理/团队/Cron 通知注入前（观察事件）。
+    Notification,
     /// 模型正常完成答复、turn 即将收尾前（可阻断并要求带反馈续跑）。
     Stop,
     /// turn 因 provider/执行错误结束；仅观察。
@@ -63,18 +85,22 @@ pub enum HookEvent {
 
 impl HookEvent {
     /// 全部事件（用于文档、审计与测试遍历）。
-    pub const ALL: [Self; 26] = [
+    pub const ALL: [Self; 37] = [
         Self::SessionStart,
         Self::SessionReady,
         Self::SessionEnd,
+        Self::InstructionsLoaded,
         Self::EnvironmentResolved,
         Self::CwdChanged,
+        Self::ConfigChange,
         Self::UserPromptSubmit,
         Self::TurnStart,
         Self::PromptAssemble,
         Self::PromptAssembled,
         Self::ContextReady,
         Self::ModelResolved,
+        Self::PreModelSwitch,
+        Self::PostModelSwitch,
         Self::PreModelRequest,
         Self::PostModelRequest,
         Self::ModelRequestFailed,
@@ -83,8 +109,15 @@ impl HookEvent {
         Self::PostToolUseFailure,
         Self::PostToolBatch,
         Self::PermissionRequest,
+        Self::PermissionDenied,
+        Self::FileChanged,
         Self::PreCompact,
         Self::PostCompact,
+        Self::TaskCreated,
+        Self::TaskCompleted,
+        Self::WorktreeCreate,
+        Self::WorktreeRemove,
+        Self::Notification,
         Self::Stop,
         Self::StopFailure,
         Self::Interrupt,
@@ -106,14 +139,18 @@ impl HookEvent {
             Self::SessionStart => "SessionStart",
             Self::SessionReady => "SessionReady",
             Self::SessionEnd => "SessionEnd",
+            Self::InstructionsLoaded => "InstructionsLoaded",
             Self::EnvironmentResolved => "EnvironmentResolved",
             Self::CwdChanged => "CwdChanged",
+            Self::ConfigChange => "ConfigChange",
             Self::UserPromptSubmit => "UserPromptSubmit",
             Self::TurnStart => "TurnStart",
             Self::PromptAssemble => "PromptAssemble",
             Self::PromptAssembled => "PromptAssembled",
             Self::ContextReady => "ContextReady",
             Self::ModelResolved => "ModelResolved",
+            Self::PreModelSwitch => "PreModelSwitch",
+            Self::PostModelSwitch => "PostModelSwitch",
             Self::PreModelRequest => "PreModelRequest",
             Self::PostModelRequest => "PostModelRequest",
             Self::ModelRequestFailed => "ModelRequestFailed",
@@ -122,8 +159,15 @@ impl HookEvent {
             Self::PostToolUseFailure => "PostToolUseFailure",
             Self::PostToolBatch => "PostToolBatch",
             Self::PermissionRequest => "PermissionRequest",
+            Self::PermissionDenied => "PermissionDenied",
+            Self::FileChanged => "FileChanged",
             Self::PreCompact => "PreCompact",
             Self::PostCompact => "PostCompact",
+            Self::TaskCreated => "TaskCreated",
+            Self::TaskCompleted => "TaskCompleted",
+            Self::WorktreeCreate => "WorktreeCreate",
+            Self::WorktreeRemove => "WorktreeRemove",
+            Self::Notification => "Notification",
             Self::Stop => "Stop",
             Self::StopFailure => "StopFailure",
             Self::Interrupt => "Interrupt",
@@ -140,6 +184,7 @@ impl HookEvent {
                 | Self::PostToolUse
                 | Self::PostToolUseFailure
                 | Self::PermissionRequest
+                | Self::PermissionDenied
         )
     }
 

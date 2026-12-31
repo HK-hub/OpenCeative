@@ -61,6 +61,15 @@ impl DefaultToolExecutor {
         let draft = self.build_approval_draft(request, prepared, scope.as_ref());
         let hook_outcome = self.permission_hook(request, prepared, &draft).await;
         if let Some(reason) = hook_outcome.block_reason() {
+            super::hook_events::permission_denied(
+                &self.deps.hooks,
+                request,
+                prepared.tool.name(),
+                &prepared.arguments,
+                prepared.tool.risk(),
+                &format!("审批 Hook 阻断：{reason}"),
+            )
+            .await;
             let CallStage::Finished(record) = self
                 .reject_before_policy(
                     request,
@@ -218,6 +227,7 @@ impl DefaultToolExecutor {
             risk: risk_label(draft.risk).to_owned(),
             summary: draft.summary.clone(),
             decision: None,
+            reason: None,
         };
         self.deps
             .hooks
@@ -306,11 +316,20 @@ impl DefaultToolExecutor {
 
     async fn reject_after_approval(
         &self,
-        _request: &ToolExecutionRequest,
+        request: &ToolExecutionRequest,
         prepared: &PreparedCall,
         approval_id: String,
         message: &str,
     ) -> Result<ApprovalStage, HarnessError> {
+        super::hook_events::permission_denied(
+            &self.deps.hooks,
+            request,
+            prepared.tool.name(),
+            &prepared.arguments,
+            prepared.tool.risk(),
+            message,
+        )
+        .await;
         Ok(ApprovalStage::Finished(ToolExecutionRecord {
             output: ToolOutput {
                 content: message.to_owned(),

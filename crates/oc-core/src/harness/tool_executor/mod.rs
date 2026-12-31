@@ -10,6 +10,7 @@ mod digest;
 mod events;
 mod execute;
 mod executor;
+mod hook_events;
 mod ports;
 mod prepare;
 mod result_policy;

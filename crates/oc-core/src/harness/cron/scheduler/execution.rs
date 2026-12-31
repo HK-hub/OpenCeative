@@ -8,6 +8,7 @@ use tokio::sync::watch;
 use crate::domain::models::MessageDraft;
 use crate::harness::driver::{AgentLoopDeps, StateMachineAgentLoop};
 use crate::harness::error::HarnessError;
+use crate::harness::hooks::{HookContext, HookScope, NotificationPayload};
 
 use super::super::error::CronError;
 use super::super::message;
@@ -97,6 +98,26 @@ impl DefaultCronScheduler {
             self.clock.now_ms(),
             task.late,
         );
+        let cwd = self
+            .runtime
+            .repositories
+            .sessions
+            .get_session(session_id)
+            .await
+            .ok()
+            .flatten()
+            .map(|session| session.cwd)
+            .unwrap_or_default();
+        let payload =
+            NotificationPayload::new("cron", injected.clone(), Some(session_id.to_owned()));
+        let _ = self
+            .runtime
+            .hooks
+            .evaluate_async(&HookContext::notification(
+                HookScope::new(session_id, "", "", cwd),
+                payload,
+            ))
+            .await;
         self.runtime
             .repositories
             .messages

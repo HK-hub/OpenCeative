@@ -72,6 +72,8 @@ pub(super) struct LoopState<'a> {
     pub(super) model_policy: Option<ModelExecutionPolicy>,
     /// 本 turn 是否已触发 `EnvironmentResolved` Hook。
     pub(super) environment_event_emitted: bool,
+    /// 本 turn 已触发 `InstructionsLoaded` 的指令文件路径。
+    pub(super) emitted_instruction_paths: std::collections::BTreeSet<String>,
 }
 
 impl LoopState<'_> {

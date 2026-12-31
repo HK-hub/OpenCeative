@@ -9,7 +9,7 @@ use crate::domain::repositories::Repositories;
 use crate::harness::approval::ApprovalGateway;
 use crate::harness::driver::{AgentLoopDeps, LoopRuntime, StateMachineAgentLoop, TurnRegistry};
 use crate::harness::error::HarnessError;
-use crate::harness::hooks::HookRegistry;
+use crate::harness::hooks::{HookContext, HookRegistry, HookScope, NotificationPayload};
 use crate::harness::policy::PolicyEvaluator;
 use crate::harness::provider::ChatProvider;
 use crate::harness::settings::SettingsProvider;
@@ -103,6 +103,24 @@ async fn deliver(
         completion,
         runtime.settings.snapshot().max_tool_output_chars,
     );
+    let cwd = runtime
+        .repositories
+        .sessions
+        .get_session(&session_id)
+        .await
+        .ok()
+        .flatten()
+        .map(|session| session.cwd)
+        .unwrap_or_default();
+    let payload =
+        NotificationPayload::new("background_task", message.clone(), Some(session_id.clone()));
+    let _ = runtime
+        .hooks
+        .evaluate_async(&HookContext::notification(
+            HookScope::new(session_id.clone(), "", "", cwd),
+            payload,
+        ))
+        .await;
     if let Err(error) = runtime
         .repositories
         .messages

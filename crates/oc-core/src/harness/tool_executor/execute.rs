@@ -59,9 +59,21 @@ impl DefaultToolExecutor {
             &request.turn_id,
             &request.cwd,
         );
-        let (output, post_context) = self
+        let event_arguments = arguments.clone();
+        let (output, mut post_context) = self
             .run_with_hooks(request, &tool, arguments, &context, scope)
             .await?;
+        if !output.is_error {
+            post_context.extend(
+                super::hook_events::file_changed(
+                    &self.deps.hooks,
+                    request,
+                    tool.name(),
+                    &event_arguments,
+                )
+                .await,
+            );
+        }
         let mut hook_context = pre_context;
         for item in post_context {
             if !hook_context.contains(&item) {
@@ -108,6 +120,7 @@ impl DefaultToolExecutor {
                 .with_tool_activation(Arc::clone(&request.tool_activation))
                 .with_delegation_depth(request.delegation_depth)
                 .with_model_policy(request.current_model_policy.clone())
+                .with_hooks(Arc::clone(&self.deps.hooks))
         })
     }
 

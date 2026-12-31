@@ -10,6 +10,7 @@ use crate::constants::event_payload;
 use crate::domain::models::MessageDraft;
 use crate::domain::repositories::with_unit_of_work;
 use crate::harness::error::HarnessError;
+use crate::harness::hooks::{HookContext, ModelSwitchPayload};
 use crate::harness::provider::{ChatResponse, ProviderError};
 use crate::harness::recovery::{FailureKind, RecoveryAction, RecoveryDecision, RecoveryInput};
 
@@ -98,7 +99,33 @@ impl StateMachineAgentLoop {
                 if !state.allow_model_fallback() {
                     return Ok(Some(RecoveryOutcome::NotRecoverable));
                 }
+                let payload = ModelSwitchPayload {
+                    from_model: state.effective_model().to_owned(),
+                    to_model: model.clone(),
+                    reason: decision.reason.as_str().to_owned(),
+                    source: "auto".to_owned(),
+                };
+                let pre = self
+                    .hooks
+                    .evaluate_async(&HookContext::pre_model_switch(
+                        self.hook_scope(state),
+                        payload.clone(),
+                    ))
+                    .await;
+                if let Some(reason) = pre.block_reason() {
+                    tracing::warn!(model = %model, %reason, "PreModelSwitch Hook 阻断模型切换");
+                    return Ok(Some(RecoveryOutcome::NotRecoverable));
+                }
+                super::hook_events::push_hook_context(state, pre.additional_context());
                 state.recovery.switch_model(model.clone());
+                let post = self
+                    .hooks
+                    .evaluate_async(&HookContext::post_model_switch(
+                        self.hook_scope(state),
+                        payload,
+                    ))
+                    .await;
+                super::hook_events::push_hook_context(state, post.additional_context());
             }
             RecoveryAction::RetryStream { delay_ms, .. } => {
                 wait_with_cancel(*delay_ms, cancel).await?;

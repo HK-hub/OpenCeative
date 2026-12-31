@@ -13,6 +13,7 @@ use tokio::sync::watch;
 
 use crate::harness::clock::{Clock, SystemClock};
 use crate::harness::execution::ExecutionEnvironment;
+use crate::harness::hooks::{HookContext, HookEvent, HookOutcome, HookPayload, HookRegistry};
 use crate::harness::model_policy::ModelExecutionPolicy;
 use crate::harness::provider::ToolDefinition;
 use crate::harness::settings::HarnessSettings;
@@ -108,6 +109,9 @@ pub enum ToolError {
     /// 会话目标工具或存储失败。
     #[error("目标工具错误：{0}")]
     Goal(String),
+    /// Hook 在副作用前阻断了工具动作。
+    #[error("Hook 阻断：{0}")]
+    HookBlocked(String),
 }
 
 /// 工具执行上下文。
@@ -145,6 +149,8 @@ pub struct ToolContext {
     pub delegation_depth: u32,
     /// 当前模型步的父模型/锁定策略；子代理工具据此继承或传递锁定。
     pub current_model_policy: Option<ModelExecutionPolicy>,
+    /// 可选的 Hook 端口；由 ToolExecutor 注入，独立构造时为 None。
+    pub hooks: Option<Arc<HookRegistry>>,
 }
 
 impl ToolContext {
@@ -176,6 +182,7 @@ impl ToolContext {
             tool_activation: Arc::new(InMemoryToolActivation::new()),
             delegation_depth: 0,
             current_model_policy: None,
+            hooks: None,
         })
     }
 
@@ -248,6 +255,28 @@ impl ToolContext {
     pub fn with_model_policy(mut self, policy: Option<ModelExecutionPolicy>) -> Self {
         self.current_model_policy = policy;
         self
+    }
+
+    /// 注入可选 Hook 端口。
+    pub fn with_hooks(mut self, hooks: Arc<HookRegistry>) -> Self {
+        self.hooks = Some(hooks);
+        self
+    }
+
+    /// 派发当前工具上下文的 Hook 事件；未注入 Hook 时直接放行。
+    pub async fn dispatch_hook(&self, event: HookEvent, payload: HookPayload) -> HookOutcome {
+        let Some(hooks) = &self.hooks else {
+            return HookOutcome::continue_();
+        };
+        let scope = crate::harness::hooks::HookScope::new(
+            self.session_id.clone().unwrap_or_default(),
+            self.run_id.clone().unwrap_or_default(),
+            self.turn_id.clone().unwrap_or_default(),
+            self.cwd.to_string_lossy().into_owned(),
+        );
+        hooks
+            .evaluate_async(&HookContext::new(event, scope, payload))
+            .await
     }
 }
 

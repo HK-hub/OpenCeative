@@ -7,6 +7,7 @@ use oc_protocol::MessageRole;
 use crate::domain::models::MessageDraft;
 use crate::harness::driver::{AgentLoopDeps, StateMachineAgentLoop};
 use crate::harness::error::HarnessError;
+use crate::harness::hooks::{HookContext, HookScope, NotificationPayload};
 use crate::harness::settings::SettingsProvider;
 
 use super::runtime::SubagentRuntime;
@@ -65,6 +66,24 @@ pub(crate) async fn deliver(
 ) {
     let parent_session_id = snapshot.parent_session_id.clone();
     let message = format_notification(snapshot, settings.snapshot().max_tool_output_chars);
+    let cwd = runtime
+        .repositories
+        .sessions
+        .get_session(&parent_session_id)
+        .await
+        .ok()
+        .flatten()
+        .map(|session| session.cwd)
+        .unwrap_or_default();
+    let payload =
+        NotificationPayload::new("subagent", message.clone(), Some(parent_session_id.clone()));
+    let _ = runtime
+        .hooks
+        .evaluate_async(&HookContext::notification(
+            HookScope::new(parent_session_id.clone(), "", "", cwd),
+            payload,
+        ))
+        .await;
     if let Err(error) = runtime
         .repositories
         .messages

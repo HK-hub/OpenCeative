@@ -1,8 +1,13 @@
 //! Hook 负载枚举与 matcher/JSON 适配。
 
+mod extended;
 mod json;
 mod structures;
 
+pub use extended::{
+    ConfigChangePayload, FileChangedPayload, InstructionsPayload, ModelSwitchPayload,
+    NotificationPayload, TaskPayload, WorktreePayload,
+};
 pub use structures::{
     CompactPayload, ContextPayload, CwdPayload, EnvironmentPayload, ModelPayload,
     PermissionPayload, PromptPayload, SessionPayload, StopOutcome, StopPayload, SubagentPayload,
@@ -16,10 +21,14 @@ use serde_json::{Map, Value};
 pub enum HookPayload {
     /// 会话生命周期事件。
     Session(SessionPayload),
+    /// 指令文件加载事件。
+    Instructions(InstructionsPayload),
     /// 环境快照事件。
     Environment(EnvironmentPayload),
     /// 工作目录变化事件。
     Cwd(CwdPayload),
+    /// 配置热重载事件。
+    ConfigChange(ConfigChangePayload),
     /// turn 启动事件。
     Turn(TurnPayload),
     /// 用户提交事件。
@@ -28,6 +37,8 @@ pub enum HookPayload {
     Prompt(PromptPayload),
     /// 模型生命周期事件。
     Model(ModelPayload),
+    /// 模型切换事件。
+    ModelSwitch(ModelSwitchPayload),
     /// 上下文就绪事件。
     Context(ContextPayload),
     /// 单工具事件。
@@ -36,8 +47,16 @@ pub enum HookPayload {
     ToolBatch(ToolBatchPayload),
     /// 权限审批事件。
     Permission(PermissionPayload),
+    /// 文件变更事件。
+    FileChanged(FileChangedPayload),
     /// 上下文压缩事件。
     Compact(CompactPayload),
+    /// 任务生命周期事件。
+    Task(TaskPayload),
+    /// worktree 生命周期事件。
+    Worktree(WorktreePayload),
+    /// 通知事件。
+    Notification(NotificationPayload),
     /// turn 终止事件。
     Stop(StopPayload),
     /// 子代理事件。
@@ -63,10 +82,20 @@ impl HookPayload {
             Self::Tool(payload) => Some(payload.tool_name.as_str()),
             Self::Permission(payload) => Some(payload.tool_name.as_str()),
             Self::Session(payload) => payload.source.as_deref().or(payload.reason.as_deref()),
+            Self::Instructions(payload) => Some(payload.file_path.as_str()),
             Self::Cwd(payload) => Some(payload.reason.as_str()),
+            Self::ConfigChange(payload) => Some(payload.source.as_str()),
             Self::Compact(payload) => Some(payload.trigger.as_str()),
             Self::Subagent(payload) => payload.profile.as_deref().or(payload.outcome.as_deref()),
             Self::Model(payload) => (!payload.model.is_empty()).then_some(payload.model.as_str()),
+            Self::ModelSwitch(payload) => Some(payload.to_model.as_str()),
+            Self::FileChanged(payload) => Some(payload.path.as_str()),
+            Self::Task(payload) => payload
+                .task_id
+                .as_deref()
+                .or(Some(payload.subject.as_str())),
+            Self::Worktree(payload) => Some(payload.name.as_str()),
+            Self::Notification(payload) => Some(payload.kind.as_str()),
             Self::Stop(payload) => payload
                 .error_code
                 .as_deref()

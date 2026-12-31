@@ -8,6 +8,7 @@
 //! - `compaction`：阈值压缩、溢出恢复与压缩计费。
 
 mod compaction;
+mod instructions;
 mod prompt;
 
 use std::collections::BTreeSet;
@@ -71,6 +72,8 @@ impl StateMachineAgentLoop {
         cancel: watch::Receiver<bool>,
     ) -> Result<ModelTurnPacket, HarnessError> {
         let mut context = self.load_model_context(state).await?;
+        self.emit_instructions_loaded(state, &context.instructions, "nested_traversal")
+            .await?;
         self.emit_environment_event(state, &context.environment)
             .await;
         let (system_prompt, _) = self.prepare_prompt_context(state, &context).await?;
@@ -261,7 +264,7 @@ impl StateMachineAgentLoop {
     /// 原始 `ContextOverflow` 错误，不得循环重试。
     pub(super) async fn recover_context_overflow(
         &self,
-        state: &LoopState<'_>,
+        state: &mut LoopState<'_>,
         cancel: watch::Receiver<bool>,
     ) -> Result<Option<ModelTurnPacket>, HarnessError> {
         let reason = state.settings.auto_compact.then(|| {
@@ -272,6 +275,8 @@ impl StateMachineAgentLoop {
             return Ok(None);
         };
         let mut context = self.load_model_context(state).await?;
+        self.emit_instructions_loaded(state, &context.instructions, "compact")
+            .await?;
         let system_prompt = self.assemble_system_prompt(state, &context, &[]);
         let compacted = self
             .compact_context(state, &mut context, reason, cancel, &system_prompt)

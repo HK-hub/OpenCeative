@@ -345,6 +345,7 @@ fn build_config_and_outbox(
             telemetry: Arc::clone(&harness.telemetry),
             overrides,
             baseline: runtime_baseline,
+            hooks: Arc::clone(&harness.hooks),
         }));
     let reload_handler: Arc<dyn OutboxHandler> =
         Arc::new(ConfigReloadHandler::new(Arc::clone(&reloader)));

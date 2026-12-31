@@ -156,13 +156,15 @@ pub use goal::{
     render_goal_context, render_goal_continuation,
 };
 pub use hooks::{
-    AsyncEventListener, AuditHook, CommandHookRunner, CompactPayload, ContextPayload, CwdPayload,
-    EnvironmentPayload, EventListener, HOOK_SESSION_END_REASON_SHUTDOWN, HookCommandConfig,
-    HookContext, HookEvent, HookExecutionMode, HookFailureMode, HookFuture, HookOutcome,
-    HookPayload, HookRegistry, HookScope, HookVerdict, HooksSettings, ListenerMode, ModelPayload,
-    NamedHookOutcome, PermissionPayload, PromptPayload, RecordingHook, SessionPayload, StopOutcome,
-    StopPayload, SubagentPayload, SyncEventListener, ToolBatchItemPayload, ToolBatchPayload,
-    ToolPayload, TurnPayload, UserPromptPayload,
+    AsyncEventListener, AuditHook, CommandHookRunner, CompactPayload, ConfigChangePayload,
+    ContextPayload, CwdPayload, EnvironmentPayload, EventListener, FileChangedPayload,
+    HOOK_SESSION_END_REASON_SHUTDOWN, HookCommandConfig, HookContext, HookEvent, HookExecutionMode,
+    HookFailureMode, HookFuture, HookOutcome, HookPayload, HookRegistry, HookScope, HookVerdict,
+    HooksSettings, InstructionsPayload, ListenerMode, ModelPayload, ModelSwitchPayload,
+    NamedHookOutcome, NotificationPayload, PermissionPayload, PromptPayload, RecordingHook,
+    SessionPayload, StopOutcome, StopPayload, SubagentPayload, SyncEventListener, TaskPayload,
+    ToolBatchItemPayload, ToolBatchPayload, ToolPayload, TurnPayload, UserPromptPayload,
+    WorktreePayload,
 };
 pub use inbox::{
     DEFAULT_INBOX_MAX_ATTACHMENTS, DEFAULT_INBOX_MAX_CONTENT_CHARS,

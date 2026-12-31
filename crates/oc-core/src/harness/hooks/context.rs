@@ -1,5 +1,7 @@
 //! Hook 上下文：事件 + 作用域 + 类型化负载，并序列化为命令 Hook JSON 协议。
 
+mod extra;
+
 use serde_json::{Map, Value};
 
 use super::event::HookEvent;

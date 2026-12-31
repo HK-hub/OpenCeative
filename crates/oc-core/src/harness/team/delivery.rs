@@ -8,6 +8,7 @@ use tokio::sync::watch;
 use crate::domain::models::MessageDraft;
 use crate::harness::driver::{AgentLoopDeps, StateMachineAgentLoop, TurnGuard};
 use crate::harness::error::HarnessError;
+use crate::harness::hooks::{HookContext, HookScope, NotificationPayload};
 
 use super::message;
 use super::runtime::TeamRuntime;
@@ -124,6 +125,27 @@ async fn append_lead_prompt(
     messages: &[TeamMessage],
 ) -> bool {
     let prompt = message::format_inbox_prompt(messages);
+    let cwd = runtime
+        .repositories
+        .sessions
+        .get_session(lead_session_id)
+        .await
+        .ok()
+        .flatten()
+        .map(|session| session.cwd)
+        .unwrap_or_default();
+    let payload = NotificationPayload::new(
+        "team_message",
+        prompt.clone(),
+        Some(lead_session_id.to_owned()),
+    );
+    let _ = runtime
+        .hooks
+        .evaluate_async(&HookContext::notification(
+            HookScope::new(lead_session_id, "", "", cwd),
+            payload,
+        ))
+        .await;
     match runtime
         .repositories
         .messages

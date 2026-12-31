@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::config_system::{ConfigResolver, EffectiveScope};
 use crate::harness::clock::Clock;
+use crate::harness::hooks::{ConfigChangePayload, HookContext, HookRegistry, HookScope};
 use crate::harness::settings::{LiveSettings, SettingsOverrides, SettingsProvider};
 use crate::harness::telemetry::TelemetrySink;
 use crate::runtime_config::{RuntimeConfig, RuntimeConfigError};
@@ -24,6 +25,7 @@ pub(crate) struct ReloaderDeps {
     pub(crate) telemetry: Arc<dyn TelemetrySink>,
     pub(crate) overrides: SettingsOverrides,
     pub(crate) baseline: Option<RuntimeConfig>,
+    pub(crate) hooks: Arc<HookRegistry>,
 }
 
 struct ReloadState {
@@ -38,6 +40,7 @@ pub struct RuntimeSettingsReloader {
     clock: Arc<dyn Clock>,
     telemetry: Arc<dyn TelemetrySink>,
     overrides: SettingsOverrides,
+    hooks: Arc<HookRegistry>,
     reload_lock: tokio::sync::Mutex<()>,
     state: Mutex<ReloadState>,
 }
@@ -62,6 +65,7 @@ impl RuntimeSettingsReloader {
             clock: deps.clock,
             telemetry: deps.telemetry,
             overrides: deps.overrides,
+            hooks: deps.hooks,
             reload_lock: tokio::sync::Mutex::new(()),
             state: Mutex::new(ReloadState { baseline, status }),
         }
@@ -84,12 +88,27 @@ impl RuntimeSettingsReloader {
         let generation = self.settings.replace(settings)?;
         let applied_at_ms = self.clock.now_ms();
         self.lock_state().baseline = baseline;
+        self.emit_config_change(generation, restart_required.any())
+            .await;
         self.finish_success(generation, applied_at_ms, restart_required);
         Ok(SettingsReloadReport {
             generation,
             applied_at_ms,
             restart_required,
         })
+    }
+
+    async fn emit_config_change(&self, generation: u64, restart_required: bool) {
+        let payload = ConfigChangePayload {
+            source: "reload".to_owned(),
+            generation,
+            restart_required,
+        };
+        let scope = HookScope::new("", "", "", ".");
+        let _ = self
+            .hooks
+            .evaluate_async(&HookContext::config_change(scope, payload))
+            .await;
     }
 
     fn finish_success(

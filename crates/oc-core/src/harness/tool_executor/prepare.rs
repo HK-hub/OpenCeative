@@ -100,6 +100,15 @@ impl DefaultToolExecutor {
             };
         let decision = self.evaluate_policy(&tool, &arguments, request);
         if decision.action == PolicyAction::Deny {
+            super::hook_events::permission_denied(
+                &self.deps.hooks,
+                request,
+                tool.name(),
+                &arguments,
+                tool.risk(),
+                &decision.reason,
+            )
+            .await;
             return self
                 .reject_before_policy(
                     request,

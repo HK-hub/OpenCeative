@@ -29,9 +29,11 @@ pub use listener::{
 };
 pub use outcome::{HookOutcome, HookVerdict, NamedHookOutcome, merge_outcomes};
 pub use payload::{
-    CompactPayload, ContextPayload, CwdPayload, EnvironmentPayload, HookPayload, ModelPayload,
-    PermissionPayload, PromptPayload, SessionPayload, StopOutcome, StopPayload, SubagentPayload,
-    ToolBatchItemPayload, ToolBatchPayload, ToolPayload, TurnPayload, UserPromptPayload,
+    CompactPayload, ConfigChangePayload, ContextPayload, CwdPayload, EnvironmentPayload,
+    FileChangedPayload, HookPayload, InstructionsPayload, ModelPayload, ModelSwitchPayload,
+    NotificationPayload, PermissionPayload, PromptPayload, SessionPayload, StopOutcome,
+    StopPayload, SubagentPayload, TaskPayload, ToolBatchItemPayload, ToolBatchPayload, ToolPayload,
+    TurnPayload, UserPromptPayload, WorktreePayload,
 };
 pub use recording::RecordingHook;
 pub use registry::{AuditHook, HOOK_SESSION_END_REASON_SHUTDOWN, HookRegistry};

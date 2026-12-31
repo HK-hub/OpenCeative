@@ -234,6 +234,7 @@ impl StateMachineAgentLoop {
                     steer_boundary_ready: false,
                     model_policy: request.model_policy.clone(),
                     environment_event_emitted: false,
+                    emitted_instruction_paths: std::collections::BTreeSet::new(),
                 };
                 let outcome = self.run_loop(&mut state, run, cancel).await;
                 (outcome, state.progress_tool_calls)

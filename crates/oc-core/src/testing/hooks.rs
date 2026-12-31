@@ -9,11 +9,12 @@ use serde_json::json;
 use tokio::sync::Notify;
 
 use crate::harness::hooks::{
-    AsyncEventListener, CompactPayload, ContextPayload, EnvironmentPayload,
-    HOOK_SESSION_END_REASON_SHUTDOWN, HookContext, HookEvent, HookFailureMode, HookOutcome,
-    HookPayload, HookRegistry, HookScope, HooksSettings, PermissionPayload, PromptPayload,
-    RecordingHook, SessionPayload, StopOutcome, ToolBatchPayload, ToolPayload, TurnPayload,
-    UserPromptPayload,
+    AsyncEventListener, CompactPayload, ConfigChangePayload, ContextPayload, EnvironmentPayload,
+    FileChangedPayload, HOOK_SESSION_END_REASON_SHUTDOWN, HookContext, HookEvent, HookFailureMode,
+    HookOutcome, HookPayload, HookRegistry, HookScope, HooksSettings, InstructionsPayload,
+    ModelSwitchPayload, NotificationPayload, PermissionPayload, PromptPayload, RecordingHook,
+    SessionPayload, StopOutcome, TaskPayload, ToolBatchPayload, ToolPayload, TurnPayload,
+    UserPromptPayload, WorktreePayload,
 };
 use crate::harness::settings::{HarnessSettings, HarnessSettingsError};
 use crate::harness::telemetry::InMemoryTelemetry;
@@ -32,6 +33,14 @@ fn context(event: HookEvent) -> HookContext {
             HookContext::session_ready(scope(), SessionPayload::ready("test-model", "default", 0))
         }
         HookEvent::SessionEnd => HookContext::session_end(scope(), "end"),
+        HookEvent::InstructionsLoaded => HookContext::instructions_loaded(
+            scope(),
+            InstructionsPayload {
+                file_path: "/workspace/AGENTS.md".to_owned(),
+                memory_type: "Project".to_owned(),
+                load_reason: "session_start".to_owned(),
+            },
+        ),
         HookEvent::EnvironmentResolved => HookContext::environment_resolved(
             scope(),
             EnvironmentPayload {
@@ -44,6 +53,14 @@ fn context(event: HookEvent) -> HookContext {
             },
         ),
         HookEvent::CwdChanged => HookContext::cwd_changed(scope(), "/old", "test"),
+        HookEvent::ConfigChange => HookContext::config_change(
+            scope(),
+            ConfigChangePayload {
+                source: "reload".to_owned(),
+                generation: 1,
+                restart_required: false,
+            },
+        ),
         HookEvent::UserPromptSubmit => HookContext::user_prompt(scope(), "检查项目"),
         HookEvent::TurnStart => HookContext::turn_start(
             scope(),
@@ -70,6 +87,24 @@ fn context(event: HookEvent) -> HookContext {
         ),
         HookEvent::ContextReady => HookContext::context_ready(scope(), ContextPayload::default()),
         HookEvent::ModelResolved => HookContext::model_resolved(scope(), Default::default()),
+        HookEvent::PreModelSwitch => HookContext::pre_model_switch(
+            scope(),
+            ModelSwitchPayload {
+                from_model: "a".to_owned(),
+                to_model: "b".to_owned(),
+                reason: "overloaded".to_owned(),
+                source: "auto".to_owned(),
+            },
+        ),
+        HookEvent::PostModelSwitch => HookContext::post_model_switch(
+            scope(),
+            ModelSwitchPayload {
+                from_model: "a".to_owned(),
+                to_model: "b".to_owned(),
+                reason: "overloaded".to_owned(),
+                source: "auto".to_owned(),
+            },
+        ),
         HookEvent::PreModelRequest => HookContext::pre_model_request(scope(), Default::default()),
         HookEvent::PostModelRequest => HookContext::post_model_request(scope(), Default::default()),
         HookEvent::ModelRequestFailed => {
@@ -96,8 +131,65 @@ fn context(event: HookEvent) -> HookContext {
                 ..PermissionPayload::default()
             },
         ),
+        HookEvent::PermissionDenied => HookContext::permission_denied(
+            scope(),
+            PermissionPayload {
+                tool_name: "write_file".to_owned(),
+                tool_input: json!({"path": "a.txt"}),
+                reason: Some("策略拒绝".to_owned()),
+                ..PermissionPayload::default()
+            },
+        ),
+        HookEvent::FileChanged => HookContext::file_changed(
+            scope(),
+            FileChangedPayload {
+                path: "a.txt".to_owned(),
+                operation: "write".to_owned(),
+                tool: "write_file".to_owned(),
+                ..FileChangedPayload::default()
+            },
+        ),
         HookEvent::PreCompact => HookContext::compact_pre(scope(), "manual"),
         HookEvent::PostCompact => HookContext::compact_post(scope(), CompactPayload::new("manual")),
+        HookEvent::TaskCreated => HookContext::task_created(
+            scope(),
+            TaskPayload {
+                subject: "检查项目".to_owned(),
+                ..TaskPayload::default()
+            },
+        ),
+        HookEvent::TaskCompleted => HookContext::task_completed(
+            scope(),
+            TaskPayload {
+                task_id: Some("task-1".to_owned()),
+                subject: "检查项目".to_owned(),
+                status: Some("completed".to_owned()),
+                ..TaskPayload::default()
+            },
+        ),
+        HookEvent::WorktreeCreate => HookContext::worktree_create(
+            scope(),
+            WorktreePayload {
+                name: "wt-1".to_owned(),
+                ..WorktreePayload::default()
+            },
+        ),
+        HookEvent::WorktreeRemove => HookContext::worktree_remove(
+            scope(),
+            WorktreePayload {
+                name: "wt-1".to_owned(),
+                discard_changes: Some(false),
+                ..WorktreePayload::default()
+            },
+        ),
+        HookEvent::Notification => HookContext::notification(
+            scope(),
+            NotificationPayload {
+                kind: "background_task".to_owned(),
+                message: "后台任务完成".to_owned(),
+                session_id: Some("s1".to_owned()),
+            },
+        ),
         HookEvent::Stop => {
             HookContext::stop(scope(), StopOutcome::Completed, Some("完成".into()), false)
         }
