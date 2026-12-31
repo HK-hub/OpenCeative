@@ -9,6 +9,7 @@ use super::contract::{Tool, ToolCapabilities, ToolContext, ToolError, ToolFuture
 use super::support::{check_cancelled, truncate_output};
 
 mod args;
+mod concurrency;
 
 use args::{CommandInvocation, parse_and_validate};
 
@@ -95,6 +96,10 @@ impl Tool for RunCommandTool {
             network: false,
             process: true,
         }
+    }
+
+    fn concurrency_safe(&self, arguments: &Value) -> bool {
+        concurrency::is_concurrency_safe(arguments)
     }
 
     fn execute<'a>(

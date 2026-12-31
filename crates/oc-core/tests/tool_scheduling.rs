@@ -19,6 +19,7 @@ use serde_json::{Value, json};
 struct ConcurrencyProbe {
     name: &'static str,
     risk: ApprovalRisk,
+    safe_label: Option<&'static str>,
     in_flight: Arc<AtomicUsize>,
     peak: Arc<AtomicUsize>,
 }
@@ -43,6 +44,14 @@ impl Tool for ConcurrencyProbe {
 
     fn risk(&self) -> ApprovalRisk {
         self.risk
+    }
+
+    fn concurrency_safe(&self, arguments: &Value) -> bool {
+        if let Some(label) = self.safe_label {
+            return arguments["label"].as_str() == Some(label);
+        }
+        let capabilities = self.capabilities();
+        capabilities.read_only && !capabilities.mutating
     }
 
     fn execute<'a>(
@@ -97,12 +106,21 @@ async fn build_harness(prefix: &str) -> ProbeHarness {
         .with_tool(Arc::new(ConcurrencyProbe {
             name: "probe_read",
             risk: ApprovalRisk::Low,
+            safe_label: None,
             in_flight: Arc::clone(&in_flight),
             peak: Arc::clone(&peak),
         }))
         .with_tool(Arc::new(ConcurrencyProbe {
             name: "probe_write",
             risk: ApprovalRisk::Medium,
+            safe_label: None,
+            in_flight: Arc::clone(&in_flight),
+            peak: Arc::clone(&peak),
+        }))
+        .with_tool(Arc::new(ConcurrencyProbe {
+            name: "probe_arg",
+            risk: ApprovalRisk::Low,
+            safe_label: Some("safe"),
             in_flight,
             peak: Arc::clone(&peak),
         }));
@@ -206,6 +224,37 @@ async fn mutating_tool_never_overlaps_with_read_only_tools() {
             "done:read-c".to_owned()
         ]
     );
+}
+
+#[tokio::test]
+async fn concurrency_safe_override_uses_actual_arguments() {
+    let concurrent = build_harness("oc-parallel-args-safe").await;
+    let peak = Arc::clone(&concurrent.peak);
+    let outputs = run_batch(
+        concurrent,
+        HarnessSettings::default(),
+        &[("c1", "probe_arg", "safe"), ("c2", "probe_arg", "safe")],
+    )
+    .await;
+    assert_eq!(
+        outputs,
+        vec!["done:safe".to_owned(), "done:safe".to_owned()]
+    );
+    assert!(peak.load(Ordering::SeqCst) >= 2, "安全参数应并发执行");
+
+    let exclusive = build_harness("oc-parallel-args-unsafe").await;
+    let peak = Arc::clone(&exclusive.peak);
+    let outputs = run_batch(
+        exclusive,
+        HarnessSettings::default(),
+        &[("c1", "probe_arg", "safe"), ("c2", "probe_arg", "unsafe")],
+    )
+    .await;
+    assert_eq!(
+        outputs,
+        vec!["done:safe".to_owned(), "done:unsafe".to_owned()]
+    );
+    assert_eq!(peak.load(Ordering::SeqCst), 1, "不安全参数必须独占");
 }
 
 #[tokio::test]

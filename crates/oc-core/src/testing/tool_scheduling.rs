@@ -1,19 +1,59 @@
-//! 工具调度白盒测试：分批规则与默认策略的并发判定。
+//! 工具调度白盒测试：分批规则、默认策略与参数级并发覆写。
 
 use oc_protocol::ApprovalRisk;
+use serde_json::{Value, json};
 
 use crate::harness::tool_executor::{
     DefaultToolSchedulingPolicy, ToolSchedulingPolicy, plan_batches,
 };
-use crate::harness::tools::{ToolCapabilities, ToolSpec};
+use crate::harness::tools::{
+    Tool, ToolCapabilities, ToolContext, ToolError, ToolFuture, ToolOutput,
+};
 
-fn spec(capabilities: ToolCapabilities) -> ToolSpec {
-    ToolSpec {
-        name: "probe".to_owned(),
-        description: "probe".to_owned(),
-        parameters: serde_json::json!({"type": "object"}),
-        risk: ApprovalRisk::Low,
+struct ProbeTool {
+    capabilities: ToolCapabilities,
+    override_safe: Option<bool>,
+}
+
+impl Tool for ProbeTool {
+    fn name(&self) -> &str {
+        "probe"
+    }
+
+    fn description(&self) -> &str {
+        "probe"
+    }
+
+    fn parameters_schema(&self) -> Value {
+        json!({"type": "object"})
+    }
+
+    fn risk(&self) -> ApprovalRisk {
+        ApprovalRisk::Low
+    }
+
+    fn capabilities(&self) -> ToolCapabilities {
+        self.capabilities
+    }
+
+    fn concurrency_safe(&self, _arguments: &Value) -> bool {
+        self.override_safe
+            .unwrap_or(self.capabilities.read_only && !self.capabilities.mutating)
+    }
+
+    fn execute<'a>(
+        &'a self,
+        _context: &'a ToolContext,
+        _arguments: Value,
+    ) -> ToolFuture<'a, Result<ToolOutput, ToolError>> {
+        Box::pin(async { Ok(ToolOutput::success("ok")) })
+    }
+}
+
+fn probe(capabilities: ToolCapabilities, override_safe: Option<bool>) -> ProbeTool {
+    ProbeTool {
         capabilities,
+        override_safe,
     }
 }
 
@@ -43,30 +83,61 @@ fn plan_batches_serializes_when_limit_is_one() {
 }
 
 #[test]
-fn default_policy_only_allows_read_only_non_mutating_tools() {
+fn default_policy_uses_tool_concurrency_declaration() {
     let policy = DefaultToolSchedulingPolicy::new(true, 4);
-    assert!(policy.allows_concurrent(&spec(ToolCapabilities {
-        read_only: true,
-        ..ToolCapabilities::default()
-    })));
-    assert!(!policy.allows_concurrent(&spec(ToolCapabilities {
-        read_only: true,
-        mutating: true,
-        ..ToolCapabilities::default()
-    })));
-    assert!(!policy.allows_concurrent(&spec(ToolCapabilities {
-        mutating: true,
-        ..ToolCapabilities::default()
-    })));
+    let arguments = json!({});
+    let read_only = probe(
+        ToolCapabilities {
+            read_only: true,
+            ..ToolCapabilities::default()
+        },
+        None,
+    );
+    assert!(policy.allows_concurrent(&read_only, &arguments));
+    let read_mutating = probe(
+        ToolCapabilities {
+            read_only: true,
+            mutating: true,
+            ..ToolCapabilities::default()
+        },
+        None,
+    );
+    assert!(!policy.allows_concurrent(&read_mutating, &arguments));
+    let mutating = probe(
+        ToolCapabilities {
+            mutating: true,
+            ..ToolCapabilities::default()
+        },
+        None,
+    );
+    assert!(!policy.allows_concurrent(&mutating, &arguments));
     assert_eq!(policy.max_concurrency(), 4);
+}
+
+#[test]
+fn tool_can_override_concurrency_for_specific_arguments() {
+    let policy = DefaultToolSchedulingPolicy::new(true, 4);
+    let command = probe(
+        ToolCapabilities {
+            mutating: true,
+            process: true,
+            ..ToolCapabilities::default()
+        },
+        Some(true),
+    );
+    assert!(policy.allows_concurrent(&command, &json!({"program": "grep"})));
 }
 
 #[test]
 fn disabled_policy_reports_single_concurrency() {
     let policy = DefaultToolSchedulingPolicy::new(false, 8);
+    let read_only = probe(
+        ToolCapabilities {
+            read_only: true,
+            ..ToolCapabilities::default()
+        },
+        None,
+    );
     assert_eq!(policy.max_concurrency(), 1);
-    assert!(!policy.allows_concurrent(&spec(ToolCapabilities {
-        read_only: true,
-        ..ToolCapabilities::default()
-    })));
+    assert!(!policy.allows_concurrent(&read_only, &json!({})));
 }

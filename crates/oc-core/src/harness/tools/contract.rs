@@ -310,6 +310,15 @@ pub trait Tool: Send + Sync {
             },
         }
     }
+    /// 当前参数下是否可与同批其他工具并发执行。
+    ///
+    /// 默认只在静态能力为只读且非修改型时返回 `true`；参数敏感工具必须覆写，
+    /// 对无法证明安全的参数组合保守返回 `false`。实现必须是纯函数，不得读取
+    /// 文件系统、进程、环境变量或依赖外部状态。
+    fn concurrency_safe(&self, _arguments: &Value) -> bool {
+        let capabilities = self.capabilities();
+        capabilities.read_only && !capabilities.mutating
+    }
     /// 汇总后的工具声明。
     fn spec(&self) -> ToolSpec {
         ToolSpec {

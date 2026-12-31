@@ -1,16 +1,18 @@
 //! 工具调度策略：决定哪些工具可与同批其它调用并发，以及单批并发上限。
 //!
-//! 默认判断依据是工具能力声明：只有 `read_only` 且非 `mutating` 的工具才允许
-//! 并发；写/命令类工具独占执行，避免工作区竞争与审批顺序歧义。
+//! 默认判断依据是工具的 [`Tool::concurrency_safe`]：默认实现只允许静态只读且
+//! 非修改型工具，参数敏感工具可覆写按实际参数判断；未知/非法参数按独占执行。
 
-use crate::harness::tools::ToolSpec;
+use serde_json::Value;
+
+use crate::harness::tools::Tool;
 
 /// 工具调度策略端口。
 pub trait ToolSchedulingPolicy: Send + Sync {
     /// 单批最多并发执行的工具数量；返回 1 表示完全串行。
     fn max_concurrency(&self) -> usize;
-    /// 该工具是否允许与同批其它调用并发执行。
-    fn allows_concurrent(&self, spec: &ToolSpec) -> bool;
+    /// 该工具在给定参数下是否允许与同批其它调用并发执行。
+    fn allows_concurrent(&self, tool: &dyn Tool, arguments: &Value) -> bool;
 }
 
 /// 默认调度策略：按工具能力声明与配置决定并发。
@@ -39,8 +41,8 @@ impl ToolSchedulingPolicy for DefaultToolSchedulingPolicy {
         }
     }
 
-    fn allows_concurrent(&self, spec: &ToolSpec) -> bool {
-        self.enabled && spec.capabilities.read_only && !spec.capabilities.mutating
+    fn allows_concurrent(&self, tool: &dyn Tool, arguments: &Value) -> bool {
+        self.enabled && tool.concurrency_safe(arguments)
     }
 }
 

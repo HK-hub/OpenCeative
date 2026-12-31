@@ -100,9 +100,12 @@ impl StateMachineAgentLoop {
         let Some(call) = state.pending_tool_calls.get(ticket.call_index as usize) else {
             return false;
         };
+        let Ok(arguments) = serde_json::from_str::<serde_json::Value>(&call.arguments) else {
+            return false;
+        };
         self.tools
             .get(&call.name)
-            .is_some_and(|tool| scheduling.allows_concurrent(&tool.spec()))
+            .is_some_and(|tool| scheduling.allows_concurrent(tool.as_ref(), &arguments))
     }
 
     async fn execute_ticket(
