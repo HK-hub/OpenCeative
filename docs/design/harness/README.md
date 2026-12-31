@@ -94,6 +94,7 @@
 | 31 | [会话分叉完整化](./31-会话分叉完整化.md) | `End/BeforeMessage/ThroughMessage` 边界、活动血统复制、血缘列、配置/待办复制、共享/新建 worktree、fork 基线检查点 | 已审核并实施（方案 A） |
 | 32 | [Hook 事件总线、配置化与工具并发安全](./32-hook事件总线与工具并发安全.md) | 26 事件映射与不重复设计、4 个 Hook 配置键与 seeds、SessionEnd 关闭接线、参数级 `concurrency_safe` 与 `run_command` 只读分类 | 已审核并实施（2026-12-31，方案 A） |
 | 33 | [Harness 配置抽取与 Hook 事件补齐](./33-Harness配置与Hook事件补齐.md) | 新 11 个 Hook 事件与真实接线、Hook 策略配置、Instructions/Todo 配置抽取、工具级 Hook 端口 | 已审核并实施（2026-12-31，方案 A） |
+| 34 | [AgentLoop 编排与 Harness 一体化](./34-AgentLoop编排与Harness一体化.md) | 统一 `AgentLoopFactory`/共享执行器、幂等策略管道、完整 `HookScope`、显式 Turn 阶段与遥测、Goal/Inbox 公平性 | 已实施（2026-12-31，方案 A；选项工具在 Default 模式不可用，按规则记录后采用推荐方案） |
 
 ## 统一方案模板
 
