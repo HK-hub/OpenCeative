@@ -177,6 +177,11 @@ pub enum TransientEvent {
         /// 新增参数 JSON 片段。
         delta: String,
     },
+    /// 当前模型尝试被丢弃（重试/阻断/错误），客户端应清空已累积的流式文本。
+    StreamReset {
+        /// 稳定的丢弃原因标识（例如 `request_finish_retry`）。
+        reason: String,
+    },
 }
 
 /// `event.delta` 实时通知载荷。

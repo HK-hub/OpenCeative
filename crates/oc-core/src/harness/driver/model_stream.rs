@@ -85,3 +85,21 @@ fn publish_delta(state: &mut LoopState<'_>, sink: &dyn TransientEventSink, event
         transient,
     ));
 }
+
+/// 发布流式复位瞬时事件：提示客户端丢弃当前尝试已累积的增量。
+pub(super) fn publish_stream_reset(
+    state: &mut LoopState<'_>,
+    sink: &dyn TransientEventSink,
+    reason: &str,
+) {
+    state.transient_seq = state.transient_seq.saturating_add(1);
+    sink.publish(super::transient::transient_notification(
+        &state.session.id,
+        state.meta.run_id,
+        state.meta.turn_id,
+        state.transient_seq,
+        TransientEvent::StreamReset {
+            reason: reason.to_owned(),
+        },
+    ));
+}

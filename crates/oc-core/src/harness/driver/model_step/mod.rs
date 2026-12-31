@@ -83,11 +83,13 @@ impl StateMachineAgentLoop {
                         Ok(finish) => finish,
                         Err(error) => {
                             streaming.discard();
+                            self.emit_stream_reset(state, "request_finish_error");
                             return Err(error);
                         }
                     };
                     if let Some(reason) = finish.retry_reason {
                         streaming.discard();
+                        self.emit_stream_reset(state, "request_finish_retry");
                         let max_retries = state.settings.hooks.request_finish_max_retries;
                         if request_finish_retries >= max_retries {
                             return Err(HarnessError::HookRetryExhausted {
@@ -168,6 +170,7 @@ impl StateMachineAgentLoop {
                 .await?
             {
                 RecoveryOutcome::Retried { rebuild_context } => {
+                    self.emit_stream_reset(state, "response_recovery_retry");
                     return Ok(ModelStepOutcome::Retry { rebuild_context });
                 }
                 RecoveryOutcome::FinishTruncated => {
@@ -199,6 +202,7 @@ impl StateMachineAgentLoop {
                 .await?
             {
                 RecoveryOutcome::Retried { rebuild_context } => {
+                    self.emit_stream_reset(state, "response_recovery_retry");
                     return Ok(ModelStepOutcome::Retry { rebuild_context });
                 }
                 RecoveryOutcome::FinishTruncated | RecoveryOutcome::NotRecoverable => {
@@ -230,6 +234,7 @@ impl StateMachineAgentLoop {
             .await?
         {
             RecoveryOutcome::Retried { rebuild_context } => {
+                self.emit_stream_reset(state, "model_error_retry");
                 Ok(ModelStepOutcome::Retry { rebuild_context })
             }
             RecoveryOutcome::FinishTruncated | RecoveryOutcome::NotRecoverable => {
@@ -264,6 +269,10 @@ impl StateMachineAgentLoop {
             prompt_cache: prompt_cache.flatten(),
             max_output_tokens: state.recovery.max_output_tokens_override(),
         }
+    }
+
+    fn emit_stream_reset(&self, state: &mut LoopState<'_>, reason: &str) {
+        super::model_stream::publish_stream_reset(state, self.transient_events.as_ref(), reason);
     }
 }
 
