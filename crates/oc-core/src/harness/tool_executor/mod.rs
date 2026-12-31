@@ -4,6 +4,7 @@
 //! 由它统一发出事件、记录遥测、绑定审批并落实执行环境 fail-closed。
 
 mod approve;
+mod assembly;
 mod constants;
 mod deps;
 mod digest;
@@ -17,6 +18,7 @@ mod result_policy;
 mod scheduling;
 mod types;
 
+pub use assembly::{ToolExecutorAssembly, assemble_tool_executor};
 pub use deps::ToolExecutorDeps;
 pub(crate) use digest::arguments_digest;
 pub use executor::DefaultToolExecutor;

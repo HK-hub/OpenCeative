@@ -34,14 +34,14 @@ use crate::harness::settings::{
 use crate::harness::skills::{FileSkillCatalog, SkillCatalog};
 use crate::harness::team::TeamManager;
 use crate::harness::telemetry::{OtelGuard, TelemetrySink, build_telemetry};
-use crate::harness::tool_executor::ToolExecutor;
+use crate::harness::tool_executor::{ToolExecutor, ToolExecutorAssembly, assemble_tool_executor};
 use crate::harness::tools::{InMemoryToolRegistry, ToolRegistry};
 use crate::harness::worktree::WorktreeManager;
 
 use super::builders::{
-    build_environment_resolver, build_executor, build_policy, build_turns, build_worktree_manager,
+    build_environment_resolver, build_policy, build_turns, build_worktree_manager,
 };
-use super::parts::{ExecutorAssembly, HarnessAssembled, ToolAssembly};
+use super::parts::{HarnessAssembled, ToolAssembly};
 use super::tools::assemble_tools;
 
 /// Core 持有的 Harness 运行时依赖集合。
@@ -334,15 +334,17 @@ fn build_tool_runtime(input: ToolRuntimeInput<'_>) -> ToolRuntime {
         registry,
         Arc::clone(&default_tools),
     );
-    let executor = build_executor(ExecutorAssembly {
+    let executor = assemble_tool_executor(ToolExecutorAssembly {
         repositories: input.repositories,
         tools: Arc::clone(&tools.tools),
         policy: Arc::clone(&policy),
         approvals: Arc::clone(input.approvals),
         settings: Arc::clone(input.settings),
-        runtime: input.loop_runtime,
-        environment_resolver: Arc::clone(&environment_resolver),
+        executions: Arc::clone(&environment_resolver),
         hooks: Arc::clone(&hooks),
+        clock: Arc::clone(&input.loop_runtime.clock),
+        ids: Arc::clone(&input.loop_runtime.ids),
+        telemetry: Arc::clone(&input.loop_runtime.telemetry),
     });
     loop_factory.install_default_executor(Arc::clone(&executor));
     ToolRuntime {

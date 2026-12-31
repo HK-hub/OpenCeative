@@ -38,18 +38,6 @@ pub(super) struct ToolAssembly<'a> {
     pub(super) questions: &'a Arc<QuestionBroker>,
 }
 
-/// 工具执行器装配所需依赖。
-pub(super) struct ExecutorAssembly<'a> {
-    pub(super) repositories: &'a Repositories,
-    pub(super) tools: Arc<dyn ToolRegistry>,
-    pub(super) policy: Arc<dyn PolicyEvaluator>,
-    pub(super) approvals: Arc<dyn ApprovalGateway>,
-    pub(super) settings: Arc<dyn SettingsProvider>,
-    pub(super) runtime: &'a Arc<LoopRuntime>,
-    pub(super) environment_resolver: Arc<ExecutionEnvironmentResolver>,
-    pub(super) hooks: Arc<HookRegistry>,
-}
-
 /// 已完成装配、等待组合为 `Harness` 的组件集合。
 pub(super) struct HarnessAssembled {
     pub(super) provider: Arc<dyn ChatProvider>,

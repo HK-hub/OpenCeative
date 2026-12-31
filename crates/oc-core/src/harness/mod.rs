@@ -60,6 +60,7 @@ pub use approval::{
     AutoApprovalGateway, DEFAULT_APPROVAL_TTL_MS,
 };
 pub use assembly::Harness;
+pub(crate) use assembly::build_environment_resolver;
 pub use background::{
     BackgroundCompletion, BackgroundCompletionSink, BackgroundError, BackgroundFuture,
     BackgroundOutput, BackgroundRuntime, BackgroundSettings, BackgroundStartRequest,

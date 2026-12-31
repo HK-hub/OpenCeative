@@ -2,24 +2,16 @@
 
 use std::sync::Arc;
 
-use crate::config_system::{ConfigResolver, ConfigService, DefaultConfigValidator};
 use crate::domain::repositories::{Repositories, UnitOfWorkFactory};
 use crate::harness::Harness;
 use crate::harness::approval::ApprovalGateway;
-use crate::harness::clock::{Clock, IdGenerator};
-use crate::harness::execution::{ExecutionEnvironmentRegistry, ExecutionEnvironmentResolver};
+use crate::harness::build_environment_resolver;
 use crate::harness::hooks::HookRegistry;
-use crate::harness::policy::{
-    ConfigPermissionRuleWriter, PermissionRuleWriter, PolicyEvaluator, PolicyPipeline,
-};
+use crate::harness::policy::PolicyEvaluator;
 use crate::harness::provider::ChatProvider;
 use crate::harness::settings::SettingsProvider;
-use crate::harness::telemetry::TelemetrySink;
-use crate::harness::tool_executor::{
-    DefaultToolExecutor, DefaultToolResultPolicy, ToolExecutor, ToolExecutorDeps,
-};
-use crate::harness::tool_schema::JsonSchemaValidator;
-use crate::harness::tools::{RegistryToolCatalog, ToolRegistry};
+use crate::harness::tool_executor::{ToolExecutor, ToolExecutorAssembly, assemble_tool_executor};
+use crate::harness::tools::ToolRegistry;
 
 use super::runtime::LoopRuntime;
 use super::state_machine::StateMachineAgentLoop;
@@ -150,50 +142,19 @@ impl StateMachineAgentLoop {
     }
 }
 
-/// 构造统一工具执行器：校验、策略、审批、执行环境、结果治理与遥测全链路。
-///
-/// 策略经 [`PolicyPipeline::ensure_builtin`] 幂等包裹，避免组合根已包装的
-/// 策略管道被再次套层。
+/// 构造统一工具执行器：委托共享装配函数，保证默认/作用域执行器只有一套实现。
 pub(super) fn build_loop_executor(deps: LoopExecutorDeps<'_>) -> Arc<dyn ToolExecutor> {
-    let policy: Arc<dyn PolicyEvaluator> = PolicyPipeline::ensure_builtin(Arc::clone(&deps.policy));
-    let config_resolver: Arc<dyn ConfigResolver> = Arc::new(ConfigService::new(
-        deps.repositories.configs.clone(),
-        Arc::new(DefaultConfigValidator),
-    ));
-    let environment_resolver = Arc::new(ExecutionEnvironmentResolver::new(
-        Arc::new(ExecutionEnvironmentRegistry::builtin()),
-        config_resolver,
-    ));
-    let result_policy = Arc::new(DefaultToolResultPolicy::live(
-        Arc::clone(&deps.settings),
-        Some(deps.repositories.spills.clone()),
-    ));
-    let clock: Arc<dyn Clock> = Arc::clone(&deps.runtime.clock);
-    let ids: Arc<dyn IdGenerator> = Arc::clone(&deps.runtime.ids);
-    let telemetry: Arc<dyn TelemetrySink> = Arc::clone(&deps.runtime.telemetry);
-    let permission_service = Arc::new(ConfigService::new(
-        deps.repositories.configs.clone(),
-        Arc::new(DefaultConfigValidator),
-    ));
-    let permission_rules: Arc<dyn PermissionRuleWriter> = Arc::new(
-        ConfigPermissionRuleWriter::new(deps.repositories.configs.clone(), permission_service),
-    );
-    let tool_catalog = Arc::new(RegistryToolCatalog::new(Arc::clone(&deps.tools)));
-    Arc::new(DefaultToolExecutor::new(ToolExecutorDeps {
-        tool_catalog,
+    let executions = build_environment_resolver(deps.repositories);
+    assemble_tool_executor(ToolExecutorAssembly {
+        repositories: deps.repositories,
         tools: deps.tools,
-        policy,
+        policy: deps.policy,
         approvals: deps.approvals,
-        permission_rules,
-        executions: environment_resolver,
-        validator: Arc::new(JsonSchemaValidator),
-        result_policy,
-        events: deps.repositories.events.clone(),
-        approval_store: Some(deps.repositories.approvals.clone()),
-        clock,
-        ids,
-        telemetry,
-        shell_resolver: Arc::new(crate::harness::terminal::SystemShellResolver::default()),
+        settings: deps.settings,
+        executions,
         hooks: deps.hooks,
-    }))
+        clock: Arc::clone(&deps.runtime.clock),
+        ids: Arc::clone(&deps.runtime.ids),
+        telemetry: Arc::clone(&deps.runtime.telemetry),
+    })
 }
