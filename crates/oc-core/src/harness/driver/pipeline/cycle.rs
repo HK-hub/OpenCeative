@@ -89,6 +89,9 @@ impl StateMachineAgentLoop {
             self.save_snapshot(snapshot).await?;
             return Ok(None);
         }
+        if let Err(error) = self.absorb_background_compaction(state, None).await {
+            tracing::warn!(error = %error, "回合结束汇合后台压缩失败");
+        }
         self.maybe_extract_memories(state, cancel).await;
         Ok(Some(self.complete_turn(state, run, final_response).await?))
     }

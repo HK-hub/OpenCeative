@@ -102,6 +102,7 @@ async fn exact_count_triggers_budget_compaction_before_model_request() {
     let settings = recovery_settings(true);
     let settings = oc_core::harness::HarnessSettings {
         exact_token_counting: true,
+        background_compaction: false,
         ..settings
     };
     let service = CoreService::with_provider_and_settings(

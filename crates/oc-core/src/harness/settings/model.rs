@@ -79,6 +79,8 @@ pub struct HarnessSettings {
     pub max_list_entries: usize,
     /// 是否在模型上下文接近阈值时自动触发压缩。
     pub auto_compact: bool,
+    /// 是否在模型请求期间后台异步执行自动压缩；关闭时回落同步压缩。
+    pub background_compaction: bool,
     /// 模型上下文窗口估算上限。
     pub context_window_tokens: u64,
     /// 为模型输出预留的 token 预算。
@@ -181,6 +183,7 @@ impl Default for HarnessSettings {
             max_tool_output_chars: DEFAULT_MAX_TOOL_OUTPUT_CHARS,
             max_list_entries: DEFAULT_MAX_LIST_ENTRIES,
             auto_compact: true,
+            background_compaction: true,
             context_window_tokens: DEFAULT_CONTEXT_WINDOW_TOKENS,
             reserve_tokens: DEFAULT_RESERVE_TOKENS,
             keep_recent_tokens: DEFAULT_KEEP_RECENT_TOKENS,

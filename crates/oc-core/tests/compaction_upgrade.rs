@@ -93,6 +93,7 @@ async fn compaction_model_config_resolves_from_session_scope() {
 fn compact_settings() -> HarnessSettings {
     HarnessSettings {
         auto_compact: true,
+        background_compaction: false,
         context_window_tokens: 1_000,
         reserve_tokens: 100,
         keep_recent_tokens: 20,

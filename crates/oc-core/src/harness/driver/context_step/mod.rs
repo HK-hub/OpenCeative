@@ -7,11 +7,14 @@
 //! - `prompt`：系统提示词装配与上下文投影；
 //! - `compaction`：阈值压缩、溢出恢复与压缩计费。
 
+mod background;
 mod compaction;
 mod instructions;
+mod load;
 mod prompt;
 
-use std::collections::BTreeSet;
+pub(super) use background::BackgroundCompaction;
+
 use std::sync::Arc;
 
 use oc_protocol::{Compaction, MessageNode, SessionGoal, TodoItem};
@@ -21,17 +24,15 @@ use crate::harness::budget::{BudgetExceeded, BudgetKind};
 use crate::harness::compaction::CompactionSignal;
 use crate::harness::context::{
     ContextBudgetInput, ContextProjection, EnvironmentContext, ProjectInstructions,
-    prune_tool_results,
 };
 use crate::harness::error::HarnessError;
-use crate::harness::goal::is_goal_tool;
 use crate::harness::hooks::{
     ContextPayload, EnvironmentPayload, HookEvent, HookPayload, PromptPayload,
 };
 use crate::harness::memory::MemorySnippet;
 use crate::harness::provider::{ProviderError, ToolDefinition};
 use crate::harness::skills::SkillMetadata;
-use crate::harness::tools::{StepToolCatalog, ToolExposurePolicy, select_visible_tools};
+use crate::harness::tools::StepToolCatalog;
 
 use super::hook_events::{hook_blocked, push_hook_context};
 use super::loop_runner::LoopState;
@@ -83,6 +84,7 @@ impl StateMachineAgentLoop {
         state: &mut LoopState<'_>,
         cancel: watch::Receiver<bool>,
     ) -> Result<ModelTurnPacket, HarnessError> {
+        let absorbed = self.absorb_background_compaction(state, None).await?;
         let mut context = self.load_model_context(state).await?;
         self.emit_instructions_loaded(state, &context.instructions, "nested_traversal")
             .await?;
@@ -115,22 +117,33 @@ impl StateMachineAgentLoop {
             .auto_compact
             .then(|| self.compaction_trigger.evaluate(signal))
             .flatten();
-        let mut compaction_applied = false;
+        let mut compaction_applied = absorbed;
         if let Some(reason) = trigger {
-            compaction_applied = self
-                .compact_context(state, &mut context, reason, cancel.clone(), &system_prompt)
+            if state.settings.background_compaction {
+                self.start_background_compaction(
+                    state,
+                    reason,
+                    &system_prompt,
+                    context.tools.clone(),
+                    cancel.clone(),
+                )
                 .await?;
-            if compaction_applied {
-                projection = self.project_context(&context, &system_prompt);
-                estimated_tokens = self
-                    .exact_or_estimated_tokens(
-                        state,
-                        &projection,
-                        &context.tools,
-                        &system_prompt,
-                        cancel,
-                    )
+            } else {
+                compaction_applied = self
+                    .compact_context(state, &mut context, reason, cancel.clone(), &system_prompt)
                     .await?;
+                if compaction_applied {
+                    projection = self.project_context(&context, &system_prompt);
+                    estimated_tokens = self
+                        .exact_or_estimated_tokens(
+                            state,
+                            &projection,
+                            &context.tools,
+                            &system_prompt,
+                            cancel,
+                        )
+                        .await?;
+                }
             }
         }
         let packet = self.model_packet(
@@ -293,13 +306,17 @@ impl StateMachineAgentLoop {
         let Some(reason) = reason.flatten() else {
             return Ok(None);
         };
+        let absorbed = self.absorb_background_compaction(state, None).await?;
         let mut context = self.load_model_context(state).await?;
         self.emit_instructions_loaded(state, &context.instructions, "compact")
             .await?;
         let system_prompt = self.assemble_system_prompt(state, &context, &[]);
-        let compacted = self
-            .compact_context(state, &mut context, reason, cancel, &system_prompt)
-            .await?;
+        let compacted = if absorbed {
+            true
+        } else {
+            self.compact_context(state, &mut context, reason, cancel, &system_prompt)
+                .await?
+        };
         if !compacted {
             return Ok(None);
         }
@@ -308,90 +325,5 @@ impl StateMachineAgentLoop {
         let packet = self.model_packet(&context, system_prompt, projection, estimated_tokens, true);
         state.step_tools = Some(Arc::clone(&packet.tool_catalog));
         Ok(Some(packet))
-    }
-
-    async fn load_model_context(
-        &self,
-        state: &LoopState<'_>,
-    ) -> Result<ModelContext, HarnessError> {
-        let messages = self.load_model_messages(state).await?;
-        let active_head = messages.last().map(|message| message.id.clone());
-        let compaction = match active_head.as_deref() {
-            Some(head) => {
-                self.compactions
-                    .latest_for_head(&state.session.id, Some(head))
-                    .await?
-            }
-            None => None,
-        };
-        let (tools, deferred_tool_count, tool_catalog) = self.load_visible_tools(state)?;
-        let memory = self.recall_memory(state, &messages).await;
-        let skill_index = self.recall_skills(state, &messages).await;
-        let instructions = self.recall_instructions(state).await;
-        let environment = self.snapshot_environment(state).await;
-        let todos = self.todos.list(&state.session.id).await?;
-        let goal = if state.settings.goal.enabled {
-            self.goals.get(&state.session.id).await.map_err(|error| {
-                tracing::warn!(session_id = %state.session.id, error = %error, "读取会话目标失败");
-                HarnessError::Internal("读取会话目标失败".to_owned())
-            })?
-        } else {
-            None
-        };
-        Ok(ModelContext {
-            messages,
-            compaction,
-            tools,
-            tool_catalog,
-            deferred_tool_count,
-            memory,
-            skills: skill_index.skills,
-            omitted_skills: skill_index.omitted,
-            instructions,
-            environment,
-            todos,
-            goal,
-        })
-    }
-
-    /// 按模式/画像白名单与延迟策略筛选当前模型可见工具。
-    fn load_visible_tools(
-        &self,
-        state: &LoopState<'_>,
-    ) -> Result<(Vec<ToolDefinition>, usize, Arc<StepToolCatalog>), HarnessError> {
-        let allowed = state
-            .effective_allowed_tools()
-            .map(|names| names.into_iter().collect::<BTreeSet<_>>());
-        let top_level =
-            state.session.parent_session_id.is_none() && state.session.delegation_depth == 0;
-        let question_enabled = state.settings.question.enabled;
-        let goal_enabled = top_level && state.settings.goal.enabled;
-        let snapshot = StepToolCatalog::capture(self.tools.as_ref()).filter(|entry| {
-            allowed
-                .as_ref()
-                .is_none_or(|names| names.contains(&entry.definition.name))
-                && (question_enabled
-                    || entry.definition.name != oc_protocol::tools::ASK_USER_QUESTION)
-                && (goal_enabled || !is_goal_tool(&entry.definition.name))
-        });
-        let entries = snapshot.entries().to_vec();
-        let policy = ToolExposurePolicy::from_settings(&state.settings.tool_search)
-            .map_err(|error| HarnessError::ToolSetup(error.to_string()))?;
-        let (tools, deferred) =
-            select_visible_tools(entries, &policy, state.tool_activation.as_ref());
-        Ok((tools, deferred, Arc::new(snapshot)))
-    }
-
-    pub(super) async fn load_model_messages(
-        &self,
-        state: &LoopState<'_>,
-    ) -> Result<Vec<MessageNode>, HarnessError> {
-        let mut messages = self.messages.list_messages(&state.session.id).await?;
-        prune_tool_results(
-            &mut messages,
-            state.settings.tool_result_keep_recent,
-            state.settings.tool_result_prune_chars,
-        );
-        Ok(messages)
     }
 }

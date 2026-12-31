@@ -12,6 +12,7 @@ use crate::harness::settings::HarnessSettings;
 use crate::harness::tool_executor::ToolExecutionRecord;
 use crate::harness::tools::{StepToolCatalog, ToolActivation};
 
+use super::context_step::BackgroundCompaction;
 use super::step::StepRuntime;
 use super::types::TurnMeta;
 
@@ -78,6 +79,8 @@ pub(super) struct LoopState<'a> {
     pub(super) prefetched_tickets: std::collections::BTreeMap<u32, oc_protocol::ToolTicket>,
     /// 流式推测执行完成、等待正常结算点落库的工具记录（按 call_index）。
     pub(super) prefetched_tool_results: std::collections::BTreeMap<u32, ToolExecutionRecord>,
+    /// 在途的后台异步压缩任务；汇合点前随状态持有并在结束时中止。
+    pub(super) background_compaction: Option<BackgroundCompaction>,
 }
 
 impl LoopState<'_> {

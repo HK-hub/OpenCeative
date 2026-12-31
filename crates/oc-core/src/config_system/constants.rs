@@ -19,6 +19,8 @@ pub const KEY_EXECUTION_SANDBOX_CONTAINER_RUNTIME: &str = "execution.sandbox.con
 pub const KEY_EXECUTION_SANDBOX_HELPER_PATH: &str = "execution.sandbox.helper_path";
 /// 配置键：是否自动压缩上下文。
 pub const KEY_HARNESS_AUTO_COMPACT: &str = "harness.auto_compact";
+/// 配置键：是否在模型请求期间后台异步执行自动压缩。
+pub const KEY_HARNESS_BACKGROUND_COMPACTION: &str = "harness.background_compaction";
 /// 配置键：保留最近多少条工具结果不做裁剪。
 pub const KEY_HARNESS_TOOL_RESULT_KEEP_RECENT: &str = "harness.tool_result_keep_recent";
 /// 配置键：较早工具结果超过多少字符时裁剪为占位说明；0 表示关闭裁剪。

@@ -47,6 +47,8 @@ impl Default for EvalRunnerOptions {
         // 评测默认关闭技能目录扫描：宿主 `~/.opencreative/skills` 会注入
         // 系统提示词，破坏 cassette 在不同机器上的逐字段回放确定性。
         base_settings.skills.enabled = false;
+        // 评测按 cassette 顺序确定性回放，后台并发摘要会破坏请求顺序。
+        base_settings.background_compaction = false;
         Self {
             base_settings,
             workspace_root: None,

@@ -61,3 +61,4 @@
 | 0048 | AgentLoop Hook 瀑布与步骤/请求生命周期扩展点 | 已接受（2026-12-31，已实施） |
 | 0049 | 子代理 Worktree 隔离（`isolation: worktree`） | 已接受（2026-12-31，已实施） |
 | 0050 | 流式工具执行（Streaming Tool Execution） | 已接受（2026-12-31） |
+| 0051 | 后台异步压缩（Background Async Compaction） | 已接受（2026-12-31） |
