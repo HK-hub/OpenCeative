@@ -24,6 +24,7 @@ use crate::domain::error::StoreError;
 use crate::harness::budget::BudgetLimits;
 use crate::harness::error::HarnessError;
 use crate::harness::goal::render_goal_continuation;
+use crate::harness::hooks::HookScope;
 use crate::harness::recovery::RecoveryState;
 use crate::harness::settings::HarnessSettings;
 use crate::harness::telemetry::{ATTR_SESSION_ID, SpanSpec};
@@ -147,14 +148,23 @@ impl StateMachineAgentLoop {
             .span(SpanSpec::new(TURN_SPAN).with_attribute(ATTR_SESSION_ID, session_id));
         let started = Instant::now();
         self.budget.begin_run(&run_id, limits, self.clock.now_ms());
-        let (result, progress_tool_calls) = self.execute_turn(&mut request, meta, &mut run).await;
+        let (result, progress_tool_calls, effective_model) =
+            self.execute_turn(&mut request, meta, &mut run).await;
         self.telemetry.histogram_ms(
             TURN_LATENCY_METRIC,
             started.elapsed().as_secs_f64() * 1_000.0,
             &[],
         );
+        let finish_scope = HookScope::for_session(
+            request.session,
+            self.provider.as_ref(),
+            meta.run_id,
+            meta.turn_id,
+            request.cwd,
+            Some(&effective_model),
+        );
         let outcome = self
-            .finish_turn(meta, &mut run, result, request.cwd, span)
+            .finish_turn(meta, &mut run, result, span, &finish_scope)
             .await;
         let tokens_used = self
             .budget
@@ -177,7 +187,7 @@ impl StateMachineAgentLoop {
         request: &mut SingleTurnRequest<'_>,
         meta: TurnMeta<'_>,
         run: &mut AgentRun,
-    ) -> (Result<TurnStartResult, HarnessError>, u32) {
+    ) -> (Result<TurnStartResult, HarnessError>, u32, String) {
         let cancel = request.cancel.clone();
         let model = request
             .model_policy
@@ -187,9 +197,18 @@ impl StateMachineAgentLoop {
         let cwd_context = self
             .observe_cwd_changed(request.session, meta, request.cwd, &model)
             .await;
+        let start_scope = HookScope::for_session(
+            request.session,
+            self.provider.as_ref(),
+            meta.run_id,
+            meta.turn_id,
+            request.cwd,
+            Some(&model),
+        );
         match self
             .start_turn(
                 meta,
+                &start_scope,
                 start::StartTurnInput {
                     prompt: request.prompt.take(),
                     attachments: std::mem::take(&mut request.attachments),
@@ -237,9 +256,13 @@ impl StateMachineAgentLoop {
                     emitted_instruction_paths: std::collections::BTreeSet::new(),
                 };
                 let outcome = self.run_loop(&mut state, run, cancel).await;
-                (outcome, state.progress_tool_calls)
+                (
+                    outcome,
+                    state.progress_tool_calls,
+                    state.effective_model().to_owned(),
+                )
             }
-            Err(error) => (Err(error), 0),
+            Err(error) => (Err(error), 0, model),
         }
     }
 }

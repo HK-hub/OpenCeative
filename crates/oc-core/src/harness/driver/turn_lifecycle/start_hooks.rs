@@ -1,7 +1,5 @@
 //! Turn 启动阶段 Hook：SessionStart/SessionReady/TurnStart 与 UserPromptSubmit 编排。
 
-use std::path::Path;
-
 use oc_protocol::{MessageAttachment, MessageRole};
 
 use crate::domain::models::MessageDraft;
@@ -28,8 +26,7 @@ pub(super) struct TurnHookSummary<'a> {
 impl StateMachineAgentLoop {
     pub(super) async fn run_session_start_hook(
         &self,
-        meta: TurnMeta<'_>,
-        cwd: &Path,
+        scope: &HookScope,
         session_was_empty: bool,
         settings: &HarnessSettings,
         hook_context: &mut Vec<String>,
@@ -37,8 +34,6 @@ impl StateMachineAgentLoop {
         if !session_was_empty {
             return Ok(());
         }
-        let scope = HookScope::with_cwd(meta.session_id, meta.run_id, meta.turn_id, cwd)
-            .with_model(settings.default_model.clone());
         let payload = SessionPayload {
             source: Some(SESSION_START_TRIGGER.to_owned()),
             model: Some(settings.default_model.clone()),
@@ -51,7 +46,7 @@ impl StateMachineAgentLoop {
             .hooks
             .evaluate_async(&HookContext::new(
                 HookEvent::SessionStart,
-                scope,
+                scope.clone(),
                 HookPayload::Session(payload),
             ))
             .await;
@@ -64,13 +59,10 @@ impl StateMachineAgentLoop {
 
     pub(super) async fn emit_turn_start_hooks(
         &self,
-        meta: TurnMeta<'_>,
-        cwd: &Path,
+        scope: &HookScope,
         summary: TurnHookSummary<'_>,
         hook_context: &mut Vec<String>,
     ) -> Result<(), HarnessError> {
-        let scope = HookScope::with_cwd(meta.session_id, meta.run_id, meta.turn_id, cwd)
-            .with_model(summary.settings.default_model.clone());
         if summary.session_was_empty {
             let payload = SessionPayload::ready(
                 summary.settings.default_model.clone(),
@@ -93,7 +85,7 @@ impl StateMachineAgentLoop {
         };
         let outcome = self
             .hooks
-            .evaluate_async(&HookContext::turn_start(scope, payload))
+            .evaluate_async(&HookContext::turn_start(scope.clone(), payload))
             .await;
         if let Some(error) = hook_blocked(HookEvent::TurnStart, &outcome) {
             return Err(error);
@@ -105,14 +97,13 @@ impl StateMachineAgentLoop {
     pub(super) async fn submit_user_prompt(
         &self,
         meta: TurnMeta<'_>,
+        scope: &HookScope,
         prompt: String,
         attachments: Vec<MessageAttachment>,
-        cwd: &Path,
         hook_context: &mut Vec<String>,
     ) -> Result<Option<MessageDraft>, HarnessError> {
-        let scope = HookScope::with_cwd(meta.session_id, meta.run_id, meta.turn_id, cwd);
         let context =
-            HookContext::user_prompt_with_attachments(scope, prompt.clone(), attachments.len());
+            HookContext::user_prompt_with_attachments(scope.clone(), prompt.clone(), attachments.len());
         let outcome = self.hooks.evaluate_async(&context).await;
         if let Some(error) = hook_blocked(HookEvent::UserPromptSubmit, &outcome) {
             return Err(error);

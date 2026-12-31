@@ -47,6 +47,10 @@ pub struct ToolExecutionRequest {
     pub settings: Arc<HarnessSettings>,
     /// 当前模型步的模型策略快照。
     pub current_model_policy: Option<ModelExecutionPolicy>,
+    /// 当前 Provider 名称（用于工具 Hook 作用域匹配）。
+    pub provider: Option<String>,
+    /// 当前 Provider 协议标识（用于工具 Hook 作用域匹配）。
+    pub protocol: Option<String>,
 }
 
 /// 一次工具执行的完整记录。

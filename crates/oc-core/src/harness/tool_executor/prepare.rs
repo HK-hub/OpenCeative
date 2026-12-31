@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use crate::harness::error::HarnessError;
 use crate::harness::goal::is_goal_tool;
-use crate::harness::hooks::{HookContext, HookScope, ToolPayload};
+use crate::harness::hooks::{HookContext, ToolPayload};
 use crate::harness::policy::{PolicyAction, PolicyDecision, PolicyInput};
 use crate::harness::tools::{Tool, ToolOutput};
 
@@ -18,6 +18,7 @@ use super::constants::{
     UNKNOWN_TOOL_PREFIX,
 };
 use super::executor::DefaultToolExecutor;
+use super::hook_events::hook_scope_for_request;
 use super::types::{ToolExecutionRecord, ToolExecutionRequest};
 
 /// 已通过校验与策略评估、等待审批/执行的调用。
@@ -133,16 +134,7 @@ impl DefaultToolExecutor {
         request: &ToolExecutionRequest,
         arguments: Value,
     ) -> Result<PreToolStage, HarnessError> {
-        let scope = HookScope::with_cwd(
-            &request.session_id,
-            &request.run_id,
-            &request.turn_id,
-            &request.cwd,
-        );
-        let scope = match &request.current_model_policy {
-            Some(policy) => scope.with_model(policy.model.clone()),
-            None => scope,
-        };
+        let scope = hook_scope_for_request(request);
         let payload = ToolPayload::new(tool.name(), arguments.clone())
             .with_call(Some(request.call.id.clone()), Some(request.call_index));
         let outcome = self

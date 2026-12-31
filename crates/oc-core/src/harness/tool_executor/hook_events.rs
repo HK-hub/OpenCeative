@@ -12,7 +12,7 @@ use crate::harness::policy::risk_label;
 
 use super::types::ToolExecutionRequest;
 
-fn scope_for(request: &ToolExecutionRequest) -> HookScope {
+pub(super) fn hook_scope_for_request(request: &ToolExecutionRequest) -> HookScope {
     let scope = HookScope::with_cwd(
         &request.session_id,
         &request.run_id,
@@ -27,8 +27,16 @@ fn scope_for(request: &ToolExecutionRequest) -> HookScope {
         Some(profile) => scope.with_agent_profile(profile.clone()),
         None => scope,
     };
-    match &request.current_model_policy {
+    let scope = match &request.current_model_policy {
         Some(policy) => scope.with_model(policy.model.clone()),
+        None => scope,
+    };
+    let scope = match request.provider.as_deref().filter(|name| !name.is_empty()) {
+        Some(provider) => scope.with_provider(provider),
+        None => scope,
+    };
+    match request.protocol.as_deref().filter(|protocol| !protocol.is_empty()) {
+        Some(protocol) => scope.with_protocol(protocol),
         None => scope,
     }
 }
@@ -52,7 +60,10 @@ pub(super) async fn permission_denied(
         reason: Some(reason.to_owned()),
     };
     let _ = hooks
-        .evaluate_async(&HookContext::permission_denied(scope_for(request), payload))
+        .evaluate_async(&HookContext::permission_denied(
+            hook_scope_for_request(request),
+            payload,
+        ))
         .await;
 }
 
@@ -67,7 +78,10 @@ pub(super) async fn file_changed(
         return Vec::new();
     };
     let outcome = hooks
-        .evaluate_async(&HookContext::file_changed(scope_for(request), payload))
+        .evaluate_async(&HookContext::file_changed(
+            hook_scope_for_request(request),
+            payload,
+        ))
         .await;
     outcome.additional_context().to_vec()
 }

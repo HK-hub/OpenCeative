@@ -1,5 +1,11 @@
 //! Hook 作用域：会话、run、turn、工作目录与当前模型/Provider 上下文。
 
+use std::path::Path;
+
+use oc_protocol::Session;
+
+use crate::harness::provider::ChatProvider;
+
 /// 一次 Hook 事件的身份与运行环境作用域。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct HookScope {
@@ -48,6 +54,41 @@ impl HookScope {
             turn_id,
             cwd.to_string_lossy().into_owned(),
         )
+    }
+
+    /// 基于会话、Provider 身份与 turn 上下文构造完整 Hook 作用域。
+    ///
+    /// 字段填充顺序：session/run/turn/cwd → mode → agent_profile → model →
+    /// provider → protocol；空字符串不写入，避免 matcher 被伪值命中。
+    /// 所有会话级 Hook 分发点必须使用本方法，禁止各自拼装缺失字段的 scope。
+    pub fn for_session(
+        session: &Session,
+        provider: &dyn ChatProvider,
+        run_id: impl Into<String>,
+        turn_id: impl Into<String>,
+        cwd: &Path,
+        model: Option<&str>,
+    ) -> Self {
+        let mut scope =
+            Self::with_cwd(&session.id, run_id, turn_id, cwd).with_mode(session.mode.clone());
+        if let Some(profile) = session
+            .agent_profile
+            .as_deref()
+            .filter(|profile| !profile.is_empty())
+        {
+            scope = scope.with_agent_profile(profile);
+        }
+        if let Some(model) = model.filter(|model| !model.is_empty()) {
+            scope = scope.with_model(model);
+        }
+        let provider_name = provider.provider_name();
+        if !provider_name.is_empty() {
+            scope = scope.with_provider(provider_name);
+        }
+        if let Some(protocol) = provider.protocol() {
+            scope = scope.with_protocol(protocol.as_str());
+        }
+        scope
     }
 
     /// 注入当前生效模型标识。

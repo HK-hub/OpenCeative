@@ -95,26 +95,37 @@ impl DefaultCronScheduler {
             self.clock.now_ms(),
             task.late,
         );
-        let cwd = self
+        let session = self
             .runtime
             .repositories
             .sessions
             .get_session(session_id)
             .await
             .ok()
-            .flatten()
-            .map(|session| session.cwd)
+            .flatten();
+        let cwd = session
+            .as_ref()
+            .map(|session| session.cwd.clone())
             .unwrap_or_default();
+        let model = self.settings.snapshot().default_model.clone();
+        let scope = match &session {
+            Some(session) => HookScope::for_session(
+                session,
+                self.runtime.loop_factory.provider().as_ref(),
+                "",
+                "",
+                std::path::Path::new(&cwd),
+                Some(&model),
+            ),
+            None => HookScope::new(session_id, "", "", cwd),
+        };
         let payload =
             NotificationPayload::new("cron", injected.clone(), Some(session_id.to_owned()));
         let _ = self
             .runtime
             .loop_factory
             .hooks()
-            .evaluate_async(&HookContext::notification(
-                HookScope::new(session_id, "", "", cwd),
-                payload,
-            ))
+            .evaluate_async(&HookContext::notification(scope, payload))
             .await;
         self.runtime
             .repositories

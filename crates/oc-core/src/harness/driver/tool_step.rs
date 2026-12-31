@@ -355,6 +355,7 @@ impl StateMachineAgentLoop {
             agent_profile: session.agent_profile.clone(),
             session_id: Some(session.id.clone()),
         };
+        let (provider, protocol) = self.provider_identity();
         ToolExecutionRequest {
             session_id: session.id.clone(),
             cwd: state.cwd.clone(),
@@ -373,6 +374,8 @@ impl StateMachineAgentLoop {
             delegation_depth: session.delegation_depth,
             settings: Arc::clone(&state.settings),
             current_model_policy: Some(state.current_model_policy()),
+            provider,
+            protocol,
         }
     }
 }

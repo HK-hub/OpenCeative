@@ -13,6 +13,7 @@ use crate::domain::repositories::{
 };
 use crate::harness::checkpoint::TurnCheckpointContext;
 use crate::harness::error::HarnessError;
+use crate::harness::hooks::HookScope;
 use crate::harness::settings::HarnessSettings;
 
 use super::super::state_machine::StateMachineAgentLoop;
@@ -46,6 +47,7 @@ impl StateMachineAgentLoop {
     pub(super) async fn start_turn(
         &self,
         meta: TurnMeta<'_>,
+        scope: &HookScope,
         input: StartTurnInput,
         cwd: &Path,
         run: &AgentRun,
@@ -57,13 +59,13 @@ impl StateMachineAgentLoop {
             .list_messages(meta.session_id)
             .await?
             .is_empty();
-        self.run_session_start_hook(meta, cwd, session_was_empty, settings, &mut hook_context)
+        self.run_session_start_hook(scope, session_was_empty, settings, &mut hook_context)
             .await?;
         let from_inbox = input.from_inbox;
         let top_level = input.top_level;
         let inputs = self.collect_user_inputs(meta, input).await?;
         let drafts = self
-            .submit_user_prompts(meta, inputs, cwd, &mut hook_context)
+            .submit_user_prompts(meta, scope, inputs, &mut hook_context)
             .await?;
         let checkpoint = self
             .capture_turn_checkpoint(meta, cwd, settings, top_level)
@@ -95,7 +97,7 @@ impl StateMachineAgentLoop {
             top_level,
             settings,
         };
-        self.emit_turn_start_hooks(meta, cwd, summary, &mut hook_context)
+        self.emit_turn_start_hooks(scope, summary, &mut hook_context)
             .await?;
         self.telemetry.counter(TURN_STARTED_METRIC, 1, &[]);
         Ok(hook_context)
@@ -104,8 +106,8 @@ impl StateMachineAgentLoop {
     async fn submit_user_prompts(
         &self,
         meta: TurnMeta<'_>,
+        scope: &HookScope,
         inputs: Vec<UserInput>,
-        cwd: &Path,
         hook_context: &mut Vec<String>,
     ) -> Result<Vec<(MessageDraft, Option<InboxMeta>)>, HarnessError> {
         let mut drafts = Vec::with_capacity(inputs.len());
@@ -116,7 +118,7 @@ impl StateMachineAgentLoop {
                     .map_err(HarnessError::InvalidAttachment)?;
             }
             let draft = self
-                .submit_user_prompt(meta, input.prompt, input.attachments, cwd, hook_context)
+                .submit_user_prompt(meta, scope, input.prompt, input.attachments, hook_context)
                 .await?
                 .ok_or_else(|| HarnessError::Internal(MISSING_USER_DRAFT_ERROR.to_owned()))?;
             drafts.push((draft, input.inbox));

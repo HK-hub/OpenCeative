@@ -112,15 +112,29 @@ async fn append_lead_prompt(
     messages: &[TeamMessage],
 ) -> bool {
     let prompt = message::format_inbox_prompt(messages);
-    let cwd = runtime
+    let session = runtime
         .repositories
         .sessions
         .get_session(lead_session_id)
         .await
         .ok()
-        .flatten()
-        .map(|session| session.cwd)
+        .flatten();
+    let cwd = session
+        .as_ref()
+        .map(|session| session.cwd.clone())
         .unwrap_or_default();
+    let model = runtime.settings.snapshot().default_model.clone();
+    let scope = match &session {
+        Some(session) => HookScope::for_session(
+            session,
+            runtime.loop_factory.provider().as_ref(),
+            "",
+            "",
+            std::path::Path::new(&cwd),
+            Some(&model),
+        ),
+        None => HookScope::new(lead_session_id, "", "", cwd),
+    };
     let payload = NotificationPayload::new(
         "team_message",
         prompt.clone(),
@@ -129,10 +143,7 @@ async fn append_lead_prompt(
     let _ = runtime
         .loop_factory
         .hooks()
-        .evaluate_async(&HookContext::notification(
-            HookScope::new(lead_session_id, "", "", cwd),
-            payload,
-        ))
+        .evaluate_async(&HookContext::notification(scope, payload))
         .await;
     match runtime
         .repositories

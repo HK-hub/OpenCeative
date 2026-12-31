@@ -1,7 +1,5 @@
 //! Stop Hook：turn 结束前的反馈续跑、上限控制与取消/失败观察。
 
-use std::path::Path;
-
 use oc_protocol::MessageRole;
 
 use crate::domain::models::MessageDraft;
@@ -10,7 +8,6 @@ use crate::harness::hooks::{HookContext, HookScope, StopOutcome};
 
 use super::loop_runner::LoopState;
 use super::state_machine::StateMachineAgentLoop;
-use super::types::TurnMeta;
 
 const STOP_HOOK_CONTINUE_METRIC: &str = "hook.stop.continue";
 const STOP_HOOK_CAP_METRIC: &str = "hook.stop.block_cap_exceeded";
@@ -29,12 +26,7 @@ impl StateMachineAgentLoop {
         stop_hook_active: bool,
         continuations: u32,
     ) -> Option<String> {
-        let scope = HookScope::with_cwd(
-            &state.session.id,
-            state.meta.run_id,
-            state.meta.turn_id,
-            &state.cwd,
-        );
+        let scope = self.hook_scope(state);
         let context = HookContext::stop(
             scope,
             StopOutcome::Completed,
@@ -94,21 +86,18 @@ impl StateMachineAgentLoop {
     }
 
     /// 观察用户/调度器取消（不续跑）。
-    pub(super) async fn observe_interrupt(&self, meta: TurnMeta<'_>, cwd: &Path) {
-        let scope = HookScope::with_cwd(meta.session_id, meta.run_id, meta.turn_id, cwd);
-        let context = HookContext::interrupt(scope);
+    pub(super) async fn observe_interrupt(&self, scope: &HookScope) {
+        let context = HookContext::interrupt(scope.clone());
         let _ = self.hooks.evaluate_async(&context).await;
     }
 
     /// 观察 turn 失败终止（不续跑）。
     pub(super) async fn observe_stop_failure(
         &self,
-        meta: TurnMeta<'_>,
-        cwd: &Path,
+        scope: &HookScope,
         error_code: &str,
     ) {
-        let scope = HookScope::with_cwd(meta.session_id, meta.run_id, meta.turn_id, cwd);
-        let context = HookContext::stop_failure(scope, error_code);
+        let context = HookContext::stop_failure(scope.clone(), error_code);
         let _ = self.hooks.evaluate_async(&context).await;
     }
 

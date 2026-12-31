@@ -17,22 +17,14 @@ const CWD_CHANGE_REASON_TURN_OVERRIDE: &str = "turn_cwd_override";
 impl StateMachineAgentLoop {
     /// 基于当前 LoopState 构造 Hook 作用域（含模型、Provider、协议、模式与画像）。
     pub(super) fn hook_scope(&self, state: &LoopState<'_>) -> HookScope {
-        let scope = HookScope::with_cwd(
-            &state.session.id,
+        HookScope::for_session(
+            state.session,
+            self.provider.as_ref(),
             state.meta.run_id,
             state.meta.turn_id,
             &state.cwd,
+            Some(state.effective_model()),
         )
-        .with_mode(state.session.mode.clone());
-        let scope = match &state.session.agent_profile {
-            Some(profile) => scope.with_agent_profile(profile.clone()),
-            None => scope,
-        };
-        let scope = match state.effective_model() {
-            "" => scope,
-            model => scope.with_model(model.to_owned()),
-        };
-        self.complete_scope(scope)
     }
 
     /// 基于会话、turn 元数据与工作目录构造 Hook 作用域。
@@ -43,30 +35,14 @@ impl StateMachineAgentLoop {
         cwd: &Path,
         model: &str,
     ) -> HookScope {
-        let scope = HookScope::with_cwd(&session.id, meta.run_id, meta.turn_id, cwd)
-            .with_mode(session.mode.clone());
-        let scope = match &session.agent_profile {
-            Some(profile) => scope.with_agent_profile(profile.clone()),
-            None => scope,
-        };
-        let scope = if model.is_empty() {
-            scope
-        } else {
-            scope.with_model(model.to_owned())
-        };
-        self.complete_scope(scope)
-    }
-
-    fn complete_scope(&self, scope: HookScope) -> HookScope {
-        let (provider, protocol) = self.provider_identity();
-        let scope = match provider {
-            Some(provider) => scope.with_provider(provider),
-            None => scope,
-        };
-        match protocol {
-            Some(protocol) => scope.with_protocol(protocol),
-            None => scope,
-        }
+        HookScope::for_session(
+            session,
+            self.provider.as_ref(),
+            meta.run_id,
+            meta.turn_id,
+            cwd,
+            Some(model),
+        )
     }
 
     /// 当前 Provider 的名称与协议标识。

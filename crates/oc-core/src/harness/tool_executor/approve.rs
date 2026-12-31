@@ -6,7 +6,7 @@ use crate::domain::models::ApprovalRecord;
 use crate::harness::approval::{ApprovalError, ApprovalPrompt, ApprovalScope};
 use crate::harness::error::HarnessError;
 use crate::harness::execution::CancelToken;
-use crate::harness::hooks::{HookContext, HookOutcome, HookScope, PermissionPayload};
+use crate::harness::hooks::{HookContext, HookOutcome, PermissionPayload};
 use crate::harness::policy::{ApprovalRuleWriteRequest, PolicyAction, risk_label};
 use crate::harness::tools::ToolOutput;
 
@@ -210,16 +210,7 @@ impl DefaultToolExecutor {
         prepared: &PreparedCall,
         draft: &ApprovalDraft,
     ) -> HookOutcome {
-        let scope = HookScope::with_cwd(
-            &request.session_id,
-            &request.run_id,
-            &request.turn_id,
-            &request.cwd,
-        );
-        let scope = match &request.current_model_policy {
-            Some(policy) => scope.with_model(policy.model.clone()),
-            None => scope,
-        };
+        let scope = super::hook_events::hook_scope_for_request(request);
         let payload = PermissionPayload {
             tool_name: prepared.tool.name().to_owned(),
             tool_input: prepared.arguments.clone(),

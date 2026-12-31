@@ -65,24 +65,35 @@ pub(crate) async fn deliver(
 ) {
     let parent_session_id = snapshot.parent_session_id.clone();
     let message = format_notification(snapshot, settings.snapshot().max_tool_output_chars);
-    let cwd = runtime
+    let parent = runtime
         .repositories
         .sessions
         .get_session(&parent_session_id)
         .await
         .ok()
-        .flatten()
-        .map(|session| session.cwd)
+        .flatten();
+    let cwd = parent
+        .as_ref()
+        .map(|session| session.cwd.clone())
         .unwrap_or_default();
+    let model = settings.snapshot().default_model.clone();
+    let scope = match &parent {
+        Some(parent) => HookScope::for_session(
+            parent,
+            runtime.loop_factory.provider().as_ref(),
+            "",
+            "",
+            std::path::Path::new(&cwd),
+            Some(&model),
+        ),
+        None => HookScope::new(parent_session_id.clone(), "", "", cwd),
+    };
     let payload =
         NotificationPayload::new("subagent", message.clone(), Some(parent_session_id.clone()));
     let _ = runtime
         .loop_factory
         .hooks()
-        .evaluate_async(&HookContext::notification(
-            HookScope::new(parent_session_id.clone(), "", "", cwd),
-            payload,
-        ))
+        .evaluate_async(&HookContext::notification(scope, payload))
         .await;
     if let Err(error) = runtime
         .repositories

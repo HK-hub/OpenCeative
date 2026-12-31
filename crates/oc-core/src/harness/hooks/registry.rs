@@ -33,7 +33,7 @@ pub struct HookRegistry {
     commands: Option<Arc<CommandHookRunner>>,
     settings: Option<Arc<dyn SettingsProvider>>,
     telemetry: Option<Arc<dyn TelemetrySink>>,
-    active_sessions: Arc<Mutex<BTreeMap<String, String>>>,
+    active_sessions: Arc<Mutex<BTreeMap<String, HookScope>>>,
     background: BackgroundLimiter,
 }
 
@@ -143,15 +143,14 @@ impl HookRegistry {
 
     /// 结束本进程内观察到的全部会话：逐会话触发 `SessionEnd` 并清空记录。
     pub async fn end_active_sessions(&self, reason: &str) {
-        let sessions: Vec<(String, String)> = self
+        let sessions: Vec<HookScope> = self
             .active_sessions
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .iter()
-            .map(|(session_id, cwd)| (session_id.clone(), cwd.clone()))
+            .values()
+            .cloned()
             .collect();
-        for (session_id, cwd) in sessions {
-            let scope = HookScope::new(session_id, "", "", cwd);
+        for scope in sessions {
             let _ = self
                 .evaluate_async(&HookContext::session_end(scope, reason))
                 .await;
@@ -185,7 +184,7 @@ impl HookRegistry {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .entry(scope.session_id().to_owned())
-            .or_insert_with(|| scope.cwd().to_owned());
+            .or_insert_with(|| scope.clone());
     }
 
     async fn dispatch_blocking(

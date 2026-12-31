@@ -26,6 +26,59 @@ fn scope() -> HookScope {
     HookScope::new("s1", "run-1", "turn-1", "/workspace")
 }
 
+fn session_for_scope_test() -> oc_protocol::Session {
+    oc_protocol::Session {
+        id: "s1".to_owned(),
+        project_id: "p1".to_owned(),
+        mode: "code".to_owned(),
+        agent_profile: Some("review".to_owned()),
+        title: "test".to_owned(),
+        cwd: "/workspace".to_owned(),
+        worktree: None,
+        parent_session_id: None,
+        delegation_depth: 0,
+        controller: None,
+        forked_from_session_id: None,
+        forked_from_message_id: None,
+        forked_at_ms: None,
+        created_at_ms: 0,
+        updated_at_ms: 0,
+    }
+}
+
+#[test]
+fn for_session_populates_complete_hook_scope() {
+    let session = session_for_scope_test();
+    let provider = crate::harness::provider::MockProvider::new(Vec::new());
+    let scope = HookScope::for_session(
+        &session,
+        &provider,
+        "run-1",
+        "turn-1",
+        std::path::Path::new("/workspace"),
+        Some("model-x"),
+    );
+    assert_eq!(scope.session_id(), "s1");
+    assert_eq!(scope.run_id(), "run-1");
+    assert_eq!(scope.turn_id(), "turn-1");
+    assert_eq!(scope.cwd(), "/workspace");
+    assert_eq!(scope.mode(), Some("code"));
+    assert_eq!(scope.agent_profile(), Some("review"));
+    assert_eq!(scope.model(), Some("model-x"));
+    assert_eq!(scope.provider(), Some("mock"));
+    assert_eq!(scope.protocol(), None);
+
+    let empty = HookScope::for_session(
+        &session,
+        &provider,
+        "",
+        "",
+        std::path::Path::new("/workspace"),
+        Some(""),
+    );
+    assert_eq!(empty.model(), None, "空模型不得写入作用域");
+}
+
 fn context(event: HookEvent) -> HookContext {
     match event {
         HookEvent::SessionStart => HookContext::session_start(scope(), "start"),

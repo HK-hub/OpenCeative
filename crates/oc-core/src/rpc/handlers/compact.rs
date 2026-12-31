@@ -120,7 +120,15 @@ impl CoreService {
         session: &Session,
         instructions: Option<String>,
     ) -> Result<(HookScope, Option<String>), Box<RpcResponse>> {
-        let hook_scope = HookScope::with_cwd(&session.id, "", "", Path::new(&session.cwd));
+        let settings = self.harness.current_settings();
+        let hook_scope = HookScope::for_session(
+            session,
+            self.harness.provider.as_ref(),
+            "",
+            "",
+            Path::new(&session.cwd),
+            Some(&settings.default_model),
+        );
         let outcome = self
             .harness
             .hooks

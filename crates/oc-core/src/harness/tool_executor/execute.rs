@@ -16,6 +16,7 @@ use super::constants::{
 };
 use super::events::record_event_with_status;
 use super::executor::DefaultToolExecutor;
+use super::hook_events::hook_scope_for_request;
 use super::prepare::PreparedCall;
 use super::types::{ToolExecutionRecord, ToolExecutionRequest};
 
@@ -53,12 +54,7 @@ impl DefaultToolExecutor {
         let PreparedCall {
             tool, arguments, ..
         } = prepared;
-        let scope = HookScope::with_cwd(
-            &request.session_id,
-            &request.run_id,
-            &request.turn_id,
-            &request.cwd,
-        );
+        let scope = hook_scope_for_request(request);
         let event_arguments = arguments.clone();
         let (output, mut post_context) = self
             .run_with_hooks(request, &tool, arguments, &context, scope)

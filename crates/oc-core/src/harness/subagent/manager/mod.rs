@@ -126,7 +126,15 @@ impl DefaultSubagentManager {
         profile: &SubagentProfile,
         description: &str,
     ) -> Result<String, SubagentError> {
-        let scope = HookScope::with_cwd(&parent.id, "", "", std::path::Path::new(&parent.cwd));
+        let provider = self.runtime.loop_factory.provider();
+        let scope = HookScope::for_session(
+            parent,
+            provider.as_ref(),
+            "",
+            "",
+            std::path::Path::new(&parent.cwd),
+            profile.model.as_deref(),
+        );
         let context = HookContext::subagent_start(
             scope,
             format!("pending:{description}"),
@@ -264,12 +272,25 @@ impl DefaultSubagentManager {
             payload,
         )
         .await?;
-        let scope = HookScope::new(
-            &snapshot.parent_session_id,
-            "",
-            "",
-            snapshot.parent_session_id.as_str(),
-        );
+        let parent = self
+            .runtime
+            .repositories
+            .sessions
+            .get_session(&snapshot.parent_session_id)
+            .await
+            .ok()
+            .flatten();
+        let scope = match parent {
+            Some(parent) => HookScope::for_session(
+                &parent,
+                self.runtime.loop_factory.provider().as_ref(),
+                "",
+                "",
+                std::path::Path::new(&parent.cwd),
+                snapshot.model.as_deref(),
+            ),
+            None => HookScope::new(&snapshot.parent_session_id, "", "", ""),
+        };
         let hook = HookContext::subagent_stop(
             scope,
             snapshot.session_id.clone(),
