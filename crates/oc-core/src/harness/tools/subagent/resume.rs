@@ -10,9 +10,7 @@ use super::super::contract::{
     Tool, ToolCapabilities, ToolContext, ToolError, ToolFuture, ToolOutput,
 };
 use super::super::support::{check_cancelled, parse_arguments};
-use super::{
-    BACKGROUND_GUIDE, BACKGROUND_PREFIX, COMPLETED_PREFIX, map_subagent_error, require_session,
-};
+use super::{format_completed, format_started, map_subagent_error, require_session};
 use crate::harness::subagent::{
     MAX_SUBAGENT_DESCRIPTION_CHARS, MAX_SUBAGENT_MODEL_CHARS, SubagentLaunch, SubagentManager,
     SubagentResumeRequest,
@@ -124,17 +122,10 @@ impl Tool for SubagentResumeTool {
                 .await
                 .map_err(map_subagent_error)?;
             Ok(match launch {
-                SubagentLaunch::Completed(outcome) => ToolOutput::success(format!(
-                    "{COMPLETED_PREFIX}session_id={} type={} model_calls={}\n{}",
-                    outcome.session_id,
-                    outcome.subagent_type,
-                    outcome.model_calls,
-                    outcome.final_response
-                )),
-                SubagentLaunch::Started(snapshot) => ToolOutput::success(format!(
-                    "{BACKGROUND_PREFIX}session_id={} type={} description={}{BACKGROUND_GUIDE}",
-                    snapshot.session_id, snapshot.subagent_type, snapshot.description
-                )),
+                SubagentLaunch::Completed(outcome) => {
+                    ToolOutput::success(format_completed(&outcome))
+                }
+                SubagentLaunch::Started(snapshot) => ToolOutput::success(format_started(&snapshot)),
             })
         })
     }

@@ -45,8 +45,21 @@ pub(crate) fn format_notification(snapshot: &SubagentSnapshot, max_chars: usize)
         .as_deref()
         .map(|source| format!(" model_source=\"{}\"", sanitize_attr(source)))
         .unwrap_or_default();
+    let worktree_attr = snapshot
+        .worktree
+        .as_ref()
+        .filter(|worktree| worktree.retained)
+        .map(|worktree| {
+            format!(
+                " worktree=\"{}\" worktree_path=\"{}\" worktree_branch=\"{}\"",
+                sanitize_attr(&worktree.name),
+                sanitize_attr(&worktree.path),
+                sanitize_attr(&worktree.branch)
+            )
+        })
+        .unwrap_or_default();
     format!(
-        "{NOTIFICATION_PREFIX}<subagent-result session_id=\"{}\" subagent_type=\"{}\" status=\"{}\" description=\"{}\"{model_attr}{source_attr}>\n{}\n</subagent-result>",
+        "{NOTIFICATION_PREFIX}<subagent-result session_id=\"{}\" subagent_type=\"{}\" status=\"{}\" description=\"{}\"{model_attr}{source_attr}{worktree_attr}>\n{}\n</subagent-result>",
         sanitize_attr(&snapshot.session_id),
         sanitize_attr(&snapshot.subagent_type),
         snapshot.status.as_str(),

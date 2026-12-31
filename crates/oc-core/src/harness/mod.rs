@@ -292,10 +292,11 @@ pub use subagent::{
     DEFAULT_SUBAGENT_MAX_WAIT_MS, DEFAULT_SUBAGENT_TYPE, DefaultSubagentManager,
     MAX_RETAINED_SUBAGENTS_PER_PARENT, MAX_SUBAGENT_DESCRIPTION_CHARS, MAX_SUBAGENT_MAX_CONCURRENT,
     MAX_SUBAGENT_MAX_DEPTH, MAX_SUBAGENT_MAX_MODEL_CALLS, MAX_SUBAGENT_MAX_WAIT_MS,
-    MIN_SUBAGENT_MAX_WAIT_MS, PROFILE_EXPLORE, PROFILE_PLAN, SubagentError, SubagentFuture,
-    SubagentLaunch, SubagentManager, SubagentOutcome, SubagentProfile, SubagentProfileInfo,
-    SubagentRegistry, SubagentRequest, SubagentRuntime, SubagentSettings, SubagentSnapshot,
-    SubagentStatus, builtin_profiles,
+    MIN_SUBAGENT_MAX_WAIT_MS, PROFILE_EXPLORE, PROFILE_PLAN, SUBAGENT_ISOLATION_NONE,
+    SUBAGENT_ISOLATION_WORKTREE, SubagentError, SubagentFuture, SubagentIsolation, SubagentLaunch,
+    SubagentManager, SubagentOutcome, SubagentProfile, SubagentProfileInfo, SubagentRegistry,
+    SubagentRequest, SubagentResumeRequest, SubagentRuntime, SubagentSettings, SubagentSnapshot,
+    SubagentStatus, SubagentWorktree, builtin_profiles,
 };
 pub use subagent::{ParentAwareSubagentModelResolver, SubagentModelResolver};
 pub use tasks::{

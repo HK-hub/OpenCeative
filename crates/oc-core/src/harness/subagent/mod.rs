@@ -36,6 +36,7 @@ pub use settings::{
 };
 pub use types::{
     DEFAULT_SUBAGENT_TYPE, MAX_RETAINED_SUBAGENTS_PER_PARENT, MAX_SUBAGENT_DESCRIPTION_CHARS,
-    MAX_SUBAGENT_MODEL_CHARS, SubagentError, SubagentLaunch, SubagentOutcome, SubagentProfile,
-    SubagentProfileInfo, SubagentRequest, SubagentResumeRequest, SubagentSnapshot, SubagentStatus,
+    MAX_SUBAGENT_MODEL_CHARS, SUBAGENT_ISOLATION_NONE, SUBAGENT_ISOLATION_WORKTREE, SubagentError,
+    SubagentIsolation, SubagentLaunch, SubagentOutcome, SubagentProfile, SubagentProfileInfo,
+    SubagentRequest, SubagentResumeRequest, SubagentSnapshot, SubagentStatus, SubagentWorktree,
 };

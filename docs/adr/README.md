@@ -59,3 +59,4 @@
 | 0046 | AgentLoop 逻辑 Step 执行脊柱与步骤级快照 | 已接受（2026-12-31，已实施） |
 | 0047 | 统一 SessionRunner 与持久化 Doorbell | 已接受（2026-12-31，已实施） |
 | 0048 | AgentLoop Hook 瀑布与步骤/请求生命周期扩展点 | 已接受（2026-12-31，已实施） |
+| 0049 | 子代理 Worktree 隔离（`isolation: worktree`） | 已接受（2026-12-31，已实施） |

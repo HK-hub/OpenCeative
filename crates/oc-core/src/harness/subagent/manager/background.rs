@@ -6,10 +6,10 @@ use crate::harness::clock::{Clock, SystemClock};
 
 use super::super::child::run_child;
 use super::super::notification;
-use super::super::state::BackgroundEntry;
+use super::super::state::{BackgroundEntry, TerminalUpdate};
 use super::super::types::{SubagentError, SubagentRequest, SubagentSnapshot, SubagentStatus};
 use super::DefaultSubagentManager;
-use super::support::{PreparedSpawn, status_of};
+use super::support::{PreparedSpawn, model_unavailable, status_of};
 
 impl DefaultSubagentManager {
     pub(super) async fn start_background(
@@ -41,6 +41,7 @@ impl DefaultSubagentManager {
             error: None,
             model: Some(prepared.model_policy.model.clone()),
             model_source: Some(prepared.model_policy.source.as_str().to_owned()),
+            worktree: None,
         };
         self.lock_state().insert(
             initial.session_id.clone(),
@@ -72,29 +73,28 @@ impl DefaultSubagentManager {
             request.prompt,
             cancel,
             prepared.model_policy.clone(),
+            prepared.worktree_path(),
         )
         .await;
-        drop(prepared.permit);
+        let worktree = self
+            .settle_isolation(&prepared.parent, prepared.worktree.as_ref())
+            .await;
         let status = status_of(&outcome);
-        let model_error = outcome.model_failure_code.as_ref().map(|code| {
-            super::super::types::SubagentError::ModelUnavailable {
-                session_id: prepared.child.id.clone(),
-                model: prepared.model_policy.model.clone(),
-                model_source: prepared.model_policy.source.as_str().to_owned(),
-                failure_code: code.clone(),
-            }
-            .to_string()
-        });
+        let model_error = outcome
+            .model_failure_code
+            .as_ref()
+            .map(|code| model_unavailable(&prepared, code).to_string());
         let snapshot = {
             let mut state = self.lock_state();
-            state.update_terminal(
-                &prepared.child.id,
+            state.update_terminal(TerminalUpdate {
+                session_id: prepared.child.id.clone(),
                 status,
-                outcome.model_calls,
-                outcome.final_response,
-                model_error.or(outcome.error),
-                SystemClock.now_ms(),
-            )
+                model_calls: outcome.model_calls,
+                final_response: outcome.final_response,
+                error: model_error.or(outcome.error),
+                worktree,
+                finished_at_ms: SystemClock.now_ms(),
+            })
         };
         let Some(snapshot) = snapshot else {
             return;

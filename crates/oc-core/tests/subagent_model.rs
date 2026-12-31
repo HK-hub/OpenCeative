@@ -11,7 +11,8 @@ use oc_core::harness::{
     DefaultRecoveryPolicy, FailureKind, HarnessSettings, MockProvider, ModelExecutionPolicy,
     ModelSelectionSource, ParentAwareSubagentModelResolver, PassthroughScopeResolver,
     ProviderError, RecoveryAction, RecoveryInput, RecoveryPolicy, RecoverySettings, RecoveryState,
-    StateMachineAgentLoop, SubagentError, SubagentModelResolver, SubagentProfile, SubagentRequest,
+    StateMachineAgentLoop, SubagentError, SubagentIsolation, SubagentModelResolver,
+    SubagentProfile, SubagentRequest,
 };
 use oc_protocol::{EventKind, Session, tools};
 use serde_json::json;
@@ -56,6 +57,7 @@ fn request(model: Option<&str>, parent_policy: Option<ModelExecutionPolicy>) -> 
         subagent_type: "general-purpose".to_owned(),
         run_in_background: false,
         fork_context: false,
+        isolation: SubagentIsolation::None,
         model: model.map(str::to_owned),
         parent_policy,
     }
@@ -253,6 +255,10 @@ async fn explicit_subagent_model_lock_prevents_fallback_and_emits_model_audit() 
         json!({
             "subagent_session_id": started.payload["subagent_session_id"],
             "subagent_type": "general-purpose",
+            "isolation": "none",
+            "worktree": null,
+            "worktree_path": null,
+            "worktree_branch": null,
             "description": "廉价模型任务",
             "background": false,
             "model": "cheap-model",

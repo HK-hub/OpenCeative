@@ -131,6 +131,13 @@ pub(crate) mod event_payload {
     pub(crate) const DELEGATION_DEPTH: &str = "delegation_depth";
     pub(crate) const SUBAGENT_SESSION_ID: &str = "subagent_session_id";
     pub(crate) const SUBAGENT_TYPE: &str = "subagent_type";
+    pub(crate) const ISOLATION: &str = "isolation";
+    pub(crate) const WORKTREE: &str = "worktree";
+    pub(crate) const WORKTREE_PATH: &str = "worktree_path";
+    pub(crate) const WORKTREE_BRANCH: &str = "worktree_branch";
+    pub(crate) const WORKTREE_RETAINED: &str = "worktree_retained";
+    pub(crate) const WORKTREE_DIRTY_FILES: &str = "worktree_dirty_files";
+    pub(crate) const WORKTREE_DIRTY_COMMITS: &str = "worktree_dirty_commits";
     pub(crate) const DESCRIPTION: &str = "description";
     pub(crate) const BACKGROUND: &str = "background";
     pub(crate) const MODE: &str = "mode";

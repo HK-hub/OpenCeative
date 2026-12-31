@@ -13,6 +13,61 @@ pub const MAX_SUBAGENT_DESCRIPTION_CHARS: usize = 200;
 pub const MAX_RETAINED_SUBAGENTS_PER_PARENT: usize = 50;
 /// 子代理模型覆盖标识最大字符数。
 pub const MAX_SUBAGENT_MODEL_CHARS: usize = 256;
+/// 隔离模式稳定文本：不隔离。
+pub const SUBAGENT_ISOLATION_NONE: &str = "none";
+/// 隔离模式稳定文本：临时 Git worktree。
+pub const SUBAGENT_ISOLATION_WORKTREE: &str = "worktree";
+
+/// 子代理隔离模式：控制子代理在独立 Git worktree 中运行还是使用父会话工作区。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum SubagentIsolation {
+    /// 使用父会话工作区（默认）。
+    #[default]
+    None,
+    /// 创建临时 Git worktree 并以其作为生效 cwd。
+    Worktree,
+}
+
+impl SubagentIsolation {
+    /// 稳定文本（事件 payload 与工具参数共用）。
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::None => SUBAGENT_ISOLATION_NONE,
+            Self::Worktree => SUBAGENT_ISOLATION_WORKTREE,
+        }
+    }
+
+    /// 从稳定文本解析；未知值返回 `None`。
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            SUBAGENT_ISOLATION_NONE => Some(Self::None),
+            SUBAGENT_ISOLATION_WORKTREE => Some(Self::Worktree),
+            _ => None,
+        }
+    }
+
+    /// 是否启用 worktree 隔离。
+    pub const fn is_worktree(self) -> bool {
+        matches!(self, Self::Worktree)
+    }
+}
+
+/// 子代理 worktree 结算结果：无改动自动清理，有改动保留。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SubagentWorktree {
+    /// worktree 名称（slug）。
+    pub name: String,
+    /// worktree 检出目录绝对路径。
+    pub path: String,
+    /// worktree 分支名。
+    pub branch: String,
+    /// 是否因存在改动而保留（`false` 表示无改动已自动清理）。
+    pub retained: bool,
+    /// 未提交文件数量（含未跟踪文件，仅保留时有效）。
+    pub dirty_files: u32,
+    /// 领先 base commit 的提交数量（仅保留时有效）。
+    pub dirty_commits: u32,
+}
 
 /// 子代理类型定义：名称、说明、系统提示词模板与工具白名单。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,6 +112,8 @@ pub struct SubagentRequest {
     pub run_in_background: bool,
     /// 是否将父会话已有消息复制到子会话作为 fork 上下文。
     pub fork_context: bool,
+    /// 隔离模式；`Worktree` 时为子代理创建临时 Git worktree。
+    pub isolation: SubagentIsolation,
     /// 可选模型覆盖；`None` 表示使用 subagent profile 或父会话模型。
     pub model: Option<String>,
     /// 调用时刻父循环的当前模型与锁定策略；由工具上下文注入。
@@ -139,6 +196,8 @@ pub struct SubagentSnapshot {
     pub model: Option<String>,
     /// 模型选择来源（`request` / `profile` / `inherited_parent`）。
     pub model_source: Option<String>,
+    /// 隔离 worktree 结算结果（仅 `isolation=worktree` 的子代理终态时有值）。
+    pub worktree: Option<SubagentWorktree>,
 }
 
 /// 同步委派的最终结果。
@@ -158,6 +217,8 @@ pub struct SubagentOutcome {
     pub final_response: String,
     /// 子代理消耗的模型调用次数。
     pub model_calls: u32,
+    /// 隔离 worktree 结算结果（仅 `isolation=worktree` 时）。
+    pub worktree: Option<SubagentWorktree>,
 }
 
 /// 一次委派的结果：同步完成或后台已启动。
@@ -225,6 +286,9 @@ pub enum SubagentError {
         /// 失败原因（不含敏感信息）。
         reason: String,
     },
+    /// 请求的隔离模式不可用（worktree 未启用、管理器缺失或创建失败）。
+    #[error("子代理隔离不可用：{0}")]
+    IsolationUnavailable(String),
     /// 子代理显式模型不可用（鉴权/额度/过载/非法模型等）。
     #[error(
         "子代理模型不可用（session_id={session_id}, model={model}, source={model_source}, code={failure_code}）"

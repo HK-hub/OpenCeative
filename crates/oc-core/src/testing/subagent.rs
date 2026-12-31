@@ -12,8 +12,8 @@ use crate::harness::subagent::{
     DEFAULT_SUBAGENT_MAX_WAIT_MS, DEFAULT_SUBAGENT_TYPE, MAX_SUBAGENT_MAX_CONCURRENT,
     MAX_SUBAGENT_MAX_DEPTH, MAX_SUBAGENT_MAX_MODEL_CALLS, MAX_SUBAGENT_MAX_WAIT_MS,
     MIN_SUBAGENT_MAX_WAIT_MS, PROFILE_EXPLORE, PROFILE_PLAN, SubagentProfile, SubagentRegistry,
-    SubagentSettings, SubagentSnapshot, SubagentStatus, builtin_profiles, child_settings_provider,
-    effective_allowed_tools, format_notification,
+    SubagentSettings, SubagentSnapshot, SubagentStatus, SubagentWorktree, builtin_profiles,
+    child_settings_provider, effective_allowed_tools, format_notification,
 };
 
 #[test]
@@ -243,7 +243,32 @@ fn snapshot(status: SubagentStatus, body: Option<&str>) -> SubagentSnapshot {
         error: body.map(str::to_owned),
         model: None,
         model_source: None,
+        worktree: None,
     }
+}
+
+#[test]
+fn notification_includes_retained_worktree_metadata() {
+    let mut value = snapshot(SubagentStatus::Succeeded, Some("完成"));
+    value.worktree = Some(SubagentWorktree {
+        name: "subagent-1".to_owned(),
+        path: "/repo/.opencreative/worktrees/subagent-1".to_owned(),
+        branch: "oc-wt/subagent-1".to_owned(),
+        retained: true,
+        dirty_files: 1,
+        dirty_commits: 0,
+    });
+    let text = format_notification(&value, 100);
+    assert!(text.contains("worktree=\"subagent-1\""));
+    assert!(text.contains("worktree_path=\"/repo/.opencreative/worktrees/subagent-1\""));
+    assert!(text.contains("worktree_branch=\"oc-wt/subagent-1\""));
+
+    value.worktree.as_mut().expect("worktree").retained = false;
+    let cleaned = format_notification(&value, 100);
+    assert!(
+        !cleaned.contains("worktree="),
+        "自动清理的 worktree 不应在通知中返回位置"
+    );
 }
 
 #[test]

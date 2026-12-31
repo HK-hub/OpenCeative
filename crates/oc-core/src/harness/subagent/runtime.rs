@@ -7,6 +7,7 @@ use crate::harness::approval::ApprovalGateway;
 use crate::harness::driver::AgentLoopFactory;
 use crate::harness::session_runner::SessionRunner;
 use crate::harness::tools::ToolRegistry;
+use crate::harness::worktree::WorktreeManager;
 
 /// 子代理运行时端口集合。
 #[derive(Clone)]
@@ -21,4 +22,6 @@ pub struct SubagentRuntime {
     pub loop_factory: Arc<AgentLoopFactory>,
     /// 统一会话调度器（后台完成通知统一唤醒父会话）。
     pub session_runner: Arc<dyn SessionRunner>,
+    /// worktree 管理器（`isolation=worktree` 的子代理创建/结算使用；缺失时 fail closed）。
+    pub worktrees: Option<Arc<dyn WorktreeManager>>,
 }

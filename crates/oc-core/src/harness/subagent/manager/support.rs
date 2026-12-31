@@ -1,12 +1,16 @@
 //! 子代理管理器共享辅助：派生类型、请求校验与快照构造。
 
+use std::path::PathBuf;
+
 use oc_protocol::Session;
 use tokio::sync::OwnedSemaphorePermit;
 
+use crate::harness::worktree::WorktreeRecord;
+
 use super::super::child::ChildRunOutcome;
 use super::super::types::{
-    MAX_SUBAGENT_DESCRIPTION_CHARS, MAX_SUBAGENT_MODEL_CHARS, SubagentError, SubagentProfile,
-    SubagentRequest, SubagentSnapshot, SubagentStatus,
+    MAX_SUBAGENT_DESCRIPTION_CHARS, MAX_SUBAGENT_MODEL_CHARS, SubagentError, SubagentIsolation,
+    SubagentProfile, SubagentRequest, SubagentSnapshot, SubagentStatus, SubagentWorktree,
 };
 
 const EMPTY_DESCRIPTION: &str = "description 不能为空";
@@ -22,6 +26,29 @@ pub(super) struct PreparedSpawn {
     pub(super) hook_context: String,
     /// 本次子代理解析后的模型策略。
     pub(super) model_policy: crate::harness::model_policy::ModelExecutionPolicy,
+    /// 请求的隔离模式。
+    pub(super) isolation: SubagentIsolation,
+    /// 已创建的临时 worktree（仅隔离模式）。
+    pub(super) worktree: Option<WorktreeRecord>,
+}
+
+impl PreparedSpawn {
+    pub(super) fn worktree_path(&self) -> Option<PathBuf> {
+        self.worktree
+            .as_ref()
+            .map(|record| PathBuf::from(&record.path))
+    }
+
+    pub(super) fn effective_cwd(&self) -> &str {
+        self.worktree
+            .as_ref()
+            .map_or(self.parent.cwd.as_str(), |record| record.path.as_str())
+    }
+}
+
+pub(super) struct CompletionTiming {
+    pub(super) started_at_ms: u64,
+    pub(super) finished_at_ms: u64,
 }
 
 pub(super) fn validate_request(request: &SubagentRequest) -> Result<(), SubagentError> {
@@ -83,8 +110,8 @@ pub(super) fn completed_snapshot(
     prepared: &PreparedSpawn,
     description: &str,
     outcome: &ChildRunOutcome,
-    started_at_ms: u64,
-    finished_at_ms: u64,
+    timing: CompletionTiming,
+    worktree: Option<SubagentWorktree>,
 ) -> SubagentSnapshot {
     SubagentSnapshot {
         parent_session_id: prepared.parent.id.clone(),
@@ -92,12 +119,22 @@ pub(super) fn completed_snapshot(
         subagent_type: prepared.profile.name.clone(),
         description: description.to_owned(),
         status: status_of(outcome),
-        started_at_ms,
-        finished_at_ms: Some(finished_at_ms),
+        started_at_ms: timing.started_at_ms,
+        finished_at_ms: Some(timing.finished_at_ms),
         model_calls: outcome.model_calls,
         final_response: outcome.final_response.clone(),
         error: outcome.error.clone(),
         model: Some(prepared.model_policy.model.clone()),
         model_source: Some(prepared.model_policy.source.as_str().to_owned()),
+        worktree,
+    }
+}
+
+pub(super) fn model_unavailable(prepared: &PreparedSpawn, code: &str) -> SubagentError {
+    SubagentError::ModelUnavailable {
+        session_id: prepared.child.id.clone(),
+        model: prepared.model_policy.model.clone(),
+        model_source: prepared.model_policy.source.as_str().to_owned(),
+        failure_code: code.to_owned(),
     }
 }

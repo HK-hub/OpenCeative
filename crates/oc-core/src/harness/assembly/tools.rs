@@ -203,6 +203,7 @@ fn register_subagent_tools(registry: &InMemoryToolRegistry, parts: &ToolAssembly
         approvals: Arc::clone(parts.approvals),
         loop_factory: Arc::clone(parts.loop_factory),
         session_runner: Arc::clone(parts.session_runner),
+        worktrees: Some(Arc::clone(parts.worktree)),
     };
     let manager: Arc<dyn SubagentManager> = Arc::new(DefaultSubagentManager::new(
         runtime,

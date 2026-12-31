@@ -1,5 +1,6 @@
 //! 子代理子循环构建：提示词渲染、工具白名单裁剪、预算收敛与运行结果归一化。
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use oc_agent::LoopStrategy;
@@ -174,11 +175,12 @@ pub(crate) async fn run_child(
     prompt: String,
     cancel: watch::Receiver<bool>,
     model_policy: ModelExecutionPolicy,
+    cwd_override: Option<PathBuf>,
 ) -> ChildRunOutcome {
     let request = LoopRequest {
         session_id: session_id.to_owned(),
         prompt,
-        cwd_override: None,
+        cwd_override,
         model_policy: Some(model_policy),
     };
     match loop_impl.run(request, cancel).await {

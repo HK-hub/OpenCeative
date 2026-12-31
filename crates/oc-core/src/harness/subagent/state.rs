@@ -8,6 +8,7 @@ use tokio::time::{Duration, Instant};
 
 use super::types::{
     MAX_RETAINED_SUBAGENTS_PER_PARENT, SubagentError, SubagentSnapshot, SubagentStatus,
+    SubagentWorktree,
 };
 
 /// 单个后台子代理的登记条目。
@@ -15,6 +16,24 @@ pub(crate) struct BackgroundEntry {
     pub(crate) snapshot: SubagentSnapshot,
     pub(crate) cancel_tx: watch::Sender<bool>,
     pub(crate) kill_requested: bool,
+}
+
+/// 后台子代理终态更新参数。
+pub(crate) struct TerminalUpdate {
+    /// 子代理会话标识。
+    pub(crate) session_id: String,
+    /// 终态状态。
+    pub(crate) status: SubagentStatus,
+    /// 已消耗模型调用次数。
+    pub(crate) model_calls: u32,
+    /// 成功时的最终结论。
+    pub(crate) final_response: Option<String>,
+    /// 失败/取消原因。
+    pub(crate) error: Option<String>,
+    /// 隔离 worktree 结算结果。
+    pub(crate) worktree: Option<SubagentWorktree>,
+    /// 进入终态时间（UTC Unix 毫秒）。
+    pub(crate) finished_at_ms: u64,
 }
 
 /// 后台子代理状态表（单进程内存态）。
@@ -34,21 +53,14 @@ impl BackgroundState {
     }
 
     /// 将子代理标记为终态并返回最新快照；条目不存在返回 `None`。
-    pub(crate) fn update_terminal(
-        &mut self,
-        session_id: &str,
-        status: SubagentStatus,
-        model_calls: u32,
-        final_response: Option<String>,
-        error: Option<String>,
-        finished_at_ms: u64,
-    ) -> Option<SubagentSnapshot> {
-        let entry = self.entries.get_mut(session_id)?;
-        entry.snapshot.status = status;
-        entry.snapshot.model_calls = model_calls;
-        entry.snapshot.final_response = final_response;
-        entry.snapshot.error = error;
-        entry.snapshot.finished_at_ms = Some(finished_at_ms);
+    pub(crate) fn update_terminal(&mut self, update: TerminalUpdate) -> Option<SubagentSnapshot> {
+        let entry = self.entries.get_mut(&update.session_id)?;
+        entry.snapshot.status = update.status;
+        entry.snapshot.model_calls = update.model_calls;
+        entry.snapshot.final_response = update.final_response;
+        entry.snapshot.error = update.error;
+        entry.snapshot.worktree = update.worktree;
+        entry.snapshot.finished_at_ms = Some(update.finished_at_ms);
         let snapshot = entry.snapshot.clone();
         self.notify(&snapshot.parent_session_id);
         Some(snapshot)
