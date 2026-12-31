@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use super::super::contract::{Tool, ToolContext, ToolError, ToolFuture, ToolOutput};
 use super::super::support::{check_cancelled, parse_arguments};
 use super::{map_worktree_error, require_session};
+use crate::harness::hooks::{HookEvent, HookPayload, WorktreePayload};
 use crate::harness::worktree::{RemoveWorktreeRequest, WorktreeManager};
 
 const EMPTY_NAME: &str = "worktree 名称 name 不能为空";
@@ -74,6 +75,17 @@ impl Tool for RemoveWorktreeTool {
             let name = args.name.trim().to_owned();
             if name.is_empty() {
                 return Err(ToolError::InvalidArguments(EMPTY_NAME.to_owned()));
+            }
+            let payload = WorktreePayload {
+                name: name.clone(),
+                discard_changes: Some(args.discard_changes),
+                ..WorktreePayload::default()
+            };
+            let outcome = context
+                .dispatch_hook(HookEvent::WorktreeRemove, HookPayload::Worktree(payload))
+                .await;
+            if let Some(reason) = outcome.block_reason() {
+                return Err(ToolError::HookBlocked(reason.to_owned()));
             }
             let record = self
                 .manager

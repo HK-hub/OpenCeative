@@ -9,7 +9,8 @@ use serde_json::{Value, json};
 use super::super::contract::{Tool, ToolContext, ToolError, ToolFuture, ToolOutput};
 use super::super::support::{check_cancelled, parse_arguments};
 use crate::domain::repositories::TaskRepository;
-use crate::harness::tasks::{TaskDraft, ensure_dependencies_exist, validate_draft};
+use crate::harness::hooks::{HookEvent, HookPayload, TaskPayload};
+use crate::harness::tasks::{TaskDraft, TaskStatus, ensure_dependencies_exist, validate_draft};
 
 const NO_SESSION: &str = "任务工具需要会话上下文";
 const CREATED_PREFIX: &str = "已创建任务：id=";
@@ -91,6 +92,20 @@ impl Tool for TaskCreateTool {
                 .map_err(|error| ToolError::Io(error.to_string()))?;
             ensure_dependencies_exist(&draft, &existing)
                 .map_err(|error| ToolError::InvalidArguments(error.to_string()))?;
+            let payload = TaskPayload {
+                task_id: None,
+                subject: draft.subject.clone(),
+                description: (!draft.description.is_empty()).then(|| draft.description.clone()),
+                blocked_by: draft.blocked_by.clone(),
+                status: Some(TaskStatus::Pending.as_str().to_owned()),
+                revision: None,
+            };
+            let outcome = context
+                .dispatch_hook(HookEvent::TaskCreated, HookPayload::Task(payload))
+                .await;
+            if let Some(reason) = outcome.block_reason() {
+                return Err(ToolError::HookBlocked(reason.to_owned()));
+            }
             let task = self
                 .tasks
                 .create(&session_id, draft)

@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use super::super::contract::{Tool, ToolContext, ToolError, ToolFuture, ToolOutput};
 use super::super::support::{check_cancelled, parse_arguments};
 use crate::domain::repositories::TaskRepository;
+use crate::harness::hooks::{HookEvent, HookPayload, TaskPayload};
 use crate::harness::tasks::{TaskOwner, TaskStatus, TaskStatusOutcome, TaskUpdateRequest};
 
 const NO_SESSION: &str = "任务工具需要会话上下文";
@@ -79,6 +80,32 @@ impl Tool for TaskUpdateTool {
             let status = TaskStatus::parse(&args.status).ok_or_else(|| {
                 ToolError::InvalidArguments(format!("未知任务状态：{}", args.status))
             })?;
+            if status == TaskStatus::Completed {
+                let current = self.tasks.get(&session_id, &task_id).await.ok().flatten();
+                let payload = TaskPayload {
+                    task_id: Some(task_id.clone()),
+                    subject: current
+                        .as_ref()
+                        .map(|task| task.subject.clone())
+                        .unwrap_or_default(),
+                    description: current
+                        .as_ref()
+                        .map(|task| task.description.clone())
+                        .filter(|description| !description.is_empty()),
+                    blocked_by: current
+                        .as_ref()
+                        .map(|task| task.blocked_by.clone())
+                        .unwrap_or_default(),
+                    status: Some(TaskStatus::Completed.as_str().to_owned()),
+                    revision: Some(args.expected_revision),
+                };
+                let outcome = context
+                    .dispatch_hook(HookEvent::TaskCompleted, HookPayload::Task(payload))
+                    .await;
+                if let Some(reason) = outcome.block_reason() {
+                    return Err(ToolError::HookBlocked(reason.to_owned()));
+                }
+            }
             let outcome = self
                 .tasks
                 .update_status(TaskUpdateRequest {
