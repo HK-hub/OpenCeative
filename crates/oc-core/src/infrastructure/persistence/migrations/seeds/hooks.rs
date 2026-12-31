@@ -4,7 +4,8 @@ use super::config::SeedConfig;
 use crate::config_system::{
     KEY_HOOKS_COMMANDS, KEY_HOOKS_ENABLED, KEY_HOOKS_LISTENER_FAILURE_MODE,
     KEY_HOOKS_LISTENER_TIMEOUT_MS, KEY_HOOKS_MAX_BACKGROUND_TASKS, KEY_HOOKS_MAX_CONTEXT_CHARS,
-    KEY_HOOKS_PARALLEL_LISTENERS, KEY_HOOKS_STOP_FEEDBACK_MAX_CHARS,
+    KEY_HOOKS_PARALLEL_LISTENERS, KEY_HOOKS_REQUEST_FINISH_MAX_RETRIES,
+    KEY_HOOKS_STOP_FEEDBACK_MAX_CHARS,
 };
 
 pub(super) fn seeds() -> Vec<SeedConfig> {
@@ -87,6 +88,16 @@ pub(super) fn seeds() -> Vec<SeedConfig> {
             default_value_json: "4000",
             description: "Stop Hook 反馈注入续跑消息前的最大字符数（1..=100000）",
             constraints_json: r#"{"min":1,"max":100000}"#,
+            is_secret_ref: false,
+        },
+        SeedConfig {
+            key: KEY_HOOKS_REQUEST_FINISH_MAX_RETRIES,
+            category: "hooks",
+            tags_json: r#"["hooks","request_finish","retry"]"#,
+            value_type: "integer",
+            default_value_json: "1",
+            description: "RequestFinish Hook 在同一逻辑 Step 内允许要求重试的最大次数（0..=5）",
+            constraints_json: r#"{"min":0,"max":5}"#,
             is_secret_ref: false,
         },
     ]

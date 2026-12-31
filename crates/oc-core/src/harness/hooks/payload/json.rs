@@ -9,7 +9,7 @@ use super::extended::{
 };
 use super::structures::{
     CompactPayload, ContextPayload, CwdPayload, EnvironmentPayload, ModelPayload,
-    PermissionPayload, PromptPayload, SessionPayload, StopPayload, SubagentPayload,
+    PermissionPayload, PromptPayload, SessionPayload, StepPayload, StopPayload, SubagentPayload,
     ToolBatchPayload, ToolPayload, TurnPayload, UserPromptPayload,
 };
 
@@ -21,6 +21,7 @@ pub(super) fn write(payload: &HookPayload, object: &mut Map<String, Value>) {
         HookPayload::Cwd(payload) => write_cwd(payload, object),
         HookPayload::ConfigChange(payload) => write_config_change(payload, object),
         HookPayload::Turn(payload) => write_turn(payload, object),
+        HookPayload::Step(payload) => write_step(payload, object),
         HookPayload::UserPrompt(payload) => write_user_prompt(payload, object),
         HookPayload::Prompt(payload) => write_prompt(payload, object),
         HookPayload::Model(payload) => write_model(payload, object),
@@ -110,6 +111,13 @@ fn write_turn(payload: &TurnPayload, object: &mut Map<String, Value>) {
     object.insert("top_level".to_owned(), Value::Bool(payload.top_level));
 }
 
+fn write_step(payload: &StepPayload, object: &mut Map<String, Value>) {
+    insert_u64(object, "step", Some(u64::from(payload.step)));
+    insert_str(object, "model", Some(payload.model.as_str()));
+    insert_str(object, "status", payload.status.as_deref());
+    insert_str(object, "outcome", payload.outcome.as_deref());
+}
+
 fn write_user_prompt(payload: &UserPromptPayload, object: &mut Map<String, Value>) {
     insert_str(object, "prompt", Some(payload.prompt.as_str()));
     insert_usize(object, "attachment_count", Some(payload.attachment_count));
@@ -152,6 +160,7 @@ fn write_model(payload: &ModelPayload, object: &mut Map<String, Value>) {
     insert_usize(object, "tool_call_count", payload.tool_call_count);
     insert_u64(object, "latency_ms", payload.latency_ms);
     insert_str(object, "error_code", payload.error_code.as_deref());
+    insert_usize(object, "content_chars", payload.content_chars);
 }
 
 fn write_model_switch(payload: &ModelSwitchPayload, object: &mut Map<String, Value>) {

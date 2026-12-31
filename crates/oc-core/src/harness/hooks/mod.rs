@@ -31,9 +31,9 @@ pub use outcome::{HookOutcome, HookVerdict, NamedHookOutcome, merge_outcomes};
 pub use payload::{
     CompactPayload, ConfigChangePayload, ContextPayload, CwdPayload, EnvironmentPayload,
     FileChangedPayload, HookPayload, InstructionsPayload, ModelPayload, ModelSwitchPayload,
-    NotificationPayload, PermissionPayload, PromptPayload, SessionPayload, StopOutcome,
-    StopPayload, SubagentPayload, TaskPayload, ToolBatchItemPayload, ToolBatchPayload, ToolPayload,
-    TurnPayload, UserPromptPayload, WorktreePayload,
+    NotificationPayload, PermissionPayload, PromptPayload, SessionPayload, StepPayload,
+    StopOutcome, StopPayload, SubagentPayload, TaskPayload, ToolBatchItemPayload, ToolBatchPayload,
+    ToolPayload, TurnPayload, UserPromptPayload, WorktreePayload,
 };
 pub use recording::RecordingHook;
 pub use registry::{AuditHook, HOOK_SESSION_END_REASON_SHUTDOWN, HookRegistry};
@@ -41,9 +41,10 @@ pub use scope::HookScope;
 pub use settings::{
     DEFAULT_HOOK_LISTENER_TIMEOUT_MS, DEFAULT_HOOK_MAX_BACKGROUND_TASKS,
     DEFAULT_HOOK_MAX_CONTEXT_CHARS, DEFAULT_HOOK_MAX_OUTPUT_BYTES,
-    DEFAULT_HOOK_STOP_FEEDBACK_MAX_CHARS, DEFAULT_HOOK_TIMEOUT_MS, HookCommandConfig,
-    HookExecutionMode, HookFailureMode, HooksSettings, MAX_HOOK_ARG_CHARS, MAX_HOOK_ARGV_ITEMS,
-    MAX_HOOK_COMMANDS, MAX_HOOK_ID_CHARS, MAX_HOOK_LISTENER_TIMEOUT_MS,
-    MAX_HOOK_MAX_BACKGROUND_TASKS, MAX_HOOK_MAX_CONTEXT_CHARS, MAX_HOOK_MAX_OUTPUT_BYTES,
+    DEFAULT_HOOK_REQUEST_FINISH_MAX_RETRIES, DEFAULT_HOOK_STOP_FEEDBACK_MAX_CHARS,
+    DEFAULT_HOOK_TIMEOUT_MS, HookCommandConfig, HookExecutionMode, HookFailureMode, HooksSettings,
+    MAX_HOOK_ARG_CHARS, MAX_HOOK_ARGV_ITEMS, MAX_HOOK_COMMANDS, MAX_HOOK_ID_CHARS,
+    MAX_HOOK_LISTENER_TIMEOUT_MS, MAX_HOOK_MAX_BACKGROUND_TASKS, MAX_HOOK_MAX_CONTEXT_CHARS,
+    MAX_HOOK_MAX_OUTPUT_BYTES, MAX_HOOK_REQUEST_FINISH_MAX_RETRIES,
     MAX_HOOK_STOP_FEEDBACK_MAX_CHARS, MAX_HOOK_TIMEOUT_MS,
 };

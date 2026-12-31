@@ -10,8 +10,9 @@ pub use extended::{
 };
 pub use structures::{
     CompactPayload, ContextPayload, CwdPayload, EnvironmentPayload, ModelPayload,
-    PermissionPayload, PromptPayload, SessionPayload, StopOutcome, StopPayload, SubagentPayload,
-    ToolBatchItemPayload, ToolBatchPayload, ToolPayload, TurnPayload, UserPromptPayload,
+    PermissionPayload, PromptPayload, SessionPayload, StepPayload, StopOutcome, StopPayload,
+    SubagentPayload, ToolBatchItemPayload, ToolBatchPayload, ToolPayload, TurnPayload,
+    UserPromptPayload,
 };
 
 use serde_json::{Map, Value};
@@ -31,6 +32,8 @@ pub enum HookPayload {
     ConfigChange(ConfigChangePayload),
     /// turn 启动事件。
     Turn(TurnPayload),
+    /// 逻辑 Step 生命周期事件。
+    Step(StepPayload),
     /// 用户提交事件。
     UserPrompt(UserPromptPayload),
     /// 提示词装配事件。
@@ -88,6 +91,7 @@ impl HookPayload {
             Self::Compact(payload) => Some(payload.trigger.as_str()),
             Self::Subagent(payload) => payload.profile.as_deref().or(payload.outcome.as_deref()),
             Self::Model(payload) => (!payload.model.is_empty()).then_some(payload.model.as_str()),
+            Self::Step(payload) => (!payload.model.is_empty()).then_some(payload.model.as_str()),
             Self::ModelSwitch(payload) => Some(payload.to_model.as_str()),
             Self::FileChanged(payload) => Some(payload.path.as_str()),
             Self::Task(payload) => payload

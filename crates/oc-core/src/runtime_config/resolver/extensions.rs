@@ -3,7 +3,8 @@
 use crate::config_system::{
     ConfigResolver, EffectiveScope, KEY_HOOKS_COMMANDS, KEY_HOOKS_ENABLED,
     KEY_HOOKS_LISTENER_FAILURE_MODE, KEY_HOOKS_LISTENER_TIMEOUT_MS, KEY_HOOKS_MAX_BACKGROUND_TASKS,
-    KEY_HOOKS_MAX_CONTEXT_CHARS, KEY_HOOKS_PARALLEL_LISTENERS, KEY_HOOKS_STOP_FEEDBACK_MAX_CHARS,
+    KEY_HOOKS_MAX_CONTEXT_CHARS, KEY_HOOKS_PARALLEL_LISTENERS,
+    KEY_HOOKS_REQUEST_FINISH_MAX_RETRIES, KEY_HOOKS_STOP_FEEDBACK_MAX_CHARS,
     KEY_INSTRUCTIONS_MAX_CACHED_WORKSPACES, KEY_INSTRUCTIONS_MAX_DIRS,
     KEY_INSTRUCTIONS_MAX_FILE_BYTES, KEY_INSTRUCTIONS_MAX_TOTAL_BYTES,
     KEY_INSTRUCTIONS_MAX_TRACKED_DIRS, KEY_TODO_MAX_ACTIVE_FORM_CHARS, KEY_TODO_MAX_CONTENT_CHARS,
@@ -13,7 +14,7 @@ use crate::harness::context::InstructionSettings;
 use crate::harness::hooks::{HookCommandConfig, HookFailureMode, HooksSettings};
 use crate::harness::todo::TodoSettings;
 use crate::runtime_config::readers::{
-    bool_value, invalid_value, string_value, u64_value, usize_value,
+    bool_value, invalid_value, string_value, u16_value, u64_value, usize_value,
 };
 use crate::runtime_config::types::RuntimeConfigError;
 
@@ -49,6 +50,9 @@ pub(super) async fn resolve_hooks_settings(
         listener_failure_mode,
         stop_feedback_max_chars: usize_value(resolver, KEY_HOOKS_STOP_FEEDBACK_MAX_CHARS, scope)
             .await?,
+        request_finish_max_retries: u32::from(
+            u16_value(resolver, KEY_HOOKS_REQUEST_FINISH_MAX_RETRIES, scope).await?,
+        ),
     };
     settings.validate().map_err(|error| {
         invalid_value(KEY_HOOKS_COMMANDS, format!("Hook 配置校验失败：{error}"))

@@ -25,6 +25,12 @@ pub enum HookEvent {
     UserPromptSubmit,
     /// turn 开始（用户输入与 turn 启动记录已持久化，尚未进入首个模型步）。
     TurnStart,
+    /// 逻辑 Step 开始、上下文装配之前；可阻断该步或注入附加上下文。
+    PreStep,
+    /// 逻辑 Step 已开始（持久 StepStarted 写入后，观察事件）。
+    StepStarted,
+    /// 逻辑 Step 已结束（持久 StepEnded 写入后，观察事件）。
+    StepEnded,
     /// 系统提示词装配前；可注入本次装配的附加上下文。
     PromptAssemble,
     /// 系统提示词装配完成后；可观察最终长度与工具/上下文规模。
@@ -41,6 +47,8 @@ pub enum HookEvent {
     PreModelRequest,
     /// 模型请求成功返回（含 usage、finish reason、工具调用数与延迟）。
     PostModelRequest,
+    /// 模型请求尝试结束并即将结算响应；可要求重试、改写输出或阻断。
+    RequestFinish,
     /// 模型请求失败（可记录告警或注入下一轮恢复上下文）。
     ModelRequestFailed,
     /// 工具执行前（参数已通过 schema 校验、策略评估前）；可阻断、改写参数或显式允许。
@@ -85,7 +93,7 @@ pub enum HookEvent {
 
 impl HookEvent {
     /// 全部事件（用于文档、审计与测试遍历）。
-    pub const ALL: [Self; 37] = [
+    pub const ALL: [Self; 41] = [
         Self::SessionStart,
         Self::SessionReady,
         Self::SessionEnd,
@@ -95,6 +103,9 @@ impl HookEvent {
         Self::ConfigChange,
         Self::UserPromptSubmit,
         Self::TurnStart,
+        Self::PreStep,
+        Self::StepStarted,
+        Self::StepEnded,
         Self::PromptAssemble,
         Self::PromptAssembled,
         Self::ContextReady,
@@ -103,6 +114,7 @@ impl HookEvent {
         Self::PostModelSwitch,
         Self::PreModelRequest,
         Self::PostModelRequest,
+        Self::RequestFinish,
         Self::ModelRequestFailed,
         Self::PreToolUse,
         Self::PostToolUse,
@@ -145,6 +157,9 @@ impl HookEvent {
             Self::ConfigChange => "ConfigChange",
             Self::UserPromptSubmit => "UserPromptSubmit",
             Self::TurnStart => "TurnStart",
+            Self::PreStep => "PreStep",
+            Self::StepStarted => "StepStarted",
+            Self::StepEnded => "StepEnded",
             Self::PromptAssemble => "PromptAssemble",
             Self::PromptAssembled => "PromptAssembled",
             Self::ContextReady => "ContextReady",
@@ -153,6 +168,7 @@ impl HookEvent {
             Self::PostModelSwitch => "PostModelSwitch",
             Self::PreModelRequest => "PreModelRequest",
             Self::PostModelRequest => "PostModelRequest",
+            Self::RequestFinish => "RequestFinish",
             Self::ModelRequestFailed => "ModelRequestFailed",
             Self::PreToolUse => "PreToolUse",
             Self::PostToolUse => "PostToolUse",

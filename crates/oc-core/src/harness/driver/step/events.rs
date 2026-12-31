@@ -9,12 +9,16 @@ use serde_json::json;
 
 use crate::constants::event_payload;
 use crate::harness::error::HarnessError;
+use crate::harness::hooks::{HookEvent, HookPayload, StepPayload};
 
 use super::super::context_step::ModelTurnPacket;
 use super::super::loop_runner::LoopState;
 use super::super::model_step::ResolvedModel;
 use super::super::state_machine::StateMachineAgentLoop;
 use super::StepRuntime;
+
+/// Step 开始观察 Hook 的状态名。
+const STEP_STATUS_STARTED: &str = "started";
 
 /// 单次模型尝试成功后的摘要，供 StepEnded 与上游观测使用。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -103,6 +107,14 @@ impl StateMachineAgentLoop {
         self.append_event(&state.session.id, EventKind::StepStarted, payload)
             .await?;
         state.step_runtime = Some(StepRuntime { step, started_at });
+        let hook_payload = StepPayload {
+            step,
+            model: state.effective_model().to_owned(),
+            status: Some(STEP_STATUS_STARTED.to_owned()),
+            outcome: None,
+        };
+        self.observe_step_hook(state, HookEvent::StepStarted, hook_payload)
+            .await;
         Ok(())
     }
 
@@ -148,7 +160,35 @@ impl StateMachineAgentLoop {
             payload[event_payload::ERROR_CODE] = json!(code);
         }
         self.append_event(&state.session.id, EventKind::StepEnded, payload)
-            .await
+            .await?;
+        let hook_payload = StepPayload {
+            step,
+            model: state.effective_model().to_owned(),
+            status: Some(status.to_owned()),
+            outcome: Some(outcome.to_owned()),
+        };
+        self.observe_step_hook(state, HookEvent::StepEnded, hook_payload)
+            .await;
+        Ok(())
+    }
+
+    /// 触发 Step 生命周期观察 Hook；阻断结果仅记录日志，不影响核心流程。
+    async fn observe_step_hook(
+        &self,
+        state: &LoopState<'_>,
+        event: HookEvent,
+        payload: StepPayload,
+    ) {
+        let outcome = self
+            .observe_hook(self.hook_scope(state), event, HookPayload::Step(payload))
+            .await;
+        if let Some(reason) = outcome.block_reason() {
+            tracing::warn!(
+                reason = %reason,
+                event = event.as_str(),
+                "Step 观察 Hook 返回阻断，已忽略"
+            );
+        }
     }
 }
 

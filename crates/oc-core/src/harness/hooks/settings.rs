@@ -39,6 +39,10 @@ pub const MAX_HOOK_STOP_FEEDBACK_MAX_CHARS: usize = 100_000;
 pub const DEFAULT_HOOK_MAX_BACKGROUND_TASKS: usize = 16;
 /// 后台 Hook 任务最大并发上限。
 pub const MAX_HOOK_MAX_BACKGROUND_TASKS: usize = 256;
+/// RequestFinish Hook 默认最大重试次数。
+pub const DEFAULT_HOOK_REQUEST_FINISH_MAX_RETRIES: u32 = 1;
+/// RequestFinish Hook 最大重试次数上限。
+pub const MAX_HOOK_REQUEST_FINISH_MAX_RETRIES: u32 = 5;
 
 const FAILURE_CONTINUE: &str = "continue";
 const FAILURE_BLOCK: &str = "block";
@@ -257,6 +261,8 @@ pub struct HooksSettings {
     pub listener_failure_mode: HookFailureMode,
     /// Stop Hook 反馈注入模型前的最大字符数。
     pub stop_feedback_max_chars: usize,
+    /// RequestFinish Hook 在同一逻辑 Step 内允许要求重试的最大次数（0..=5）。
+    pub request_finish_max_retries: u32,
 }
 
 impl Default for HooksSettings {
@@ -270,6 +276,7 @@ impl Default for HooksSettings {
             listener_timeout_ms: DEFAULT_HOOK_LISTENER_TIMEOUT_MS,
             listener_failure_mode: HookFailureMode::Continue,
             stop_feedback_max_chars: DEFAULT_HOOK_STOP_FEEDBACK_MAX_CHARS,
+            request_finish_max_retries: DEFAULT_HOOK_REQUEST_FINISH_MAX_RETRIES,
         }
     }
 }
@@ -313,6 +320,11 @@ impl HooksSettings {
         {
             return Err(format!(
                 "hooks.stop_feedback_max_chars 必须在 1..={MAX_HOOK_STOP_FEEDBACK_MAX_CHARS} 范围内"
+            ));
+        }
+        if self.request_finish_max_retries > MAX_HOOK_REQUEST_FINISH_MAX_RETRIES {
+            return Err(format!(
+                "hooks.request_finish_max_retries 必须在 0..={MAX_HOOK_REQUEST_FINISH_MAX_RETRIES} 范围内"
             ));
         }
         Ok(())

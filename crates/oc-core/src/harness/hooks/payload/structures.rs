@@ -90,6 +90,31 @@ pub struct TurnPayload {
     pub top_level: bool,
 }
 
+/// 逻辑 Step 生命周期负载（`PreStep`/`StepStarted`/`StepEnded`）。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct StepPayload {
+    /// 逻辑 Step 编号（从 1 开始）。
+    pub step: u32,
+    /// 当前生效模型标识。
+    pub model: String,
+    /// Step 状态（仅 `StepEnded` 等阶段填写，例如 `started/completed/failed/cancelled`）。
+    pub status: Option<String>,
+    /// Step 结果类别（`text/tools/failed/cancelled` 等）。
+    pub outcome: Option<String>,
+}
+
+impl StepPayload {
+    /// 以 Step 编号与模型创建负载。
+    pub fn new(step: u32, model: impl Into<String>) -> Self {
+        Self {
+            step,
+            model: model.into(),
+            status: None,
+            outcome: None,
+        }
+    }
+}
+
 /// 用户提交负载（`UserPromptSubmit`）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UserPromptPayload {
@@ -118,7 +143,7 @@ pub struct PromptPayload {
     pub tool_count: usize,
 }
 
-/// 模型生命周期负载（`ModelResolved`/`PreModelRequest`/`PostModelRequest`/`ModelRequestFailed`）。
+/// 模型生命周期负载（`ModelResolved`/`PreModelRequest`/`PostModelRequest`/`RequestFinish`/`ModelRequestFailed`）。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ModelPayload {
     /// 本模型步解析后的模型标识。
@@ -149,6 +174,8 @@ pub struct ModelPayload {
     pub latency_ms: Option<u64>,
     /// 失败错误码（仅失败事件）。
     pub error_code: Option<String>,
+    /// 模型响应文本字符数（`PostModelRequest`/`RequestFinish`）。
+    pub content_chars: Option<usize>,
 }
 
 impl ModelPayload {

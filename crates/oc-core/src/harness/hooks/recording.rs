@@ -19,6 +19,8 @@ pub struct RecordingHook {
     updated_input: Option<Value>,
     updated_output_on: Option<HookEvent>,
     updated_output: Option<String>,
+    retry_on: Option<HookEvent>,
+    retry_reason: String,
 }
 
 impl RecordingHook {
@@ -40,6 +42,8 @@ impl RecordingHook {
             updated_input: None,
             updated_output_on: None,
             updated_output: None,
+            retry_on: None,
+            retry_reason: String::new(),
         }
     }
 
@@ -67,6 +71,13 @@ impl RecordingHook {
     pub fn with_updated_output(mut self, event: HookEvent, output: impl Into<String>) -> Self {
         self.updated_output_on = Some(event);
         self.updated_output = Some(output.into());
+        self
+    }
+
+    /// 配置在指定事件上请求重试。
+    pub fn with_retry(mut self, event: HookEvent, reason: impl Into<String>) -> Self {
+        self.retry_on = Some(event);
+        self.retry_reason = reason.into();
         self
     }
 
@@ -108,6 +119,9 @@ impl EventListener for RecordingHook {
             }
             if self.inject_on == Some(event) {
                 outcome = outcome.with_context(self.injected.clone());
+            }
+            if self.retry_on == Some(event) {
+                outcome = outcome.with_retry(self.retry_reason.clone());
             }
             outcome
         };

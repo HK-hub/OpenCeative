@@ -86,6 +86,16 @@ pub enum HarnessError {
         /// 阻断原因（由 Hook 提供）。
         reason: String,
     },
+    /// RequestFinish Hook 要求重试但达到配置上限。
+    #[error("Hook 重试次数耗尽 {event}（{attempts} 次）：{reason}")]
+    HookRetryExhausted {
+        /// 触发事件名。
+        event: &'static str,
+        /// 已消耗的重试次数。
+        attempts: u32,
+        /// 最近一次重试原因。
+        reason: String,
+    },
     /// 会话引用了未注册的工作模式。
     #[error("不支持的工作模式：{0}")]
     InvalidMode(String),
@@ -151,6 +161,7 @@ impl HarnessError {
             Self::ActiveTurnExists => "active_turn_exists",
             Self::Cancelled => "cancelled",
             Self::HookBlocked { .. } => "hook_blocked",
+            Self::HookRetryExhausted { .. } => "hook_retry_exhausted",
             Self::InvalidMode(_) => "invalid_mode",
             Self::InvalidAgentProfile(_) => "invalid_agent_profile",
             Self::InvalidAttachment(_) => "invalid_attachment",

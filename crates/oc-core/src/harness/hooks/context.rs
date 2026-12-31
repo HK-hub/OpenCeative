@@ -7,8 +7,8 @@ use serde_json::{Map, Value};
 use super::event::HookEvent;
 use super::payload::{
     CompactPayload, ContextPayload, EnvironmentPayload, HookPayload, ModelPayload,
-    PermissionPayload, PromptPayload, SessionPayload, StopOutcome, StopPayload, SubagentPayload,
-    ToolBatchPayload, ToolPayload, TurnPayload, UserPromptPayload,
+    PermissionPayload, PromptPayload, SessionPayload, StepPayload, StopOutcome, StopPayload,
+    SubagentPayload, ToolBatchPayload, ToolPayload, TurnPayload, UserPromptPayload,
 };
 use super::scope::HookScope;
 
@@ -87,6 +87,21 @@ impl HookContext {
         Self::new(HookEvent::TurnStart, scope, HookPayload::Turn(payload))
     }
 
+    /// 逻辑 Step 开始前上下文。
+    pub fn pre_step(scope: HookScope, payload: StepPayload) -> Self {
+        Self::new(HookEvent::PreStep, scope, HookPayload::Step(payload))
+    }
+
+    /// 逻辑 Step 已开始观察上下文。
+    pub fn step_started(scope: HookScope, payload: StepPayload) -> Self {
+        Self::new(HookEvent::StepStarted, scope, HookPayload::Step(payload))
+    }
+
+    /// 逻辑 Step 已结束观察上下文。
+    pub fn step_ended(scope: HookScope, payload: StepPayload) -> Self {
+        Self::new(HookEvent::StepEnded, scope, HookPayload::Step(payload))
+    }
+
     /// 用户提交 prompt 前上下文。
     pub fn user_prompt(scope: HookScope, prompt: impl Into<String>) -> Self {
         Self::user_prompt_with_attachments(scope, prompt, 0)
@@ -156,6 +171,11 @@ impl HookContext {
             scope,
             HookPayload::Model(payload),
         )
+    }
+
+    /// 模型请求尝试结束（请求结算）上下文。
+    pub fn request_finish(scope: HookScope, payload: ModelPayload) -> Self {
+        Self::new(HookEvent::RequestFinish, scope, HookPayload::Model(payload))
     }
 
     /// 模型请求失败上下文。
@@ -351,6 +371,14 @@ impl HookContext {
     pub fn model_payload(&self) -> Option<&ModelPayload> {
         match &self.payload {
             HookPayload::Model(payload) => Some(payload),
+            _ => None,
+        }
+    }
+
+    /// Step 生命周期负载。
+    pub fn step_payload(&self) -> Option<&StepPayload> {
+        match &self.payload {
+            HookPayload::Step(payload) => Some(payload),
             _ => None,
         }
     }

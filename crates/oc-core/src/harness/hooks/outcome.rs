@@ -24,6 +24,7 @@ pub struct HookOutcome {
     additional_context: Vec<String>,
     updated_input: Option<Value>,
     updated_output: Option<String>,
+    retry_reason: Option<String>,
 }
 
 impl HookOutcome {
@@ -50,6 +51,11 @@ impl HookOutcome {
         }
     }
 
+    /// 请求模型步重试并附带原因（仅 `RequestFinish` 生效）。
+    pub fn retry(reason: impl Into<String>) -> Self {
+        Self::continue_().with_retry(reason)
+    }
+
     /// 追加附加上下文；空白文本会被忽略。
     pub fn with_context(mut self, context: impl Into<String>) -> Self {
         let text = context.into();
@@ -69,6 +75,15 @@ impl HookOutcome {
     /// 覆盖工具输出（仅 `PostToolUse` 生效）。
     pub fn with_updated_output(mut self, output: impl Into<String>) -> Self {
         self.updated_output = Some(output.into());
+        self
+    }
+
+    /// 请求重试并附带原因（仅 `RequestFinish` 生效）。
+    pub fn with_retry(mut self, reason: impl Into<String>) -> Self {
+        let reason = reason.into();
+        if !reason.trim().is_empty() {
+            self.retry_reason = Some(reason);
+        }
         self
     }
 
@@ -126,6 +141,11 @@ impl HookOutcome {
         self.updated_output.as_deref()
     }
 
+    /// 重试原因（仅 `RequestFinish` 消费）。
+    pub fn retry_reason(&self) -> Option<&str> {
+        self.retry_reason.as_deref()
+    }
+
     /// 将每条附加上下文截断到字符上限（追加截断标记）。
     pub(crate) fn truncate_contexts(&mut self, max_chars: usize) {
         for context in &mut self.additional_context {
@@ -148,29 +168,40 @@ pub struct NamedHookOutcome {
     pub outcome: HookOutcome,
 }
 
-/// 按注册顺序合并多个结果：首个 `Block` 生效；`Allow` 次之；附加上下文按
-/// 来源前缀 `[name]` 合并；`updated_input`/`updated_output` 取最后一个非空值
-/// （与 Claude Code 并行 Hook 的替换语义一致）。
+/// 按注册顺序合并多个结果：`Block` > `retry` > `Allow` > `Continue`；
+/// 附加上下文按来源前缀 `[name]` 合并；`updated_input`/`updated_output`
+/// 取最后一个非空值；多个 retry 取首个非空原因。
 pub fn merge_outcomes(items: Vec<NamedHookOutcome>) -> HookOutcome {
     let mut contexts = Vec::new();
     let mut updated_input = None;
     let mut updated_output = None;
+    let mut retry_reason = None;
     let mut allow = false;
     let mut block: Option<String> = None;
     for NamedHookOutcome { name, outcome } in items {
-        for context in outcome.additional_context {
+        let HookOutcome {
+            verdict,
+            additional_context,
+            updated_input: input,
+            updated_output: output,
+            retry_reason: retry,
+        } = outcome;
+        for context in additional_context {
             let trimmed = context.trim();
             if !trimmed.is_empty() {
                 contexts.push(format!("[{name}]\n{trimmed}"));
             }
         }
-        if let Some(input) = outcome.updated_input {
+        if let Some(input) = input {
             updated_input = Some(input);
         }
-        if let Some(output) = outcome.updated_output {
+        if let Some(output) = output {
             updated_output = Some(output);
         }
-        match outcome.verdict {
+        if retry_reason.is_none() {
+            retry_reason = retry;
+        }
+        match verdict {
             HookVerdict::Block { reason } if block.is_none() => {
                 block = Some(format!("[{name}] {reason}"));
             }
@@ -190,5 +221,6 @@ pub fn merge_outcomes(items: Vec<NamedHookOutcome>) -> HookOutcome {
         additional_context: contexts,
         updated_input,
         updated_output,
+        retry_reason,
     }
 }

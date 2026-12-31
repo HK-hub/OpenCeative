@@ -15,6 +15,7 @@ use crate::domain::models::ModelCallKind;
 use crate::harness::budget::{BudgetExceeded, BudgetKind};
 use crate::harness::context::{ContextProjection, PromptCacheRequest};
 use crate::harness::error::HarnessError;
+use crate::harness::hooks::HookEvent;
 use crate::harness::provider::{ChatRequest, ChatResponse, ProviderError, ToolDefinition};
 use crate::harness::telemetry::ATTR_MODEL;
 use crate::harness::telemetry::{SpanSpec, SpanStatus};
@@ -40,6 +41,7 @@ impl StateMachineAgentLoop {
         step: u32,
         cancel: watch::Receiver<bool>,
     ) -> Result<ModelStepSummary, HarnessError> {
+        self.emit_pre_step(state, step).await?;
         let context_timer = StageTimer::start(self, TurnStage::Context);
         let mut resolved = self.emit_model_resolved(state).await?;
         let mut packet = match self.prepare_model_context(state, cancel.clone()).await {
@@ -54,6 +56,7 @@ impl StateMachineAgentLoop {
         };
         self.emit_step_started(state, step, &resolved, &packet)
             .await?;
+        let mut request_finish_retries = 0u32;
         loop {
             self.emit_pre_model_request(state, &packet, &resolved)
                 .await?;
@@ -72,11 +75,32 @@ impl StateMachineAgentLoop {
             }
             let latency_ms = elapsed_ms(started);
             let flow = match result {
-                Ok(response) => {
+                Ok(mut response) => {
                     self.emit_post_model_request(state, &resolved, &response, latency_ms)
                         .await;
-                    self.on_model_response(state, run, response, &cancel)
-                        .await?
+                    let finish = self
+                        .evaluate_request_finish(state, &resolved, &response, latency_ms)
+                        .await?;
+                    if let Some(reason) = finish.retry_reason {
+                        let max_retries = state.settings.hooks.request_finish_max_retries;
+                        if request_finish_retries >= max_retries {
+                            return Err(HarnessError::HookRetryExhausted {
+                                event: HookEvent::RequestFinish.as_str(),
+                                attempts: request_finish_retries,
+                                reason,
+                            });
+                        }
+                        request_finish_retries = request_finish_retries.saturating_add(1);
+                        ModelStepOutcome::Retry {
+                            rebuild_context: finish.context_injected,
+                        }
+                    } else {
+                        if let Some(output) = finish.updated_output {
+                            response.content = Some(output);
+                        }
+                        self.on_model_response(state, run, response, &cancel)
+                            .await?
+                    }
                 }
                 Err(error) => {
                     self.emit_model_request_failed(state, &resolved, &error, latency_ms)

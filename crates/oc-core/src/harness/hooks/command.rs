@@ -32,7 +32,9 @@ const BASE_ENV_KEYS: [&str; 12] = [
 const TRUNCATED_SUFFIX: &str = "...[Hook 输出已截断]";
 const DECISION_BLOCK: &str = "block";
 const DECISION_ALLOW: &str = "allow";
+const DECISION_RETRY: &str = "retry";
 const DEFAULT_BLOCK_REASON: &str = "命令 Hook 返回 block";
+const DEFAULT_RETRY_REASON: &str = "命令 Hook 请求重试";
 
 /// 配置化命令 Hook 执行器：按 `hooks.commands` 匹配事件并运行。
 #[derive(Clone, Default)]
@@ -201,15 +203,18 @@ fn parse_stdout(stdout: &str) -> HookOutcome {
         return HookOutcome::continue_();
     };
     let mut outcome = HookOutcome::continue_();
-    match value.get("decision").and_then(Value::as_str) {
+    let decision = value.get("decision").and_then(Value::as_str);
+    let reason = value.get("reason").and_then(Value::as_str);
+    match decision {
         Some(DECISION_BLOCK) => {
-            let reason = value
-                .get("reason")
-                .and_then(Value::as_str)
-                .unwrap_or(DEFAULT_BLOCK_REASON);
+            let reason = reason.unwrap_or(DEFAULT_BLOCK_REASON);
             return HookOutcome::block(redact_secrets(reason));
         }
         Some(DECISION_ALLOW) => outcome = outcome.with_allow(),
+        Some(DECISION_RETRY) => {
+            let reason = reason.unwrap_or(DEFAULT_RETRY_REASON);
+            outcome = outcome.with_retry(redact_secrets(reason));
+        }
         _ => {}
     }
     let specific = value.get("hookSpecificOutput");

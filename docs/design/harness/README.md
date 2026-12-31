@@ -58,6 +58,7 @@
 - **多模态提示词输入（2026-12-31）**：新增 `harness/prompt_input/` 与 `PromptInputResolver` 端口；在 direct/Inbox/steer 统一解析 `@file`（引号路径、`#Lx-Ly`、目录、图片/PDF 附件）、`$skill`（显式调用、`<skill>` 块、工具白名单/模型覆盖激活、允许 `disable-model-invocation`）与起始 `/command`（内置 `/help`、`/skill`、`.opencreative/commands/*.md` 模板 `$ARGUMENTS`/`$1..$9`）；Skill/文件正文不二次扫描；11 项 `prompt_input.*` 配置进入配置中心（配置 211→222）；研究/设计/ADR 见 `docs/research/20261231-multimodal-prompt-input.md`、36 号方案、ADR-0045。
 - **AgentLoop 逻辑 Step 脊柱（2026-12-31）**：`run_loop` 将“模型请求 + 工具批次”组织为一个逻辑 Step；新增持久 `StepStarted`（提示词 SHA-256、模型、消息/工具/token/压缩/记忆/技能统计）与 `StepEnded`（状态/outcome/耗时/token/错误码）事件；`StepToolCatalog` 固定每步允许工具（含 deferred）与工具实例，`ToolExecutionRequest.tool_binding` 绑定同一快照；重试复用已准备上下文，仅在压缩/模型切换/续写时重建；live 取消/失败与启动崩溃恢复为未完成 tool call 合成 `not_started`/`outcome_unknown` 工具结果，保持历史配对；拆分 `start.rs` 与 `tool_step.rs`；研究/设计/ADR 见 `docs/research/20261231-agentloop-step-spine.md`、37 号方案、ADR-0046。
 - **统一 SessionRunner 与持久化唤醒（2026-12-31）**：新增 `SessionRunner` 端口/`DefaultSessionRunner`/`SessionTurnPermit` 与单一 baseline 表 `session_wakeups`（`WakeSource` 领域值对象 + `SessionRunnerRepository`）；所有会话 turn 许可与唤醒收敛到唯一 runner，每会话一个 worker 合并重复唤醒；Inbox/Background/Subagent/Team/Question 在 UoW 内写入 doorbell；删除 `OuterPolicyBus`、`DefaultInboxDispatcher`、`SessionInboxDispatcher`；Team lead 邮箱投递改为 claim+append+doorbell+kick，Cron 保持直接 permit/SkippedBusy；新增 `CoreService::recover_pending_wakes` 启动恢复；研究/设计/ADR 见 `docs/research/20261231-unified-session-runner.md`、38 号方案、ADR-0047。
+- **AgentLoop Hook 瀑布与步骤扩展点（2026-12-31）**：Hook 事件 37→41，新增 `PreStep`、`RequestFinish`、`StepStarted`、`StepEnded` 并全部接入真实 AgentLoop；`PreStep` 支持阻断/上下文注入，`RequestFinish` 支持有界 retry、`updatedOutput` 改写与阻断，`StepStarted`/`StepEnded` 为只读观察；`Stop` 保持为 turn-stopping 等价点；`HookOutcome` 增加 retry 聚合，命令 Hook 支持 `decision:"retry"`；新增 `hooks.request_finish_max_retries`（默认 1，0..=5，配置总数 222→223）；研究/设计/ADR 见 `docs/research/20261231-agentloop-hook-waterfall.md`、39 号方案、ADR-0048。
 - **尚待后续阶段**：持久 PTY 跨重启 supervisor 与后台 PTY/多会话终端/TUI 终端流、ACP/Sidecar、OTLP 日志桥接（tracing→OTel logs）、Cron update/事件触发/UI/无人值守审批、更多厂商精确 tokenizer、压缩评测集、microVM 出口代理白名单与 guest agent 资产编排、子代理 worktree 隔离、MCP 设备码/OAuth 客户端元数据文档配置、EvalRunner 跨平台 cassette 扩展、跨平台/内存峰值基准与夜间性能作业、桌面端/TUI 客户端接入。
 
 ## 方案清单
@@ -103,6 +104,7 @@
 | 36 | [多模态提示词输入与引用解析](./36-多模态提示词输入与引用解析.md) | `@file`/`$skill`/`/command` 服务端统一解析、附件材料化、Skill 激活、Inbox/steer 联动与配置中心 | 已实施（2026-12-31，方案 A；选项工具不可用，按规则记录后采用推荐方案） |
 | 37 | [AgentLoop步骤脊柱与执行组织](./37-AgentLoop步骤脊柱与执行组织.md) | 逻辑 Step（模型+工具）、StepStarted/StepEnded、工具快照绑定、重试上下文复用、缺失工具结果结算 | 已实施（2026-12-31，方案 A） |
 | 38 | [统一SessionRunner与持久化唤醒](./38-统一SessionRunner与持久化唤醒.md) | 单一会话调度端口、持久 doorbell、每会话单 worker、busy 合并、Team/Inbox/后台/问题恢复统一 | 已实施（2026-12-31，方案 A） |
+| 39 | [AgentLoop Hook瀑布与步骤扩展点](./39-AgentLoop Hook瀑布与步骤扩展点.md) | PreStep/RequestFinish/Step Hook、有界 retry、updatedOutput、命令 Hook retry、配置化重试上限 | 已实施并验证（2026-12-31，方案 A） |
 
 ## 统一方案模板
 

@@ -96,6 +96,8 @@ pub const KEY_HOOKS_LISTENER_TIMEOUT_MS: &str = "hooks.listener_timeout_ms";
 pub const KEY_HOOKS_LISTENER_FAILURE_MODE: &str = "hooks.listener_failure_mode";
 /// 配置键：Stop Hook 反馈的最大字符数。
 pub const KEY_HOOKS_STOP_FEEDBACK_MAX_CHARS: &str = "hooks.stop_feedback_max_chars";
+/// 配置键：RequestFinish Hook 在同一逻辑 Step 内最大重试次数。
+pub const KEY_HOOKS_REQUEST_FINISH_MAX_RETRIES: &str = "hooks.request_finish_max_retries";
 /// 配置键：项目指令向上检索目录层数。
 pub const KEY_INSTRUCTIONS_MAX_DIRS: &str = "instructions.max_dirs";
 /// 配置键：单个指令文件最大字节数。

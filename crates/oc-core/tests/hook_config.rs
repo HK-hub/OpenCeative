@@ -8,7 +8,8 @@ use oc_core::config_system::{
     ConfigFilter, ConfigService, ConfigWrite, DefaultConfigValidator, EffectiveScope,
     KEY_HOOKS_COMMANDS, KEY_HOOKS_ENABLED, KEY_HOOKS_LISTENER_FAILURE_MODE,
     KEY_HOOKS_LISTENER_TIMEOUT_MS, KEY_HOOKS_MAX_BACKGROUND_TASKS, KEY_HOOKS_MAX_CONTEXT_CHARS,
-    KEY_HOOKS_PARALLEL_LISTENERS, KEY_HOOKS_STOP_FEEDBACK_MAX_CHARS,
+    KEY_HOOKS_PARALLEL_LISTENERS, KEY_HOOKS_REQUEST_FINISH_MAX_RETRIES,
+    KEY_HOOKS_STOP_FEEDBACK_MAX_CHARS,
 };
 use oc_core::harness::HarnessSettings;
 use oc_core::{ConfigScopeType, Repositories, RuntimeConfig};
@@ -51,7 +52,7 @@ async fn hook_config_seeds_and_defaults_resolve_from_single_baseline() {
         })
         .await
         .expect("查询 hooks 配置");
-    assert_eq!(definitions.len(), 8, "hooks 分类应包含 8 条配置种子");
+    assert_eq!(definitions.len(), 9, "hooks 分类应包含 9 条配置种子");
     let defaults = RuntimeConfig::resolve(&config, &EffectiveScope::default())
         .await
         .expect("默认配置可解析");
@@ -66,6 +67,7 @@ async fn hook_config_seeds_and_defaults_resolve_from_single_baseline() {
         "continue"
     );
     assert_eq!(defaults.settings.hooks.stop_feedback_max_chars, 4_000);
+    assert_eq!(defaults.settings.hooks.request_finish_max_retries, 1);
 }
 
 #[tokio::test]
@@ -106,6 +108,9 @@ async fn hook_config_accepts_scalar_overrides_and_command_array() {
     set_value(&config, KEY_HOOKS_STOP_FEEDBACK_MAX_CHARS, json!(800))
         .await
         .expect("写入 Stop 反馈上限");
+    set_value(&config, KEY_HOOKS_REQUEST_FINISH_MAX_RETRIES, json!(3))
+        .await
+        .expect("写入 RequestFinish 重试上限");
 
     let runtime = RuntimeConfig::resolve(&config, &EffectiveScope::default())
         .await
@@ -118,6 +123,7 @@ async fn hook_config_accepts_scalar_overrides_and_command_array() {
     assert_eq!(hooks.listener_timeout_ms, 2500);
     assert_eq!(hooks.listener_failure_mode.as_str(), "block");
     assert_eq!(hooks.stop_feedback_max_chars, 800);
+    assert_eq!(hooks.request_finish_max_retries, 3);
     assert_eq!(hooks.commands.len(), 1);
     assert_eq!(hooks.commands[0].id, "audit");
     assert_eq!(hooks.commands[0].mode.as_str(), "background");
@@ -133,6 +139,11 @@ async fn hook_config_rejects_invalid_failure_mode_and_timeout() {
     assert!(invalid_timeout.is_err(), "0ms 监听器超时必须被拒绝");
     let invalid_background = set_value(&config, KEY_HOOKS_MAX_BACKGROUND_TASKS, json!(257)).await;
     assert!(invalid_background.is_err(), "后台任务上限越界必须被拒绝");
+    let invalid_retry = set_value(&config, KEY_HOOKS_REQUEST_FINISH_MAX_RETRIES, json!(6)).await;
+    assert!(
+        invalid_retry.is_err(),
+        "RequestFinish 重试上限越界必须被拒绝"
+    );
     set_value(&config, KEY_HOOKS_COMMANDS, json!({"id": "legacy"}))
         .await
         .expect("config_center 的 json 类型允许写入任意 JSON，运行时解析负责拒绝");

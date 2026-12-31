@@ -167,9 +167,9 @@ pub use hooks::{
     HookFailureMode, HookFuture, HookOutcome, HookPayload, HookRegistry, HookScope, HookVerdict,
     HooksSettings, InstructionsPayload, ListenerMode, ModelPayload, ModelSwitchPayload,
     NamedHookOutcome, NotificationPayload, PermissionPayload, PromptPayload, RecordingHook,
-    SessionPayload, StopOutcome, StopPayload, SubagentPayload, SyncEventListener, TaskPayload,
-    ToolBatchItemPayload, ToolBatchPayload, ToolPayload, TurnPayload, UserPromptPayload,
-    WorktreePayload,
+    SessionPayload, StepPayload, StopOutcome, StopPayload, SubagentPayload, SyncEventListener,
+    TaskPayload, ToolBatchItemPayload, ToolBatchPayload, ToolPayload, TurnPayload,
+    UserPromptPayload, WorktreePayload,
 };
 pub use inbox::{
     DEFAULT_INBOX_MAX_ATTACHMENTS, DEFAULT_INBOX_MAX_CONTENT_CHARS,
