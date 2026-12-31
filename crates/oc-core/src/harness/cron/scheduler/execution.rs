@@ -1,12 +1,9 @@
 //! 调度器执行子模块：认领后的 turn 注入、结果分类与运行记录回写。
 
-use std::sync::Arc;
-
 use oc_protocol::{MessageRole, TurnResultStatus, TurnStartResult};
 use tokio::sync::watch;
 
 use crate::domain::models::MessageDraft;
-use crate::harness::driver::{AgentLoopDeps, StateMachineAgentLoop};
 use crate::harness::error::HarnessError;
 use crate::harness::hooks::{HookContext, HookScope, NotificationPayload};
 
@@ -112,7 +109,8 @@ impl DefaultCronScheduler {
             NotificationPayload::new("cron", injected.clone(), Some(session_id.to_owned()));
         let _ = self
             .runtime
-            .hooks
+            .loop_factory
+            .hooks()
             .evaluate_async(&HookContext::notification(
                 HookScope::new(session_id, "", "", cwd),
                 payload,
@@ -123,18 +121,7 @@ impl DefaultCronScheduler {
             .messages
             .append_message(MessageDraft::text(session_id, MessageRole::User, injected))
             .await?;
-        let loop_impl = StateMachineAgentLoop::with_runtime(
-            AgentLoopDeps {
-                repositories: self.runtime.repositories.clone(),
-                provider: Arc::clone(&self.runtime.provider),
-                tools: Arc::clone(&self.runtime.tools),
-                policy: Arc::clone(&self.runtime.policy),
-                approvals: Arc::clone(&self.runtime.approvals),
-                settings: Arc::clone(&self.settings),
-                hooks: Arc::clone(&self.runtime.hooks),
-            },
-            Arc::clone(&self.runtime.loop_runtime),
-        );
+        let loop_impl = self.runtime.loop_factory.build_default();
         loop_impl.run_injected_turn(session_id, cancel_rx).await
     }
 

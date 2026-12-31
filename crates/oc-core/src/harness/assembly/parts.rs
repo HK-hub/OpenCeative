@@ -8,6 +8,7 @@ use crate::harness::background::BackgroundTaskManager;
 use crate::harness::checkpoint::CheckpointManager;
 use crate::harness::clock::Clock;
 use crate::harness::cron::CronScheduler;
+use crate::harness::driver::AgentLoopFactory;
 use crate::harness::driver::LoopRuntime;
 use crate::harness::driver::TurnRegistry;
 use crate::harness::execution::ExecutionEnvironmentResolver;
@@ -26,15 +27,13 @@ use crate::harness::worktree::WorktreeManager;
 /// 工具注册与运行时装配所需依赖。
 pub(super) struct ToolAssembly<'a> {
     pub(super) repositories: &'a Repositories,
-    pub(super) provider: &'a Arc<dyn ChatProvider>,
     pub(super) settings: &'a Arc<dyn SettingsProvider>,
-    pub(super) policy: &'a Arc<dyn PolicyEvaluator>,
     pub(super) approvals: &'a Arc<dyn ApprovalGateway>,
     pub(super) turns: &'a Arc<TurnRegistry>,
     pub(super) clock: &'a Arc<dyn Clock>,
     pub(super) worktree: &'a Arc<dyn WorktreeManager>,
-    pub(super) hooks: &'a Arc<HookRegistry>,
     pub(super) loop_runtime: &'a Arc<LoopRuntime>,
+    pub(super) loop_factory: &'a Arc<AgentLoopFactory>,
     pub(super) skills: &'a Arc<dyn SkillCatalog>,
     pub(super) questions: &'a Arc<QuestionBroker>,
 }
@@ -65,6 +64,7 @@ pub(super) struct HarnessAssembled {
     pub(super) repositories: Repositories,
     pub(super) environment_resolver: Arc<ExecutionEnvironmentResolver>,
     pub(super) loop_runtime: Arc<LoopRuntime>,
+    pub(super) loop_factory: Arc<AgentLoopFactory>,
     pub(super) worktree: Arc<dyn WorktreeManager>,
     pub(super) background: Arc<dyn BackgroundTaskManager>,
     pub(super) questions: Arc<QuestionBroker>,

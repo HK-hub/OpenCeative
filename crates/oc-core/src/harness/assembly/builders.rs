@@ -85,12 +85,13 @@ pub(super) fn build_executor(parts: ExecutorAssembly<'_>) -> Arc<dyn ToolExecuto
         Arc::clone(&parts.settings),
         Some(parts.repositories.spills.clone()),
     ));
+    let policy = PolicyPipeline::ensure_builtin(parts.policy);
     let tool_catalog: Arc<dyn ToolCatalog> =
         Arc::new(RegistryToolCatalog::new(Arc::clone(&parts.tools)));
     Arc::new(DefaultToolExecutor::new(ToolExecutorDeps {
         tools: parts.tools,
         tool_catalog,
-        policy: parts.policy,
+        policy,
         approvals: parts.approvals,
         permission_rules,
         executions: parts.environment_resolver,

@@ -14,6 +14,7 @@ mod ipc_backpressure;
 mod mcp;
 mod memory;
 mod outbox;
+mod policy;
 mod projection;
 mod prompt_cache;
 mod prompts;

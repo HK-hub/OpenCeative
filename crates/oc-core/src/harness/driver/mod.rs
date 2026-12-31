@@ -8,6 +8,7 @@
 mod assembly;
 mod context_step;
 mod error;
+mod factory;
 mod hook_events;
 mod loop_runner;
 mod memory_extract;
@@ -29,6 +30,7 @@ mod types;
 
 pub use assembly::AgentLoopDeps;
 pub use error::TurnError;
+pub use factory::{AgentLoopFactory, AgentLoopFactoryDeps};
 pub use ports::{AgentLoop, TurnCoordinator};
 pub use runtime::{LoopRuntime, LoopRuntimeDeps};
 pub use state_machine::StateMachineAgentLoop;

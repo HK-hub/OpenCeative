@@ -7,9 +7,10 @@ use std::sync::Arc;
 use common::harness_support::final_response;
 use common::{setup_session, temp_root};
 use oc_core::harness::{
-    Agent, AgentBuildContext, AgentDefinition, AgentKind, AgentRegistry, AutoApprovalGateway,
-    ChatProvider, HarnessSettings, HookRegistry, InMemoryToolRegistry, LoopRuntime, MockProvider,
-    ReActAgentBuilder, RulePolicyEvaluator, default_code_rules,
+    Agent, AgentBuildContext, AgentDefinition, AgentKind, AgentLoopFactory, AgentLoopFactoryDeps,
+    AgentRegistry, AutoApprovalGateway, ChatProvider, HarnessSettings, HookRegistry,
+    InMemoryToolRegistry, LoopRuntime, MockProvider, ReActAgentBuilder, RulePolicyEvaluator,
+    default_code_rules,
 };
 use oc_protocol::ApprovalDecision;
 
@@ -24,15 +25,23 @@ async fn run_agent(
     let provider = Arc::new(MockProvider::new(vec![final_response("完成")]));
     let provider_dyn: Arc<dyn ChatProvider> = provider.clone();
     let runtime = Arc::new(LoopRuntime::for_repositories(&provider_dyn, &repositories));
-    let context = AgentBuildContext {
+    let settings = Arc::new(HarnessSettings::default());
+    let approvals = Arc::new(AutoApprovalGateway::new(ApprovalDecision::Allow));
+    let loop_factory = Arc::new(AgentLoopFactory::new(AgentLoopFactoryDeps {
+        runtime,
         repositories: repositories.clone(),
         provider: provider_dyn,
-        tools: Arc::new(InMemoryToolRegistry::builtin_code()),
         policy: Arc::new(RulePolicyEvaluator::new(default_code_rules())),
-        approvals: Arc::new(AutoApprovalGateway::new(ApprovalDecision::Allow)),
-        settings: Arc::new(HarnessSettings::default()),
+        approvals: Arc::clone(&approvals) as Arc<dyn oc_core::harness::ApprovalGateway>,
+        settings: Arc::clone(&settings) as Arc<dyn oc_core::harness::SettingsProvider>,
         hooks: Arc::new(HookRegistry::empty()),
-        runtime,
+        tools: Arc::new(InMemoryToolRegistry::builtin_code()),
+    }));
+    let context = AgentBuildContext {
+        loop_factory,
+        tools: Arc::new(InMemoryToolRegistry::builtin_code()),
+        approvals,
+        settings,
     };
     let agent = registry
         .build_agent(AgentKind::ReAct, context)
@@ -136,15 +145,23 @@ fn react_agent_builder_composes_definition_without_registry() {
     });
     let provider: Arc<dyn ChatProvider> = Arc::new(MockProvider::new(vec![final_response("完成")]));
     let runtime = Arc::new(LoopRuntime::for_repositories(&provider, &repositories));
-    let context = AgentBuildContext {
-        repositories,
-        provider,
-        tools: Arc::new(InMemoryToolRegistry::builtin_code()),
-        policy: Arc::new(RulePolicyEvaluator::new(default_code_rules())),
-        approvals: Arc::new(AutoApprovalGateway::new(ApprovalDecision::Allow)),
-        settings: Arc::new(HarnessSettings::default()),
-        hooks: Arc::new(HookRegistry::empty()),
+    let settings = Arc::new(HarnessSettings::default());
+    let approvals = Arc::new(AutoApprovalGateway::new(ApprovalDecision::Allow));
+    let loop_factory = Arc::new(AgentLoopFactory::new(AgentLoopFactoryDeps {
         runtime,
+        repositories: repositories.clone(),
+        provider,
+        policy: Arc::new(RulePolicyEvaluator::new(default_code_rules())),
+        approvals: Arc::clone(&approvals) as Arc<dyn oc_core::harness::ApprovalGateway>,
+        settings: Arc::clone(&settings) as Arc<dyn oc_core::harness::SettingsProvider>,
+        hooks: Arc::new(HookRegistry::empty()),
+        tools: Arc::new(InMemoryToolRegistry::builtin_code()),
+    }));
+    let context = AgentBuildContext {
+        loop_factory,
+        tools: Arc::new(InMemoryToolRegistry::builtin_code()),
+        approvals,
+        settings,
     };
     let builder = ReActAgentBuilder::new(context)
         .name("审查专员")

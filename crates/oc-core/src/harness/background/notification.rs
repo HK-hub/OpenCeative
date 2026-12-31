@@ -6,14 +6,9 @@ use oc_protocol::MessageRole;
 
 use crate::domain::models::MessageDraft;
 use crate::domain::repositories::Repositories;
-use crate::harness::approval::ApprovalGateway;
-use crate::harness::driver::{AgentLoopDeps, LoopRuntime, StateMachineAgentLoop, TurnRegistry};
+use crate::harness::driver::{AgentLoopFactory, TurnRegistry};
 use crate::harness::error::HarnessError;
-use crate::harness::hooks::{HookContext, HookRegistry, HookScope, NotificationPayload};
-use crate::harness::policy::PolicyEvaluator;
-use crate::harness::provider::ChatProvider;
-use crate::harness::settings::SettingsProvider;
-use crate::harness::tools::ToolRegistry;
+use crate::harness::hooks::{HookContext, HookScope, NotificationPayload};
 
 use super::error::BackgroundError;
 use super::ports::{BackgroundCompletionSink, BackgroundFuture};
@@ -28,22 +23,10 @@ const NO_OUTPUT: &str = "(无输出)";
 pub struct BackgroundRuntime {
     /// 仓储集合（会话/消息/事件/快照等）。
     pub repositories: Repositories,
-    /// 模型 Provider。
-    pub provider: Arc<dyn ChatProvider>,
-    /// 完整工具注册表（注入 turn 使用）。
-    pub tools: Arc<dyn ToolRegistry>,
-    /// 策略评估器。
-    pub policy: Arc<dyn PolicyEvaluator>,
-    /// 审批网关。
-    pub approvals: Arc<dyn ApprovalGateway>,
     /// 每会话单活 turn 注册表。
     pub turns: Arc<TurnRegistry>,
-    /// 运行期设置提供者（通知截断上限与注入 turn 设置）。
-    pub settings: Arc<dyn SettingsProvider>,
-    /// 共享 Hook 注册表（注入 turn 与普通 turn 共用）。
-    pub hooks: Arc<HookRegistry>,
-    /// 统一 Loop 运行时（普通与注入 turn 共用端口）。
-    pub loop_runtime: Arc<LoopRuntime>,
+    /// 统一 Loop 工厂（普通与注入 turn 共用运行时/执行器/策略/Hooks）。
+    pub loop_factory: Arc<AgentLoopFactory>,
 }
 
 /// 默认完成回灌实现：写入会话消息并在空闲时唤醒 turn。
@@ -101,7 +84,11 @@ async fn deliver(
     let session_id = completion.snapshot.session_id.clone();
     let message = format_notification(
         completion,
-        runtime.settings.snapshot().max_tool_output_chars,
+        runtime
+            .loop_factory
+            .settings()
+            .snapshot()
+            .max_tool_output_chars,
     );
     let cwd = runtime
         .repositories
@@ -115,7 +102,8 @@ async fn deliver(
     let payload =
         NotificationPayload::new("background_task", message.clone(), Some(session_id.clone()));
     let _ = runtime
-        .hooks
+        .loop_factory
+        .hooks()
         .evaluate_async(&HookContext::notification(
             HookScope::new(session_id.clone(), "", "", cwd),
             payload,
@@ -142,18 +130,7 @@ async fn deliver(
             return Ok(());
         }
     };
-    let loop_impl = StateMachineAgentLoop::with_runtime(
-        AgentLoopDeps {
-            repositories: runtime.repositories.clone(),
-            provider: Arc::clone(&runtime.provider),
-            tools: Arc::clone(&runtime.tools),
-            policy: Arc::clone(&runtime.policy),
-            approvals: Arc::clone(&runtime.approvals),
-            settings: Arc::clone(&runtime.settings),
-            hooks: Arc::clone(&runtime.hooks),
-        },
-        Arc::clone(&runtime.loop_runtime),
-    );
+    let loop_impl = runtime.loop_factory.build_default();
     if let Err(error) = loop_impl.run_injected_turn(&session_id, cancel_rx).await {
         tracing::warn!(error = %error, session_id = %session_id, "后台任务通知唤醒会话失败");
     }

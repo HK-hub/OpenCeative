@@ -11,10 +11,11 @@ use oc_core::harness::tools::{
     ShutdownTeammateTool, SpawnTeammateTool, SubmitPlanTool, TeamListTool,
 };
 use oc_core::harness::{
-    ApprovalGateway, AutoApprovalGateway, BuiltinToolDeps, ChatProvider, ChatResponse, Clock,
-    DefaultTeamManager, HarnessSettings, HookRegistry, InMemoryToolRegistry, LoopRuntime,
-    ManualClock, PolicyEvaluator, RulePolicyEvaluator, TeamManager, TeamRuntime, TeamSettings,
-    ToolRegistry, TurnRegistry, default_code_rules,
+    AgentLoopFactory, AgentLoopFactoryDeps, ApprovalGateway, AutoApprovalGateway, BuiltinToolDeps,
+    ChatProvider, ChatResponse, Clock, DefaultTeamManager, HarnessSettings, HookRegistry,
+    InMemoryToolRegistry, LoopRuntime, ManualClock, PolicyEvaluator, RulePolicyEvaluator,
+    SettingsProvider, TeamManager, TeamRuntime, TeamSettings, ToolRegistry, TurnRegistry,
+    default_code_rules,
 };
 use oc_protocol::ApprovalDecision;
 
@@ -70,18 +71,25 @@ pub async fn case_with_routes(
     });
     let base_tools: Arc<dyn ToolRegistry> = Arc::new(registry.clone());
     let settings = Arc::new(settings);
-    let loop_runtime = Arc::new(LoopRuntime::for_repositories(&provider, &repositories));
+    let settings_provider: Arc<dyn SettingsProvider> = settings.clone();
+    let loop_factory = Arc::new(AgentLoopFactory::new(AgentLoopFactoryDeps {
+        runtime: Arc::new(LoopRuntime::for_repositories(&provider, &repositories)),
+        repositories: repositories.clone(),
+        provider: Arc::clone(&provider),
+        policy: Arc::clone(&policy),
+        approvals: Arc::clone(&approvals),
+        settings: Arc::clone(&settings_provider),
+        hooks: Arc::new(HookRegistry::empty()),
+        tools: Arc::clone(&base_tools),
+    }));
     let runtime = TeamRuntime {
         repositories: repositories.clone(),
-        provider,
         tools: Arc::clone(&base_tools),
-        policy,
         approvals,
         turns: Arc::clone(&turns),
-        settings: Arc::clone(&settings) as Arc<dyn oc_core::harness::SettingsProvider>,
+        settings: settings_provider,
         clock: clock_dyn,
-        hooks: Arc::new(HookRegistry::empty()),
-        loop_runtime,
+        loop_factory,
     };
     let manager: Arc<dyn TeamManager> = Arc::new(DefaultTeamManager::new(runtime));
     registry.register(Arc::new(SpawnTeammateTool::new(&manager)));

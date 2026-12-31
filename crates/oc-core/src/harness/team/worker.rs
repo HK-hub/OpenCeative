@@ -278,14 +278,10 @@ async fn build_teammate_loop(ctx: &TeammateWorkerContext) -> Result<Arc<dyn Agen
         allowed_tools: Some(allowed),
     };
     let context = AgentBuildContext {
-        repositories: ctx.runtime.repositories.clone(),
-        provider: Arc::clone(&ctx.runtime.provider),
+        loop_factory: Arc::clone(&ctx.runtime.loop_factory),
         tools: scoped_tools,
-        policy: Arc::clone(&ctx.runtime.policy),
         approvals: teammate_approvals(ctx),
         settings: prompt::teammate_settings_provider(Arc::clone(&ctx.runtime.settings)),
-        hooks: Arc::clone(&ctx.runtime.hooks),
-        runtime: Arc::clone(&ctx.runtime.loop_runtime),
     };
     Ok(ReActAgent::new(definition, context).build_loop())
 }

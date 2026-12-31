@@ -4,10 +4,10 @@ use std::sync::Arc;
 
 use oc_core::Repositories;
 use oc_core::harness::{
-    AutoApprovalGateway, ChatProvider, ChatResponse, Clock, CronCreateRequest, CronRuntime,
-    CronSchedule, CronScheduler, CronSettings, DefaultCronScheduler, HarnessSettings, HookRegistry,
-    InMemoryToolRegistry, LoopRuntime, ManualClock, MockProvider, RulePolicyEvaluator,
-    TurnRegistry, default_code_rules,
+    AgentLoopFactory, AgentLoopFactoryDeps, AutoApprovalGateway, ChatProvider, ChatResponse,
+    Clock, CronCreateRequest, CronRuntime, CronSchedule, CronScheduler, CronSettings,
+    DefaultCronScheduler, HarnessSettings, HookRegistry, InMemoryToolRegistry, LoopRuntime,
+    ManualClock, MockProvider, RulePolicyEvaluator, TurnRegistry, default_code_rules,
 };
 use oc_protocol::{ApprovalDecision, CreateSessionParams};
 
@@ -123,16 +123,22 @@ fn build_scheduler(
         repositories.events.clone(),
         Arc::clone(&clock_dyn),
     ));
-    let loop_runtime = Arc::new(LoopRuntime::for_repositories(&provider, repositories));
-    let runtime = CronRuntime {
+    let settings_provider: Arc<dyn oc_core::harness::SettingsProvider> =
+        Arc::new(settings.clone());
+    let loop_factory = Arc::new(AgentLoopFactory::new(AgentLoopFactoryDeps {
+        runtime: Arc::new(LoopRuntime::for_repositories(&provider, repositories)),
         repositories: repositories.clone(),
-        provider,
-        tools: Arc::new(InMemoryToolRegistry::builtin_code()),
+        provider: Arc::clone(&provider),
         policy: Arc::new(RulePolicyEvaluator::new(default_code_rules())),
         approvals: Arc::new(AutoApprovalGateway::new(ApprovalDecision::Allow)),
-        turns: Arc::clone(&turns),
+        settings: Arc::clone(&settings_provider),
         hooks: Arc::new(HookRegistry::empty()),
-        loop_runtime,
+        tools: Arc::new(InMemoryToolRegistry::builtin_code()),
+    }));
+    let runtime = CronRuntime {
+        repositories: repositories.clone(),
+        turns: Arc::clone(&turns),
+        loop_factory,
     };
     let scheduler: Arc<dyn CronScheduler> = Arc::new(DefaultCronScheduler::new(
         runtime,

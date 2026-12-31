@@ -116,9 +116,9 @@ pub use cron::{
     MIN_CRON_POLL_INTERVAL_MS, run_cron_worker,
 };
 pub use driver::{
-    AgentLoop, AgentLoopDeps, AgentLoopFuture, CrashRecoveryAction, LoopRequest, LoopRuntime,
-    LoopRuntimeDeps, RecoveredRun, RecoveryReport, StateMachineAgentLoop, TurnCoordinator,
-    TurnError, TurnGuard, TurnRegistry,
+    AgentLoop, AgentLoopDeps, AgentLoopFactory, AgentLoopFactoryDeps, AgentLoopFuture,
+    CrashRecoveryAction, LoopRequest, LoopRuntime, LoopRuntimeDeps, RecoveredRun, RecoveryReport,
+    StateMachineAgentLoop, TurnCoordinator, TurnError, TurnGuard, TurnRegistry,
 };
 pub use error::HarnessError;
 pub use eval::{

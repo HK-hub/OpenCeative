@@ -48,3 +48,31 @@ fn scoped_registry_without_allowlist_is_transparent() {
     let scoped = ScopedToolRegistry::new(inner, None);
     assert_eq!(scoped.names(), expected);
 }
+
+#[tokio::test]
+async fn harness_loop_factory_shares_runtime_ports() {
+    let database = crate::SqliteDatabase::open_in_memory()
+        .await
+        .expect("打开内存库");
+    let repositories = database.repositories();
+    let provider: Arc<dyn crate::harness::ChatProvider> =
+        Arc::new(crate::harness::MockProvider::new(vec![]));
+    let harness = crate::harness::Harness::new(
+        &repositories,
+        Arc::clone(&provider),
+        crate::harness::HarnessSettings::default(),
+        Arc::new(crate::harness::AutoApprovalGateway::new(
+            oc_protocol::ApprovalDecision::Allow,
+        )),
+    )
+    .expect("装配 Harness");
+    assert!(
+        Arc::ptr_eq(&harness.tools, harness.loop_factory.tools()),
+        "统一工厂必须与组合根共享同一工具注册表"
+    );
+    assert!(
+        Arc::ptr_eq(&provider, harness.loop_factory.provider()),
+        "统一工厂必须与组合根共享同一 Provider"
+    );
+    let _ = crate::harness::StateMachineAgentLoop::from_harness(&harness);
+}

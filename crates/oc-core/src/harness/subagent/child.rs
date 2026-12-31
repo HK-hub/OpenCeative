@@ -158,14 +158,10 @@ pub(crate) fn build_child_loop(parts: ChildLoopParts<'_>) -> Arc<dyn AgentLoop> 
         allowed_tools,
     };
     let context = AgentBuildContext {
-        repositories: runtime.repositories.clone(),
-        provider: Arc::clone(&runtime.provider),
+        loop_factory: Arc::clone(&runtime.loop_factory),
         tools: Arc::clone(&runtime.tools),
-        policy: Arc::clone(&runtime.policy),
         approvals,
         settings,
-        hooks: Arc::clone(&runtime.hooks),
-        runtime: Arc::clone(&runtime.loop_runtime),
     };
     ReActAgent::new(definition, context).build_loop()
 }

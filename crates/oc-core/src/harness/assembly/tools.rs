@@ -36,40 +36,33 @@ pub(super) struct AssembledTools {
 }
 
 /// 依次构造基础工具注册表、后台任务管理器、子代理、Cron/Teams/Worktree 运行时并注册对应工具。
-pub(super) fn assemble_tools(parts: ToolAssembly<'_>) -> AssembledTools {
-    let registry = InMemoryToolRegistry::new();
-    let base_tools: Arc<dyn ToolRegistry> = Arc::new(registry.clone());
-    let background = build_background_manager(&parts, Arc::clone(&base_tools));
+pub(super) fn assemble_tools(
+    parts: ToolAssembly<'_>,
+    registry: InMemoryToolRegistry,
+    base_tools: Arc<dyn ToolRegistry>,
+) -> AssembledTools {
+    let background = build_background_manager(&parts);
     register_builtin_tools(&registry, &parts, &background);
     let initial = parts.settings.snapshot();
     if initial.subagent.enabled {
         register_subagent_tools(&registry, &parts);
     }
-    let cron = build_cron_scheduler(&parts, Arc::clone(&base_tools));
-    let team = build_team_manager(&parts, base_tools);
+    let cron = build_cron_scheduler(&parts);
+    let team = build_team_manager(&parts, Arc::clone(&base_tools));
     register_optional_tools(&registry, &parts, &cron, &team);
     AssembledTools {
-        tools: Arc::new(registry),
+        tools: base_tools,
         cron,
         team,
         background,
     }
 }
 
-fn build_background_manager(
-    parts: &ToolAssembly<'_>,
-    tools: Arc<dyn ToolRegistry>,
-) -> Arc<dyn BackgroundTaskManager> {
+fn build_background_manager(parts: &ToolAssembly<'_>) -> Arc<dyn BackgroundTaskManager> {
     let runtime = BackgroundRuntime {
         repositories: parts.repositories.clone(),
-        provider: Arc::clone(parts.provider),
-        tools,
-        policy: Arc::clone(parts.policy),
-        approvals: Arc::clone(parts.approvals),
         turns: Arc::clone(parts.turns),
-        settings: Arc::clone(parts.settings),
-        hooks: Arc::clone(parts.hooks),
-        loop_runtime: Arc::clone(parts.loop_runtime),
+        loop_factory: Arc::clone(parts.loop_factory),
     };
     let completion: Arc<dyn BackgroundCompletionSink> =
         Arc::new(DefaultBackgroundCompletionSink::new(runtime));
@@ -129,20 +122,12 @@ fn register_builtin_tools(
     }
 }
 
-fn build_cron_scheduler(
-    parts: &ToolAssembly<'_>,
-    tools: Arc<dyn ToolRegistry>,
-) -> Arc<dyn CronScheduler> {
+fn build_cron_scheduler(parts: &ToolAssembly<'_>) -> Arc<dyn CronScheduler> {
     Arc::new(DefaultCronScheduler::new(
         CronRuntime {
             repositories: parts.repositories.clone(),
-            provider: Arc::clone(parts.provider),
-            tools,
-            policy: Arc::clone(parts.policy),
-            approvals: Arc::clone(parts.approvals),
             turns: Arc::clone(parts.turns),
-            hooks: Arc::clone(parts.hooks),
-            loop_runtime: Arc::clone(parts.loop_runtime),
+            loop_factory: Arc::clone(parts.loop_factory),
         },
         Arc::clone(parts.settings),
         Arc::clone(parts.clock),
@@ -155,15 +140,12 @@ fn build_team_manager(
 ) -> Arc<dyn TeamManager> {
     Arc::new(DefaultTeamManager::new(TeamRuntime {
         repositories: parts.repositories.clone(),
-        provider: Arc::clone(parts.provider),
         tools,
-        policy: Arc::clone(parts.policy),
         approvals: Arc::clone(parts.approvals),
         turns: Arc::clone(parts.turns),
         settings: Arc::clone(parts.settings),
         clock: Arc::clone(parts.clock),
-        hooks: Arc::clone(parts.hooks),
-        loop_runtime: Arc::clone(parts.loop_runtime),
+        loop_factory: Arc::clone(parts.loop_factory),
     }))
 }
 
@@ -214,16 +196,13 @@ fn register_worktree_tools(registry: &InMemoryToolRegistry, manager: &Arc<dyn Wo
 }
 
 fn register_subagent_tools(registry: &InMemoryToolRegistry, parts: &ToolAssembly<'_>) {
-    let base_tools: Arc<dyn ToolRegistry> = Arc::new(registry.clone());
+    let base_tools: Arc<dyn ToolRegistry> = Arc::clone(parts.loop_factory.tools());
     let runtime = SubagentRuntime {
         repositories: parts.repositories.clone(),
-        provider: Arc::clone(parts.provider),
         tools: base_tools,
-        policy: Arc::clone(parts.policy),
         approvals: Arc::clone(parts.approvals),
         turns: Arc::clone(parts.turns),
-        hooks: Arc::clone(parts.hooks),
-        loop_runtime: Arc::clone(parts.loop_runtime),
+        loop_factory: Arc::clone(parts.loop_factory),
     };
     let manager: Arc<dyn SubagentManager> = Arc::new(DefaultSubagentManager::new(
         runtime,

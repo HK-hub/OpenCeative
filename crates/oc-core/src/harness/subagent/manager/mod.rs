@@ -134,7 +134,12 @@ impl DefaultSubagentManager {
             profile.model.clone(),
             None,
         );
-        let outcome = self.runtime.hooks.evaluate_async(&context).await;
+        let outcome = self
+            .runtime
+            .loop_factory
+            .hooks()
+            .evaluate_async(&context)
+            .await;
         if let Some(reason) = outcome.block_reason() {
             return Err(SubagentError::InvalidRequest(format!(
                 "SubagentStart Hook 阻断子代理：{reason}"
@@ -271,7 +276,12 @@ impl DefaultSubagentManager {
             Some(snapshot.subagent_type.clone()),
             snapshot.status.as_str(),
         );
-        let _ = self.runtime.hooks.evaluate_async(&hook).await;
+        let _ = self
+            .runtime
+            .loop_factory
+            .hooks()
+            .evaluate_async(&hook)
+            .await;
         Ok(())
     }
 

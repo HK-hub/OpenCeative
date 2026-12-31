@@ -1,12 +1,10 @@
 //! lead 邮箱投递：空闲时注入 `<teammate-message>` 并运行 turn，忙碌时等待当前 turn 结束。
 
-use std::sync::Arc;
-
 use oc_protocol::MessageRole;
 use tokio::sync::watch;
 
 use crate::domain::models::MessageDraft;
-use crate::harness::driver::{AgentLoopDeps, StateMachineAgentLoop, TurnGuard};
+use crate::harness::driver::{StateMachineAgentLoop, TurnGuard};
 use crate::harness::error::HarnessError;
 use crate::harness::hooks::{HookContext, HookScope, NotificationPayload};
 
@@ -33,18 +31,7 @@ pub(crate) fn spawn_lead_delivery(runtime: TeamRuntime, lead_session_id: String)
 }
 
 async fn deliver_lead_messages(runtime: TeamRuntime, lead_session_id: String) {
-    let loop_impl = Arc::new(StateMachineAgentLoop::with_runtime(
-        AgentLoopDeps {
-            repositories: runtime.repositories.clone(),
-            provider: Arc::clone(&runtime.provider),
-            tools: Arc::clone(&runtime.tools),
-            policy: Arc::clone(&runtime.policy),
-            approvals: Arc::clone(&runtime.approvals),
-            settings: Arc::clone(&runtime.settings),
-            hooks: Arc::clone(&runtime.hooks),
-        },
-        Arc::clone(&runtime.loop_runtime),
-    ));
+    let loop_impl = runtime.loop_factory.build_default();
     loop {
         match deliver_next(&runtime, &lead_session_id, &loop_impl).await {
             DeliveryStep::Continue => {}
@@ -57,7 +44,7 @@ async fn deliver_lead_messages(runtime: TeamRuntime, lead_session_id: String) {
 async fn deliver_next(
     runtime: &TeamRuntime,
     lead_session_id: &str,
-    loop_impl: &Arc<StateMachineAgentLoop>,
+    loop_impl: &StateMachineAgentLoop,
 ) -> DeliveryStep {
     match runtime.turns.try_start(lead_session_id) {
         Ok((cancel_rx, guard)) => {
@@ -74,7 +61,7 @@ async fn deliver_next(
 async fn deliver_claimed(
     runtime: &TeamRuntime,
     lead_session_id: &str,
-    loop_impl: &Arc<StateMachineAgentLoop>,
+    loop_impl: &StateMachineAgentLoop,
     cancel_rx: watch::Receiver<bool>,
     guard: TurnGuard,
 ) -> DeliveryStep {
@@ -140,7 +127,8 @@ async fn append_lead_prompt(
         Some(lead_session_id.to_owned()),
     );
     let _ = runtime
-        .hooks
+        .loop_factory
+        .hooks()
         .evaluate_async(&HookContext::notification(
             HookScope::new(lead_session_id, "", "", cwd),
             payload,

@@ -1,4 +1,4 @@
-//! Driver 组合根：把显式依赖与统一 [`LoopRuntime`] 装配为 `StateMachineAgentLoop`。
+//! Driver 组合辅助：把显式依赖、共享运行时与统一执行器装配为 `StateMachineAgentLoop`。
 
 use std::sync::Arc;
 
@@ -24,10 +24,10 @@ use crate::harness::tools::{RegistryToolCatalog, ToolRegistry};
 use super::runtime::LoopRuntime;
 use super::state_machine::StateMachineAgentLoop;
 
-/// 构造 [`StateMachineAgentLoop`] 的显式依赖集合。
+/// 构造 [`StateMachineAgentLoop`] 的显式依赖集合（测试与嵌入式入口共用）。
 ///
-/// 基础设施端口由 [`LoopRuntime`] 注入；同一条构造路径服务于普通 turn、
-/// 后台唤醒、Cron、Team 与 Subagent。
+/// 生产组合根通过 `AgentLoopFactory` 构造循环；本结构保留给无法访问
+/// `Harness` 的独立调用方与测试，内部同样走统一执行器与幂等策略管道。
 pub struct AgentLoopDeps {
     /// 仓储集合。
     pub repositories: Repositories,
@@ -45,21 +45,30 @@ pub struct AgentLoopDeps {
     pub hooks: Arc<HookRegistry>,
 }
 
-struct ExecutorParts<'a> {
-    repositories: &'a Repositories,
-    tools: Arc<dyn ToolRegistry>,
-    policy: Arc<dyn PolicyEvaluator>,
-    approvals: Arc<dyn ApprovalGateway>,
-    settings: Arc<dyn SettingsProvider>,
-    runtime: &'a LoopRuntime,
-    hooks: Arc<HookRegistry>,
+/// 构造共享工具执行器所需的端口集合（不含 Provider）。
+pub(super) struct LoopExecutorDeps<'a> {
+    pub(super) repositories: &'a Repositories,
+    pub(super) tools: Arc<dyn ToolRegistry>,
+    pub(super) policy: Arc<dyn PolicyEvaluator>,
+    pub(super) approvals: Arc<dyn ApprovalGateway>,
+    pub(super) settings: Arc<dyn SettingsProvider>,
+    pub(super) hooks: Arc<HookRegistry>,
+    pub(super) runtime: &'a Arc<LoopRuntime>,
+}
+
+/// 从共享运行时与端口构造循环所需的完整字段集合。
+pub(super) struct LoopParts {
+    pub(super) runtime: Arc<LoopRuntime>,
+    pub(super) repositories: Repositories,
+    pub(super) provider: Arc<dyn ChatProvider>,
+    pub(super) tools: Arc<dyn ToolRegistry>,
+    pub(super) executor: Arc<dyn ToolExecutor>,
+    pub(super) settings: Arc<dyn SettingsProvider>,
+    pub(super) hooks: Arc<HookRegistry>,
 }
 
 impl StateMachineAgentLoop {
-    /// 使用显式依赖与默认运行时构造 Loop（嵌入调用与测试便捷入口）。
-    ///
-    /// 组合根与注入 turn 必须使用 [`Self::with_runtime`] 注入共享运行时；
-    /// 本构造器只为独立使用方构建一套默认适配器。
+    /// 使用显式依赖与默认运行时构造 Loop（独立嵌入与测试入口）。
     pub fn new(deps: AgentLoopDeps) -> Self {
         let runtime = Arc::new(LoopRuntime::for_repositories(
             &deps.provider,
@@ -68,66 +77,46 @@ impl StateMachineAgentLoop {
         Self::with_runtime(deps, runtime)
     }
 
-    /// 使用指定统一运行时构造 Loop；所有端口均来自 `runtime`。
+    /// 使用指定统一运行时构造 Loop；执行器经统一逻辑构造且策略管道幂等。
     pub fn with_runtime(deps: AgentLoopDeps, runtime: Arc<LoopRuntime>) -> Self {
-        let executor = build_loop_executor(&deps, &runtime);
-        Self {
-            sessions: deps.repositories.sessions.clone(),
-            unit_of_work: deps.repositories.unit_of_work.clone() as Arc<dyn UnitOfWorkFactory>,
-            messages: deps.repositories.messages.clone(),
-            events: deps.repositories.events.clone(),
-            compactions: deps.repositories.compactions.clone(),
-            run_snapshots: deps.repositories.run_snapshots.clone(),
+        let executor = build_loop_executor(LoopExecutorDeps {
+            repositories: &deps.repositories,
+            tools: Arc::clone(&deps.tools),
+            policy: Arc::clone(&deps.policy),
+            approvals: Arc::clone(&deps.approvals),
+            settings: Arc::clone(&deps.settings),
+            hooks: Arc::clone(&deps.hooks),
+            runtime: &runtime,
+        });
+        Self::from_parts(LoopParts {
+            runtime,
+            repositories: deps.repositories,
             provider: deps.provider,
-            context: Arc::clone(&runtime.context),
-            estimator: Arc::clone(&runtime.estimator),
-            memory_store: deps.repositories.memories.clone(),
-            memory_retriever: Arc::clone(&runtime.memory_retriever),
-            skills: Arc::clone(&runtime.skills),
-            budget_planner: Arc::clone(&runtime.budget_planner),
-            prompt_cache: Arc::clone(&runtime.prompt_cache),
-            prompt_assembler: Arc::clone(&runtime.prompt_assembler),
-            compaction: Arc::clone(&runtime.compaction),
-            compaction_trigger: Arc::clone(&runtime.compaction_trigger),
             tools: deps.tools,
             executor,
             settings: deps.settings,
-            clock: Arc::clone(&runtime.clock),
-            ids: Arc::clone(&runtime.ids),
-            telemetry: Arc::clone(&runtime.telemetry),
-            cost_recorder: Arc::clone(&runtime.cost_recorder),
-            budget: Arc::clone(&runtime.budget),
             hooks: deps.hooks,
-            failure_classifier: Arc::clone(&runtime.failure_classifier),
-            recovery_policy: Arc::clone(&runtime.recovery_policy),
-            scope_resolver: Arc::clone(&runtime.scope_resolver),
-            instructions_loader: Arc::clone(&runtime.instructions_loader),
-            environment_provider: Arc::clone(&runtime.environment_provider),
-            todos: Arc::clone(&runtime.todos),
-            inbox: deps.repositories.inbox.clone(),
-            checkpoints: Arc::clone(&runtime.checkpoints),
-            transient_events: Arc::clone(&runtime.transient_events)
-                as Arc<dyn super::TransientEventSink>,
-            memory_extractor: Arc::clone(&runtime.memory_extractor),
-            goals: Arc::clone(&runtime.goal_manager),
-            goal_continuation: Arc::clone(&runtime.goal_continuation),
-        }
+        })
     }
 
-    /// 从已装配的 [`Harness`] 克隆统一运行时与端口构造 Loop。
+    /// 从已装配的 [`Harness`] 复用统一工厂构造默认循环（共享执行器/策略/Hooks）。
     pub fn from_harness(harness: &Harness) -> Self {
-        let runtime = &harness.loop_runtime;
+        harness.loop_factory.build_default()
+    }
+
+    pub(super) fn from_parts(parts: LoopParts) -> Self {
+        let runtime = parts.runtime;
         Self {
-            sessions: harness.repositories.sessions.clone(),
-            unit_of_work: harness.repositories.unit_of_work.clone() as Arc<dyn UnitOfWorkFactory>,
-            messages: harness.repositories.messages.clone(),
-            events: harness.repositories.events.clone(),
-            compactions: harness.repositories.compactions.clone(),
-            run_snapshots: harness.repositories.run_snapshots.clone(),
-            provider: Arc::clone(&harness.provider),
+            sessions: parts.repositories.sessions.clone(),
+            unit_of_work: parts.repositories.unit_of_work.clone() as Arc<dyn UnitOfWorkFactory>,
+            messages: parts.repositories.messages.clone(),
+            events: parts.repositories.events.clone(),
+            compactions: parts.repositories.compactions.clone(),
+            run_snapshots: parts.repositories.run_snapshots.clone(),
+            provider: parts.provider,
             context: Arc::clone(&runtime.context),
             estimator: Arc::clone(&runtime.estimator),
-            memory_store: harness.repositories.memories.clone(),
+            memory_store: parts.repositories.memories.clone(),
             memory_retriever: Arc::clone(&runtime.memory_retriever),
             skills: Arc::clone(&runtime.skills),
             budget_planner: Arc::clone(&runtime.budget_planner),
@@ -135,22 +124,22 @@ impl StateMachineAgentLoop {
             prompt_assembler: Arc::clone(&runtime.prompt_assembler),
             compaction: Arc::clone(&runtime.compaction),
             compaction_trigger: Arc::clone(&runtime.compaction_trigger),
-            tools: Arc::clone(&harness.tools),
-            executor: Arc::clone(&harness.executor),
-            settings: Arc::clone(&harness.settings) as Arc<dyn SettingsProvider>,
+            tools: parts.tools,
+            executor: parts.executor,
+            settings: parts.settings,
             clock: Arc::clone(&runtime.clock),
             ids: Arc::clone(&runtime.ids),
             telemetry: Arc::clone(&runtime.telemetry),
             cost_recorder: Arc::clone(&runtime.cost_recorder),
             budget: Arc::clone(&runtime.budget),
-            hooks: Arc::clone(&harness.hooks),
+            hooks: parts.hooks,
             failure_classifier: Arc::clone(&runtime.failure_classifier),
             recovery_policy: Arc::clone(&runtime.recovery_policy),
             scope_resolver: Arc::clone(&runtime.scope_resolver),
             instructions_loader: Arc::clone(&runtime.instructions_loader),
             environment_provider: Arc::clone(&runtime.environment_provider),
             todos: Arc::clone(&runtime.todos),
-            inbox: harness.repositories.inbox.clone(),
+            inbox: parts.repositories.inbox.clone(),
             checkpoints: Arc::clone(&runtime.checkpoints),
             transient_events: Arc::clone(&runtime.transient_events)
                 as Arc<dyn super::TransientEventSink>,
@@ -161,23 +150,15 @@ impl StateMachineAgentLoop {
     }
 }
 
-fn build_loop_executor(deps: &AgentLoopDeps, runtime: &Arc<LoopRuntime>) -> Arc<dyn ToolExecutor> {
+/// 构造统一工具执行器：校验、策略、审批、执行环境、结果治理与遥测全链路。
+///
+/// 策略经 [`PolicyPipeline::ensure_builtin`] 幂等包裹，避免组合根已包装的
+/// 策略管道被再次套层。
+pub(super) fn build_loop_executor(deps: LoopExecutorDeps<'_>) -> Arc<dyn ToolExecutor> {
     let policy: Arc<dyn PolicyEvaluator> =
-        Arc::new(PolicyPipeline::builtin(Arc::clone(&deps.policy)));
-    assemble_executor(ExecutorParts {
-        repositories: &deps.repositories,
-        tools: Arc::clone(&deps.tools),
-        policy,
-        approvals: Arc::clone(&deps.approvals),
-        settings: Arc::clone(&deps.settings),
-        runtime: runtime.as_ref(),
-        hooks: Arc::clone(&deps.hooks),
-    })
-}
-
-fn assemble_executor(parts: ExecutorParts<'_>) -> Arc<dyn ToolExecutor> {
+        PolicyPipeline::ensure_builtin(Arc::clone(&deps.policy));
     let config_resolver: Arc<dyn ConfigResolver> = Arc::new(ConfigService::new(
-        parts.repositories.configs.clone(),
+        deps.repositories.configs.clone(),
         Arc::new(DefaultConfigValidator),
     ));
     let environment_resolver = Arc::new(ExecutionEnvironmentResolver::new(
@@ -185,35 +166,35 @@ fn assemble_executor(parts: ExecutorParts<'_>) -> Arc<dyn ToolExecutor> {
         config_resolver,
     ));
     let result_policy = Arc::new(DefaultToolResultPolicy::live(
-        Arc::clone(&parts.settings),
-        Some(parts.repositories.spills.clone()),
+        Arc::clone(&deps.settings),
+        Some(deps.repositories.spills.clone()),
     ));
-    let clock: Arc<dyn Clock> = Arc::clone(&parts.runtime.clock);
-    let ids: Arc<dyn IdGenerator> = Arc::clone(&parts.runtime.ids);
-    let telemetry: Arc<dyn TelemetrySink> = Arc::clone(&parts.runtime.telemetry);
+    let clock: Arc<dyn Clock> = Arc::clone(&deps.runtime.clock);
+    let ids: Arc<dyn IdGenerator> = Arc::clone(&deps.runtime.ids);
+    let telemetry: Arc<dyn TelemetrySink> = Arc::clone(&deps.runtime.telemetry);
     let permission_service = Arc::new(ConfigService::new(
-        parts.repositories.configs.clone(),
+        deps.repositories.configs.clone(),
         Arc::new(DefaultConfigValidator),
     ));
     let permission_rules: Arc<dyn PermissionRuleWriter> = Arc::new(
-        ConfigPermissionRuleWriter::new(parts.repositories.configs.clone(), permission_service),
+        ConfigPermissionRuleWriter::new(deps.repositories.configs.clone(), permission_service),
     );
-    let executor: Arc<dyn ToolExecutor> = Arc::new(DefaultToolExecutor::new(ToolExecutorDeps {
-        tool_catalog: Arc::new(RegistryToolCatalog::new(Arc::clone(&parts.tools))),
-        tools: parts.tools,
-        policy: parts.policy,
-        approvals: parts.approvals,
+    let tool_catalog = Arc::new(RegistryToolCatalog::new(Arc::clone(&deps.tools)));
+    Arc::new(DefaultToolExecutor::new(ToolExecutorDeps {
+        tool_catalog,
+        tools: deps.tools,
+        policy,
+        approvals: deps.approvals,
         permission_rules,
         executions: environment_resolver,
         validator: Arc::new(JsonSchemaValidator),
         result_policy,
-        events: parts.repositories.events.clone(),
-        approval_store: Some(parts.repositories.approvals.clone()),
+        events: deps.repositories.events.clone(),
+        approval_store: Some(deps.repositories.approvals.clone()),
         clock,
         ids,
         telemetry,
         shell_resolver: Arc::new(crate::harness::terminal::SystemShellResolver::default()),
-        hooks: parts.hooks,
-    }));
-    executor
+        hooks: deps.hooks,
+    }))
 }

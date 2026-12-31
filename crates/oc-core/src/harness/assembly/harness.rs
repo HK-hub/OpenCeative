@@ -19,7 +19,9 @@ use crate::harness::context::{
 };
 use crate::harness::cron::CronScheduler;
 use crate::harness::driver::TurnRegistry;
-use crate::harness::driver::{AgentLoopDeps, LoopRuntime, LoopRuntimeDeps, StateMachineAgentLoop};
+use crate::harness::driver::{
+    AgentLoopFactory, AgentLoopFactoryDeps, LoopRuntime, LoopRuntimeDeps,
+};
 use crate::harness::execution::ExecutionEnvironmentResolver;
 use crate::harness::hooks::HookRegistry;
 use crate::harness::mode::ModeRegistry;
@@ -33,7 +35,7 @@ use crate::harness::skills::{FileSkillCatalog, SkillCatalog};
 use crate::harness::team::TeamManager;
 use crate::harness::telemetry::{OtelGuard, TelemetrySink, build_telemetry};
 use crate::harness::tool_executor::ToolExecutor;
-use crate::harness::tools::ToolRegistry;
+use crate::harness::tools::{InMemoryToolRegistry, ToolRegistry};
 use crate::harness::worktree::WorktreeManager;
 
 use super::builders::{
@@ -97,6 +99,8 @@ pub struct Harness {
     pub modes: Arc<ModeRegistry>,
     /// 所有 AgentLoop 共享的统一运行时。
     pub loop_runtime: Arc<LoopRuntime>,
+    /// AgentLoop 统一组合根（普通/注入/子代理/团队/Cron/后台循环共用）。
+    pub loop_factory: Arc<AgentLoopFactory>,
     /// 任务级 Git worktree 管理器端口。
     pub worktree: Arc<dyn WorktreeManager>,
     /// 后台任务管理端口。
@@ -179,6 +183,7 @@ impl Harness {
             agents: Arc::clone(&runtime.agents),
             modes: Arc::clone(&runtime.modes),
             loop_runtime: runtime,
+            loop_factory: parts.loop_factory,
             worktree: parts.worktree,
             background: parts.background,
             questions: parts.questions,
@@ -195,15 +200,8 @@ impl Harness {
     /// 会话空闲时在后台启动注入 turn 续跑；忙碌时跳过（已写入的 tool result 会在当前或下一 turn 被读取）。
     pub fn spawn_resume_turn(&self, session_id: impl Into<String>) {
         let session_id = session_id.into();
-        let repositories = self.repositories.clone();
-        let provider = Arc::clone(&self.provider);
-        let tools = Arc::clone(&self.tools);
-        let policy = Arc::clone(&self.policy);
-        let approvals = Arc::clone(&self.approvals);
-        let settings = Arc::clone(&self.settings) as Arc<dyn SettingsProvider>;
-        let hooks = Arc::clone(&self.hooks);
+        let factory = Arc::clone(&self.loop_factory);
         let turns = Arc::clone(&self.turns);
-        let runtime = Arc::clone(&self.loop_runtime);
         tokio::spawn(async move {
             let (cancel_rx, guard) = match turns.try_start(&session_id) {
                 Ok(started) => started,
@@ -213,18 +211,7 @@ impl Harness {
                     return;
                 }
             };
-            let loop_impl = StateMachineAgentLoop::with_runtime(
-                AgentLoopDeps {
-                    repositories,
-                    provider,
-                    tools,
-                    policy,
-                    approvals,
-                    settings,
-                    hooks,
-                },
-                runtime,
-            );
+            let loop_impl = factory.build_default();
             if let Err(error) = loop_impl.run_injected_turn(&session_id, cancel_rx).await {
                 tracing::warn!(error = %error, session_id = %session_id, "问题恢复续跑 turn 失败");
             }
@@ -299,6 +286,7 @@ struct ToolRuntime {
     hooks: Arc<HookRegistry>,
     tools: super::tools::AssembledTools,
     executor: Arc<dyn ToolExecutor>,
+    loop_factory: Arc<AgentLoopFactory>,
 }
 
 fn build_tool_runtime(input: ToolRuntimeInput<'_>) -> ToolRuntime {
@@ -318,20 +306,34 @@ fn build_tool_runtime(input: ToolRuntimeInput<'_>) -> ToolRuntime {
         Arc::clone(&input.loop_runtime.telemetry),
         Arc::clone(input.settings),
     ));
-    let tools = assemble_tools(ToolAssembly {
-        repositories: input.repositories,
-        provider: input.provider,
-        settings: input.settings,
-        policy: &policy,
-        approvals: input.approvals,
-        turns: input.turns,
-        clock: &input.loop_runtime.clock,
-        worktree: &worktree,
-        hooks: &hooks,
-        loop_runtime: input.loop_runtime,
-        skills: &input.loop_runtime.skills,
-        questions: &questions,
-    });
+    let registry = InMemoryToolRegistry::new();
+    let default_tools: Arc<dyn ToolRegistry> = Arc::new(registry.clone());
+    let loop_factory = Arc::new(AgentLoopFactory::new(AgentLoopFactoryDeps {
+        runtime: Arc::clone(input.loop_runtime),
+        repositories: input.repositories.clone(),
+        provider: Arc::clone(input.provider),
+        policy: Arc::clone(&policy),
+        approvals: Arc::clone(input.approvals),
+        settings: Arc::clone(input.settings),
+        hooks: Arc::clone(&hooks),
+        tools: Arc::clone(&default_tools),
+    }));
+    let tools = assemble_tools(
+        ToolAssembly {
+            repositories: input.repositories,
+            settings: input.settings,
+            approvals: input.approvals,
+            turns: input.turns,
+            clock: &input.loop_runtime.clock,
+            worktree: &worktree,
+            loop_runtime: input.loop_runtime,
+            loop_factory: &loop_factory,
+            skills: &input.loop_runtime.skills,
+            questions: &questions,
+        },
+        registry,
+        Arc::clone(&default_tools),
+    );
     let executor = build_executor(ExecutorAssembly {
         repositories: input.repositories,
         tools: Arc::clone(&tools.tools),
@@ -342,6 +344,7 @@ fn build_tool_runtime(input: ToolRuntimeInput<'_>) -> ToolRuntime {
         environment_resolver: Arc::clone(&environment_resolver),
         hooks: Arc::clone(&hooks),
     });
+    loop_factory.install_default_executor(Arc::clone(&executor));
     ToolRuntime {
         questions,
         environment_resolver,
@@ -350,6 +353,7 @@ fn build_tool_runtime(input: ToolRuntimeInput<'_>) -> ToolRuntime {
         hooks,
         tools,
         executor,
+        loop_factory,
     }
 }
 
@@ -380,6 +384,7 @@ fn into_assembled(input: AssembledInput) -> HarnessAssembled {
         repositories: input.repositories,
         environment_resolver: input.tools.environment_resolver,
         loop_runtime: input.loop_runtime,
+        loop_factory: input.tools.loop_factory,
         worktree: input.tools.worktree,
         questions: input.tools.questions,
         approvals: input.approvals,
