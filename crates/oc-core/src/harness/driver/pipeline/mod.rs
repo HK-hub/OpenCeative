@@ -10,26 +10,21 @@ pub(super) mod stage;
 mod turn_run;
 
 use oc_agent::{AgentRun, AgentRunConfig};
-use oc_protocol::{MessageAttachment, Session, TurnStartResult};
+use oc_protocol::{MessageAttachment, TurnStartResult};
 use tokio::sync::watch;
 
 use crate::harness::budget::BudgetLimits;
 use crate::harness::error::HarnessError;
-use crate::harness::goal::render_goal_continuation;
 use crate::harness::settings::HarnessSettings;
 
 use super::state_machine::StateMachineAgentLoop;
-use super::turn_lifecycle::{SingleTurnOutcome, TurnInvocation};
+use super::turn_lifecycle::TurnInvocation;
 use super::types::TurnIdentifiers;
 use stage::{StageTimer, TurnStage};
 use turn_run::SingleTurnRequest;
 
 pub(super) const TURN_SPAN: &str = "turn";
 pub(super) const TURN_LATENCY_METRIC: &str = "turn.latency_ms";
-const GOAL_CONTINUATION_YIELDED_METRIC: &str = "goal.continuation.yielded";
-const ATTR_REASON: &str = "reason";
-const REASON_INBOX_PENDING: &str = "inbox_pending";
-const REASON_INBOX_QUERY_FAILED: &str = "inbox_query_failed";
 
 /// 单次 Turn 请求的编排器。
 pub(super) struct TurnPipeline<'a> {
@@ -80,60 +75,19 @@ impl<'a> TurnPipeline<'a> {
                 })
                 .await;
             prepared.pending_from_inbox = false;
-            let Some(next_prompt) = self
-                .next_goal_prompt(&prepared.session, &prepared.settings, &outcome, &cancel)
-                .await
+            let Some(next_prompt) = super::outer_policy::next_goal_prompt(
+                self.agent,
+                &prepared.session,
+                &prepared.settings,
+                &outcome,
+                &cancel,
+            )
+            .await
             else {
                 return outcome.result;
             };
             prepared.pending_prompt = Some(next_prompt);
         }
-    }
-
-    async fn next_goal_prompt(
-        &self,
-        session: &Session,
-        settings: &HarnessSettings,
-        outcome: &SingleTurnOutcome,
-        cancel: &watch::Receiver<bool>,
-    ) -> Option<String> {
-        let decision = self
-            .agent
-            .account_goal_turn(session, settings, outcome)
-            .await?;
-        if !self
-            .agent
-            .goal_continuation
-            .should_continue(&decision, &settings.goal)
-            || *cancel.borrow()
-        {
-            return None;
-        }
-        match self.agent.inbox.count_pending(&session.id).await {
-            Ok(0) => {}
-            Ok(_) => {
-                self.agent.telemetry.counter(
-                    GOAL_CONTINUATION_YIELDED_METRIC,
-                    1,
-                    &[(ATTR_REASON, REASON_INBOX_PENDING)],
-                );
-                return None;
-            }
-            Err(error) => {
-                tracing::warn!(
-                    error = %error,
-                    session_id = %session.id,
-                    "读取待处理 Inbox 失败，停止目标自动续跑"
-                );
-                self.agent.telemetry.counter(
-                    GOAL_CONTINUATION_YIELDED_METRIC,
-                    1,
-                    &[(ATTR_REASON, REASON_INBOX_QUERY_FAILED)],
-                );
-                return None;
-            }
-        }
-        decision.goal.as_ref().map(render_goal_continuation)
     }
 
     pub(super) fn init_run(

@@ -8,8 +8,7 @@ use tokio::sync::{Notify, watch};
 use oc_protocol::Session;
 
 use crate::harness::Harness;
-use crate::harness::driver::StateMachineAgentLoop;
-use crate::harness::error::HarnessError;
+use crate::harness::driver::WakeSource;
 use crate::harness::settings::{HarnessSettings, SettingsProvider};
 
 use super::ports::SessionInboxDispatcher;
@@ -165,10 +164,15 @@ impl DefaultInboxDispatcher {
     }
 
     async fn drive_turn(&self, session_id: &str) -> bool {
-        let (cancel_rx, guard) = match self.harness.turns.try_start(session_id) {
-            Ok(started) => started,
-            Err(HarnessError::ActiveTurnExists) => {
-                self.harness.turns.wait_idle(session_id).await;
+        let permit = match self
+            .harness
+            .outer_policy
+            .try_start(session_id, WakeSource::Inbox)
+            .await
+        {
+            Ok(Some(permit)) => permit,
+            Ok(None) => {
+                self.harness.outer_policy.wait_idle(session_id).await;
                 return true;
             }
             Err(error) => {
@@ -176,10 +180,7 @@ impl DefaultInboxDispatcher {
                 return false;
             }
         };
-        let driver = StateMachineAgentLoop::from_harness(&self.harness);
-        let result = driver.run_inbox_turn(session_id, cancel_rx).await;
-        drop(guard);
-        match result {
+        match permit.run_inbox().await {
             Ok(_) => true,
             Err(error) => {
                 tracing::warn!(

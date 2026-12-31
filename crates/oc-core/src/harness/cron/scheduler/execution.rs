@@ -1,9 +1,9 @@
 //! 调度器执行子模块：认领后的 turn 注入、结果分类与运行记录回写。
 
 use oc_protocol::{MessageRole, TurnResultStatus, TurnStartResult};
-use tokio::sync::watch;
 
 use crate::domain::models::MessageDraft;
+use crate::harness::driver::{SessionTurnPermit, WakeSource};
 use crate::harness::error::HarnessError;
 use crate::harness::hooks::{HookContext, HookScope, NotificationPayload};
 
@@ -23,9 +23,14 @@ impl DefaultCronScheduler {
         schedule: CronSchedule,
     ) -> Result<CronRunNowOutcome, CronError> {
         let session_id = schedule.session_id.clone();
-        let (cancel_rx, guard) = match self.runtime.turns.try_start(&session_id) {
-            Ok(started) => started,
-            Err(HarnessError::ActiveTurnExists) => {
+        let permit = match self
+            .runtime
+            .outer_policy
+            .try_start(&session_id, WakeSource::Cron)
+            .await
+        {
+            Ok(Some(permit)) => permit,
+            Ok(None) => {
                 return Ok(CronRunNowOutcome {
                     status: CronRunStatus::SkippedBusy,
                     turn_id: None,
@@ -49,8 +54,7 @@ impl DefaultCronScheduler {
             scheduled_for_ms: now,
             late: false,
         };
-        let result = self.drive_claimed_turn(&task, &session_id, cancel_rx).await;
-        drop(guard);
+        let result = self.drive_claimed_turn(&task, &session_id, permit).await;
         let (status, _outcome, turn_id, run_id, error) = classify_turn_result(result);
         Ok(CronRunNowOutcome {
             status,
@@ -62,12 +66,21 @@ impl DefaultCronScheduler {
 
     pub(super) async fn run_claimed(&self, task: ClaimedCron) -> Result<CronRunStatus, CronError> {
         let session_id = task.schedule.session_id.clone();
-        let (cancel_rx, guard) = match self.runtime.turns.try_start(&session_id) {
-            Ok(started) => started,
+        let permit = match self
+            .runtime
+            .outer_policy
+            .try_start(&session_id, WakeSource::Cron)
+            .await
+        {
+            Ok(Some(permit)) => permit,
+            Ok(None) => {
+                return self
+                    .finish_start_error(&task, HarnessError::ActiveTurnExists)
+                    .await;
+            }
             Err(error) => return self.finish_start_error(&task, error).await,
         };
-        let result = self.drive_claimed_turn(&task, &session_id, cancel_rx).await;
-        drop(guard);
+        let result = self.drive_claimed_turn(&task, &session_id, permit).await;
         let (status, outcome, turn_id, agent_run_id, error) = classify_turn_result(result);
         self.record_finish(CronRunFinish {
             run_id: task.run_id,
@@ -87,7 +100,7 @@ impl DefaultCronScheduler {
         &self,
         task: &ClaimedCron,
         session_id: &str,
-        cancel_rx: watch::Receiver<bool>,
+        permit: SessionTurnPermit,
     ) -> Result<TurnStartResult, HarnessError> {
         let injected = message::format_scheduled_task_message(
             &task.schedule,
@@ -111,7 +124,7 @@ impl DefaultCronScheduler {
         let scope = match &session {
             Some(session) => HookScope::for_session(
                 session,
-                self.runtime.loop_factory.provider().as_ref(),
+                self.runtime.outer_policy.provider().as_ref(),
                 "",
                 "",
                 std::path::Path::new(&cwd),
@@ -123,7 +136,7 @@ impl DefaultCronScheduler {
             NotificationPayload::new("cron", injected.clone(), Some(session_id.to_owned()));
         let _ = self
             .runtime
-            .loop_factory
+            .outer_policy
             .hooks()
             .evaluate_async(&HookContext::notification(scope, payload))
             .await;
@@ -132,8 +145,7 @@ impl DefaultCronScheduler {
             .messages
             .append_message(MessageDraft::text(session_id, MessageRole::User, injected))
             .await?;
-        let loop_impl = self.runtime.loop_factory.build_default();
-        loop_impl.run_injected_turn(session_id, cancel_rx).await
+        permit.run_injected().await
     }
 
     async fn finish_start_error(

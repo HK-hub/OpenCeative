@@ -118,8 +118,9 @@ pub use cron::{
 };
 pub use driver::{
     AgentLoop, AgentLoopDeps, AgentLoopFactory, AgentLoopFactoryDeps, AgentLoopFuture,
-    CrashRecoveryAction, LoopRequest, LoopRuntime, LoopRuntimeDeps, RecoveredRun, RecoveryReport,
-    StateMachineAgentLoop, TurnCoordinator, TurnError, TurnGuard, TurnRegistry,
+    CrashRecoveryAction, LoopRequest, LoopRuntime, LoopRuntimeDeps, OuterPolicyBus, RecoveredRun,
+    RecoveryReport, SessionTurnPermit, StateMachineAgentLoop, TurnCoordinator, TurnError,
+    TurnGuard, TurnRegistry, WakeSource,
 };
 pub use error::HarnessError;
 pub use eval::{

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use crate::domain::repositories::Repositories;
 use crate::harness::approval::ApprovalGateway;
-use crate::harness::driver::{AgentLoopFactory, TurnRegistry};
+use crate::harness::driver::{AgentLoopFactory, OuterPolicyBus};
 use crate::harness::tools::ToolRegistry;
 
 /// 子代理运行时端口集合。
@@ -16,8 +16,8 @@ pub struct SubagentRuntime {
     pub tools: Arc<dyn ToolRegistry>,
     /// 审批网关（子代理工具调用同样进入审批管线）。
     pub approvals: Arc<dyn ApprovalGateway>,
-    /// 每会话单活 turn 注册表（后台完成通知唤醒父会话时使用）。
-    pub turns: Arc<TurnRegistry>,
-    /// 统一 Loop 工厂（子代理循环与父会话注入 turn 共用运行时/执行器/策略/Hooks）。
+    /// 统一 Loop 工厂（子代理作用域循环共用运行时/执行器/策略/Hooks）。
     pub loop_factory: Arc<AgentLoopFactory>,
+    /// 外层策略总线（后台完成通知统一唤醒父会话）。
+    pub outer_policy: Arc<OuterPolicyBus>,
 }

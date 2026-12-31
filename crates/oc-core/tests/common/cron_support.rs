@@ -6,8 +6,9 @@ use oc_core::Repositories;
 use oc_core::harness::{
     AgentLoopFactory, AgentLoopFactoryDeps, AutoApprovalGateway, ChatProvider, ChatResponse, Clock,
     CronCreateRequest, CronRuntime, CronSchedule, CronScheduler, CronSettings,
-    DefaultCronScheduler, HarnessSettings, HookRegistry, InMemoryToolRegistry, LoopRuntime,
-    ManualClock, MockProvider, RulePolicyEvaluator, TurnRegistry, default_code_rules,
+    DefaultCronScheduler, HarnessSettings, HookRegistry, InMemoryTelemetry, InMemoryToolRegistry,
+    LoopRuntime, ManualClock, MockProvider, OuterPolicyBus, RulePolicyEvaluator, TelemetrySink,
+    TurnRegistry, default_code_rules,
 };
 use oc_protocol::{ApprovalDecision, CreateSessionParams};
 
@@ -134,10 +135,14 @@ fn build_scheduler(
         hooks: Arc::new(HookRegistry::empty()),
         tools: Arc::new(InMemoryToolRegistry::builtin_code()),
     }));
+    let outer_policy = Arc::new(OuterPolicyBus::new(
+        Arc::clone(&loop_factory),
+        Arc::clone(&turns),
+        Arc::new(InMemoryTelemetry::new()) as Arc<dyn TelemetrySink>,
+    ));
     let runtime = CronRuntime {
         repositories: repositories.clone(),
-        turns: Arc::clone(&turns),
-        loop_factory,
+        outer_policy,
     };
     let scheduler: Arc<dyn CronScheduler> = Arc::new(DefaultCronScheduler::new(
         runtime,

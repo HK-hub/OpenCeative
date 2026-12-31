@@ -20,7 +20,8 @@ use crate::harness::context::{
 use crate::harness::cron::CronScheduler;
 use crate::harness::driver::TurnRegistry;
 use crate::harness::driver::{
-    AgentLoopFactory, AgentLoopFactoryDeps, LoopRuntime, LoopRuntimeDeps,
+    AgentLoopFactory, AgentLoopFactoryDeps, LoopRuntime, LoopRuntimeDeps, OuterPolicyBus,
+    WakeSource,
 };
 use crate::harness::execution::ExecutionEnvironmentResolver;
 use crate::harness::hooks::HookRegistry;
@@ -101,6 +102,8 @@ pub struct Harness {
     pub loop_runtime: Arc<LoopRuntime>,
     /// AgentLoop 统一组合根（普通/注入/子代理/团队/Cron/后台循环共用）。
     pub loop_factory: Arc<AgentLoopFactory>,
+    /// 外层策略总线（Inbox/后台/子代理/团队/Cron/问题恢复统一唤醒）。
+    pub outer_policy: Arc<OuterPolicyBus>,
     /// 任务级 Git worktree 管理器端口。
     pub worktree: Arc<dyn WorktreeManager>,
     /// 后台任务管理端口。
@@ -184,6 +187,7 @@ impl Harness {
             modes: Arc::clone(&runtime.modes),
             loop_runtime: runtime,
             loop_factory: parts.loop_factory,
+            outer_policy: parts.outer_policy,
             worktree: parts.worktree,
             background: parts.background,
             questions: parts.questions,
@@ -199,24 +203,8 @@ impl Harness {
 
     /// 会话空闲时在后台启动注入 turn 续跑；忙碌时跳过（已写入的 tool result 会在当前或下一 turn 被读取）。
     pub fn spawn_resume_turn(&self, session_id: impl Into<String>) {
-        let session_id = session_id.into();
-        let factory = Arc::clone(&self.loop_factory);
-        let turns = Arc::clone(&self.turns);
-        tokio::spawn(async move {
-            let (cancel_rx, guard) = match turns.try_start(&session_id) {
-                Ok(started) => started,
-                Err(crate::harness::error::HarnessError::ActiveTurnExists) => return,
-                Err(error) => {
-                    tracing::warn!(error = %error, session_id = %session_id, "问题恢复续跑无法登记会话 turn");
-                    return;
-                }
-            };
-            let loop_impl = factory.build_default();
-            if let Err(error) = loop_impl.run_injected_turn(&session_id, cancel_rx).await {
-                tracing::warn!(error = %error, session_id = %session_id, "问题恢复续跑 turn 失败");
-            }
-            drop(guard);
-        });
+        self.outer_policy
+            .request_wake(session_id, WakeSource::QuestionResume);
     }
 }
 
@@ -287,6 +275,7 @@ struct ToolRuntime {
     tools: super::tools::AssembledTools,
     executor: Arc<dyn ToolExecutor>,
     loop_factory: Arc<AgentLoopFactory>,
+    outer_policy: Arc<OuterPolicyBus>,
 }
 
 fn build_tool_runtime(input: ToolRuntimeInput<'_>) -> ToolRuntime {
@@ -318,6 +307,11 @@ fn build_tool_runtime(input: ToolRuntimeInput<'_>) -> ToolRuntime {
         hooks: Arc::clone(&hooks),
         tools: Arc::clone(&default_tools),
     }));
+    let outer_policy = Arc::new(OuterPolicyBus::new(
+        Arc::clone(&loop_factory),
+        Arc::clone(input.turns),
+        Arc::clone(&input.loop_runtime.telemetry),
+    ));
     let tools = assemble_tools(
         ToolAssembly {
             repositories: input.repositories,
@@ -328,6 +322,7 @@ fn build_tool_runtime(input: ToolRuntimeInput<'_>) -> ToolRuntime {
             worktree: &worktree,
             loop_runtime: input.loop_runtime,
             loop_factory: &loop_factory,
+            outer_policy: &outer_policy,
             skills: &input.loop_runtime.skills,
             questions: &questions,
         },
@@ -356,6 +351,7 @@ fn build_tool_runtime(input: ToolRuntimeInput<'_>) -> ToolRuntime {
         tools,
         executor,
         loop_factory,
+        outer_policy,
     }
 }
 
@@ -387,6 +383,7 @@ fn into_assembled(input: AssembledInput) -> HarnessAssembled {
         environment_resolver: input.tools.environment_resolver,
         loop_runtime: input.loop_runtime,
         loop_factory: input.tools.loop_factory,
+        outer_policy: input.tools.outer_policy,
         worktree: input.tools.worktree,
         questions: input.tools.questions,
         approvals: input.approvals,

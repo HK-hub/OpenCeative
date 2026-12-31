@@ -13,9 +13,9 @@ use oc_core::harness::tools::{
 use oc_core::harness::{
     AgentLoopFactory, AgentLoopFactoryDeps, ApprovalGateway, AutoApprovalGateway, BuiltinToolDeps,
     ChatProvider, ChatResponse, Clock, DefaultTeamManager, HarnessSettings, HookRegistry,
-    InMemoryToolRegistry, LoopRuntime, ManualClock, PolicyEvaluator, RulePolicyEvaluator,
-    SettingsProvider, TeamManager, TeamRuntime, TeamSettings, ToolRegistry, TurnRegistry,
-    default_code_rules,
+    InMemoryTelemetry, InMemoryToolRegistry, LoopRuntime, ManualClock, OuterPolicyBus,
+    PolicyEvaluator, RulePolicyEvaluator, SettingsProvider, TeamManager, TeamRuntime, TeamSettings,
+    TelemetrySink, ToolRegistry, TurnRegistry, default_code_rules,
 };
 use oc_protocol::ApprovalDecision;
 
@@ -82,6 +82,11 @@ pub async fn case_with_routes(
         hooks: Arc::new(HookRegistry::empty()),
         tools: Arc::clone(&base_tools),
     }));
+    let outer_policy = Arc::new(OuterPolicyBus::new(
+        Arc::clone(&loop_factory),
+        Arc::clone(&turns),
+        Arc::new(InMemoryTelemetry::new()) as Arc<dyn TelemetrySink>,
+    ));
     let runtime = TeamRuntime {
         repositories: repositories.clone(),
         tools: Arc::clone(&base_tools),
@@ -90,6 +95,7 @@ pub async fn case_with_routes(
         settings: settings_provider,
         clock: clock_dyn,
         loop_factory,
+        outer_policy,
     };
     let manager: Arc<dyn TeamManager> = Arc::new(DefaultTeamManager::new(runtime));
     registry.register(Arc::new(SpawnTeammateTool::new(&manager)));

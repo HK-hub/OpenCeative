@@ -5,7 +5,7 @@ use std::sync::Arc;
 use oc_protocol::MessageRole;
 
 use crate::domain::models::MessageDraft;
-use crate::harness::error::HarnessError;
+use crate::harness::driver::WakeSource;
 use crate::harness::hooks::{HookContext, HookScope, NotificationPayload};
 use crate::harness::settings::SettingsProvider;
 
@@ -80,7 +80,7 @@ pub(crate) async fn deliver(
     let scope = match &parent {
         Some(parent) => HookScope::for_session(
             parent,
-            runtime.loop_factory.provider().as_ref(),
+            runtime.outer_policy.provider().as_ref(),
             "",
             "",
             std::path::Path::new(&cwd),
@@ -91,7 +91,7 @@ pub(crate) async fn deliver(
     let payload =
         NotificationPayload::new("subagent", message.clone(), Some(parent_session_id.clone()));
     let _ = runtime
-        .loop_factory
+        .outer_policy
         .hooks()
         .evaluate_async(&HookContext::notification(scope, payload))
         .await;
@@ -108,22 +108,9 @@ pub(crate) async fn deliver(
         tracing::warn!(error = %error, "子代理完成通知写入父会话失败");
         return;
     }
-    let (cancel_rx, guard) = match runtime.turns.try_start(&parent_session_id) {
-        Ok(started) => started,
-        Err(HarnessError::ActiveTurnExists) => return,
-        Err(error) => {
-            tracing::warn!(error = %error, "后台子代理通知无法登记父会话 turn");
-            return;
-        }
-    };
-    let loop_impl = runtime.loop_factory.build_default();
-    if let Err(error) = loop_impl
-        .run_injected_turn(&parent_session_id, cancel_rx)
-        .await
-    {
-        tracing::warn!(error = %error, "后台子代理通知唤醒父会话失败");
-    }
-    drop(guard);
+    runtime
+        .outer_policy
+        .request_wake(parent_session_id, WakeSource::Subagent);
 }
 
 fn truncate_chars(text: &str, max_chars: usize) -> String {

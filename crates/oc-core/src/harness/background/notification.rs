@@ -6,8 +6,7 @@ use oc_protocol::MessageRole;
 
 use crate::domain::models::MessageDraft;
 use crate::domain::repositories::Repositories;
-use crate::harness::driver::{AgentLoopFactory, TurnRegistry};
-use crate::harness::error::HarnessError;
+use crate::harness::driver::{OuterPolicyBus, WakeSource};
 use crate::harness::hooks::{HookContext, HookScope, NotificationPayload};
 
 use super::error::BackgroundError;
@@ -23,10 +22,8 @@ const NO_OUTPUT: &str = "(无输出)";
 pub struct BackgroundRuntime {
     /// 仓储集合（会话/消息/事件/快照等）。
     pub repositories: Repositories,
-    /// 每会话单活 turn 注册表。
-    pub turns: Arc<TurnRegistry>,
-    /// 统一 Loop 工厂（普通与注入 turn 共用运行时/执行器/策略/Hooks）。
-    pub loop_factory: Arc<AgentLoopFactory>,
+    /// 外层策略总线（统一唤醒许可/注入 turn/遥测）。
+    pub outer_policy: Arc<OuterPolicyBus>,
 }
 
 /// 默认完成回灌实现：写入会话消息并在空闲时唤醒 turn。
@@ -85,7 +82,7 @@ async fn deliver(
     let message = format_notification(
         completion,
         runtime
-            .loop_factory
+            .outer_policy
             .settings()
             .snapshot()
             .max_tool_output_chars,
@@ -102,7 +99,7 @@ async fn deliver(
         .map(|session| session.cwd.clone())
         .unwrap_or_default();
     let model = runtime
-        .loop_factory
+        .outer_policy
         .settings()
         .snapshot()
         .default_model
@@ -110,7 +107,7 @@ async fn deliver(
     let scope = match &session {
         Some(session) => HookScope::for_session(
             session,
-            runtime.loop_factory.provider().as_ref(),
+            runtime.outer_policy.provider().as_ref(),
             "",
             "",
             std::path::Path::new(&cwd),
@@ -121,7 +118,7 @@ async fn deliver(
     let payload =
         NotificationPayload::new("background_task", message.clone(), Some(session_id.clone()));
     let _ = runtime
-        .loop_factory
+        .outer_policy
         .hooks()
         .evaluate_async(&HookContext::notification(scope, payload))
         .await;
@@ -138,19 +135,9 @@ async fn deliver(
         tracing::warn!(error = %error, session_id = %session_id, "后台任务完成通知写入会话失败");
         return Err(BackgroundError::Store(error.to_string()));
     }
-    let (cancel_rx, guard) = match runtime.turns.try_start(&session_id) {
-        Ok(started) => started,
-        Err(HarnessError::ActiveTurnExists) => return Ok(()),
-        Err(error) => {
-            tracing::warn!(error = %error, session_id = %session_id, "后台任务通知无法登记会话 turn");
-            return Ok(());
-        }
-    };
-    let loop_impl = runtime.loop_factory.build_default();
-    if let Err(error) = loop_impl.run_injected_turn(&session_id, cancel_rx).await {
-        tracing::warn!(error = %error, session_id = %session_id, "后台任务通知唤醒会话失败");
-    }
-    drop(guard);
+    runtime
+        .outer_policy
+        .request_wake(session_id, WakeSource::Background);
     Ok(())
 }
 

@@ -61,8 +61,7 @@ pub(super) fn assemble_tools(
 fn build_background_manager(parts: &ToolAssembly<'_>) -> Arc<dyn BackgroundTaskManager> {
     let runtime = BackgroundRuntime {
         repositories: parts.repositories.clone(),
-        turns: Arc::clone(parts.turns),
-        loop_factory: Arc::clone(parts.loop_factory),
+        outer_policy: Arc::clone(parts.outer_policy),
     };
     let completion: Arc<dyn BackgroundCompletionSink> =
         Arc::new(DefaultBackgroundCompletionSink::new(runtime));
@@ -126,8 +125,7 @@ fn build_cron_scheduler(parts: &ToolAssembly<'_>) -> Arc<dyn CronScheduler> {
     Arc::new(DefaultCronScheduler::new(
         CronRuntime {
             repositories: parts.repositories.clone(),
-            turns: Arc::clone(parts.turns),
-            loop_factory: Arc::clone(parts.loop_factory),
+            outer_policy: Arc::clone(parts.outer_policy),
         },
         Arc::clone(parts.settings),
         Arc::clone(parts.clock),
@@ -146,6 +144,7 @@ fn build_team_manager(
         settings: Arc::clone(parts.settings),
         clock: Arc::clone(parts.clock),
         loop_factory: Arc::clone(parts.loop_factory),
+        outer_policy: Arc::clone(parts.outer_policy),
     }))
 }
 
@@ -201,8 +200,8 @@ fn register_subagent_tools(registry: &InMemoryToolRegistry, parts: &ToolAssembly
         repositories: parts.repositories.clone(),
         tools: base_tools,
         approvals: Arc::clone(parts.approvals),
-        turns: Arc::clone(parts.turns),
         loop_factory: Arc::clone(parts.loop_factory),
+        outer_policy: Arc::clone(parts.outer_policy),
     };
     let manager: Arc<dyn SubagentManager> = Arc::new(DefaultSubagentManager::new(
         runtime,
