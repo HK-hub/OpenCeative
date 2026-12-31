@@ -25,11 +25,7 @@ pub(super) fn build_turns(
     repositories: &Repositories,
     clock: &Arc<dyn Clock>,
 ) -> Arc<TurnRegistry> {
-    Arc::new(TurnRegistry::with_recovery(
-        repositories.run_snapshots.clone(),
-        repositories.events.clone(),
-        Arc::clone(clock),
-    ))
+    Arc::new(TurnRegistry::with_recovery(repositories, Arc::clone(clock)))
 }
 
 /// 构造任务级 Git worktree 管理器，Git 操作经 `WorktreeGit` 端口封装。

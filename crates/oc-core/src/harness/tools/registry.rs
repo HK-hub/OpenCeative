@@ -295,4 +295,13 @@ impl ToolRegistry for InMemoryToolRegistry {
             .cloned()
             .collect()
     }
+
+    fn snapshot(&self) -> Vec<Arc<dyn Tool>> {
+        self.tools
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .values()
+            .cloned()
+            .collect()
+    }
 }

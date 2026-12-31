@@ -18,6 +18,10 @@ pub enum EventKind {
     ControllerTransferred,
     /// 已启动一轮 Agent turn。
     TurnStarted,
+    /// 已开始一个逻辑 Agent Step（一次模型请求及其工具批次）。
+    StepStarted,
+    /// 一个逻辑 Agent Step 已结束（模型答复或工具批次完成/失败/取消）。
+    StepEnded,
     /// 模型返回了助手消息。
     AssistantMessage,
     /// 工具开始执行。

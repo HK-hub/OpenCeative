@@ -9,8 +9,9 @@ use crate::harness::model_policy::{ModelExecutionPolicy, ModelSelectionSource};
 use crate::harness::provider::ProviderToolCall;
 use crate::harness::recovery::RecoveryState;
 use crate::harness::settings::HarnessSettings;
-use crate::harness::tools::ToolActivation;
+use crate::harness::tools::{StepToolCatalog, ToolActivation};
 
+use super::step::StepRuntime;
 use super::types::TurnMeta;
 
 pub(super) const HOOK_CONTEXT_HEADER: &str = "\n\n# Harness Hook Context\n";
@@ -38,6 +39,12 @@ pub(super) struct LoopState<'a> {
     pub(super) pending_tool_calls: Vec<ProviderToolCall>,
     /// 本步已完成的调用 id；快照据此过滤未完成项。
     pub(super) completed_tool_calls: Vec<String>,
+    /// 本步已进入执行批次的调用 id（用于失败/取消时的结果结算）。
+    pub(super) started_tool_calls: std::collections::BTreeSet<String>,
+    /// 本模型步固定的工具快照。
+    pub(super) step_tools: Option<Arc<StepToolCatalog>>,
+    /// 当前逻辑 Step 的运行期信息；`None` 表示尚未写 StepStarted。
+    pub(super) step_runtime: Option<StepRuntime>,
     /// UserPromptSubmit Hook 注入的附加上下文。
     pub(super) hook_context: Vec<String>,
     /// 本 turn 生效的工作目录（会话 cwd 或 worktree cwd 覆盖）。

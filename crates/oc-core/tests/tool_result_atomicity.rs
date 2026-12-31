@@ -1,4 +1,4 @@
-//! 工具结果原子性测试：工具结果消息、`ToolCallCompleted` 事件与快照必须同事务提交/回滚。
+//! 工具结果原子性测试：结果提交失败时回滚原始结果，并以合成结果补齐工具调用配对。
 
 mod common;
 
@@ -70,12 +70,12 @@ impl UnitOfWork for FailingUnit {
 }
 
 #[tokio::test]
-async fn tool_result_message_and_completed_event_roll_back_together() {
+async fn failed_tool_result_commit_settles_with_unknown_outcome() {
     let root = temp_root("oc-tool-result-atomicity");
     let (repositories, session_id) = setup_session(&root).await;
     let factory: Arc<dyn UnitOfWorkFactory> = Arc::new(FailingCommitFactory::new(
         repositories.unit_of_work.clone(),
-        2,
+        3,
     ));
     let mut failing_repositories = repositories.clone();
     failing_repositories.unit_of_work = factory;
@@ -107,8 +107,21 @@ async fn tool_result_message_and_completed_event_roll_back_together() {
         .expect("消息");
     assert_eq!(
         messages.len(),
-        2,
-        "仅保留用户消息与带工具调用的助手消息，工具结果必须回滚"
+        3,
+        "用户消息、助手工具调用与合成工具结果必须完整配对"
+    );
+    let assistant = messages
+        .iter()
+        .find(|message| !message.tool_calls.is_empty())
+        .expect("助手工具调用应已提交");
+    assert_eq!(assistant.tool_calls.len(), 1);
+    let tool_message = messages
+        .iter()
+        .find(|message| message.tool_call_id.as_deref() == Some("call-todo"))
+        .expect("应写入合成工具结果");
+    assert!(
+        tool_message.content.contains("结果未知"),
+        "原始工具结果应回滚，仅保留合成结算结果"
     );
     let events = repositories
         .events
@@ -116,12 +129,12 @@ async fn tool_result_message_and_completed_event_roll_back_together() {
         .await
         .expect("事件")
         .events;
-    assert!(
-        !events
-            .iter()
-            .any(|event| event.kind == EventKind::ToolCallCompleted),
-        "ToolCallCompleted 必须与工具结果同事务回滚"
-    );
+    let completed: Vec<_> = events
+        .iter()
+        .filter(|event| event.kind == EventKind::ToolCallCompleted)
+        .collect();
+    assert_eq!(completed.len(), 1, "原始完成事件必须回滚，仅保留合成事件");
+    assert_eq!(completed[0].payload["status"], "outcome_unknown");
     assert!(
         events
             .iter()

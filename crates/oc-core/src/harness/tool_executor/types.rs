@@ -11,10 +11,24 @@ use crate::harness::model_policy::ModelExecutionPolicy;
 use crate::harness::policy::{PolicyDecision, PolicyScope};
 use crate::harness::provider::ProviderToolCall;
 use crate::harness::settings::HarnessSettings;
-use crate::harness::tools::{ToolActivation, ToolOutput};
+use crate::harness::tools::{PinnedTool, ToolActivation, ToolOutput};
 
 /// 工具执行管线异步结果类型。
 pub type ToolExecutionFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+/// 工具解析方式。
+///
+/// Driver 在模型步捕获工具快照后必须使用 [`Self::Pinned`] 或 [`Self::Unavailable`]，
+/// 只有独立嵌入/测试调用方可以使用 [`Self::Registry`] 实时解析。
+#[derive(Debug, Clone)]
+pub enum ToolBinding {
+    /// 执行模型请求时固定的工具实例。
+    Pinned(PinnedTool),
+    /// 从执行器注入的实时注册表解析（仅独立测试/嵌入入口）。
+    Registry,
+    /// 模型请求的工具不在本步骤快照中，直接拒绝。
+    Unavailable,
+}
 
 /// 一次工具执行请求。
 #[derive(Debug, Clone)]
@@ -31,6 +45,8 @@ pub struct ToolExecutionRequest {
     pub call_index: u32,
     /// 模型发起的工具调用。
     pub call: ProviderToolCall,
+    /// 工具解析方式（步骤快照绑定）。
+    pub tool_binding: ToolBinding,
     /// 策略作用域上下文。
     pub policy_scope: PolicyScope,
     /// 配置中心作用域上下文。

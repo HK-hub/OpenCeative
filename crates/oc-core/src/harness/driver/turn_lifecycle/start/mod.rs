@@ -1,16 +1,19 @@
 //! Turn 启动阶段：Hook、Inbox 批次投递、自动检查点与 TurnStarted 原子持久化。
+//!
+//! - 本模块负责启动编排、输入解析、Hook 调用与检查点捕获；
+//! - `persist` 负责 Inbox 投递、检查点、`TurnStarted` 与初始快照的同事务持久化。
+
+mod persist;
 
 use std::path::Path;
 
 use oc_agent::AgentRun;
-use oc_protocol::{EventKind, MessageAttachment};
+use oc_protocol::MessageAttachment;
 use serde_json::json;
 
 use crate::constants::event_payload;
 use crate::domain::models::{MessageDraft, RunSnapshot};
-use crate::domain::repositories::{
-    CheckpointDraft, InboxDelivery, InboxPriority, Repositories, with_unit_of_work,
-};
+use crate::domain::repositories::CheckpointDraft;
 use crate::harness::checkpoint::TurnCheckpointContext;
 use crate::harness::error::HarnessError;
 use crate::harness::hooks::HookScope;
@@ -23,6 +26,7 @@ use super::super::state_machine::StateMachineAgentLoop;
 use super::super::support::phase_name;
 use super::super::types::TurnMeta;
 use super::start_hooks::TurnHookSummary;
+use persist::{InboxMeta, PersistTurnStart};
 
 const TURN_STARTED_METRIC: &str = "turn.started";
 const MISSING_USER_DRAFT_ERROR: &str = "用户输入缺少消息草稿";
@@ -45,12 +49,6 @@ struct UserInput {
     prompt: String,
     attachments: Vec<MessageAttachment>,
     inbox: Option<InboxMeta>,
-}
-
-struct InboxMeta {
-    item_id: String,
-    delivery: InboxDelivery,
-    priority: InboxPriority,
 }
 
 impl StateMachineAgentLoop {
@@ -288,58 +286,6 @@ impl StateMachineAgentLoop {
             }
         }
     }
-
-    async fn persist_turn_start(
-        &self,
-        start: PersistTurnStart<'_>,
-        max_terminal_items: usize,
-    ) -> Result<(), HarnessError> {
-        let PersistTurnStart {
-            meta,
-            drafts,
-            checkpoint,
-            payload,
-            snapshot,
-        } = start;
-        let session_id = meta.session_id;
-        let turn_id = meta.turn_id;
-        with_unit_of_work(
-            &*self.unit_of_work,
-            async |repos| -> Result<(), HarnessError> {
-                let mut delivered_any = false;
-                for (draft, inbox) in drafts {
-                    let message = repos.messages.append_message(draft).await?;
-                    if let Some(item) = inbox {
-                        let record = InboxDeliveryRecord {
-                            session_id,
-                            turn_id,
-                            message_id: &message.id,
-                            item: &item,
-                            now_ms: self.clock.now_ms(),
-                        };
-                        append_inbox_delivery(repos, record).await?;
-                        delivered_any = true;
-                    }
-                }
-                if delivered_any {
-                    repos
-                        .inbox
-                        .prune_terminal(session_id, max_terminal_items)
-                        .await?;
-                }
-                if let Some(draft) = checkpoint {
-                    persist_created_checkpoint(repos, session_id, draft).await?;
-                }
-                repos
-                    .events
-                    .append_event(session_id, EventKind::TurnStarted, payload)
-                    .await?;
-                repos.run_snapshots.save(snapshot).await?;
-                Ok(())
-            },
-        )
-        .await
-    }
 }
 
 struct SubmitPromptContext<'a> {
@@ -348,79 +294,4 @@ struct SubmitPromptContext<'a> {
     cwd: &'a Path,
     settings: &'a HarnessSettings,
     resolve_inputs: bool,
-}
-
-struct PersistTurnStart<'a> {
-    meta: TurnMeta<'a>,
-    drafts: Vec<(MessageDraft, Option<InboxMeta>)>,
-    checkpoint: Option<CheckpointDraft>,
-    payload: serde_json::Value,
-    snapshot: RunSnapshot,
-}
-
-struct InboxDeliveryRecord<'a> {
-    session_id: &'a str,
-    turn_id: &'a str,
-    message_id: &'a str,
-    item: &'a InboxMeta,
-    now_ms: u64,
-}
-
-async fn append_inbox_delivery(
-    repos: &Repositories,
-    record: InboxDeliveryRecord<'_>,
-) -> Result<(), HarnessError> {
-    if !repos
-        .inbox
-        .mark_delivered(
-            record.session_id,
-            &record.item.item_id,
-            record.message_id,
-            record.turn_id,
-            record.now_ms,
-        )
-        .await?
-    {
-        return Err(HarnessError::Internal(
-            "inbox 消息在投递前已取消或已投递".to_owned(),
-        ));
-    }
-    repos
-        .events
-        .append_event(
-            record.session_id,
-            EventKind::InboxDelivered,
-            json!({
-                event_payload::ITEM_ID: record.item.item_id,
-                event_payload::MESSAGE_ID: record.message_id,
-                event_payload::TURN_ID: record.turn_id,
-                event_payload::DELIVERY: record.item.delivery.as_str(),
-                event_payload::PRIORITY: record.item.priority.as_str(),
-            }),
-        )
-        .await?;
-    Ok(())
-}
-
-async fn persist_created_checkpoint(
-    repos: &Repositories,
-    session_id: &str,
-    draft: CheckpointDraft,
-) -> Result<(), HarnessError> {
-    let saved = repos.checkpoints.create(draft).await?;
-    repos
-        .events
-        .append_event(
-            session_id,
-            EventKind::CheckpointCreated,
-            json!({
-                event_payload::CHECKPOINT_ID: saved.id,
-                event_payload::KIND: saved.kind.as_str(),
-                event_payload::ORDINAL: saved.ordinal,
-                event_payload::ANCHOR_MESSAGE_ID: saved.anchor_message_id,
-                event_payload::WORKSPACE_STATUS: saved.workspace_status.as_str(),
-            }),
-        )
-        .await?;
-    Ok(())
 }

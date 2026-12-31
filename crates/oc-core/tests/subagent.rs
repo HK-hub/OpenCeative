@@ -321,8 +321,8 @@ async fn explore_profile_enforces_read_only_tools() {
     }
     let followup = message_text(&requests[2].messages);
     assert!(
-        followup.contains("未知工具") && followup.contains("write_file"),
-        "子代理调用写工具应得到未知工具错误：{followup}"
+        followup.contains("工具不在本步骤工具快照中") && followup.contains("write_file"),
+        "子代理调用未进入步骤快照的写工具应被拒绝：{followup}"
     );
     assert!(
         !root.join("project").join("should_not_exist.txt").exists(),

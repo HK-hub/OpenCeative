@@ -9,10 +9,10 @@ use super::super::hook_events::hook_blocked;
 use super::super::loop_runner::LoopState;
 use super::super::state_machine::StateMachineAgentLoop;
 
-pub(super) struct ResolvedModel {
-    model: String,
-    requested: String,
-    source: String,
+pub(in crate::harness::driver) struct ResolvedModel {
+    pub(in crate::harness::driver) model: String,
+    pub(in crate::harness::driver) requested: String,
+    pub(in crate::harness::driver) source: String,
 }
 
 impl StateMachineAgentLoop {

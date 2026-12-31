@@ -15,11 +15,11 @@ use super::constants::{
     DENIED_BY_POLICY, INVALID_ARGUMENTS_PREFIX, SCHEMA_INVALID_PREFIX, STATUS_DENIED,
     STATUS_HOOK_BLOCKED, STATUS_INVALID_ARGUMENTS, STATUS_TOOL_DISABLED, STATUS_TOOL_NOT_ALLOWED,
     STATUS_UNKNOWN_TOOL, SUBAGENT_GOAL_DENIED, TOOL_DISABLED_SUFFIX, TOOL_NOT_ALLOWED_SUFFIX,
-    UNKNOWN_TOOL_PREFIX,
+    TOOL_SNAPSHOT_MISSING_PREFIX, UNKNOWN_TOOL_PREFIX,
 };
 use super::executor::DefaultToolExecutor;
 use super::hook_events::hook_scope_for_request;
-use super::types::{ToolExecutionRecord, ToolExecutionRequest};
+use super::types::{ToolBinding, ToolExecutionRecord, ToolExecutionRequest};
 
 /// 已通过校验与策略评估、等待审批/执行的调用。
 pub(super) struct PreparedCall {
@@ -56,7 +56,11 @@ impl DefaultToolExecutor {
         &self,
         request: &ToolExecutionRequest,
     ) -> Result<CallStage, HarnessError> {
-        let tool = self.deps.tools.get(&request.call.name);
+        let tool = match &request.tool_binding {
+            ToolBinding::Pinned(pinned) => Some(pinned.tool()),
+            ToolBinding::Registry => self.deps.tools.get(&request.call.name),
+            ToolBinding::Unavailable => None,
+        };
         if let Some(rejection) = configuration_rejection(&request.call.name, request) {
             return self
                 .reject_before_policy(
@@ -68,13 +72,18 @@ impl DefaultToolExecutor {
                 .await;
         }
         let Some(tool) = tool else {
-            return self
-                .reject_before_policy(
-                    request,
-                    STATUS_UNKNOWN_TOOL,
+            let (message, reason) = match &request.tool_binding {
+                ToolBinding::Unavailable => (
+                    format!("{TOOL_SNAPSHOT_MISSING_PREFIX}{}", request.call.name),
+                    "工具不在本步骤工具快照中",
+                ),
+                _ => (
                     format!("{UNKNOWN_TOOL_PREFIX}{}", request.call.name),
                     "工具未注册",
-                )
+                ),
+            };
+            return self
+                .reject_before_policy(request, STATUS_UNKNOWN_TOOL, message, reason)
                 .await;
         };
         let arguments = match self.check_arguments(&tool, request) {

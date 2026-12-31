@@ -45,8 +45,8 @@ pub use background::{
     BackgroundWaitTool,
 };
 pub use catalog::{
-    RegistryToolCatalog, ToolCatalog, ToolCatalogEntry, ToolExposure, ToolExposurePolicy,
-    ToolSource, filter_allowed_entries, select_visible_tools,
+    PinnedTool, RegistryToolCatalog, StepToolCatalog, ToolCatalog, ToolCatalogEntry, ToolExposure,
+    ToolExposurePolicy, ToolSource, filter_allowed_entries, select_visible_tools,
 };
 pub use command::RunCommandTool;
 pub use contract::{

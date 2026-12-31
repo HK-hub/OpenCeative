@@ -111,6 +111,7 @@ impl QuestionBroker {
                 question_id,
                 status,
                 now_ms,
+                ensure_tool_result: false,
             },
         )
         .await

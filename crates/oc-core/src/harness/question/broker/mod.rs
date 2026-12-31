@@ -12,8 +12,9 @@ mod resolve;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use oc_protocol::PendingQuestion;
+use oc_protocol::{MessageRole, PendingQuestion};
 
+use crate::domain::models::MessageDraft;
 use crate::domain::repositories::Repositories;
 use crate::harness::clock::{Clock, IdGenerator};
 
@@ -62,8 +63,9 @@ impl QuestionBroker {
                 .expires_at_ms
                 .is_some_and(|expires| expires <= now_ms)
             {
+                let ensure_tool_result = self.live_snapshot(&record.id).is_none();
                 if let Err(error) = self
-                    .close_record(&record, QuestionStatus::Expired, now_ms)
+                    .close_record(&record, QuestionStatus::Expired, now_ms, ensure_tool_result)
                     .await
                 {
                     tracing::warn!(error = %error, question_id = %record.id, "清理过期问题失败");
@@ -87,11 +89,12 @@ impl QuestionBroker {
         let records = self.repositories.questions.list_all_pending().await?;
         let mut expired = 0;
         for record in records {
+            let ensure_tool_result = self.live_snapshot(&record.id).is_none();
             if record
                 .expires_at_ms
                 .is_some_and(|expires| expires <= now_ms)
                 && self
-                    .close_record(&record, QuestionStatus::Expired, now_ms)
+                    .close_record(&record, QuestionStatus::Expired, now_ms, ensure_tool_result)
                     .await?
             {
                 expired += 1;
@@ -105,6 +108,7 @@ impl QuestionBroker {
         record: &QuestionRecord,
         status: QuestionStatus,
         now_ms: u64,
+        ensure_tool_result: bool,
     ) -> Result<bool, QuestionError> {
         close_pending(
             &self.repositories,
@@ -116,6 +120,7 @@ impl QuestionBroker {
                 question_id: record.id.as_str(),
                 status,
                 now_ms,
+                ensure_tool_result,
             },
         )
         .await
@@ -137,6 +142,8 @@ pub(super) struct CloseQuestion<'a> {
     pub(super) question_id: &'a str,
     pub(super) status: QuestionStatus,
     pub(super) now_ms: u64,
+    /// 无实时等待者时是否补齐问题工具调用的结果消息。
+    pub(super) ensure_tool_result: bool,
 }
 
 pub(super) async fn close_pending(
@@ -170,8 +177,34 @@ pub(super) async fn close_pending(
                     payload,
                 )
                 .await?;
+            if close.ensure_tool_result {
+                append_expired_tool_result(repos, close.session_id, close.tool_call_id).await?;
+            }
             Ok(true)
         },
     )
     .await
+}
+
+async fn append_expired_tool_result(
+    repos: &Repositories,
+    session_id: &str,
+    tool_call_id: &str,
+) -> Result<(), QuestionError> {
+    let messages = repos.messages.list_messages(session_id).await?;
+    let exists = messages.iter().any(|message| {
+        message.role == MessageRole::Tool && message.tool_call_id.as_deref() == Some(tool_call_id)
+    });
+    if exists {
+        return Ok(());
+    }
+    repos
+        .messages
+        .append_message(MessageDraft::tool(
+            session_id,
+            super::constants::EXPIRED_TOOL_RESULT,
+            tool_call_id,
+        ))
+        .await?;
+    Ok(())
 }

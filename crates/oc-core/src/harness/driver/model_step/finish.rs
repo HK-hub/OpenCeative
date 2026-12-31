@@ -38,8 +38,9 @@ impl StateMachineAgentLoop {
             event_payload::TURN_ID: state.meta.turn_id,
             event_payload::CONTENT: content.as_str(),
         });
-        run.record_model_response(Vec::new(), Some(content))?;
-        let snapshot = self.build_snapshot(state.meta, run, Vec::new());
+        let mut updated_run = run.clone();
+        updated_run.record_model_response(Vec::new(), Some(content))?;
+        let snapshot = self.build_snapshot(state.meta, &updated_run, Vec::new());
         let session_id = state.session.id.as_str();
         with_unit_of_work(
             &*self.unit_of_work,
@@ -53,7 +54,9 @@ impl StateMachineAgentLoop {
                 Ok(())
             },
         )
-        .await
+        .await?;
+        *run = updated_run;
+        Ok(())
     }
 
     pub(super) async fn finish_tool_response(
@@ -66,20 +69,24 @@ impl StateMachineAgentLoop {
         let content = response.content.unwrap_or_default();
         let tool_calls = response.tool_calls;
         let specs = tool_calls.iter().map(tool_call_spec).collect();
-        self.messages
-            .append_message(MessageDraft::assistant(
-                state.session.id.clone(),
-                content,
-                reasoning,
-                specs,
-            ))
-            .await?;
+        let draft = MessageDraft::assistant(state.session.id.clone(), content, reasoning, specs);
         let tickets = self.build_tickets(state.meta, &tool_calls)?;
+        let mut updated_run = run.clone();
+        updated_run.record_model_response(tickets, None)?;
+        let pending = tool_calls.clone();
+        let snapshot = self.build_snapshot(state.meta, &updated_run, pending);
+        with_unit_of_work(
+            &*self.unit_of_work,
+            async |repos| -> Result<(), HarnessError> {
+                repos.messages.append_message(draft).await?;
+                repos.run_snapshots.save(snapshot).await?;
+                Ok(())
+            },
+        )
+        .await?;
+        *run = updated_run;
         state.pending_tool_calls = tool_calls;
-        run.record_model_response(tickets, None)?;
-        let pending = state.pending_tool_calls.clone();
-        let snapshot = self.build_snapshot(state.meta, run, pending);
-        self.save_snapshot(snapshot).await
+        Ok(())
     }
 
     fn build_tickets(

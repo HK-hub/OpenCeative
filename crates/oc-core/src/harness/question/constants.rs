@@ -29,3 +29,5 @@ pub const QUESTION_STATUS_EXPIRED: &str = "expired";
 pub const QUESTION_STATUS_CANCELLED: &str = "cancelled";
 /// 待回答问题组持久化状态：等待用户回答。
 pub const QUESTION_STATUS_PENDING: &str = "pending";
+/// 恢复后问题过期且无实时等待者时写入的工具结果占位文本。
+pub(super) const EXPIRED_TOOL_RESULT: &str = "用户提问已过期，未取得回答；请根据当前上下文继续。";

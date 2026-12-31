@@ -120,8 +120,7 @@ fn build_scheduler(
 ) -> (Arc<dyn CronScheduler>, Arc<TurnRegistry>) {
     let clock_dyn: Arc<dyn Clock> = clock;
     let turns = Arc::new(TurnRegistry::with_recovery(
-        repositories.run_snapshots.clone(),
-        repositories.events.clone(),
+        repositories,
         Arc::clone(&clock_dyn),
     ));
     let settings_provider: Arc<dyn oc_core::harness::SettingsProvider> = Arc::new(settings.clone());

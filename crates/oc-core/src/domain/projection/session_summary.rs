@@ -99,6 +99,7 @@ fn apply_kind(summary: &mut SessionSummary, event: &Event) {
             apply_controller_transferred(summary, &event.payload);
         }
         EventKind::TurnStarted => increment(&mut summary.turns_started),
+        EventKind::StepStarted | EventKind::StepEnded => {}
         EventKind::AssistantMessage => increment(&mut summary.assistant_messages),
         EventKind::ToolCallStarted => increment(&mut summary.tool_calls_started),
         EventKind::ToolCallCompleted => apply_tool_completed(summary, &event.payload),

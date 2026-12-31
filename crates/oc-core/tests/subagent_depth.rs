@@ -50,7 +50,7 @@ async fn default_depth_limit_blocks_nested_delegation() {
     );
     let child_followup = common::subagent_support::message_text(&requests[2].messages);
     assert!(
-        child_followup.contains("未知工具") && child_followup.contains("subagent"),
+        child_followup.contains("工具不在本步骤工具快照中") && child_followup.contains("subagent"),
         "子代理尝试嵌套委派应被拒绝：{child_followup}"
     );
     let sessions = repositories.sessions.list_sessions().await.expect("列会话");

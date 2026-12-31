@@ -336,11 +336,11 @@ pub use tool_executor::{
 pub use tool_schema::{JsonSchemaValidator, ToolSchemaValidator};
 pub use tools::{
     BackgroundWaitTool, BuiltinToolDeps, DirEntryInfo, InMemoryToolActivation,
-    InMemoryToolRegistry, PathKind, RegistryToolCatalog, SkillSearchTool, StdWorkspaceFs,
-    TaskDeleteTool, Tool, ToolActivation, ToolCapabilities, ToolCatalog, ToolCatalogEntry,
-    ToolContext, ToolError, ToolExposure, ToolExposurePolicy, ToolFuture, ToolOutput, ToolRegistry,
-    ToolSearchSettings, ToolSearchTool, ToolSource, ToolSpec, WorkspaceFs,
-    register_mcp_resource_tools,
+    InMemoryToolRegistry, PathKind, PinnedTool, RegistryToolCatalog, SkillSearchTool,
+    StdWorkspaceFs, StepToolCatalog, TaskDeleteTool, Tool, ToolActivation, ToolCapabilities,
+    ToolCatalog, ToolCatalogEntry, ToolContext, ToolError, ToolExposure, ToolExposurePolicy,
+    ToolFuture, ToolOutput, ToolRegistry, ToolSearchSettings, ToolSearchTool, ToolSource, ToolSpec,
+    WorkspaceFs, register_mcp_resource_tools,
 };
 pub use web::{
     BraveSearchProvider, CompositeWebSearchBackend, DuckDuckGoSearchProvider, ExaSearchProvider,

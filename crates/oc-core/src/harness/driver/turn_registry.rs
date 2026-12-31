@@ -5,7 +5,9 @@ use std::sync::{Arc, Mutex};
 
 use tokio::sync::watch;
 
-use crate::domain::repositories::{EventRepository, RunSnapshotRepository};
+use crate::domain::repositories::{
+    EventRepository, Repositories, RunSnapshotRepository, UnitOfWorkFactory,
+};
 use crate::harness::clock::{Clock, SystemClock};
 use crate::harness::error::HarnessError;
 
@@ -20,6 +22,7 @@ pub struct TurnRegistry {
     pub(super) exclusive: Mutex<HashMap<String, watch::Sender<()>>>,
     pub(super) snapshots: Option<Arc<dyn RunSnapshotRepository>>,
     pub(super) events: Option<Arc<dyn EventRepository>>,
+    pub(super) unit_of_work: Option<Arc<dyn UnitOfWorkFactory>>,
     pub(super) clock: Arc<dyn Clock>,
 }
 
@@ -37,21 +40,19 @@ impl TurnRegistry {
             exclusive: Mutex::new(HashMap::new()),
             snapshots: None,
             events: None,
+            unit_of_work: None,
             clock: Arc::new(SystemClock),
         }
     }
 
     /// 创建支持崩溃恢复的 turn 注册表。
-    pub fn with_recovery(
-        snapshots: Arc<dyn RunSnapshotRepository>,
-        events: Arc<dyn EventRepository>,
-        clock: Arc<dyn Clock>,
-    ) -> Self {
+    pub fn with_recovery(repositories: &Repositories, clock: Arc<dyn Clock>) -> Self {
         Self {
             active: Mutex::new(HashMap::new()),
             exclusive: Mutex::new(HashMap::new()),
-            snapshots: Some(snapshots),
-            events: Some(events),
+            snapshots: Some(repositories.run_snapshots.clone()),
+            events: Some(repositories.events.clone()),
+            unit_of_work: Some(repositories.unit_of_work.clone()),
             clock,
         }
     }
@@ -167,7 +168,13 @@ impl TurnCoordinator for TurnRegistry {
 
     fn recover_turns(&self) -> AgentLoopFuture<'_, Result<RecoveryReport, TurnError>> {
         Box::pin(async move {
-            recover_incomplete(self.snapshots.as_ref(), self.events.as_ref(), &self.clock).await
+            recover_incomplete(
+                self.snapshots.as_ref(),
+                self.events.as_ref(),
+                self.unit_of_work.as_ref(),
+                &self.clock,
+            )
+            .await
         })
     }
 }

@@ -4,6 +4,7 @@ mod finish;
 mod hooks;
 
 pub(in crate::harness::driver) use finish::to_message_reasoning;
+pub(super) use hooks::ResolvedModel;
 
 use std::time::Instant;
 
@@ -18,11 +19,11 @@ use crate::harness::provider::{ChatRequest, ChatResponse, ProviderError, ToolDef
 use crate::harness::telemetry::ATTR_MODEL;
 use crate::harness::telemetry::{SpanSpec, SpanStatus};
 
-use super::context_step::ModelTurnPacket;
 use super::loop_runner::LoopState;
 use super::pipeline::stage::{StageTimer, TurnStage};
 use super::recovery_step::{RecoveryOutcome, provider_attempts};
 use super::state_machine::StateMachineAgentLoop;
+use super::step::ModelStepSummary;
 use super::support::{elapsed_ms, usage_update};
 
 const MODEL_CALL_SPAN: &str = "model.call";
@@ -36,29 +37,32 @@ impl StateMachineAgentLoop {
         &self,
         state: &mut LoopState<'_>,
         run: &mut AgentRun,
+        step: u32,
         cancel: watch::Receiver<bool>,
-    ) -> Result<(), HarnessError> {
+    ) -> Result<ModelStepSummary, HarnessError> {
+        let context_timer = StageTimer::start(self, TurnStage::Context);
+        let mut resolved = self.emit_model_resolved(state).await?;
+        let mut packet = match self.prepare_model_context(state, cancel.clone()).await {
+            Ok(packet) => {
+                context_timer.finish_ok();
+                packet
+            }
+            Err(error) => {
+                context_timer.finish_error(error.failure_code());
+                return Err(error);
+            }
+        };
+        self.emit_step_started(state, step, &resolved, &packet)
+            .await?;
         loop {
-            let resolved = self.emit_model_resolved(state).await?;
-            let context_timer = StageTimer::start(self, TurnStage::Context);
-            let packet = match self.prepare_model_context(state, cancel.clone()).await {
-                Ok(packet) => {
-                    context_timer.finish_ok();
-                    packet
-                }
-                Err(error) => {
-                    context_timer.finish_error(error.failure_code());
-                    return Err(error);
-                }
-            };
             self.emit_pre_model_request(state, &packet, &resolved)
                 .await?;
-            let ModelTurnPacket {
-                projection,
-                tools,
-                system_prompt,
-            } = packet;
-            let request = self.chat_request(state, projection, tools, &system_prompt);
+            let request = self.chat_request(
+                state,
+                packet.projection.clone(),
+                packet.tools.clone(),
+                &packet.system_prompt,
+            );
             let started = Instant::now();
             let model_timer = StageTimer::start(self, TurnStage::Model);
             let result = self.complete_model(state, request, cancel.clone()).await;
@@ -80,8 +84,24 @@ impl StateMachineAgentLoop {
                     self.on_model_error(state, error, &cancel).await?
                 }
             };
-            if matches!(flow, ModelStepOutcome::Done) {
-                return Ok(());
+            match flow {
+                ModelStepOutcome::Done(summary) => return Ok(summary),
+                ModelStepOutcome::Retry { rebuild_context } => {
+                    if rebuild_context {
+                        resolved = self.emit_model_resolved(state).await?;
+                        let timer = StageTimer::start(self, TurnStage::Context);
+                        packet = match self.prepare_model_context(state, cancel.clone()).await {
+                            Ok(packet) => {
+                                timer.finish_ok();
+                                packet
+                            }
+                            Err(error) => {
+                                timer.finish_error(error.failure_code());
+                                return Err(error);
+                            }
+                        };
+                    }
+                }
             }
         }
     }
@@ -93,6 +113,12 @@ impl StateMachineAgentLoop {
         response: ChatResponse,
         cancel: &watch::Receiver<bool>,
     ) -> Result<ModelStepOutcome, HarnessError> {
+        let summary = ModelStepSummary {
+            finish_reason: response.finish_reason.clone(),
+            input_tokens: response.usage.input_tokens,
+            output_tokens: response.usage.output_tokens,
+            tool_call_count: response.tool_calls.len(),
+        };
         if response.tool_calls.is_empty()
             && let Some(failure) = self
                 .failure_classifier
@@ -106,11 +132,13 @@ impl StateMachineAgentLoop {
                 .apply_model_recovery(state, &decision, Some(&response), cancel)
                 .await?
             {
-                RecoveryOutcome::Retried => return Ok(ModelStepOutcome::Retry),
+                RecoveryOutcome::Retried { rebuild_context } => {
+                    return Ok(ModelStepOutcome::Retry { rebuild_context });
+                }
                 RecoveryOutcome::FinishTruncated => {
                     self.record_recovery_exhausted(failure);
                     self.finish_text_response(state, run, response).await?;
-                    return Ok(ModelStepOutcome::Done);
+                    return Ok(ModelStepOutcome::Done(summary));
                 }
                 RecoveryOutcome::NotRecoverable => {
                     self.record_recovery_exhausted(failure);
@@ -135,7 +163,9 @@ impl StateMachineAgentLoop {
                 .apply_model_recovery(state, &decision, None, cancel)
                 .await?
             {
-                RecoveryOutcome::Retried => return Ok(ModelStepOutcome::Retry),
+                RecoveryOutcome::Retried { rebuild_context } => {
+                    return Ok(ModelStepOutcome::Retry { rebuild_context });
+                }
                 RecoveryOutcome::FinishTruncated | RecoveryOutcome::NotRecoverable => {
                     self.record_recovery_exhausted(failure);
                     return Err(HarnessError::EmptyModelResponse);
@@ -147,7 +177,7 @@ impl StateMachineAgentLoop {
         } else {
             self.finish_tool_response(state, run, response).await?;
         }
-        Ok(ModelStepOutcome::Done)
+        Ok(ModelStepOutcome::Done(summary))
     }
 
     async fn on_model_error(
@@ -164,7 +194,9 @@ impl StateMachineAgentLoop {
             .apply_model_recovery(state, &decision, None, cancel)
             .await?
         {
-            RecoveryOutcome::Retried => Ok(ModelStepOutcome::Retry),
+            RecoveryOutcome::Retried { rebuild_context } => {
+                Ok(ModelStepOutcome::Retry { rebuild_context })
+            }
             RecoveryOutcome::FinishTruncated | RecoveryOutcome::NotRecoverable => {
                 self.record_recovery_exhausted(failure);
                 Err(error)
@@ -302,6 +334,6 @@ impl StateMachineAgentLoop {
 }
 
 enum ModelStepOutcome {
-    Retry,
-    Done,
+    Retry { rebuild_context: bool },
+    Done(ModelStepSummary),
 }

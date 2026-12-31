@@ -30,16 +30,17 @@ impl StateMachineAgentLoop {
             self.budget
                 .check_wall_time(state.meta.run_id, self.clock.now_ms())?;
             match run.next_step()? {
-                AgentRunStep::CallModel { .. } => {
+                AgentRunStep::CallModel { step } => {
                     if state.steer_boundary_ready {
                         self.deliver_boundary_steers(state).await?;
                         state.steer_boundary_ready = false;
                     }
-                    self.model_step(state, run, cancel.clone()).await?;
+                    self.run_step(state, run, step, cancel.clone()).await?;
                 }
-                AgentRunStep::CallTools { tickets } => {
-                    self.tool_step(state, run, tickets, cancel.clone()).await?;
-                    state.steer_boundary_ready = true;
+                AgentRunStep::CallTools { .. } => {
+                    return Err(HarnessError::Internal(
+                        "工具调用批次必须在模型 Step 内执行".to_owned(),
+                    ));
                 }
                 AgentRunStep::Done { final_response } => {
                     if let Some(result) = self

@@ -35,6 +35,8 @@ pub(crate) mod event_kind {
     pub(crate) const CONTROLLER_RELEASED: &str = "controller_released";
     pub(crate) const CONTROLLER_TRANSFERRED: &str = "controller_transferred";
     pub(crate) const TURN_STARTED: &str = "turn_started";
+    pub(crate) const STEP_STARTED: &str = "step_started";
+    pub(crate) const STEP_ENDED: &str = "step_ended";
     pub(crate) const ASSISTANT_MESSAGE: &str = "assistant_message";
     pub(crate) const TOOL_CALL_STARTED: &str = "tool_call_started";
     pub(crate) const TOOL_CALL_COMPLETED: &str = "tool_call_completed";
@@ -147,6 +149,23 @@ pub(crate) mod event_payload {
     pub(crate) const FORKED_FROM_MESSAGE_ID: &str = "forked_from_message_id";
     pub(crate) const FORK_BOUNDARY: &str = "fork_boundary";
     pub(crate) const FORK_WORKSPACE_MODE: &str = "fork_workspace_mode";
+    pub(crate) const STEP: &str = "step";
+    pub(crate) const PROMPT_SHA256: &str = "prompt_sha256";
+    pub(crate) const SYSTEM_PROMPT_CHARS: &str = "system_prompt_chars";
+    pub(crate) const MESSAGE_COUNT: &str = "message_count";
+    pub(crate) const TOOL_COUNT: &str = "tool_count";
+    pub(crate) const DEFERRED_TOOL_COUNT: &str = "deferred_tool_count";
+    pub(crate) const ESTIMATED_TOKENS: &str = "estimated_tokens";
+    pub(crate) const COMPACTION_APPLIED: &str = "compaction_applied";
+    pub(crate) const MEMORY_COUNT: &str = "memory_count";
+    pub(crate) const SKILL_COUNT: &str = "skill_count";
+    pub(crate) const FINISH_REASON: &str = "finish_reason";
+    pub(crate) const INPUT_TOKENS: &str = "input_tokens";
+    pub(crate) const OUTPUT_TOKENS: &str = "output_tokens";
+    pub(crate) const TOOL_CALL_COUNT: &str = "tool_call_count";
+    pub(crate) const DURATION_MS: &str = "duration_ms";
+    pub(crate) const ERROR_CODE: &str = "error_code";
+    pub(crate) const OUTCOME: &str = "outcome";
 }
 
 pub(crate) mod message_role {
@@ -159,6 +178,10 @@ pub(crate) mod message_role {
 pub(crate) mod event_status {
     /// 工具调用成功的稳定状态文本；`ToolCallCompleted` 事件与投影共同引用。
     pub(crate) const OK: &str = "ok";
+    /// 工具调用已进入执行但结果未知（取消/崩溃/中断）。
+    pub(crate) const OUTCOME_UNKNOWN: &str = "outcome_unknown";
+    /// 工具调用在开始执行前被中断。
+    pub(crate) const NOT_STARTED: &str = "not_started";
 }
 
 pub(crate) mod error_message {

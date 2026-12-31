@@ -58,8 +58,7 @@ pub async fn case_with_routes(
     let provider_arc = Arc::new(RoutingProvider::new(routes));
     let provider: Arc<dyn ChatProvider> = provider_arc.clone();
     let turns = Arc::new(TurnRegistry::with_recovery(
-        repositories.run_snapshots.clone(),
-        repositories.events.clone(),
+        &repositories,
         Arc::clone(&clock_dyn),
     ));
     let policy: Arc<dyn PolicyEvaluator> = Arc::new(RulePolicyEvaluator::new(default_code_rules()));

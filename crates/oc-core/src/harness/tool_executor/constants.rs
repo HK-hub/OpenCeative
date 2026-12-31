@@ -20,6 +20,8 @@ pub(super) const REJECTED_BY_USER: &str = "用户拒绝了该工具调用。";
 pub(super) const APPROVAL_EXPIRED_MESSAGE: &str = "审批请求已过期，工具调用已拒绝。";
 pub(super) const DENIED_BY_POLICY: &str = "策略禁止该工具调用。";
 pub(super) const UNKNOWN_TOOL_PREFIX: &str = "未知工具：";
+/// 工具不在当前步骤快照中的错误前缀。
+pub(super) const TOOL_SNAPSHOT_MISSING_PREFIX: &str = "工具不在本步骤工具快照中：";
 pub(super) const TOOL_NOT_ALLOWED_SUFFIX: &str = "不在当前模式或 Agent 白名单内";
 pub(super) const TOOL_DISABLED_SUFFIX: &str = "已通过配置禁用";
 pub(super) const SUBAGENT_GOAL_DENIED: &str = "子代理会话不支持目标管理";

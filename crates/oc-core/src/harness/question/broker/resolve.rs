@@ -55,7 +55,7 @@ impl QuestionBroker {
         self.resolve_recovered(&input).await
     }
 
-    fn live_snapshot(&self, question_id: &str) -> Option<LiveSnapshot> {
+    pub(super) fn live_snapshot(&self, question_id: &str) -> Option<LiveSnapshot> {
         self.lock_live()
             .get(question_id)
             .map(|entry| entry.snapshot())
@@ -144,7 +144,7 @@ impl QuestionBroker {
             .is_some_and(|expires| expires <= input.now_ms)
         {
             if let Err(error) = self
-                .close_record(&record, QuestionStatus::Expired, input.now_ms)
+                .close_record(&record, QuestionStatus::Expired, input.now_ms, true)
                 .await
             {
                 tracing::warn!(error = %error, question_id = %record.id, "关闭过期问题失败");

@@ -26,7 +26,10 @@ const RECOVERY_ACTION_ATTR: &str = "action";
 /// 恢复动作执行结果。
 pub(super) enum RecoveryOutcome {
     /// 已执行恢复，调用方应重试同一模型步。
-    Retried,
+    Retried {
+        /// 重试前是否需要重建上下文（压缩、模型切换、追加续写消息）。
+        rebuild_context: bool,
+    },
     /// 输出截断恢复已耗尽，按截断内容正常收尾。
     FinishTruncated,
     /// 未能恢复，调用方应保留原始错误。
@@ -67,7 +70,9 @@ impl StateMachineAgentLoop {
             return Ok(outcome);
         }
         self.emit_recovery(state, decision).await;
-        Ok(RecoveryOutcome::Retried)
+        Ok(RecoveryOutcome::Retried {
+            rebuild_context: retry_rebuilds_context(&decision.action),
+        })
     }
 
     async fn apply_recovery_action(
@@ -240,6 +245,15 @@ impl StateMachineAgentLoop {
             &[(RECOVERY_REASON_ATTR, failure.as_str())],
         );
     }
+}
+
+fn retry_rebuilds_context(action: &RecoveryAction) -> bool {
+    matches!(
+        action,
+        RecoveryAction::ContinueOutput { .. }
+            | RecoveryAction::ReactiveCompact
+            | RecoveryAction::SwitchModel { .. }
+    )
 }
 
 pub(super) fn provider_attempts(error: &HarnessError) -> u32 {

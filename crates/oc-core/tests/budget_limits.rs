@@ -316,10 +316,31 @@ async fn driver_rejects_tool_batch_before_any_tool_executes() {
         .list_messages(&session_id)
         .await
         .expect("读取消息");
+    let tool_messages: Vec<_> = messages
+        .iter()
+        .filter(|message| message.role == MessageRole::Tool)
+        .collect();
+    assert_eq!(
+        tool_messages.len(),
+        2,
+        "预算拒绝前已持久化的两个工具调用必须补齐配对结果"
+    );
     assert!(
-        !messages
+        tool_messages
             .iter()
-            .any(|message| message.role == MessageRole::Tool)
+            .all(|message| message.content.contains("未执行")),
+        "未进入执行批次的调用只能返回 not_started 合成结果"
+    );
+    let completed_statuses: Vec<_> = events
+        .events
+        .iter()
+        .filter(|event| event.kind == EventKind::ToolCallCompleted)
+        .map(|event| event.payload["status"].clone())
+        .collect();
+    assert_eq!(
+        completed_statuses,
+        vec![json!("not_started"), json!("not_started")],
+        "被预算拒绝的工具调用不得标记为已执行"
     );
 }
 

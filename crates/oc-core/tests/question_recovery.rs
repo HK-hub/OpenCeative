@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use common::harness_support::{final_response, tool_response};
-use common::{TEST_AUTH_TOKEN, initialized_state, temp_root};
+use common::{TEST_AUTH_TOKEN, initialized_state, setup_session, temp_root};
 use oc_core::domain::models::MessageDraft;
 use oc_core::harness::question::{QuestionRecord, QuestionStatus};
 use oc_core::harness::{ChatProvider, ChatRole, MockProvider};
@@ -418,4 +418,53 @@ async fn recovered_answer_fills_missing_tool_results_for_same_assistant_message(
     assert!(question_result.contains("tauri"), "{question_result}");
     let interrupted = tool_messages[2].text().expect("中断占位结果");
     assert!(interrupted.contains("进程中断"), "{interrupted}");
+}
+
+#[tokio::test]
+async fn expired_question_after_restart_writes_paired_tool_result() {
+    let root = temp_root("oc-question-expired");
+    let (repositories, session_id) = setup_session(&root).await;
+    repositories
+        .messages
+        .append_message(MessageDraft::assistant(
+            &session_id,
+            "",
+            Vec::new(),
+            vec![ToolCallSpec {
+                id: "call-question".to_owned(),
+                name: tools::ASK_USER_QUESTION.to_owned(),
+                arguments: question_args(),
+            }],
+        ))
+        .await
+        .expect("写入助手工具调用");
+    let mut record = question_record(&session_id);
+    record.expires_at_ms = Some(1);
+    repositories
+        .questions
+        .create_pending(record)
+        .await
+        .expect("写入过期问题");
+    let provider = Arc::new(MockProvider::new(vec![final_response("不应调用")]));
+    let service =
+        CoreService::with_provider(repositories.clone(), TEST_AUTH_TOKEN, "test", provider)
+            .expect("CoreService");
+    assert_eq!(
+        service.recover_questions().await.expect("清理过期问题"),
+        1,
+        "过期问题必须被关闭"
+    );
+    let messages = repositories
+        .messages
+        .list_messages(&session_id)
+        .await
+        .expect("读取消息");
+    let result = messages
+        .iter()
+        .find(|message| {
+            message.role == MessageRole::Tool
+                && message.tool_call_id.as_deref() == Some("call-question")
+        })
+        .expect("过期问题必须补齐工具结果");
+    assert!(result.content.contains("过期"), "{}", result.content);
 }

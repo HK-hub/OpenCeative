@@ -390,4 +390,14 @@ pub trait ToolRegistry: Send + Sync {
     fn specs(&self) -> Vec<ToolSpec>;
     /// 返回已注册工具名称。
     fn names(&self) -> Vec<String>;
+    /// 返回当前注册表内全部工具实例的一致快照。
+    ///
+    /// 默认实现通过 `names` + `get` 组合；并发可变的实现应覆写为一次加锁快照，
+    /// 避免模型步捕获工具集合时与注册/卸载交错。
+    fn snapshot(&self) -> Vec<Arc<dyn Tool>> {
+        self.names()
+            .into_iter()
+            .filter_map(|name| self.get(&name))
+            .collect()
+    }
 }

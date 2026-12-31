@@ -141,3 +141,14 @@
   - 取消/失败时未完成工具调用获得合成错误结果且历史配对；崩溃恢复为快照 pending 工具调用补齐结果；
   - 既有 `turn_stage_metrics`、`harness_recovery`、`tool_search`（deferred 直接调用）、`provider_*`、全量 workspace 测试通过；
   - `cargo xtask schema` 生成物同步、`cargo xtask check` 通过。
+
+## 12. 实施结果（2026-12-31）
+
+- **Step 编排**：新增 `driver/step/{mod,events,settlement}.rs`；`run_loop` 的 `CallModel` 内部完成模型请求、`AgentRun::CallTools` 与工具批次，顶层出现 `CallTools` 视为不变量错误。
+- **持久事件**：`oc-protocol` 新增 `StepStarted`/`StepEnded`，同步事件常量、SeaORM 映射、投影折叠与 `protocol.schema.json`；`StepStarted` 只记录提示词 SHA-256 与上下文统计，不写提示词正文或工具参数。
+- **工具快照**：新增 `PinnedTool`/`StepToolCatalog` 与 `ToolBinding::{Pinned,Registry,Unavailable}`；执行器对步骤快照外调用 fail-closed，不回退实时注册表。
+- **状态一致性**：`finish_text_response`、`finish_tool_response`、`apply_tool_result` 改为先克隆 `AgentRun` 并在 UoW 成功后提交内存状态；`StepEnded` 仅在 `StepStarted` 已写入后产生；工具结果提交失败由 Step 结算写入 `outcome_unknown`。
+- **恢复交互**：崩溃恢复为 pending 工具调用补齐合成结果；对同 run 仍待回答的 `ask_user_question` 跳过合成结果以避免覆盖真实答案，问题恢复/过期路径补齐配对结果。
+- **模块拆分**：`turn_lifecycle/start.rs` 拆为 `start/{mod,persist}.rs`；`tool_step.rs` 拆为 `tool_step/{mod,apply,hints,persist,request,instruction_hints}.rs`；拆分后 driver 模块最大文件低于 400 行上限。
+- **测试**：新增 `tests/step_lifecycle.rs`、`tests/step_tool_binding.rs`、`tests/harness_recovery.rs` 用例与 `src/testing/tool_snapshot.rs`，并调整 `tool_result_atomicity`、`budget_limits`、`subagent*`、`question_recovery` 断言以覆盖新配对/快照语义。
+- **已执行验证**：`cargo fmt --all`、`cargo clippy --workspace --all-targets --offline -- -D warnings`、`cargo test -p oc-core --offline`、`cargo test --workspace --offline`、`cargo xtask schema --check` 与 `cargo xtask check` 全部通过。

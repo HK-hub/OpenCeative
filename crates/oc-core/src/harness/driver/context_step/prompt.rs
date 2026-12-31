@@ -1,5 +1,7 @@
 //! 模型步系统提示词装配与上下文投影。
 
+use std::sync::Arc;
+
 use crate::harness::context::{ContextProjection, ContextRequest};
 use crate::harness::prompts::{PromptAssemblyInput, apply_environment};
 
@@ -82,16 +84,28 @@ impl StateMachineAgentLoop {
         })
     }
 
-    pub(super) fn project_model_context(
+    pub(super) fn model_packet(
         &self,
         context: &ModelContext,
-        system_prompt: &str,
+        system_prompt: String,
+        projection: ContextProjection,
+        estimated_tokens: u64,
+        compaction_applied: bool,
     ) -> ModelTurnPacket {
-        let projection = self.project_context(context, system_prompt);
         ModelTurnPacket {
+            stats: super::StepContextStats {
+                message_count: projection.messages.len(),
+                tool_count: context.tools.len(),
+                deferred_tool_count: context.deferred_tool_count,
+                estimated_tokens,
+                compaction_applied,
+                memory_count: context.memory.len(),
+                skill_count: context.skills.len(),
+            },
             projection,
             tools: context.tools.clone(),
-            system_prompt: system_prompt.to_owned(),
+            system_prompt,
+            tool_catalog: Arc::clone(&context.tool_catalog),
         }
     }
 }

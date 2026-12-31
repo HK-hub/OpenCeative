@@ -31,10 +31,7 @@ use crate::harness::hooks::{
 use crate::harness::memory::MemorySnippet;
 use crate::harness::provider::{ProviderError, ToolDefinition};
 use crate::harness::skills::SkillMetadata;
-use crate::harness::tools::{
-    RegistryToolCatalog, ToolCatalog, ToolExposurePolicy, filter_allowed_entries,
-    select_visible_tools,
-};
+use crate::harness::tools::{StepToolCatalog, ToolExposurePolicy, select_visible_tools};
 
 use super::hook_events::{hook_blocked, push_hook_context};
 use super::loop_runner::LoopState;
@@ -47,6 +44,7 @@ pub(super) struct ModelContext {
     pub(super) messages: Vec<MessageNode>,
     pub(super) compaction: Option<Compaction>,
     pub(super) tools: Vec<ToolDefinition>,
+    pub(super) tool_catalog: Arc<StepToolCatalog>,
     pub(super) deferred_tool_count: usize,
     pub(super) memory: Vec<MemorySnippet>,
     pub(super) skills: Vec<SkillMetadata>,
@@ -57,11 +55,25 @@ pub(super) struct ModelContext {
     pub(super) goal: Option<SessionGoal>,
 }
 
+/// 单个模型步捕获的上下文统计（用于 StepStarted 事件与观测）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct StepContextStats {
+    pub(super) message_count: usize,
+    pub(super) tool_count: usize,
+    pub(super) deferred_tool_count: usize,
+    pub(super) estimated_tokens: u64,
+    pub(super) compaction_applied: bool,
+    pub(super) memory_count: usize,
+    pub(super) skill_count: usize,
+}
+
 /// 单个模型步的 Turn Packet：系统提示词、上下文投影与动态工具池。
 pub(super) struct ModelTurnPacket {
     pub(super) projection: ContextProjection,
     pub(super) tools: Vec<ToolDefinition>,
     pub(super) system_prompt: String,
+    pub(super) tool_catalog: Arc<StepToolCatalog>,
+    pub(super) stats: StepContextStats,
 }
 
 impl StateMachineAgentLoop {
@@ -121,15 +133,22 @@ impl StateMachineAgentLoop {
                     .await?;
             }
         }
-        let packet = self.project_model_context(&context, &system_prompt);
-        let payload = ContextPayload {
-            message_count: packet.projection.messages.len(),
-            tool_count: context.tools.len(),
-            deferred_tool_count: context.deferred_tool_count,
+        let packet = self.model_packet(
+            &context,
+            system_prompt.clone(),
+            projection,
             estimated_tokens,
             compaction_applied,
-            memory_count: context.memory.len(),
-            skill_count: context.skills.len(),
+        );
+        state.step_tools = Some(Arc::clone(&packet.tool_catalog));
+        let payload = ContextPayload {
+            message_count: packet.stats.message_count,
+            tool_count: packet.stats.tool_count,
+            deferred_tool_count: packet.stats.deferred_tool_count,
+            estimated_tokens,
+            compaction_applied,
+            memory_count: packet.stats.memory_count,
+            skill_count: packet.stats.skill_count,
         };
         let outcome = self
             .inject_hook(
@@ -284,7 +303,11 @@ impl StateMachineAgentLoop {
         if !compacted {
             return Ok(None);
         }
-        Ok(Some(self.project_model_context(&context, &system_prompt)))
+        let projection = self.project_context(&context, &system_prompt);
+        let estimated_tokens = projection.estimated_tokens;
+        let packet = self.model_packet(&context, system_prompt, projection, estimated_tokens, true);
+        state.step_tools = Some(Arc::clone(&packet.tool_catalog));
+        Ok(Some(packet))
     }
 
     async fn load_model_context(
@@ -301,7 +324,7 @@ impl StateMachineAgentLoop {
             }
             None => None,
         };
-        let (tools, deferred_tool_count) = self.load_visible_tools(state)?;
+        let (tools, deferred_tool_count, tool_catalog) = self.load_visible_tools(state)?;
         let memory = self.recall_memory(state, &messages).await;
         let skill_index = self.recall_skills(state, &messages).await;
         let instructions = self.recall_instructions(state).await;
@@ -319,6 +342,7 @@ impl StateMachineAgentLoop {
             messages,
             compaction,
             tools,
+            tool_catalog,
             deferred_tool_count,
             memory,
             skills: skill_index.skills,
@@ -334,27 +358,28 @@ impl StateMachineAgentLoop {
     fn load_visible_tools(
         &self,
         state: &LoopState<'_>,
-    ) -> Result<(Vec<ToolDefinition>, usize), HarnessError> {
-        let catalog = RegistryToolCatalog::new(Arc::clone(&self.tools));
+    ) -> Result<(Vec<ToolDefinition>, usize, Arc<StepToolCatalog>), HarnessError> {
         let allowed = state
             .effective_allowed_tools()
             .map(|names| names.into_iter().collect::<BTreeSet<_>>());
-        let mut entries = filter_allowed_entries(catalog.entries(), allowed.as_ref());
-        if !state.settings.question.enabled {
-            entries.retain(|entry| entry.definition.name != oc_protocol::tools::ASK_USER_QUESTION);
-        }
         let top_level =
             state.session.parent_session_id.is_none() && state.session.delegation_depth == 0;
-        if !top_level || !state.settings.goal.enabled {
-            entries.retain(|entry| !is_goal_tool(&entry.definition.name));
-        }
+        let question_enabled = state.settings.question.enabled;
+        let goal_enabled = top_level && state.settings.goal.enabled;
+        let snapshot = StepToolCatalog::capture(self.tools.as_ref()).filter(|entry| {
+            allowed
+                .as_ref()
+                .is_none_or(|names| names.contains(&entry.definition.name))
+                && (question_enabled
+                    || entry.definition.name != oc_protocol::tools::ASK_USER_QUESTION)
+                && (goal_enabled || !is_goal_tool(&entry.definition.name))
+        });
+        let entries = snapshot.entries().to_vec();
         let policy = ToolExposurePolicy::from_settings(&state.settings.tool_search)
             .map_err(|error| HarnessError::ToolSetup(error.to_string()))?;
-        Ok(select_visible_tools(
-            entries,
-            &policy,
-            state.tool_activation.as_ref(),
-        ))
+        let (tools, deferred) =
+            select_visible_tools(entries, &policy, state.tool_activation.as_ref());
+        Ok((tools, deferred, Arc::new(snapshot)))
     }
 
     pub(super) async fn load_model_messages(
