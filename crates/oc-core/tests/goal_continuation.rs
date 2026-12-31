@@ -9,6 +9,7 @@ use common::goal_support::{
 };
 use common::harness_support::{final_response, tool_response};
 use common::{setup_session, temp_root};
+use oc_core::domain::repositories::{InboxDelivery, InboxEnqueue, InboxPriority};
 use oc_core::harness::{
     GoalSetRequest, GoalSettings, HarnessSettings, MockProvider, ProviderError,
     StateMachineAgentLoop,
@@ -342,4 +343,75 @@ async fn blocked_update_requires_rounds_and_get_goal_reads_state() {
     assert_eq!(requests.len(), 5);
     assert!(tool_text(&requests[4]).contains("\"objective\":\"需要三轮\""));
     assert!(tool_text(&requests[4]).contains("\"status\":\"active\""));
+}
+
+#[tokio::test]
+async fn goal_continuation_yields_to_pending_inbox_messages() {
+    let root = temp_root("oc-goal-inbox-yield");
+    let (repositories, session_id) = setup_session(&root).await;
+    let provider = Arc::new(MockProvider::new(vec![final_response("第一轮完成")]));
+    let harness = build_harness(
+        &repositories,
+        Arc::clone(&provider),
+        HarnessSettings::default(),
+    );
+    harness
+        .loop_runtime
+        .goal_manager
+        .set_user_goal(GoalSetRequest {
+            session_id: session_id.clone(),
+            objective: "继续优化".to_owned(),
+            max_turns: None,
+            token_budget: None,
+            request_budget: None,
+            active_time_budget_ms: None,
+            settings: GoalSettings::default(),
+        })
+        .await
+        .expect("创建目标");
+    repositories
+        .inbox
+        .enqueue(InboxEnqueue {
+            session_id: session_id.clone(),
+            content: "用户排队消息".to_owned(),
+            attachments: Vec::new(),
+            delivery: InboxDelivery::Queue,
+            priority: InboxPriority::Normal,
+            client_request_id: None,
+            place_front: false,
+            max_pending: None,
+            now_ms: 1,
+        })
+        .await
+        .expect("入队");
+    let driver = StateMachineAgentLoop::from_harness(&harness);
+    let (_tx, rx) = tokio::sync::watch::channel(false);
+    let result = driver
+        .run_turn(&session_id, "开始目标".to_owned(), rx)
+        .await
+        .expect("turn 完成");
+    assert_eq!(result.status, TurnResultStatus::Completed);
+    assert_eq!(
+        provider.recorded_requests().len(),
+        1,
+        "存在待处理用户消息时不得自动续跑目标"
+    );
+    let goal = harness
+        .loop_runtime
+        .goal_manager
+        .get(&session_id)
+        .await
+        .expect("读取")
+        .expect("目标");
+    assert_eq!(goal.status, GoalStatus::Active);
+    assert_eq!(goal.turn_count, 1);
+    assert_eq!(
+        repositories
+            .inbox
+            .count_pending(&session_id)
+            .await
+            .expect("统计待处理消息"),
+        1,
+        "用户排队消息必须保持待投递"
+    );
 }

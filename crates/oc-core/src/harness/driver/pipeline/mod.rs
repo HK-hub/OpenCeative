@@ -26,6 +26,10 @@ use turn_run::SingleTurnRequest;
 
 pub(super) const TURN_SPAN: &str = "turn";
 pub(super) const TURN_LATENCY_METRIC: &str = "turn.latency_ms";
+const GOAL_CONTINUATION_YIELDED_METRIC: &str = "goal.continuation.yielded";
+const ATTR_REASON: &str = "reason";
+const REASON_INBOX_PENDING: &str = "inbox_pending";
+const REASON_INBOX_QUERY_FAILED: &str = "inbox_query_failed";
 
 /// 单次 Turn 请求的编排器。
 pub(super) struct TurnPipeline<'a> {
@@ -105,6 +109,30 @@ impl<'a> TurnPipeline<'a> {
         {
             return None;
         }
+        match self.agent.inbox.count_pending(&session.id).await {
+            Ok(0) => {}
+            Ok(_) => {
+                self.agent.telemetry.counter(
+                    GOAL_CONTINUATION_YIELDED_METRIC,
+                    1,
+                    &[(ATTR_REASON, REASON_INBOX_PENDING)],
+                );
+                return None;
+            }
+            Err(error) => {
+                tracing::warn!(
+                    error = %error,
+                    session_id = %session.id,
+                    "读取待处理 Inbox 失败，停止目标自动续跑"
+                );
+                self.agent.telemetry.counter(
+                    GOAL_CONTINUATION_YIELDED_METRIC,
+                    1,
+                    &[(ATTR_REASON, REASON_INBOX_QUERY_FAILED)],
+                );
+                return None;
+            }
+        }
         decision.goal.as_ref().map(render_goal_continuation)
     }
 
@@ -124,9 +152,7 @@ impl<'a> TurnPipeline<'a> {
     }
 }
 
-pub(super) fn validate_attachments(
-    attachments: &[MessageAttachment],
-) -> Result<(), HarnessError> {
+pub(super) fn validate_attachments(attachments: &[MessageAttachment]) -> Result<(), HarnessError> {
     for attachment in attachments {
         attachment
             .validate()
