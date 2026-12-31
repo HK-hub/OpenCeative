@@ -54,6 +54,7 @@ use crate::runtime_config::types::RuntimeConfigError;
 use super::extensions::{
     resolve_hooks_settings, resolve_instructions_settings, resolve_todo_settings,
 };
+use super::prompt_input::resolve_prompt_input_settings;
 use super::prompt_settings::{resolve_prompt_settings, resolve_question_settings};
 use super::session_settings::{resolve_checkpoint_settings, resolve_inbox_settings};
 use super::tooling_settings::{
@@ -83,6 +84,7 @@ async fn apply_prompt_settings(
     settings.identity_prompt = string_value(resolver, KEY_HARNESS_IDENTITY_PROMPT, scope).await?;
     settings.agent = resolve_agent_settings(resolver, scope).await?;
     settings.prompts = resolve_prompt_settings(resolver, scope).await?;
+    settings.prompt_input = resolve_prompt_input_settings(resolver, scope).await?;
     settings.question = resolve_question_settings(resolver, scope).await?;
     Ok(())
 }

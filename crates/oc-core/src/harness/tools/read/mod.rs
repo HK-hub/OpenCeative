@@ -1,16 +1,18 @@
 //! `read_file` 工具：读取工作区内文本文件，超限截断并标记。
 
-use std::path::Path;
 use std::sync::Arc;
 
 use base64::Engine as _;
-use oc_protocol::{ApprovalRisk, MessageAttachment, MessageAttachmentKind, tools as tool_names};
+use oc_protocol::{ApprovalRisk, MessageAttachment, tools as tool_names};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::contract::{Tool, ToolContext, ToolError, ToolFuture, ToolOutput};
 use super::fs::{PathKind, WorkspaceFs};
-use super::support::{TRUNCATED_SUFFIX, check_cancelled, parse_arguments, resolve_workspace_path};
+use super::support::{
+    MediaKind, TRUNCATED_SUFFIX, check_cancelled, detect_media_kind, parse_arguments,
+    resolve_workspace_path,
+};
 
 const DEFAULT_START_LINE: u64 = 1;
 const MAX_READ_LINE_SPAN: u64 = 2_000;
@@ -82,16 +84,14 @@ impl Tool for ReadFileTool {
             let (bytes, truncated) = self
                 .fs
                 .read_limited(&path, context.settings.max_file_read_bytes)?;
-            if let Some((mime_type, kind, label)) = media_kind(&path) {
+            if let Some(media) = detect_media_kind(&path) {
                 return read_media(
                     args,
                     MediaContent {
                         path,
                         bytes,
                         truncated,
-                        mime_type,
-                        kind,
-                        label,
+                        media,
                     },
                 );
             }
@@ -120,45 +120,30 @@ impl Tool for ReadFileTool {
     }
 }
 
-fn media_kind(path: &Path) -> Option<(&'static str, MessageAttachmentKind, &'static str)> {
-    let extension = path.extension()?.to_str()?.to_ascii_lowercase();
-    match extension.as_str() {
-        "png" => Some(("image/png", MessageAttachmentKind::Image, "图片")),
-        "jpg" | "jpeg" => Some(("image/jpeg", MessageAttachmentKind::Image, "图片")),
-        "gif" => Some(("image/gif", MessageAttachmentKind::Image, "图片")),
-        "webp" => Some(("image/webp", MessageAttachmentKind::Image, "图片")),
-        "pdf" => Some(("application/pdf", MessageAttachmentKind::File, "PDF")),
-        _ => None,
-    }
-}
-
-struct MediaContent<'a> {
+struct MediaContent {
     path: std::path::PathBuf,
     bytes: Vec<u8>,
     truncated: bool,
-    mime_type: &'a str,
-    kind: MessageAttachmentKind,
-    label: &'a str,
+    media: MediaKind,
 }
 
-fn read_media(args: ReadFileArgs, media: MediaContent<'_>) -> Result<ToolOutput, ToolError> {
+fn read_media(args: ReadFileArgs, media: MediaContent) -> Result<ToolOutput, ToolError> {
     let MediaContent {
         path,
         bytes,
         truncated,
-        mime_type,
-        kind,
-        label,
+        media,
     } = media;
     if args.start_line.is_some() || args.end_line.is_some() || args.line_numbers.unwrap_or(false) {
         return Err(ToolError::InvalidArguments(format!(
-            "{label} 文件不支持按行读取"
+            "{} 文件不支持按行读取",
+            media.label
         )));
     }
     if truncated {
         return Ok(ToolOutput::error(format!(
-            "{label} 文件超过 max_file_read_bytes 上限，未附加多模态内容：{}",
-            args.path
+            "{} 文件超过 max_file_read_bytes 上限，未附加多模态内容：{}",
+            media.label, args.path
         )));
     }
     let encoded = base64::engine::general_purpose::STANDARD.encode(&bytes);
@@ -167,15 +152,17 @@ fn read_media(args: ReadFileArgs, media: MediaContent<'_>) -> Result<ToolOutput,
         .and_then(|name| name.to_str())
         .map(str::to_owned);
     let attachment = MessageAttachment {
-        kind,
+        kind: media.attachment_kind,
         name,
-        mime_type: mime_type.to_owned(),
+        mime_type: media.mime_type.to_owned(),
         data_base64: Some(encoded),
         url: None,
     };
     let content = format!(
-        "已读取{label}：{}（{mime_type}，{} 字节），内容见附件。",
+        "已读取{}：{}（{}，{} 字节），内容见附件。",
+        media.label,
         args.path,
+        media.mime_type,
         bytes.len()
     );
     Ok(ToolOutput::success(content).with_attachments(vec![attachment]))

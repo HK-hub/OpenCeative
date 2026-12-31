@@ -8,6 +8,7 @@
 mod base_settings;
 mod extensions;
 mod pipeline;
+mod prompt_input;
 mod prompt_settings;
 mod session_settings;
 mod telemetry_settings;

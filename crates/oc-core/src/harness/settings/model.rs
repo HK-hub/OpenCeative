@@ -18,6 +18,7 @@ use crate::harness::mcp::McpSettings;
 use crate::harness::memory::MemorySettings;
 use crate::harness::outbox::OutboxSettings;
 use crate::harness::policy::PermissionSettings;
+use crate::harness::prompt_input::PromptInputSettings;
 use crate::harness::prompts::{
     DEFAULT_PROMPT_TEMPLATE, PromptAssembler, PromptSettings, PromptVariables,
     TemplatePromptAssembler, apply_environment, identity_type_for_style, plain_assembly_input,
@@ -142,6 +143,8 @@ pub struct HarnessSettings {
     pub hooks: HooksSettings,
     /// 五模式身份提示词与装配模板。
     pub prompts: PromptSettings,
+    /// 多模态提示词输入解析开关与预算。
+    pub prompt_input: PromptInputSettings,
     /// 用户提问工具开关与等待超时。
     pub question: QuestionSettings,
     /// 工具发现、延迟加载与激活配置。
@@ -210,6 +213,7 @@ impl Default for HarnessSettings {
             permission: PermissionSettings::default(),
             hooks: HooksSettings::default(),
             prompts: PromptSettings::default(),
+            prompt_input: PromptInputSettings::default(),
             question: QuestionSettings::default(),
             tool_search: ToolSearchSettings::default(),
             goal: GoalSettings::default(),
@@ -286,6 +290,9 @@ impl HarnessSettings {
         self.prompts
             .validate()
             .map_err(HarnessSettingsError::Prompt)?;
+        self.prompt_input
+            .validate()
+            .map_err(HarnessSettingsError::PromptInput)?;
         self.question
             .validate()
             .map_err(HarnessSettingsError::Question)?;

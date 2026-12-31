@@ -30,6 +30,7 @@ pub mod mode;
 pub mod model_policy;
 pub mod outbox;
 pub mod policy;
+pub mod prompt_input;
 pub mod prompts;
 pub mod provider;
 pub mod question;
@@ -212,6 +213,11 @@ pub use policy::{
     DangerousCommandGuardrail, Guardrail, PathEscapeGuardrail, PolicyAction, PolicyDecision,
     PolicyEvaluator, PolicyInput, PolicyObligations, PolicyPipeline, PolicyRule, PolicyRuleScope,
     PolicyScope, PolicySubject, RulePolicyEvaluator, default_code_rules, risk_label,
+};
+pub use prompt_input::{
+    CommandCatalog, CommandDefinition, CommandSource, DefaultPromptInputResolver,
+    FileCommandCatalog, PromptInputError, PromptInputRequest, PromptInputResolver,
+    PromptInputSettings, PromptSkillActivation, ResolvedPromptInput,
 };
 pub use prompts::{
     BuiltinPrompt, DEFAULT_PROMPT_TEMPLATE, IDENTITY_HEADER, PromptCategory, PromptRegistry,

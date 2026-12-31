@@ -17,6 +17,7 @@ mod outbox;
 mod policy;
 mod projection;
 mod prompt_cache;
+mod prompt_input;
 mod prompts;
 mod properties;
 mod provider_resilience;

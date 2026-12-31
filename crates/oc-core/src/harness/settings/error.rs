@@ -125,6 +125,9 @@ pub enum HarnessSettingsError {
     /// Prompt 身份或装配模板配置无效。
     #[error("Prompt 配置无效：{0}")]
     Prompt(#[from] crate::harness::prompts::PromptSettingsError),
+    /// 提示词输入解析配置无效。
+    #[error("提示词输入配置无效：{0}")]
+    PromptInput(String),
     /// 用户提问配置无效。
     #[error("用户提问配置无效：{0}")]
     Question(#[from] crate::harness::question::QuestionSettingsError),

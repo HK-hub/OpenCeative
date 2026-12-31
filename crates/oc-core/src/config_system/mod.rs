@@ -7,6 +7,7 @@
 mod constants;
 mod helpers;
 mod ports;
+mod prompt_input_constants;
 mod resolver;
 mod service;
 mod session_constants;
@@ -98,6 +99,14 @@ pub use constants::{
 };
 pub use helpers::{clamp_history_limit, parse_user_config_value};
 pub use ports::{ConfigFuture, ConfigResolver, ConfigValidator};
+pub use prompt_input_constants::{
+    KEY_PROMPT_INPUT_COMMANDS_ENABLED, KEY_PROMPT_INPUT_ENABLED,
+    KEY_PROMPT_INPUT_MAX_ATTACHMENT_BYTES, KEY_PROMPT_INPUT_MAX_ATTACHMENTS,
+    KEY_PROMPT_INPUT_MAX_COMMAND_ARGS_CHARS, KEY_PROMPT_INPUT_MAX_FILE_BYTES,
+    KEY_PROMPT_INPUT_MAX_FILE_MENTIONS, KEY_PROMPT_INPUT_MAX_LIST_ENTRIES,
+    KEY_PROMPT_INPUT_MAX_SKILL_CHARS, KEY_PROMPT_INPUT_MAX_SKILL_MENTIONS,
+    KEY_PROMPT_INPUT_MAX_TOTAL_BYTES,
+};
 pub use service::ConfigService;
 pub use session_constants::{
     KEY_CHECKPOINT_CAPTURE_ON_TURN_START, KEY_CHECKPOINT_ENABLED, KEY_CHECKPOINT_EXCLUDE_GLOBS,

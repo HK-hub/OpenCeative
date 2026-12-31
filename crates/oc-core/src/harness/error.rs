@@ -9,6 +9,7 @@ use crate::harness::approval::ApprovalError;
 use crate::harness::budget::{BudgetExceeded, BudgetKind};
 use crate::harness::compaction::CompactionError;
 use crate::harness::execution::ExecutionEnvironmentError;
+use crate::harness::prompt_input::{PROMPT_INPUT_FAILURE_CODE, PromptInputError};
 use crate::harness::provider::{CostError, ProviderError, ProviderErrorKind};
 use crate::harness::settings::HarnessSettingsError;
 
@@ -94,6 +95,9 @@ pub enum HarnessError {
     /// 消息附件无效（字段、来源或大小约束失败）。
     #[error("消息附件无效：{0}")]
     InvalidAttachment(String),
+    /// 提示词输入解析或材料化失败（路径、命令、预算等）。
+    #[error(transparent)]
+    PromptInput(#[from] PromptInputError),
     /// 内部不变量或映射失败。
     #[error("内部错误：{0}")]
     Internal(String),
@@ -150,6 +154,7 @@ impl HarnessError {
             Self::InvalidMode(_) => "invalid_mode",
             Self::InvalidAgentProfile(_) => "invalid_agent_profile",
             Self::InvalidAttachment(_) => "invalid_attachment",
+            Self::PromptInput(_) => PROMPT_INPUT_FAILURE_CODE,
             Self::Internal(_) => "internal_error",
         }
     }

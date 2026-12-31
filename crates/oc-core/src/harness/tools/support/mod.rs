@@ -3,6 +3,7 @@
 mod args;
 mod cancel;
 mod mcp;
+mod media;
 mod path;
 mod search;
 mod shell;
@@ -12,6 +13,7 @@ mod web;
 pub(crate) use args::parse_arguments;
 pub(crate) use cancel::check_cancelled;
 pub(crate) use mcp::EXTERNAL_MCP_CONTENT_NOTICE;
+pub(crate) use media::{MediaKind, detect_media_kind};
 pub(crate) use path::{DEFAULT_DIRECTORY, resolve_workspace_path};
 pub(crate) use search::map_search_error;
 pub(crate) use shell::resolve_command_program;
