@@ -5,8 +5,9 @@ use std::path::PathBuf;
 use oc_core::harness::{
     BubblewrapBackend, ContainerBackend, ContainerRuntime, ExecutionEnvironment,
     ExecutionEnvironmentError, ExecutionMode, ExecutionRequest, FirejailBackend, GvisorBackend,
-    LandlockBackend, SandboxBackend, SandboxExecBackend, SandboxFilesystem, SandboxNetwork,
-    SandboxPolicy, SandboxedExecutionEnvironment, WindowsAppContainerBackend, WindowsJobBackend,
+    KataBackend, LandlockBackend, SandboxBackend, SandboxExecBackend, SandboxFilesystem,
+    SandboxNetwork, SandboxPolicy, SandboxedExecutionEnvironment, WindowsAppContainerBackend,
+    WindowsJobBackend,
 };
 
 fn request(cwd: &str) -> ExecutionRequest {
@@ -190,6 +191,25 @@ fn gvisor_container_uses_runsc_runtime_by_default() {
         .wrap(request("/workspace/demo"), &policy)
         .expect("自定义运行时");
     assert!(wrapped.args.join(" ").contains("--runtime=runsc-custom"));
+}
+
+#[test]
+fn kata_container_uses_microvm_runtime_by_default() {
+    let backend = KataBackend;
+    let mut policy = policy(SandboxFilesystem::WorkspaceWrite, SandboxNetwork::Deny);
+    policy.container_image = Some("docker.io/library/debian:stable-slim".to_owned());
+    let wrapped = backend
+        .wrap(request("/workspace/demo"), &policy)
+        .expect("kata 参数");
+    assert_eq!(wrapped.program, "docker");
+    let joined = wrapped.args.join(" ");
+    assert!(joined.contains("--runtime=kata-runtime"), "实际：{joined}");
+
+    policy.container_runtime = Some("kata-qemu".to_owned());
+    let wrapped = backend
+        .wrap(request("/workspace/demo"), &policy)
+        .expect("自定义 microVM runtime");
+    assert!(wrapped.args.join(" ").contains("--runtime=kata-qemu"));
 }
 
 #[test]

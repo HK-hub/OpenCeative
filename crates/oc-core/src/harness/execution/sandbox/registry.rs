@@ -7,7 +7,8 @@ use crate::harness::execution::types::ExecutionEnvironmentError;
 
 use super::backends::{
     BubblewrapBackend, ContainerBackend, ContainerRuntime, FirejailBackend, GvisorBackend,
-    LandlockBackend, SandboxExecBackend, WindowsAppContainerBackend, WindowsJobBackend,
+    KataBackend, LandlockBackend, SandboxExecBackend, WindowsAppContainerBackend,
+    WindowsJobBackend,
 };
 use super::ports::{SandboxBackend, SandboxProbe};
 use super::probe::PathSandboxProbe;
@@ -67,6 +68,7 @@ impl SandboxRegistry {
         registry.insert(Arc::new(ContainerBackend::new(ContainerRuntime::Docker)));
         registry.insert(Arc::new(ContainerBackend::new(ContainerRuntime::Podman)));
         registry.insert(Arc::new(GvisorBackend));
+        registry.insert(Arc::new(KataBackend));
         registry.insert(Arc::new(WindowsJobBackend));
         registry.insert(Arc::new(WindowsAppContainerBackend));
         registry

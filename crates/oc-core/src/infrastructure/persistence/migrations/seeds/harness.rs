@@ -47,8 +47,8 @@ const SEEDS: [SeedConfig; 30] = [
         tags_json: r#"["sandbox","backend"]"#,
         value_type: "enum",
         default_value_json: r#""auto""#,
-        description: "沙箱后端：auto 按平台优先级探测，或显式指定 bubblewrap/firejail/landlock/sandbox_exec/docker/podman/gvisor/windows_job/windows_appcontainer",
-        constraints_json: r#"{"allowed_values":["auto","bubblewrap","firejail","landlock","sandbox_exec","docker","podman","gvisor","windows_job","windows_appcontainer"]}"#,
+        description: "沙箱后端：auto 按平台优先级探测，或显式指定 bubblewrap/firejail/landlock/sandbox_exec/docker/podman/gvisor/kata/windows_job/windows_appcontainer",
+        constraints_json: r#"{"allowed_values":["auto","bubblewrap","firejail","landlock","sandbox_exec","docker","podman","gvisor","kata","windows_job","windows_appcontainer"]}"#,
         is_secret_ref: false,
     },
     SeedConfig {
@@ -84,10 +84,10 @@ const SEEDS: [SeedConfig; 30] = [
     SeedConfig {
         key: KEY_EXECUTION_SANDBOX_CONTAINER_RUNTIME,
         category: "execution",
-        tags_json: r#"["sandbox","container","gvisor"]"#,
+        tags_json: r#"["sandbox","container","gvisor","kata","microvm"]"#,
         value_type: "string",
         default_value_json: r#""""#,
-        description: "容器运行时类；gvisor 后端默认使用 runsc，其他容器后端留空",
+        description: "容器运行时类；gvisor 默认 runsc、kata 默认 kata-runtime，其他容器后端留空",
         constraints_json: "{}",
         is_secret_ref: false,
     },

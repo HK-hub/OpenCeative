@@ -134,10 +134,11 @@ pub use eval::{
     validate_workspace_relative_path,
 };
 pub use execution::sandbox::{
-    BubblewrapBackend, ContainerBackend, ContainerRuntime, DEFAULT_GVISOR_RUNTIME, FirejailBackend,
-    GvisorBackend, LandlockBackend, PathSandboxProbe, SandboxBackend, SandboxBackendId,
-    SandboxCapabilities, SandboxExecBackend, SandboxFilesystem, SandboxNetwork, SandboxPolicy,
-    SandboxProbe, SandboxRegistry, WindowsAppContainerBackend, WindowsJobBackend,
+    BubblewrapBackend, ContainerBackend, ContainerRuntime, DEFAULT_GVISOR_RUNTIME,
+    DEFAULT_KATA_RUNTIME, FirejailBackend, GvisorBackend, KataBackend, LandlockBackend,
+    PathSandboxProbe, SandboxBackend, SandboxBackendId, SandboxCapabilities, SandboxExecBackend,
+    SandboxFilesystem, SandboxNetwork, SandboxPolicy, SandboxProbe, SandboxRegistry,
+    WindowsAppContainerBackend, WindowsJobBackend,
 };
 pub use execution::{
     CancelToken, DEFAULT_PTY_CAPTURE_BYTES, DEFAULT_TERMINAL_COLS, DEFAULT_TERMINAL_ROWS,

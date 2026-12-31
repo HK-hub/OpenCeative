@@ -31,6 +31,8 @@ pub enum SandboxBackendId {
     Podman,
     /// 跨平台：docker + gVisor（runsc）运行时。
     Gvisor,
+    /// 跨平台：docker + Kata Containers microVM 运行时。
+    Kata,
     /// Windows：Job Object 进程树收敛。
     WindowsJob,
     /// Windows：AppContainer 低权限容器。
@@ -48,6 +50,7 @@ impl SandboxBackendId {
             Self::Docker => "docker",
             Self::Podman => "podman",
             Self::Gvisor => "gvisor",
+            Self::Kata => "kata",
             Self::WindowsJob => "windows_job",
             Self::WindowsAppContainer => "windows_appcontainer",
         }
@@ -66,6 +69,7 @@ impl SandboxBackendId {
             "docker" => Some(Self::Docker),
             "podman" => Some(Self::Podman),
             "gvisor" => Some(Self::Gvisor),
+            "kata" => Some(Self::Kata),
             "windows_job" => Some(Self::WindowsJob),
             "windows_appcontainer" => Some(Self::WindowsAppContainer),
             _ => return None,
@@ -77,7 +81,7 @@ impl SandboxBackendId {
         match self {
             Self::Bubblewrap | Self::Firejail | Self::Landlock => cfg!(target_os = "linux"),
             Self::SandboxExec => cfg!(target_os = "macos"),
-            Self::Docker | Self::Podman | Self::Gvisor => true,
+            Self::Docker | Self::Podman | Self::Gvisor | Self::Kata => true,
             Self::WindowsJob | Self::WindowsAppContainer => cfg!(windows),
         }
     }
@@ -91,7 +95,7 @@ impl SandboxBackendId {
             Self::SandboxExec => "sandbox-exec",
             Self::Docker => "docker",
             Self::Podman => "podman",
-            Self::Gvisor => "docker",
+            Self::Gvisor | Self::Kata => "docker",
             Self::WindowsJob | Self::WindowsAppContainer => "oc-sandbox-helper",
         }
     }

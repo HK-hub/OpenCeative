@@ -10,9 +10,9 @@ mod registry;
 mod types;
 
 pub use backends::{
-    BubblewrapBackend, ContainerBackend, ContainerRuntime, DEFAULT_GVISOR_RUNTIME, FirejailBackend,
-    GvisorBackend, LandlockBackend, SandboxExecBackend, WindowsAppContainerBackend,
-    WindowsJobBackend,
+    BubblewrapBackend, ContainerBackend, ContainerRuntime, DEFAULT_GVISOR_RUNTIME,
+    DEFAULT_KATA_RUNTIME, FirejailBackend, GvisorBackend, KataBackend, LandlockBackend,
+    SandboxExecBackend, WindowsAppContainerBackend, WindowsJobBackend,
 };
 pub use ports::{SandboxBackend, SandboxProbe};
 pub use probe::PathSandboxProbe;
