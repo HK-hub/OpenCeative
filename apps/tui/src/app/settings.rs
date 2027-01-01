@@ -45,6 +45,8 @@ pub struct LocalSettings {
     pub tick_ms: u64,
     /// 键位覆盖：动作名 → 按键串（如 `palette = "ctrl+p"`）。
     pub keymap: BTreeMap<String, String>,
+    /// 状态栏条目有序列表（稳定 id，见 `status_line::StatusItem`）；为空时使用默认顺序。
+    pub status_line: Vec<String>,
 }
 
 impl Default for LocalSettings {
@@ -59,6 +61,7 @@ impl Default for LocalSettings {
             auto_follow: true,
             tick_ms: DEFAULT_TICK_MS,
             keymap: BTreeMap::new(),
+            status_line: Vec::new(),
         }
     }
 }

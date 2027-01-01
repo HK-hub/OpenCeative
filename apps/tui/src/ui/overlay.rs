@@ -16,7 +16,10 @@ use ratatui::widgets::{Block, Clear, Paragraph};
 use crate::app::state::{AppState, Overlay};
 use crate::theme::Palette;
 
-use super::{overlay_dialogs, overlay_extra, overlay_pickers, overlay_settings, overlay_terminal};
+use super::{
+    overlay_backtrack, overlay_catalog, overlay_dialogs, overlay_extra, overlay_pickers,
+    overlay_settings, overlay_statusline, overlay_terminal,
+};
 
 /// 绘制当前浮层。
 pub fn draw(frame: &mut Frame, state: &AppState, overlay: &Overlay, palette: Palette) {
@@ -28,8 +31,8 @@ pub fn draw(frame: &mut Frame, state: &AppState, overlay: &Overlay, palette: Pal
         Overlay::CommandPalette { query, selected } => {
             overlay_pickers::draw_command_palette(frame, state, query, *selected, palette);
         }
-        Overlay::SessionPicker { selected } => {
-            overlay_pickers::draw_session_picker(frame, state, *selected, palette);
+        Overlay::SessionPicker { query, selected } => {
+            overlay_pickers::draw_session_picker(frame, state, query, *selected, palette);
         }
         Overlay::ModelPicker { selected } => {
             overlay_pickers::draw_model_picker(frame, state, *selected, palette);
@@ -93,6 +96,15 @@ pub fn draw(frame: &mut Frame, state: &AppState, overlay: &Overlay, palette: Pal
         } => overlay_settings::draw_text_output(frame, state, *title, lines, *scroll, palette),
         Overlay::Prompt(prompt) => {
             overlay_settings::draw_prompt(frame, state, prompt, palette);
+        }
+        Overlay::Statusline { items, selected } => {
+            overlay_statusline::draw_statusline(frame, state, items, *selected, palette);
+        }
+        Overlay::Backtrack { selected } => {
+            overlay_backtrack::draw_backtrack(frame, state, *selected, palette);
+        }
+        Overlay::Catalog { kind, selected } => {
+            overlay_catalog::draw_catalog(frame, state, *kind, *selected, palette);
         }
     }
 }

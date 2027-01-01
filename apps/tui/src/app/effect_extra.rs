@@ -110,6 +110,86 @@ pub enum EffectExt {
     },
     /// 载入会话面板数据（todo/task/goal/cron/background）。
     LoadPanels(String),
+    /// 载入目录数据（长期记忆与会话事件触发规则）。
+    LoadCatalog {
+        /// 目标会话。
+        session_id: String,
+    },
+    /// 载入内置提示词模板。
+    LoadPrompts,
+    /// 预览提示词模板装配结果。
+    PreviewPrompt {
+        /// 模板标识。
+        template_id: String,
+        /// 渲染用工作区路径。
+        workspace: String,
+        /// 会话工作模式。
+        mode: String,
+    },
+    /// 按需加载技能正文与资源清单。
+    LoadSkillBody {
+        /// 项目标识。
+        project_id: String,
+        /// 技能名。
+        name: String,
+    },
+    /// 删除一条长期记忆。
+    DeleteMemory {
+        /// 记忆标识。
+        id: String,
+    },
+    /// 删除一条会话事件触发规则。
+    DeleteTrigger {
+        /// 目标会话。
+        session_id: String,
+        /// 触发规则标识。
+        trigger_id: String,
+    },
+    /// 载入挂起中的 MCP elicitation。
+    LoadMcpElicitations,
+    /// 响应一条 MCP elicitation。
+    RespondMcp {
+        /// 请求标识。
+        id: String,
+        /// 用户动作。
+        action: oc_protocol::McpElicitationActionDto,
+    },
+    /// 解释工具在当前会话作用域下的权限处置。
+    ExplainTool {
+        /// 目标会话。
+        session_id: String,
+        /// 工具名。
+        tool_name: String,
+    },
+    /// 解释待审批调用的命中规则。
+    ExplainApproval {
+        /// 目标会话。
+        session_id: String,
+        /// 审批请求标识（用于把解释写回审批浮层）。
+        approval_id: String,
+        /// 工具名。
+        tool_name: String,
+        /// 工具参数 JSON 文本。
+        arguments: String,
+    },
+    /// 以指定用户消息为边界分叉会话。
+    ForkAtMessage {
+        /// 源会话。
+        session_id: String,
+        /// 当前 epoch。
+        lease_epoch: u64,
+        /// 边界消息标识。
+        message_id: String,
+        /// 分叉后是否继续打开检查点面板以回退文件。
+        restore_files: bool,
+    },
+    /// 把转录导出为 Markdown 文件。
+    ExportFile {
+        /// 目标路径。
+        path: String,
+        /// Markdown 正文。
+        content: String,
+    },
     /// 设置会话目标。
     GoalSet {
         /// 目标会话。

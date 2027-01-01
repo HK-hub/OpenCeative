@@ -3,10 +3,10 @@
 use oc_client::{ClientEvent, ControllerStatus};
 use oc_protocol::{
     AgentProfileDescriptor, ApprovalRequest, BackgroundTaskDto, CheckpointPreview,
-    CheckpointRestoreResult, CheckpointSummary, ConfigDefinitionDto, CronScheduleDto, InboxItem,
-    InboxPause, MessageAttachment, ModeCapabilityPack, ModelDescriptorDto, PendingQuestion,
-    Project, RuntimeCostResult, Session, SessionGoal, SkillDescriptor, TaskItemDto,
-    TerminalSessionDto, TodoItem, WorkspaceFileMatch,
+    CheckpointRestoreResult, CheckpointSummary, ConfigDefinitionDto, CronScheduleDto,
+    EventTriggerDto, InboxItem, InboxPause, MemoryEntryDto, MessageAttachment, ModeCapabilityPack,
+    ModelDescriptorDto, PendingQuestion, Project, RuntimeCostResult, Session, SessionGoal,
+    SkillDescriptor, TaskItemDto, TerminalSessionDto, TodoItem, WorkspaceFileMatch,
 };
 
 pub use super::effect::Effect;
@@ -124,6 +124,38 @@ pub enum AppEvent {
     },
     /// 会话目标已刷新（仅目标变化时使用，避免重复拉取其他面板数据）。
     GoalRefreshed(Option<SessionGoal>),
+    /// 目录数据已加载（长期记忆与事件触发规则）。
+    CatalogLoaded {
+        /// 长期记忆条目。
+        memories: Vec<MemoryEntryDto>,
+        /// 会话事件触发规则。
+        triggers: Vec<EventTriggerDto>,
+    },
+    /// 提示词模板已加载。
+    PromptsLoaded(Vec<oc_protocol::PromptTemplateDescriptor>),
+    /// MCP elicitation 列表已加载。
+    McpElicitationsLoaded(Vec<oc_protocol::McpElicitationDto>),
+    /// 目录详情已加载（技能正文、提示词装配结果或权限解释），以只读文本浮层展示。
+    CatalogDetail {
+        /// 标题文案键。
+        title: crate::i18n::Text,
+        /// 正文行。
+        lines: Vec<String>,
+    },
+    /// 审批规则解释已返回（写回审批浮层）。
+    ApprovalExplained {
+        /// 审批请求标识。
+        approval_id: String,
+        /// 解释文本。
+        explain: String,
+    },
+    /// 回溯分叉完成（可选在打开新会话后继续回退文件）。
+    BacktrackForked {
+        /// 新会话。
+        session: Session,
+        /// 是否在打开新会话后继续打开检查点面板。
+        restore_files: bool,
+    },
     /// 权限规则已加载。
     PermissionRulesLoaded(Vec<serde_json::Value>),
     /// 配置定义已加载。

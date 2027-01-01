@@ -96,21 +96,47 @@ pub(super) fn draw_command_palette(
 pub(super) fn draw_session_picker(
     frame: &mut Frame,
     state: &AppState,
+    query: &str,
     selected: usize,
     palette: Palette,
 ) {
     let area = popup(frame.area(), 74, 18);
-    let entries: Vec<(String, String)> = state
-        .sessions
+    let active_id = state
+        .active
+        .as_ref()
+        .map(|active| active.session.id.as_str());
+    let sessions = crate::app::keys_overlay::filtered_sessions(state, query);
+    let entries: Vec<(String, String)> = sessions
         .iter()
         .map(|session| {
-            (
-                session.title.clone(),
-                format!("{} · {}", session.mode, session.id),
-            )
+            let mut tags: Vec<&str> = Vec::new();
+            if active_id == Some(session.id.as_str()) {
+                tags.push(text(state.locale, Text::SessionTagActive));
+            }
+            if session.parent_session_id.is_some() {
+                tags.push(text(state.locale, Text::SessionTagSubagent));
+            }
+            if session.forked_from_session_id.is_some() {
+                tags.push(text(state.locale, Text::SessionTagFork));
+            }
+            let detail = if tags.is_empty() {
+                format!("{} · {}", session.mode, session.id)
+            } else {
+                format!("[{}] {} · {}", tags.join(","), session.mode, session.id)
+            };
+            (session.title.clone(), detail)
         })
         .collect();
-    let mut lines = Vec::new();
+    let mut lines = vec![Line::from(Span::styled(
+        format!("> {query}"),
+        Style::default().fg(palette.accent),
+    ))];
+    if entries.is_empty() {
+        lines.push(Line::from(Span::styled(
+            text(state.locale, Text::SessionPickerNoMatch),
+            Style::default().fg(palette.muted),
+        )));
+    }
     push_picker(
         &mut lines,
         &entries,
@@ -119,6 +145,11 @@ pub(super) fn draw_session_picker(
         state.locale,
         palette,
     );
+    lines.push(Line::default());
+    lines.push(Line::from(Span::styled(
+        text(state.locale, Text::SessionPickerHint),
+        Style::default().fg(palette.muted),
+    )));
     render_popup(
         frame,
         area,

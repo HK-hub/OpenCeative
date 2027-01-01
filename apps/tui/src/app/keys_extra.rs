@@ -144,6 +144,15 @@ pub fn handle_overlay_extra(
         )),
         Overlay::Prompt(prompt) => Some(super::keys_settings::handle_prompt(state, key, prompt)),
         Overlay::Terminal => Some(super::keys_settings::handle_terminal(state, key)),
+        Overlay::Statusline { items, selected } => Some(super::keys_statusline::handle_statusline(
+            state, key, items, selected,
+        )),
+        Overlay::Backtrack { selected } => Some(super::keys_backtrack::handle_backtrack(
+            state, key, selected,
+        )),
+        Overlay::Catalog { kind, selected } => Some(super::keys_catalog::handle_catalog(
+            state, key, kind, selected,
+        )),
         Overlay::Help
         | Overlay::CommandPalette { .. }
         | Overlay::SessionPicker { .. }

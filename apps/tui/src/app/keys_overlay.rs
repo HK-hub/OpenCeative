@@ -23,7 +23,9 @@ pub fn handle_overlay_key(state: &mut AppState, key: KeyEvent) -> Vec<Effect> {
         Overlay::CommandPalette { query, selected } => {
             handle_command_palette(state, key, query, selected)
         }
-        Overlay::SessionPicker { selected } => handle_session_picker(state, key, selected),
+        Overlay::SessionPicker { query, selected } => {
+            handle_session_picker(state, key, query, selected)
+        }
         Overlay::ModelPicker { selected } => handle_model_picker(state, key, selected),
         Overlay::ModePicker { selected } => handle_mode_picker(state, key, selected),
         Overlay::AgentPicker { selected } => handle_agent_picker(state, key, selected),
@@ -132,10 +134,28 @@ fn handle_command_palette(
     Vec::new()
 }
 
-fn handle_session_picker(state: &mut AppState, key: KeyEvent, mut selected: usize) -> Vec<Effect> {
-    let count = state.sessions.len();
+fn handle_session_picker(
+    state: &mut AppState,
+    key: KeyEvent,
+    mut query: String,
+    mut selected: usize,
+) -> Vec<Effect> {
+    let sessions = filtered_sessions(state, &query);
+    let count = sessions.len();
     match key.code {
         KeyCode::Esc => return Vec::new(),
+        KeyCode::Backspace => {
+            query.pop();
+            selected = 0;
+        }
+        KeyCode::Char(character)
+            if !key
+                .modifiers
+                .contains(crossterm::event::KeyModifiers::CONTROL) =>
+        {
+            query.push(character);
+            selected = 0;
+        }
         KeyCode::Up => {
             selected = if selected == 0 {
                 count.saturating_sub(1)
@@ -149,7 +169,7 @@ fn handle_session_picker(state: &mut AppState, key: KeyEvent, mut selected: usiz
             }
         }
         KeyCode::Enter => {
-            if let Some(session) = state.sessions.get(selected).cloned() {
+            if let Some(session) = sessions.get(selected).cloned() {
                 let mut effects = Vec::new();
                 if let Some(active) = state.active.as_ref()
                     && active.session.id != session.id
@@ -170,8 +190,24 @@ fn handle_session_picker(state: &mut AppState, key: KeyEvent, mut selected: usiz
         }
         _ => {}
     }
-    state.overlay = Some(Overlay::SessionPicker { selected });
+    state.overlay = Some(Overlay::SessionPicker { query, selected });
     Vec::new()
+}
+
+/// 按标题/模式/标识过滤会话列表（顺序保持稳定）。
+pub fn filtered_sessions(state: &AppState, query: &str) -> Vec<oc_protocol::Session> {
+    let query = query.trim().to_ascii_lowercase();
+    state
+        .sessions
+        .iter()
+        .filter(|session| {
+            query.is_empty()
+                || session.title.to_ascii_lowercase().contains(&query)
+                || session.mode.to_ascii_lowercase().contains(&query)
+                || session.id.to_ascii_lowercase().contains(&query)
+        })
+        .cloned()
+        .collect()
 }
 
 fn handle_model_picker(state: &mut AppState, key: KeyEvent, mut selected: usize) -> Vec<Effect> {

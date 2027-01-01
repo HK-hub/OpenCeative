@@ -18,6 +18,11 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> Vec<Effect> {
     {
         return effects;
     }
+    if key.modifiers.contains(KeyModifiers::ALT)
+        && let Some(effects) = handle_alt_key(state, key.code)
+    {
+        return effects;
+    }
     if let Some(action) = state.keymap.action_for(&key) {
         return handle_action(state, action);
     }
@@ -144,6 +149,61 @@ fn handle_control_key(state: &mut AppState, code: KeyCode) -> Option<Vec<Effect>
                 Some(Vec::new())
             }
         }
+        KeyCode::Char('k') => {
+            state.composer.kill_to_line_end();
+            Some(Vec::new())
+        }
+        KeyCode::Char('u') => {
+            state.composer.kill_to_line_start();
+            Some(Vec::new())
+        }
+        KeyCode::Char('w') => {
+            state.composer.kill_word_backward();
+            Some(Vec::new())
+        }
+        KeyCode::Char('y') => {
+            state.composer.yank();
+            Some(Vec::new())
+        }
+        KeyCode::Char('z') | KeyCode::Char('/') => {
+            state.composer.undo();
+            Some(Vec::new())
+        }
+        KeyCode::Char('a') => {
+            state.composer.move_line_start();
+            Some(Vec::new())
+        }
+        KeyCode::Char('e') => {
+            state.composer.move_line_end();
+            Some(Vec::new())
+        }
+        _ => None,
+    }
+}
+
+/// Alt 组合键：按词移动、删除后词与 yank-pop。
+fn handle_alt_key(state: &mut AppState, code: KeyCode) -> Option<Vec<Effect>> {
+    match code {
+        KeyCode::Char('b') | KeyCode::Left => {
+            state.composer.move_word_backward();
+            Some(Vec::new())
+        }
+        KeyCode::Char('f') | KeyCode::Right => {
+            state.composer.move_word_forward();
+            Some(Vec::new())
+        }
+        KeyCode::Char('d') => {
+            state.composer.delete_word_forward();
+            Some(Vec::new())
+        }
+        KeyCode::Char('y') => {
+            state.composer.yank_pop();
+            Some(Vec::new())
+        }
+        KeyCode::Backspace => {
+            state.composer.kill_word_backward();
+            Some(Vec::new())
+        }
         _ => None,
     }
 }
@@ -250,15 +310,15 @@ pub fn refresh_completion(state: &mut AppState) -> Option<Effect> {
     match first {
         '/' if start == 0 => {
             let query = &token[1..];
-            let items: Vec<CompletionItem> = COMMANDS
-                .iter()
-                .filter(|command| command.name.starts_with(query))
-                .map(|command| CompletionItem {
-                    label: format!("/{}", command.name),
-                    detail: command.description(state.locale).to_owned(),
-                    insert: format!("/{}", command.name),
-                })
-                .collect();
+            let items: Vec<CompletionItem> =
+                super::fuzzy::fuzzy_filter(query, COMMANDS, |command| command.name.to_owned())
+                    .into_iter()
+                    .map(|command| CompletionItem {
+                        label: format!("/{}", command.name),
+                        detail: command.description(state.locale).to_owned(),
+                        insert: format!("/{}", command.name),
+                    })
+                    .collect();
             set_completion(state, CompletionKind::Command, start, items, false);
             None
         }
@@ -269,15 +329,15 @@ pub fn refresh_completion(state: &mut AppState) -> Option<Effect> {
                 .as_ref()
                 .map(|active| active.skills.clone())
                 .unwrap_or_default();
-            let items: Vec<CompletionItem> = skills
-                .iter()
-                .filter(|skill| skill.name.contains(query))
-                .map(|skill| CompletionItem {
-                    label: format!("${}", skill.name),
-                    detail: skill.description.clone(),
-                    insert: format!("${}", skill.name),
-                })
-                .collect();
+            let items: Vec<CompletionItem> =
+                super::fuzzy::fuzzy_filter(query, &skills, |skill| skill.name.clone())
+                    .into_iter()
+                    .map(|skill| CompletionItem {
+                        label: format!("${}", skill.name),
+                        detail: skill.description.clone(),
+                        insert: format!("${}", skill.name),
+                    })
+                    .collect();
             set_completion(state, CompletionKind::Skill, start, items, false);
             None
         }
@@ -288,17 +348,16 @@ pub fn refresh_completion(state: &mut AppState) -> Option<Effect> {
             };
             let session_id = active.session.id.clone();
             let query = token[1..].to_owned();
-            let items: Vec<CompletionItem> = state
-                .file_search
-                .files
-                .iter()
-                .filter(|file| file.path.contains(&query))
-                .map(|file| CompletionItem {
-                    label: format!("@{}", file.path),
-                    detail: file.name.clone(),
-                    insert: format!("@{}", file.path),
-                })
-                .collect();
+            let files = state.file_search.files.clone();
+            let items: Vec<CompletionItem> =
+                super::fuzzy::fuzzy_filter(&query, &files, |file| file.path.clone())
+                    .into_iter()
+                    .map(|file| CompletionItem {
+                        label: format!("@{}", file.path),
+                        detail: file.name.clone(),
+                        insert: format!("@{}", file.path),
+                    })
+                    .collect();
             set_completion(state, CompletionKind::File, start, items, true);
             if state.file_search.query != query {
                 state.file_search.query = query.clone();

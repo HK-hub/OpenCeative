@@ -134,6 +134,9 @@ fn update_core(state: &mut AppState, event: AppEvent) -> Vec<Effect> {
                 Effect::Extra(super::effect_extra::EffectExt::LoadPanels(
                     session_id.clone(),
                 )),
+                Effect::Extra(super::effect_extra::EffectExt::LoadCatalog {
+                    session_id: session_id.clone(),
+                }),
             ];
             if state
                 .active
@@ -155,6 +158,12 @@ fn update_core(state: &mut AppState, event: AppEvent) -> Vec<Effect> {
                 .is_some_and(|active| active.agents.is_empty())
             {
                 effects.push(Effect::LoadAgents);
+            }
+            if state.pending_rewind {
+                state.pending_rewind = false;
+                effects.push(Effect::Extra(
+                    super::effect_extra::EffectExt::LoadCheckpoints(session_id),
+                ));
             }
             effects
         }

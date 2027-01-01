@@ -1,13 +1,12 @@
-//! 输入框、补全弹层、状态栏与提示行渲染。
+//! 输入框、补全弹层与提示行渲染（状态栏见 `status_bar`）。
 
-use oc_client::ConnectionPhase;
 use ratatui::Frame;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, Paragraph};
 
-use crate::app::state::{ActiveSession, AppState, CompletionKind, ConnectionStatus};
+use crate::app::state::{AppState, CompletionKind};
 use crate::i18n::{Arg, Text, text, text_with};
 use crate::theme::Palette;
 use crate::ui::text::{ELLIPSIS, display_width, truncate, wrap_text};
@@ -172,72 +171,6 @@ pub fn draw_notice(frame: &mut Frame, state: &AppState, area: Rect, palette: Pal
     frame.render_widget(Paragraph::new(line), area);
 }
 
-/// 绘制底部状态栏。
-pub fn draw_status(frame: &mut Frame, state: &AppState, area: Rect, palette: Palette) {
-    let mut spans = Vec::new();
-    let (status_text, status_color) = match state.connection {
-        ConnectionStatus::Starting => (text(state.locale, Text::Connecting), palette.warning),
-        ConnectionStatus::Connected => (text(state.locale, Text::Connected), palette.success),
-        ConnectionStatus::Reconnecting => (text(state.locale, Text::Reconnecting), palette.warning),
-        ConnectionStatus::Failed => (text(state.locale, Text::Failed), palette.error),
-    };
-    spans.push(Span::styled(
-        format!(" {status_text} "),
-        Style::default().fg(status_color),
-    ));
-    if let Some(active) = state.active.as_ref() {
-        let badge = model_badge(state, active);
-        spans.push(Span::styled(badge, Style::default().fg(palette.fg)));
-        let controller = controller_badge(state, active);
-        let controller_color = if active.read_only {
-            palette.warning
-        } else {
-            palette.muted
-        };
-        spans.push(Span::styled(
-            controller,
-            Style::default().fg(controller_color),
-        ));
-        if let Some(cost) = active.cost.as_ref() {
-            let tokens = cost.input_tokens.saturating_add(cost.output_tokens);
-            let badge = text_with(
-                state.locale,
-                Text::StatusUsageBadge,
-                &[
-                    Arg::literal(tokens.to_string()),
-                    Arg::literal(format!(
-                        "{:.4}",
-                        cost.total_cost_micros as f64 / 1_000_000.0
-                    )),
-                ],
-            );
-            spans.push(Span::styled(badge, Style::default().fg(palette.muted)));
-        }
-        if active.projection.connection == ConnectionPhase::Reconnecting {
-            let badge = text_with(
-                state.locale,
-                Text::StatusReconnectBadge,
-                &[Arg::Key(Text::ReconnectingShort)],
-            );
-            spans.push(Span::styled(badge, Style::default().fg(palette.warning)));
-        }
-        if !active.inbox.is_empty() {
-            let label = format!(
-                "{} {}",
-                text(state.locale, Text::InboxTitle),
-                active.inbox.len()
-            );
-            let badge = text_with(
-                state.locale,
-                Text::StatusControllerBadge,
-                &[Arg::literal(label)],
-            );
-            spans.push(Span::styled(badge, Style::default().fg(palette.warning)));
-        }
-    }
-    frame.render_widget(Paragraph::new(Line::from(spans)), area);
-}
-
 /// 输入框标题：vim 模式与待提交附件。
 fn composer_title(state: &AppState) -> Option<String> {
     let mut parts: Vec<String> = Vec::new();
@@ -260,49 +193,4 @@ fn composer_title(state: &AppState) -> Option<String> {
     } else {
         Some(parts.join(" "))
     }
-}
-
-/// 状态栏模型/模式/权限段。
-fn model_badge(state: &AppState, active: &ActiveSession) -> String {
-    let model = if active.model.is_empty() {
-        text(state.locale, Text::DefaultModelLabel)
-    } else {
-        active.model.as_str()
-    };
-    let agent = active
-        .session
-        .agent_profile
-        .as_deref()
-        .unwrap_or_else(|| text(state.locale, Text::DefaultLabel));
-    text_with(
-        state.locale,
-        Text::StatusModelBadge,
-        &[
-            Arg::literal(model.to_owned()),
-            Arg::literal(active.session.mode.clone()),
-            Arg::literal(agent.to_owned()),
-            Arg::Key(Text::LabelPermission),
-            Arg::literal(active.permission_mode.clone()),
-        ],
-    )
-}
-
-/// 状态栏控制权段。
-fn controller_badge(state: &AppState, active: &ActiveSession) -> String {
-    let controller = if active.read_only {
-        text(state.locale, Text::ControllerReadOnly).to_owned()
-    } else if let Some(epoch) = active.lease_epoch {
-        text_with(
-            state.locale,
-            Text::ControllerActiveEpoch,
-            &[Arg::literal(epoch.to_string())],
-        )
-    } else {
-        text(state.locale, Text::ControllerNone).to_owned()
-    };
-    text_with(
-        state.locale,
-        Text::StatusControllerBadge,
-        &[Arg::literal(controller)],
-    )
 }

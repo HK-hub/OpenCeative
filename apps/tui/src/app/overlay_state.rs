@@ -2,6 +2,7 @@
 
 use oc_protocol::{ApprovalRequest, CheckpointPreview, PendingQuestion, SessionController};
 
+use super::status_line::StatusItem;
 use crate::i18n::Text;
 
 /// 提问表单焦点。
@@ -78,6 +79,23 @@ pub enum SettingsTab {
     Keymap,
 }
 
+/// 目录面板类别。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CatalogKind {
+    /// 内置系统提示词模板。
+    Prompts,
+    /// 项目可见技能。
+    Skills,
+    /// 长期记忆。
+    Memory,
+    /// 会话事件触发规则。
+    Triggers,
+    /// 挂起中的 MCP elicitation。
+    Mcp,
+    /// 当前模式暴露的工具。
+    Tools,
+}
+
 /// 单行输入浮层的用途。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PromptPurpose {
@@ -99,6 +117,8 @@ pub enum PromptPurpose {
     },
     /// 新终端启动命令（可空表示默认 shell）。
     TerminalCommand,
+    /// 导出转录到文件。
+    ExportPath,
 }
 
 /// 单行输入浮层状态。
@@ -187,6 +207,8 @@ pub enum Overlay {
     },
     /// 会话切换。
     SessionPicker {
+        /// 过滤关键字。
+        query: String,
         /// 选中下标。
         selected: usize,
     },
@@ -291,4 +313,23 @@ pub enum Overlay {
     },
     /// 单行输入浮层。
     Prompt(PromptState),
+    /// 状态栏条目选择器（`/statusline`）。
+    Statusline {
+        /// 当前草稿条目顺序（仅含已启用条目）。
+        items: Vec<StatusItem>,
+        /// 目录内选中下标。
+        selected: usize,
+    },
+    /// 消息级回溯选择器（`/backtrack`）。
+    Backtrack {
+        /// 选中的用户消息下标。
+        selected: usize,
+    },
+    /// 目录浏览面板（`/prompts` `/skills` `/memory` `/triggers` `/mcp` `/tools`）。
+    Catalog {
+        /// 面板类别。
+        kind: CatalogKind,
+        /// 选中下标。
+        selected: usize,
+    },
 }

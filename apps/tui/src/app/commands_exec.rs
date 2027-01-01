@@ -91,7 +91,10 @@ pub fn execute_command(state: &mut AppState, name: &str, args: &str) -> Vec<Effe
             if state.sessions.is_empty() {
                 state.set_notice(Text::NoSessions);
             } else {
-                state.overlay = Some(Overlay::SessionPicker { selected: 0 });
+                state.overlay = Some(Overlay::SessionPicker {
+                    query: String::new(),
+                    selected: 0,
+                });
             }
             Vec::new()
         }

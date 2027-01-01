@@ -118,6 +118,7 @@ pub(super) fn draw_approval(
         format!("1  {}", text(state.locale, Text::AllowOnce)),
         format!("2  {}", text(state.locale, Text::AllowSession)),
         format!("3  {}", text(state.locale, Text::Deny)),
+        format!("4  {}", text(state.locale, Text::ApprovalAllowAlways)),
     ];
     for (index, label) in options.iter().enumerate() {
         let marker = if index == selected { "▸ " } else { "  " };
@@ -126,6 +127,17 @@ pub(super) fn draw_approval(
             selected_style(palette, index == selected),
         )));
     }
+    if let Some(remaining) = approval_remaining(approval.expires_at_ms) {
+        lines.push(Line::from(Span::styled(
+            format!("{}: {remaining}", text(state.locale, Text::ApprovalExpires)),
+            Style::default().fg(palette.warning),
+        )));
+    }
+    lines.push(Line::default());
+    lines.push(Line::from(Span::styled(
+        text(state.locale, Text::ApprovalHint),
+        Style::default().fg(palette.muted),
+    )));
     render_popup(
         frame,
         area,
@@ -133,6 +145,19 @@ pub(super) fn draw_approval(
         lines,
         palette,
     );
+}
+
+/// 审批剩余有效时间（秒）；无过期时间或已过期时返回 `None`/过期文案。
+fn approval_remaining(expires_at_ms: Option<u64>) -> Option<String> {
+    let expires_at_ms = expires_at_ms?;
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|value| value.as_millis() as u64)
+        .unwrap_or_default();
+    if expires_at_ms <= now_ms {
+        return Some("0s".to_owned());
+    }
+    Some(format!("{}s", (expires_at_ms - now_ms) / 1_000))
 }
 
 pub(super) fn draw_conflict(

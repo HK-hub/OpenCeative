@@ -3,17 +3,23 @@
 pub mod chat;
 pub mod composer;
 pub mod diff;
+pub mod footer;
 pub mod highlight;
 pub mod markdown;
 pub mod overlay;
+mod overlay_backtrack;
+mod overlay_catalog;
 mod overlay_dialogs;
 mod overlay_extra;
 mod overlay_pickers;
 mod overlay_question;
 mod overlay_settings;
+mod overlay_statusline;
 mod overlay_terminal;
 pub mod screen_reader;
 pub mod sidebar;
+mod status_bar;
+mod status_items;
 pub mod text;
 
 use ratatui::Frame;
@@ -49,6 +55,7 @@ pub fn draw(frame: &mut Frame, state: &AppState) {
         Constraint::Length(notice_height),
         Constraint::Length(composer_height),
         Constraint::Length(1),
+        Constraint::Length(1),
     ])
     .split(main_area);
     chat::draw(frame, state, rows[0], palette);
@@ -57,7 +64,8 @@ pub fn draw(frame: &mut Frame, state: &AppState) {
     }
     let cursor = composer::draw_composer(frame, state, rows[2], palette);
     composer::draw_completion(frame, state, rows[0], palette);
-    composer::draw_status(frame, state, rows[3], palette);
+    footer::draw_footer(frame, state, rows[3], palette);
+    status_bar::draw_status(frame, state, rows[4], palette);
     if let Some(overlay) = state.overlay.as_ref() {
         overlay::draw(frame, state, overlay, palette);
     }

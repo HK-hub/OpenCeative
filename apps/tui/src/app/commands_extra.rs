@@ -35,9 +35,18 @@ pub fn execute(state: &mut AppState, name: &str, args: &str) -> Option<Vec<Effec
         "terminal" => terminal_command(state, args),
         "attach" => attach_command(state, args),
         "vim" => toggle_vim(state),
-        _ => return None,
+        "statusline" => open_statusline(state),
+        other => return super::commands_catalog::execute(state, other, args),
     };
     Some(effects)
+}
+
+fn open_statusline(state: &mut AppState) -> Vec<Effect> {
+    state.overlay = Some(Overlay::Statusline {
+        items: super::status_line::resolve_items(&state.settings.status_line),
+        selected: 0,
+    });
+    Vec::new()
 }
 
 fn open_session_picker(state: &mut AppState) -> Vec<Effect> {
@@ -45,7 +54,10 @@ fn open_session_picker(state: &mut AppState) -> Vec<Effect> {
         state.set_notice(Text::NoSessions);
         return Vec::new();
     }
-    state.overlay = Some(Overlay::SessionPicker { selected: 0 });
+    state.overlay = Some(Overlay::SessionPicker {
+        query: String::new(),
+        selected: 0,
+    });
     Vec::new()
 }
 
@@ -102,6 +114,19 @@ fn search_command(state: &mut AppState, query: &str) -> Vec<Effect> {
 }
 
 fn copy_command(state: &mut AppState, args: &str) -> Vec<Effect> {
+    let args = args.trim().trim_start_matches("--");
+    if args == "all" {
+        return match super::commands_catalog::transcript_markdown(state) {
+            Some(text) => {
+                state.set_notice(Text::NoticeCopied);
+                vec![Effect::Extra(EffectExt::CopyText(text))]
+            }
+            None => {
+                state.set_notice(Text::NoticeNothingToCopy);
+                Vec::new()
+            }
+        };
+    }
     let Some(active) = state.active.as_ref() else {
         return Vec::new();
     };
@@ -249,6 +274,7 @@ pub fn submit_prompt(state: &mut AppState, prompt: PromptState) -> Vec<Effect> {
         PromptPurpose::SearchTranscript => search_command(state, &value),
         PromptPurpose::GoalObjective => goal_command(state, &value),
         PromptPurpose::RenameSession => rename_session(state, value),
+        PromptPurpose::ExportPath => super::commands_catalog::submit_export(state, value),
         PromptPurpose::EditConfigValue { key } => {
             if key == config_keys::PERMISSION_RULES {
                 save_rules(state, &key, &value)

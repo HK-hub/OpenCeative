@@ -180,6 +180,61 @@ pub const COMMANDS: &[CommandSpec] = &[
         zh: "切换 vim 输入模式",
         en: "Toggle vim input mode",
     },
+    CommandSpec {
+        name: "statusline",
+        zh: "配置状态栏条目",
+        en: "Configure status line items",
+    },
+    CommandSpec {
+        name: "backtrack",
+        zh: "回溯历史消息并分叉",
+        en: "Backtrack messages and fork",
+    },
+    CommandSpec {
+        name: "rename",
+        zh: "重命名当前会话",
+        en: "Rename current session",
+    },
+    CommandSpec {
+        name: "export",
+        zh: "导出转录为 Markdown（可选路径）",
+        en: "Export transcript as Markdown (optional path)",
+    },
+    CommandSpec {
+        name: "diff",
+        zh: "查看工作区改动（服务端能力）",
+        en: "Show workspace diff (server capability)",
+    },
+    CommandSpec {
+        name: "prompts",
+        zh: "浏览内置提示词模板",
+        en: "Browse prompt templates",
+    },
+    CommandSpec {
+        name: "skills",
+        zh: "浏览技能与正文",
+        en: "Browse skills and bodies",
+    },
+    CommandSpec {
+        name: "memory",
+        zh: "浏览长期记忆",
+        en: "Browse long-term memory",
+    },
+    CommandSpec {
+        name: "triggers",
+        zh: "浏览事件触发规则",
+        en: "Browse event triggers",
+    },
+    CommandSpec {
+        name: "mcp",
+        zh: "处理 MCP 交互请求",
+        en: "Handle MCP elicitations",
+    },
+    CommandSpec {
+        name: "tools",
+        zh: "浏览当前模式工具与权限",
+        en: "Browse mode tools and permissions",
+    },
 ];
 
 /// 按名称查找命令规格。

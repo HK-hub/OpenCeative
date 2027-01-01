@@ -1,21 +1,48 @@
 //! 核心 reducer 辅助：客户端事件应用、脏标记到副作用映射、tick/终端尺寸与对账同步。
 
 use oc_client::{ClientEvent, ProjectionDirty};
+use oc_protocol::EventKind;
 
 use super::effect::Effect;
 use super::state::{AppState, Overlay};
+use crate::i18n::{Text, text};
 
 pub(super) fn apply_client_event(state: &mut AppState, event: ClientEvent) -> Vec<Effect> {
+    let mut effects = notification_effects(state, &event);
     let Some(active) = state.active.as_mut() else {
-        return Vec::new();
+        return effects;
     };
     let session_id = active.session.id.clone();
     let dirty = active.projection.apply(event);
-    let effects = apply_dirty(&session_id, dirty);
+    effects.extend(apply_dirty(&session_id, dirty));
     if let Some(projected) = active.projection.session.clone() {
         active.sync_session(projected);
     }
     effects
+}
+
+/// 回合结束、失败与待处理审批/提问时产生桌面通知副作用。
+///
+/// 通知只在本地的 `notifications` 开关开启时产生；主循环再按终端
+/// OSC 能力降级输出，因此这里不判断终端能力。
+fn notification_effects(state: &AppState, event: &ClientEvent) -> Vec<Effect> {
+    if !state.settings.notifications {
+        return Vec::new();
+    }
+    let ClientEvent::Persistent(event) = event else {
+        return Vec::new();
+    };
+    let body_key = match event.kind {
+        EventKind::TurnCompleted => Text::NotifyTurnCompleted,
+        EventKind::TurnFailed => Text::NotifyTurnFailed,
+        EventKind::ApprovalRequested => Text::NotifyApprovalPending,
+        EventKind::QuestionRequested => Text::NotifyQuestionPending,
+        _ => return Vec::new(),
+    };
+    vec![Effect::Extra(super::effect_extra::EffectExt::Notify {
+        title: text(state.locale, Text::AppTitle).to_owned(),
+        body: text(state.locale, body_key).to_owned(),
+    })]
 }
 
 pub(super) fn apply_dirty(session_id: &str, dirty: ProjectionDirty) -> Vec<Effect> {

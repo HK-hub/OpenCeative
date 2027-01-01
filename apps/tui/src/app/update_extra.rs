@@ -84,6 +84,57 @@ pub fn handle(state: &mut AppState, event: AppEvent) -> Result<Vec<Effect>, Box<
             state.panels.goal = goal;
             Vec::new()
         }
+        AppEvent::CatalogLoaded { memories, triggers } => {
+            state.catalog.memories = memories;
+            state.catalog.triggers = triggers;
+            Vec::new()
+        }
+        AppEvent::PromptsLoaded(templates) => {
+            state.catalog.prompts = templates;
+            Vec::new()
+        }
+        AppEvent::McpElicitationsLoaded(pending) => {
+            state.catalog.elicitations = pending;
+            Vec::new()
+        }
+        AppEvent::CatalogDetail { title, lines } => {
+            state.overlay = Some(Overlay::TextOutput {
+                title,
+                lines,
+                scroll: 0,
+            });
+            Vec::new()
+        }
+        AppEvent::ApprovalExplained {
+            approval_id,
+            explain,
+        } => {
+            if let Some(Overlay::Approval {
+                approval,
+                explain: slot,
+                ..
+            }) = state.overlay.as_mut()
+                && approval.id == approval_id
+            {
+                *slot = Some(explain);
+            }
+            Vec::new()
+        }
+        AppEvent::BacktrackForked {
+            session,
+            restore_files,
+        } => {
+            state.pending_rewind = restore_files;
+            let session_id = session.id.clone();
+            state.sessions.push(session);
+            vec![
+                Effect::LoadSessions,
+                Effect::OpenSession {
+                    session_id,
+                    after_seq: 0,
+                },
+            ]
+        }
         AppEvent::PermissionRulesLoaded(rules) => {
             state.permission_rules = rules;
             match state.overlay.as_mut() {

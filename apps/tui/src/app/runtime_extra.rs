@@ -6,12 +6,16 @@ use tokio::sync::mpsc;
 
 use super::effect_extra::EffectExt;
 use super::event::AppEvent;
-use super::runtime_ops::{fail, load_inbox, load_rules, reload_panels};
+use super::runtime_ops::{fail, load_catalog, load_inbox, load_rules, reload_panels};
 use crate::i18n::{LocalizedText, Text};
 
 /// 执行一个扩展副作用（终端/附件类先交给 `runtime_terminal`）。
 pub async fn execute(client: CoreClient, ext: EffectExt, tx: mpsc::UnboundedSender<AppEvent>) {
     let ext = match super::runtime_terminal::try_execute(client.clone(), ext, tx.clone()).await {
+        Ok(()) => return,
+        Err(ext) => ext,
+    };
+    let ext = match super::runtime_t4::try_execute(client.clone(), ext, tx.clone()).await {
         Ok(()) => return,
         Err(ext) => ext,
     };
@@ -191,6 +195,7 @@ pub async fn execute(client: CoreClient, ext: EffectExt, tx: mpsc::UnboundedSend
             }
         }
         EffectExt::LoadPanels(session_id) => reload_panels(&client, &session_id, &tx, true).await,
+        EffectExt::LoadCatalog { session_id } => load_catalog(&client, &session_id, &tx).await,
         EffectExt::GoalSet {
             session_id,
             lease_epoch,

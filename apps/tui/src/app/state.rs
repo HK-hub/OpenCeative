@@ -7,6 +7,7 @@ use oc_protocol::{
     WorkspaceFileMatch,
 };
 
+use super::catalog::CatalogData;
 use super::keymap::Keymap;
 use super::panels::PanelsData;
 use super::permission_mode::PermissionMode;
@@ -18,8 +19,8 @@ use crate::theme::ThemeMode;
 
 pub use super::composer::{CompletionItem, CompletionKind, CompletionState, ComposerState};
 pub use super::overlay_state::{
-    Overlay, PanelKind, PromptPurpose, PromptState, QuestionFocus, QuestionForm, SearchMatch,
-    SettingsTab,
+    CatalogKind, Overlay, PanelKind, PromptPurpose, PromptState, QuestionFocus, QuestionForm,
+    SearchMatch, SettingsTab,
 };
 
 /// 当前连接状态。
@@ -133,6 +134,8 @@ pub struct AppState {
     pub vim: VimState,
     /// 面板数据缓存（Todo/Task/Goal/Cron/Background）。
     pub panels: PanelsData,
+    /// 目录数据缓存（提示词/记忆/触发/MCP/工具）。
+    pub catalog: CatalogData,
     /// 终端面板状态。
     pub terminal: TerminalState,
     /// 检查点列表（`/rewind` 面板）。
@@ -179,6 +182,8 @@ pub struct AppState {
     pub auto_session_attempted: bool,
     /// 动画帧计数（减少动画时保持 0）。
     pub animation_frame: u64,
+    /// 分叉后是否自动打开检查点面板（回溯「分叉并回退文件」）。
+    pub pending_rewind: bool,
 }
 
 impl AppState {
@@ -208,6 +213,7 @@ impl AppState {
             keymap,
             vim: VimState::default(),
             panels: PanelsData::default(),
+            catalog: CatalogData::default(),
             terminal: TerminalState::default(),
             checkpoints: Vec::new(),
             permission_rules: Vec::new(),
@@ -231,6 +237,7 @@ impl AppState {
             bootstrapped: false,
             auto_session_attempted: false,
             animation_frame: 0,
+            pending_rewind: false,
         }
     }
 

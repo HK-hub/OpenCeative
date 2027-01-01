@@ -30,7 +30,7 @@ pub(super) fn handle_approval(
             return Vec::new();
         }
         KeyCode::Down | KeyCode::Right => {
-            selected = (selected + 1).min(2);
+            selected = (selected + 1).min(3);
             state.overlay = Some(Overlay::Approval {
                 approval,
                 explain,
@@ -38,15 +38,22 @@ pub(super) fn handle_approval(
             });
             return Vec::new();
         }
+        KeyCode::Char('e') | KeyCode::Char('E') => {
+            return explain_approval(state, approval, explain, selected);
+        }
         KeyCode::Char('1') | KeyCode::Char('y') | KeyCode::Char('Y') => ApprovalDecision::Allow,
         KeyCode::Char('2') | KeyCode::Char('s') | KeyCode::Char('S') => {
             ApprovalDecision::AllowSession
         }
         KeyCode::Char('3') | KeyCode::Char('n') | KeyCode::Char('N') => ApprovalDecision::Deny,
+        KeyCode::Char('4') | KeyCode::Char('a') | KeyCode::Char('A') => {
+            ApprovalDecision::AllowAlways
+        }
         KeyCode::Enter => match selected {
             0 => ApprovalDecision::Allow,
             1 => ApprovalDecision::AllowSession,
-            _ => ApprovalDecision::Deny,
+            2 => ApprovalDecision::Deny,
+            _ => ApprovalDecision::AllowAlways,
         },
         _ => {
             state.overlay = Some(Overlay::Approval {
@@ -70,6 +77,46 @@ pub(super) fn handle_approval(
         lease_epoch,
         decision,
     }]
+}
+
+/// 请求解释当前审批命中的权限规则。
+fn explain_approval(
+    state: &mut AppState,
+    approval: oc_protocol::ApprovalRequest,
+    explain: Option<String>,
+    selected: usize,
+) -> Vec<Effect> {
+    let Some(active) = state.active.as_ref() else {
+        return Vec::new();
+    };
+    let session_id = active.session.id.clone();
+    let call = active
+        .projection
+        .transcript
+        .iter()
+        .find_map(|item| match item {
+            oc_client::TranscriptItem::Tool {
+                call_id,
+                name,
+                arguments,
+                ..
+            } if *call_id == approval.tool_call_id => Some((name.clone(), arguments.clone())),
+            _ => None,
+        })
+        .unwrap_or_else(|| (approval.tool_call_id.clone(), String::new()));
+    state.overlay = Some(Overlay::Approval {
+        approval: approval.clone(),
+        explain,
+        selected,
+    });
+    vec![Effect::Extra(
+        super::effect_extra::EffectExt::ExplainApproval {
+            session_id,
+            approval_id: approval.id,
+            tool_name: call.0,
+            arguments: call.1,
+        },
+    )]
 }
 
 /// 处理控制权冲突浮层按键：接管、只读查看或放弃当前会话。
