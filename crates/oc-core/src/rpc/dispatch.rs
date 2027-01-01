@@ -238,6 +238,7 @@ impl CoreService {
             methods::CRON_RUN_NOW => self.handle_cron_run_now(id, params).await,
             methods::CRON_PAUSE => self.handle_cron_pause(id, params).await,
             methods::CRON_RESUME => self.handle_cron_resume(id, params).await,
+            methods::CRON_UPDATE => self.handle_cron_update(id, params).await,
             methods::BACKGROUND_LIST => self.handle_background_list(id, params).await,
             methods::BACKGROUND_OUTPUT => self.handle_background_output(id, params).await,
             methods::BACKGROUND_KILL => self.handle_background_kill(id, params).await,

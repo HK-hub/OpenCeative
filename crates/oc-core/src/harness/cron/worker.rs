@@ -30,6 +30,7 @@ pub async fn run_cron_worker(
     if let Err(error) = scheduler.recover_interrupted().await {
         tracing::warn!(error = %error, "Cron 启动恢复 interrupted 运行失败");
     }
+    let wake = scheduler.wake_notify();
     while !*shutdown.borrow() {
         let delay = match scheduler.next_wake_delay_ms(poll_interval).await {
             Ok(delay) => delay.clamp(MIN_WAIT_MS, poll_interval),
@@ -38,7 +39,7 @@ pub async fn run_cron_worker(
                 poll_interval
             }
         };
-        if wait_or_shutdown(delay, &mut shutdown).await {
+        if wait_or_shutdown(delay, &mut shutdown, wake.as_deref()).await {
             break;
         }
         if let Some(guard) = guard.as_ref()
@@ -51,7 +52,7 @@ pub async fn run_cron_worker(
             Ok(_) => {}
             Err(error) => {
                 tracing::warn!(error = %error, "Cron tick 失败，按轮询间隔退避");
-                if wait_or_shutdown(poll_interval, &mut shutdown).await {
+                if wait_or_shutdown(poll_interval, &mut shutdown, wake.as_deref()).await {
                     break;
                 }
             }
@@ -95,12 +96,24 @@ async fn renew_lease(guard: &crate::harness::lease::LeaseGuard) -> bool {
     }
 }
 
-async fn wait_or_shutdown(delay_ms: u64, shutdown: &mut watch::Receiver<bool>) -> bool {
+async fn wait_or_shutdown(
+    delay_ms: u64,
+    shutdown: &mut watch::Receiver<bool>,
+    wake: Option<&tokio::sync::Notify>,
+) -> bool {
     if *shutdown.borrow() {
         return true;
     }
     tokio::select! {
         _ = tokio::time::sleep(Duration::from_millis(delay_ms)) => *shutdown.borrow(),
         changed = shutdown.changed() => changed.is_err() || *shutdown.borrow(),
+        _ = wake_or_pending(wake) => false,
+    }
+}
+
+async fn wake_or_pending(wake: Option<&tokio::sync::Notify>) {
+    match wake {
+        Some(notify) => notify.notified().await,
+        None => std::future::pending::<()>().await,
     }
 }

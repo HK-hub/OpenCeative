@@ -6,6 +6,8 @@ use oc_protocol::TurnStartResult;
 use tokio::sync::watch;
 
 use crate::domain::repositories::WakeSource;
+use crate::harness::approval::UnattendedApprovalGateway;
+use crate::harness::cron::UnattendedApproval;
 use crate::harness::driver::{AgentLoopFactory, TurnGuard};
 use crate::harness::error::HarnessError;
 use crate::harness::telemetry::TelemetrySink;
@@ -44,7 +46,24 @@ impl SessionTurnPermit {
             cancel,
             guard,
         } = self;
-        let driver = factory.build_default();
+        let driver = if source == WakeSource::Cron {
+            let policy = factory.settings().snapshot().cron.unattended_approval;
+            if policy == UnattendedApproval::Inherit {
+                factory.build_default()
+            } else {
+                let approvals = Arc::new(UnattendedApprovalGateway::new(
+                    Arc::clone(factory.approvals()),
+                    policy,
+                ));
+                factory.build_scoped(
+                    Arc::clone(factory.tools()),
+                    Arc::clone(factory.settings()),
+                    approvals,
+                )
+            }
+        } else {
+            factory.build_default()
+        };
         let result = if inbox {
             driver.run_inbox_turn(&session_id, cancel).await
         } else {

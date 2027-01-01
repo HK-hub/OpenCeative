@@ -1,15 +1,20 @@
-//! MCP 服务器配置、协议模式与校验逻辑。
+//! MCP 服务器配置、协议模式与传输校验逻辑。
+//!
+//! 本目录装配 MCP 客户端配置 DTO：
+//! - `mod.rs`：能力声明、握手模式、传输配置与服务器配置校验；
+//! - `oauth.rs`：OAuth 流程枚举、OAuth 配置与 OAuth 相关校验。
+
+mod oauth;
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::constants::{
-    DEFAULT_MCP_OAUTH_CALLBACK_TIMEOUT_MS, DEFAULT_MCP_REQUEST_TIMEOUT_MS,
-    MAX_MCP_OAUTH_CALLBACK_TIMEOUT_MS, MIN_MCP_OAUTH_CALLBACK_TIMEOUT_MS,
-    SERVER_NAME_ALLOWED_EXTRA,
-};
+use super::constants::{DEFAULT_MCP_REQUEST_TIMEOUT_MS, SERVER_NAME_ALLOWED_EXTRA};
 use super::error::McpError;
+
+pub(crate) use oauth::oauth_callback_timeout_ms;
+pub use oauth::{McpOAuthConfig, McpOAuthFlow};
 
 fn default_enabled() -> bool {
     true
@@ -46,67 +51,6 @@ impl Default for McpClientCapabilities {
     }
 }
 
-/// Streamable HTTP 的 OAuth 认证流程。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum McpOAuthFlow {
-    /// 客户端凭据模式（SEP-1046，无人工交互）。
-    #[default]
-    ClientCredentials,
-    /// 授权码 + PKCE + 环回回调（人工在浏览器完成授权）。
-    AuthorizationCode,
-}
-
-fn default_oauth_open_browser() -> bool {
-    true
-}
-
-/// Streamable HTTP 的 OAuth 认证配置。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct McpOAuthConfig {
-    /// 预注册客户端 ID；授权码模式下留空时尝试动态客户端注册（DCR）。
-    #[serde(default)]
-    pub client_id: String,
-    /// 客户端密钥的凭据引用（禁止明文）。
-    #[serde(default)]
-    pub client_secret_ref: String,
-    /// 请求的 scope 列表。
-    #[serde(default)]
-    pub scopes: Vec<String>,
-    /// 可选的 RFC 8707 resource 指示符。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub resource: Option<String>,
-    /// 认证流程；默认客户端凭据以兼容既有配置。
-    #[serde(default)]
-    pub flow: McpOAuthFlow,
-    /// 授权码模式的环回重定向 URI；仅支持 `http://127.0.0.1:<port>/...` 或
-    /// `http://localhost:<port>/...`，省略时绑定随机端口与 `/callback`。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub redirect_uri: Option<String>,
-    /// 授权码模式是否尝试自动打开系统浏览器（默认 true）。
-    #[serde(default = "default_oauth_open_browser")]
-    pub open_browser: bool,
-    /// 授权码模式等待回调的超时（毫秒）；省略时使用默认 300000。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub callback_timeout_ms: Option<u64>,
-}
-
-impl Default for McpOAuthConfig {
-    fn default() -> Self {
-        Self {
-            client_id: String::new(),
-            client_secret_ref: String::new(),
-            scopes: Vec::new(),
-            resource: None,
-            flow: McpOAuthFlow::ClientCredentials,
-            redirect_uri: None,
-            open_browser: default_oauth_open_browser(),
-            callback_timeout_ms: None,
-        }
-    }
-}
-
 /// MCP 握手/协议选择模式。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
@@ -121,6 +65,9 @@ pub enum McpHandshakeMode {
 }
 
 /// MCP 传输配置。
+///
+/// `oauth` 使用 `Box` 装箱以控制枚举大小（Streamable HTTP 配置远大于 stdio），
+/// JSON 序列化形态与直接内联一致，不引入额外字段。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum McpTransportConfig {
@@ -156,7 +103,7 @@ pub enum McpTransportConfig {
         credential_prefix: Option<String>,
         /// 可选的 OAuth 客户端凭据配置；存在时由 rmcp 管理令牌获取与刷新。
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        oauth: Option<McpOAuthConfig>,
+        oauth: Option<Box<McpOAuthConfig>>,
     },
 }
 
@@ -206,7 +153,7 @@ impl McpServerConfig {
                 credential_ref.as_deref(),
                 credential_header.as_deref(),
                 credential_prefix.as_deref(),
-                oauth.as_ref(),
+                oauth.as_deref(),
             ),
         }
     }
@@ -272,83 +219,7 @@ fn validate_http(
         ));
     }
     if let Some(oauth) = oauth {
-        validate_oauth(oauth)?;
+        oauth::validate_oauth(oauth)?;
     }
     Ok(())
-}
-
-fn validate_oauth(oauth: &McpOAuthConfig) -> Result<(), McpError> {
-    if oauth.client_id.contains(['\r', '\n']) {
-        return Err(McpError::InvalidConfig(
-            "MCP OAuth client_id 不能包含换行".to_owned(),
-        ));
-    }
-    if oauth.client_secret_ref.contains(['\r', '\n']) {
-        return Err(McpError::InvalidConfig(
-            "MCP OAuth client_secret_ref 不能包含换行".to_owned(),
-        ));
-    }
-    match oauth.flow {
-        McpOAuthFlow::ClientCredentials => {
-            if oauth.client_id.trim().is_empty() {
-                return Err(McpError::InvalidConfig(
-                    "MCP OAuth client_id 不能为空或包含换行".to_owned(),
-                ));
-            }
-            if oauth.client_secret_ref.trim().is_empty() {
-                return Err(McpError::InvalidConfig(
-                    "MCP OAuth client_secret_ref 不能为空".to_owned(),
-                ));
-            }
-        }
-        McpOAuthFlow::AuthorizationCode => {
-            if let Some(redirect_uri) = &oauth.redirect_uri {
-                validate_loopback_redirect_uri(redirect_uri)?;
-            }
-            if let Some(timeout_ms) = oauth.callback_timeout_ms
-                && !(MIN_MCP_OAUTH_CALLBACK_TIMEOUT_MS..=MAX_MCP_OAUTH_CALLBACK_TIMEOUT_MS)
-                    .contains(&timeout_ms)
-            {
-                return Err(McpError::InvalidConfig(format!(
-                    "MCP OAuth callback_timeout_ms 必须在 {MIN_MCP_OAUTH_CALLBACK_TIMEOUT_MS}..={MAX_MCP_OAUTH_CALLBACK_TIMEOUT_MS} 之间"
-                )));
-            }
-        }
-    }
-    if oauth
-        .scopes
-        .iter()
-        .any(|scope| scope.trim().is_empty() || scope.contains(['\r', '\n']))
-    {
-        return Err(McpError::InvalidConfig(
-            "MCP OAuth scope 不能为空或包含换行".to_owned(),
-        ));
-    }
-    Ok(())
-}
-
-fn validate_loopback_redirect_uri(redirect_uri: &str) -> Result<(), McpError> {
-    let parsed = reqwest::Url::parse(redirect_uri).map_err(|error| {
-        McpError::InvalidConfig(format!("MCP OAuth redirect_uri 非法：{error}"))
-    })?;
-    let host = parsed.host_str().unwrap_or_default();
-    if parsed.scheme() != "http"
-        || !(host == "127.0.0.1" || host == "localhost")
-        || parsed.port().is_none()
-        || !parsed.username().is_empty()
-        || parsed.password().is_some()
-        || parsed.fragment().is_some()
-    {
-        return Err(McpError::InvalidConfig(
-            "MCP OAuth redirect_uri 仅支持 http://127.0.0.1:<port>/... 或 http://localhost:<port>/..."
-                .to_owned(),
-        ));
-    }
-    Ok(())
-}
-
-pub(crate) fn oauth_callback_timeout_ms(oauth: &McpOAuthConfig) -> u64 {
-    oauth
-        .callback_timeout_ms
-        .unwrap_or(DEFAULT_MCP_OAUTH_CALLBACK_TIMEOUT_MS)
 }

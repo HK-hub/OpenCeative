@@ -10,9 +10,11 @@ mod broker;
 mod ports;
 mod redirect;
 mod types;
+mod unattended;
 
 pub use auto::AutoApprovalGateway;
 pub use broker::ApprovalBroker;
 pub use ports::ApprovalGateway;
 pub use redirect::SessionApprovalProxy;
 pub use types::{ApprovalError, ApprovalPrompt, ApprovalScope, DEFAULT_APPROVAL_TTL_MS};
+pub use unattended::UnattendedApprovalGateway;

@@ -111,13 +111,13 @@ pub use credentials::{
 pub use cron::{
     CronCreateRequest, CronDraft, CronError, CronFuture, CronOutcome, CronRun, CronRunFinish,
     CronRunStart, CronRunStatus, CronRuntime, CronSchedule, CronScheduleTransition, CronScheduler,
-    CronSettings, CronStatus, CronTickReport, DEFAULT_CRON_MAX_AGE_DAYS,
+    CronSettings, CronStatus, CronTickReport, CronUpdateRequest, DEFAULT_CRON_MAX_AGE_DAYS,
     DEFAULT_CRON_MAX_CONCURRENT, DEFAULT_CRON_MAX_SCHEDULES, DEFAULT_CRON_NAME,
     DEFAULT_CRON_NAME_CHARS, DEFAULT_CRON_POLL_INTERVAL_MS, DEFAULT_CRON_TIMEZONE,
     DefaultCronScheduler, LATE_AFTER_MS, MAX_CRON_ERROR_CHARS, MAX_CRON_EXPRESSION_CHARS,
     MAX_CRON_MAX_AGE_DAYS, MAX_CRON_MAX_CONCURRENT, MAX_CRON_MAX_SCHEDULES, MAX_CRON_NAME_CHARS,
     MAX_CRON_POLL_INTERVAL_MS, MAX_CRON_PROMPT_CHARS, MAX_CRON_PROMPT_PREVIEW_CHARS,
-    MIN_CRON_POLL_INTERVAL_MS, run_cron_worker,
+    MIN_CRON_POLL_INTERVAL_MS, UnattendedApproval, run_cron_worker,
 };
 pub use driver::{
     AgentLoop, AgentLoopDeps, AgentLoopFactory, AgentLoopFactoryDeps, AgentLoopFuture,

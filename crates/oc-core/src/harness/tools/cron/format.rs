@@ -64,6 +64,19 @@ pub(super) fn render_resumed(schedule: &CronSchedule) -> String {
     )
 }
 
+pub(super) fn render_updated(schedule: &CronSchedule) -> String {
+    format!(
+        "已更新定时任务：id={} status={} recurring={} cron=\"{}\" timezone={} name=\"{}\"\n下次触发：{}",
+        schedule.id,
+        schedule.status.as_str(),
+        schedule.recurring,
+        sanitize_display(&schedule.cron_expression),
+        schedule.timezone,
+        sanitize_display(&schedule.name),
+        format_time(schedule.next_run_at_ms, &schedule.timezone),
+    )
+}
+
 fn render_line(schedule: &CronSchedule) -> String {
     let outcome = schedule
         .last_outcome

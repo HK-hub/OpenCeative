@@ -15,12 +15,14 @@ mod format;
 mod list;
 mod pause;
 mod resume;
+mod update;
 
 pub use create::CronCreateTool;
 pub use delete::CronDeleteTool;
 pub use list::CronListTool;
 pub use pause::CronPauseTool;
 pub use resume::CronResumeTool;
+pub use update::CronUpdateTool;
 
 const NO_SESSION: &str = "定时任务工具需要会话上下文";
 const SCHEDULER_UNAVAILABLE: &str = "定时任务调度器不可用";

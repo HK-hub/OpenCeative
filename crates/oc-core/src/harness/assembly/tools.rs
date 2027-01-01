@@ -18,7 +18,7 @@ use crate::harness::team::{DefaultTeamManager, TeamManager, TeamRuntime};
 use crate::harness::tools::{
     BuiltinToolDeps, CheckInboxTool, CleanupWorktreesTool, CreateWorktreePrTool,
     CreateWorktreeTool, CronCreateTool, CronDeleteTool, CronListTool, CronPauseTool,
-    CronResumeTool, InMemoryToolRegistry, KeepWorktreeTool, MergeWorktreeTool,
+    CronResumeTool, CronUpdateTool, InMemoryToolRegistry, KeepWorktreeTool, MergeWorktreeTool,
     PlanApprovalResponseTool, RemoveWorktreeTool, SendMessageTool, ShutdownResponseTool,
     ShutdownTeammateTool, SkillSearchTool, SpawnTeammateTool, SubagentKillTool, SubagentListTool,
     SubagentResumeTool, SubagentTool, SubagentWaitTool, SubmitPlanTool, TeamListTool, ToolRegistry,
@@ -173,6 +173,7 @@ fn register_cron_tools(registry: &InMemoryToolRegistry, scheduler: &Arc<dyn Cron
     registry.register(Arc::new(CronDeleteTool::new(scheduler)));
     registry.register(Arc::new(CronPauseTool::new(scheduler)));
     registry.register(Arc::new(CronResumeTool::new(scheduler)));
+    registry.register(Arc::new(CronUpdateTool::new(scheduler)));
 }
 
 fn register_team_tools(registry: &InMemoryToolRegistry, manager: &Arc<dyn TeamManager>) {

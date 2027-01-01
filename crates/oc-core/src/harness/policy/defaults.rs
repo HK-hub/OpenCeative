@@ -57,11 +57,12 @@ const SUBAGENT_MANAGEMENT_TOOLS: [&str; 3] = [
 /// 定时任务创建工具：安排未来自动执行 turn，默认进入审批。
 const CRON_CREATE_TOOLS: [&str; 1] = [tools::CRON_CREATE];
 /// 定时任务查询/删除/暂停/恢复工具：仅操作当前会话的调度，默认放行。
-const CRON_MANAGEMENT_TOOLS: [&str; 4] = [
+const CRON_MANAGEMENT_TOOLS: [&str; 5] = [
     tools::CRON_LIST,
     tools::CRON_DELETE,
     tools::CRON_PAUSE,
     tools::CRON_RESUME,
+    tools::CRON_UPDATE,
 ];
 /// 团队创建工具：启动持久队友并消耗模型预算，默认进入审批。
 const TEAM_CREATE_TOOLS: [&str; 1] = [tools::SPAWN_TEAMMATE];

@@ -29,6 +29,9 @@ fn policy(filesystem: SandboxFilesystem, network: SandboxNetwork) -> SandboxPoli
         container_image: None,
         container_runtime: None,
         helper_path: None,
+        microvm_egress_allowlist: Vec::new(),
+        microvm_egress_proxy: None,
+        microvm_guest_agent_path: None,
     }
 }
 
@@ -210,6 +213,40 @@ fn kata_container_uses_microvm_runtime_by_default() {
         .wrap(request("/workspace/demo"), &policy)
         .expect("自定义 microVM runtime");
     assert!(wrapped.args.join(" ").contains("--runtime=kata-qemu"));
+}
+
+#[test]
+fn kata_applies_egress_proxy_allowlist_and_guest_agent_asset() {
+    let agent = std::env::temp_dir().join(format!("oc-guest-agent-{}", uuid::Uuid::new_v4()));
+    std::fs::write(&agent, b"agent").expect("写入 guest agent 测试资产");
+    let backend = KataBackend;
+    let mut policy = policy(SandboxFilesystem::WorkspaceWrite, SandboxNetwork::Allow);
+    policy.container_image = Some("docker.io/library/debian:stable-slim".to_owned());
+    policy.microvm_egress_allowlist = vec!["api.openai.com".to_owned(), "127.0.0.1".to_owned()];
+    policy.microvm_egress_proxy = Some("http://127.0.0.1:8080".to_owned());
+    policy.microvm_guest_agent_path = Some(agent.clone());
+    let wrapped = backend
+        .wrap(request("/workspace/demo"), &policy)
+        .expect("kata 出口策略参数");
+    let joined = wrapped.args.join(" ");
+    assert!(joined.contains("OC_MICROVM_EGRESS_ALLOW=api.openai.com,127.0.0.1"));
+    assert!(joined.contains("HTTPS_PROXY=http://127.0.0.1:8080"));
+    assert!(joined.contains("HTTP_PROXY=http://127.0.0.1:8080"));
+    assert!(joined.contains("OC_GUEST_AGENT=/opt/opencreative/oc-guest-agent"));
+    assert!(joined.contains(":ro"));
+
+    policy.microvm_egress_allowlist = vec!["https://bad.example".to_owned()];
+    assert!(policy.validate().is_err(), "白名单项不得包含协议前缀");
+    policy.microvm_egress_allowlist = vec!["api.openai.com".to_owned()];
+    policy.network = SandboxNetwork::Deny;
+    assert!(policy.validate().is_err(), "白名单需要 network=allow");
+    policy.network = SandboxNetwork::Allow;
+    policy.microvm_guest_agent_path = Some(std::env::temp_dir().join("absent-guest-agent"));
+    assert!(
+        backend.wrap(request("/workspace/demo"), &policy).is_err(),
+        "不存在的 guest agent 资产必须 fail closed"
+    );
+    let _ = std::fs::remove_file(agent);
 }
 
 #[test]

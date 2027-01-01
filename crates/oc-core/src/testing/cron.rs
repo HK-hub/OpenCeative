@@ -7,6 +7,14 @@ use crate::harness::cron::{
     MAX_CRON_POLL_INTERVAL_MS, MIN_CRON_POLL_INTERVAL_MS, describe_expression, format_local_ms,
     format_scheduled_task_message, next_occurrence_ms, parse_expression, resolve_timezone,
 };
+use std::sync::Arc;
+
+use oc_protocol::{ApprovalDecision, ApprovalRisk};
+
+use crate::harness::approval::{
+    ApprovalGateway, ApprovalPrompt, AutoApprovalGateway, UnattendedApprovalGateway,
+};
+use crate::harness::cron::UnattendedApproval;
 
 const HOUR_MS: u64 = 3_600_000;
 const DAY_MS: u64 = 86_400_000;
@@ -26,6 +34,7 @@ fn cron_settings_validate_defaults_and_bounds() {
     assert_eq!(defaults.max_age_days, DEFAULT_CRON_MAX_AGE_DAYS);
     assert_eq!(defaults.poll_interval_ms, DEFAULT_CRON_POLL_INTERVAL_MS);
     assert!(defaults.enabled && defaults.catch_up);
+    assert_eq!(defaults.unattended_approval, UnattendedApproval::Deny);
 
     for invalid in [
         CronSettings {
@@ -67,6 +76,54 @@ fn cron_settings_validate_defaults_and_bounds() {
         ..defaults
     };
     assert!(edge.validate().is_ok());
+}
+
+#[tokio::test]
+async fn unattended_approval_gateway_applies_deny_allow_and_inherit() {
+    let prompt = ApprovalPrompt {
+        id: "approval-1".to_owned(),
+        session_id: "session-1".to_owned(),
+        run_id: "run-1".to_owned(),
+        tool_call_id: "call-1".to_owned(),
+        tool_name: "write_file".to_owned(),
+        risk: ApprovalRisk::Medium,
+        summary: "写入文件".to_owned(),
+        call_index: 0,
+        arguments_digest: "digest".to_owned(),
+        controller_epoch: None,
+        expires_at_ms: None,
+    };
+    let allow_inner: Arc<dyn ApprovalGateway> =
+        Arc::new(AutoApprovalGateway::new(ApprovalDecision::Allow));
+    let deny_inner: Arc<dyn ApprovalGateway> =
+        Arc::new(AutoApprovalGateway::new(ApprovalDecision::Deny));
+    let (_tx, cancel) = tokio::sync::watch::channel(false);
+    let denied = UnattendedApprovalGateway::new(Arc::clone(&allow_inner), UnattendedApproval::Deny);
+    assert_eq!(
+        denied
+            .request_approval(prompt.clone(), cancel.clone())
+            .await
+            .expect("deny 决策"),
+        ApprovalDecision::Deny
+    );
+    let allowed =
+        UnattendedApprovalGateway::new(Arc::clone(&deny_inner), UnattendedApproval::Allow);
+    assert_eq!(
+        allowed
+            .request_approval(prompt.clone(), cancel.clone())
+            .await
+            .expect("allow 决策"),
+        ApprovalDecision::Allow
+    );
+    let inherited =
+        UnattendedApprovalGateway::new(Arc::clone(&deny_inner), UnattendedApproval::Inherit);
+    assert_eq!(
+        inherited
+            .request_approval(prompt, cancel)
+            .await
+            .expect("inherit 转发"),
+        ApprovalDecision::Deny
+    );
 }
 
 #[test]

@@ -178,6 +178,12 @@ pub struct SandboxPolicy {
     pub container_runtime: Option<String>,
     /// 原生助手可执行文件路径；为空表示使用当前可执行文件同目录的助手。
     pub helper_path: Option<PathBuf>,
+    /// microVM/Kata 出口代理白名单（主机名或 IP）；非空时要求网络档位为 `Allow`。
+    pub microvm_egress_allowlist: Vec<String>,
+    /// microVM/Kata 出口 HTTP(S) 代理 URL。
+    pub microvm_egress_proxy: Option<String>,
+    /// microVM/Kata guest agent 可执行文件路径（只读挂载进 guest）。
+    pub microvm_guest_agent_path: Option<PathBuf>,
 }
 
 impl Default for SandboxPolicy {
@@ -189,6 +195,9 @@ impl Default for SandboxPolicy {
             container_image: None,
             container_runtime: None,
             helper_path: None,
+            microvm_egress_allowlist: Vec::new(),
+            microvm_egress_proxy: None,
+            microvm_guest_agent_path: None,
         }
     }
 }
@@ -216,8 +225,60 @@ impl SandboxPolicy {
                 )));
             }
         }
+        if !self.microvm_egress_allowlist.is_empty() && self.network != SandboxNetwork::Allow {
+            return Err(ExecutionEnvironmentError::InvalidRequest(
+                "沙箱出口白名单需要 execution.sandbox.network=allow".to_owned(),
+            ));
+        }
+        if self.microvm_egress_allowlist.len() > MAX_EGRESS_ALLOWLIST_ENTRIES {
+            return Err(ExecutionEnvironmentError::InvalidRequest(format!(
+                "沙箱出口白名单最多 {MAX_EGRESS_ALLOWLIST_ENTRIES} 项"
+            )));
+        }
+        let mut hosts = std::collections::BTreeSet::new();
+        for host in &self.microvm_egress_allowlist {
+            if !is_valid_egress_host(host) {
+                return Err(ExecutionEnvironmentError::InvalidRequest(format!(
+                    "沙箱出口白名单项无效：{host}"
+                )));
+            }
+            if !hosts.insert(host.as_str()) {
+                return Err(ExecutionEnvironmentError::InvalidRequest(format!(
+                    "沙箱出口白名单项重复：{host}"
+                )));
+            }
+        }
+        if let Some(proxy) = &self.microvm_egress_proxy
+            && !(proxy.starts_with("http://") || proxy.starts_with("https://"))
+        {
+            return Err(ExecutionEnvironmentError::InvalidRequest(
+                "沙箱出口代理必须是 http:// 或 https:// URL".to_owned(),
+            ));
+        }
+        if let Some(path) = &self.microvm_guest_agent_path
+            && (!path.is_absolute() || path.to_string_lossy().contains('\0'))
+        {
+            return Err(ExecutionEnvironmentError::InvalidRequest(
+                "microVM guest agent 路径必须是绝对路径且不含 NUL".to_owned(),
+            ));
+        }
         Ok(())
     }
+}
+
+const MAX_EGRESS_ALLOWLIST_ENTRIES: usize = 64;
+
+fn is_valid_egress_host(host: &str) -> bool {
+    !host.is_empty()
+        && host.len() <= 253
+        && !host.contains("://")
+        && !host.contains('/')
+        && !host.contains('\\')
+        && !host.contains('@')
+        && !host.chars().any(|c| c.is_whitespace() || c.is_control())
+        && host
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ':' | '[' | ']'))
 }
 
 /// 后端声明的隔离能力。

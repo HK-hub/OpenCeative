@@ -29,6 +29,7 @@ pub(super) async fn authorization_manager(
     match oauth.flow {
         McpOAuthFlow::ClientCredentials => client_credentials(url, oauth, credentials).await,
         McpOAuthFlow::AuthorizationCode => authorization_code(url, oauth, credentials).await,
+        McpOAuthFlow::DeviceCode => device_code(url, oauth).await,
     }
 }
 
@@ -91,7 +92,11 @@ async fn authorization_code(
     let (listener, redirect_uri, callback_path) = bind_callback_listener(oauth).await?;
     let mut request = AuthorizationRequest::new(redirect_uri).with_scopes(oauth.scopes.clone());
     if oauth.client_id.trim().is_empty() {
-        request = request.with_client_name(CLIENT_NAME);
+        if let Some(metadata_url) = &oauth.client_metadata_url {
+            request = request.with_client_metadata_url(metadata_url.clone());
+        } else {
+            request = request.with_client_name(CLIENT_NAME);
+        }
     } else {
         request = request.with_preregistered_client(oauth.client_id.clone());
         if let Some(secret) = secret {
@@ -129,6 +134,41 @@ async fn authorization_code(
             tracing::warn!(error = %error, "持久化 MCP OAuth 凭据失败，本次会话仍可继续");
         }
     }
+    let mut manager = state
+        .into_authorization_manager()
+        .ok_or_else(|| McpError::Auth("OAuth 状态机未进入 Authorized".to_owned()))?;
+    manager.set_credential_store(store);
+    Ok(manager)
+}
+
+async fn device_code(url: &str, oauth: &McpOAuthConfig) -> Result<AuthorizationManager, McpError> {
+    let store = PersistentOAuthStore::for_server(url);
+    let mut state = OAuthState::new(url, None).await.map_err(auth_error)?;
+    if let Some(stored) = store.load().await.map_err(auth_error)?
+        && let Some(token) = stored.token_response.clone()
+        && state
+            .set_credentials(&stored.client_id, token)
+            .await
+            .is_ok()
+        && let Some(mut manager) = state.into_authorization_manager()
+    {
+        manager.set_credential_store(store);
+        return Ok(manager);
+    }
+    state = OAuthState::new(url, None).await.map_err(auth_error)?;
+    crate::harness::mcp::oauth_device::authorize_device(url, oauth).await?;
+    let stored = store
+        .load()
+        .await
+        .map_err(auth_error)?
+        .ok_or_else(|| McpError::Auth("设备授权完成后未找到持久化凭据".to_owned()))?;
+    let token = stored
+        .token_response
+        .ok_or_else(|| McpError::Auth("设备授权凭据缺少令牌".to_owned()))?;
+    state
+        .set_credentials(&stored.client_id, token)
+        .await
+        .map_err(auth_error)?;
     let mut manager = state
         .into_authorization_manager()
         .ok_or_else(|| McpError::Auth("OAuth 状态机未进入 Authorized".to_owned()))?;

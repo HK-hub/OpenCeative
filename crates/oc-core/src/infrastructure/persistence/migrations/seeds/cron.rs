@@ -3,14 +3,14 @@
 use super::config::SeedConfig;
 use crate::config_system::{
     KEY_CRON_CATCH_UP, KEY_CRON_ENABLED, KEY_CRON_MAX_AGE_DAYS, KEY_CRON_MAX_CONCURRENT,
-    KEY_CRON_MAX_SCHEDULES, KEY_CRON_POLL_INTERVAL_MS,
+    KEY_CRON_MAX_SCHEDULES, KEY_CRON_POLL_INTERVAL_MS, KEY_CRON_UNATTENDED_APPROVAL,
 };
 
 pub(super) fn seeds() -> Vec<SeedConfig> {
     SEEDS.to_vec()
 }
 
-const SEEDS: [SeedConfig; 6] = [
+const SEEDS: [SeedConfig; 7] = [
     SeedConfig {
         key: KEY_CRON_ENABLED,
         category: "cron",
@@ -69,6 +69,16 @@ const SEEDS: [SeedConfig; 6] = [
         default_value_json: "true",
         description: "停机恢复后是否补跑一次过期槽位（false 则直接跳到下一未来槽位）",
         constraints_json: "{}",
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_CRON_UNATTENDED_APPROVAL,
+        category: "cron",
+        tags_json: r#"["cron","approval","security"]"#,
+        value_type: "enum",
+        default_value_json: r#""deny""#,
+        description: "Cron 无人值守 turn 的审批策略：inherit 沿用审批网关，deny 拒绝需审批工具（默认），allow 自动允许需审批工具",
+        constraints_json: r#"{"allowed_values":["inherit","deny","allow"]}"#,
         is_secret_ref: false,
     },
 ];

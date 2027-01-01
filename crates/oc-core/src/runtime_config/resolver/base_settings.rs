@@ -7,10 +7,10 @@ use crate::config_system::{
     KEY_AGENT_MAX_OUTPUT_TOKENS, KEY_AGENT_MAX_TOOL_CALLS, KEY_AGENT_MAX_TOTAL_TOKENS,
     KEY_AGENT_MAX_WALL_TIME_MS, KEY_CRON_CATCH_UP, KEY_CRON_ENABLED, KEY_CRON_MAX_AGE_DAYS,
     KEY_CRON_MAX_CONCURRENT, KEY_CRON_MAX_SCHEDULES, KEY_CRON_POLL_INTERVAL_MS,
-    KEY_GOAL_AUTO_CONTINUE, KEY_GOAL_BLOCKED_AFTER_TURNS, KEY_GOAL_ENABLED,
-    KEY_GOAL_MAX_ACTIVE_TIME_MS, KEY_GOAL_MAX_OBJECTIVE_CHARS, KEY_GOAL_MAX_REQUESTS,
-    KEY_GOAL_MAX_TURNS, KEY_GOAL_NO_PROGRESS_TURNS, KEY_HARNESS_AUTO_COMPACT,
-    KEY_HARNESS_BACKGROUND_COMPACTION, KEY_HARNESS_COMPACTION_MODEL,
+    KEY_CRON_UNATTENDED_APPROVAL, KEY_GOAL_AUTO_CONTINUE, KEY_GOAL_BLOCKED_AFTER_TURNS,
+    KEY_GOAL_ENABLED, KEY_GOAL_MAX_ACTIVE_TIME_MS, KEY_GOAL_MAX_OBJECTIVE_CHARS,
+    KEY_GOAL_MAX_REQUESTS, KEY_GOAL_MAX_TURNS, KEY_GOAL_NO_PROGRESS_TURNS,
+    KEY_HARNESS_AUTO_COMPACT, KEY_HARNESS_BACKGROUND_COMPACTION, KEY_HARNESS_COMPACTION_MODEL,
     KEY_HARNESS_CONTEXT_WINDOW_TOKENS, KEY_HARNESS_DEFAULT_MODEL, KEY_HARNESS_EXACT_TOKEN_COUNTING,
     KEY_HARNESS_IDENTITY_PROMPT, KEY_HARNESS_KEEP_RECENT_TOKENS,
     KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS, KEY_HARNESS_MAX_PARALLEL_TOOL_CALLS,
@@ -34,7 +34,7 @@ use crate::config_system::{
     KEY_TOOLS_MAX_LIST_ENTRIES, KEY_TOOLS_MAX_TOOL_OUTPUT_CHARS, KEY_WORKTREE_ENABLED,
     KEY_WORKTREE_GH_TIMEOUT_MS, KEY_WORKTREE_GIT_TIMEOUT_MS,
 };
-use crate::harness::cron::CronSettings;
+use crate::harness::cron::{CronSettings, UnattendedApproval};
 use crate::harness::goal::GoalSettings;
 use crate::harness::mcp::McpSettings;
 use crate::harness::memory::MemorySettings;
@@ -309,6 +309,13 @@ async fn resolve_cron_settings(
     resolver: &dyn ConfigResolver,
     scope: &EffectiveScope,
 ) -> Result<CronSettings, RuntimeConfigError> {
+    let unattended_raw = string_value(resolver, KEY_CRON_UNATTENDED_APPROVAL, scope).await?;
+    let unattended_approval = UnattendedApproval::parse(&unattended_raw).ok_or_else(|| {
+        invalid_value(
+            KEY_CRON_UNATTENDED_APPROVAL,
+            "必须是 inherit/deny/allow 之一",
+        )
+    })?;
     Ok(CronSettings {
         enabled: bool_value(resolver, KEY_CRON_ENABLED, scope).await?,
         max_schedules: usize_value(resolver, KEY_CRON_MAX_SCHEDULES, scope).await?,
@@ -317,6 +324,7 @@ async fn resolve_cron_settings(
             .map_err(|_| invalid_value(KEY_CRON_MAX_AGE_DAYS, "超出 u32 可表示范围"))?,
         poll_interval_ms: u64_value(resolver, KEY_CRON_POLL_INTERVAL_MS, scope).await?,
         catch_up: bool_value(resolver, KEY_CRON_CATCH_UP, scope).await?,
+        unattended_approval,
     })
 }
 

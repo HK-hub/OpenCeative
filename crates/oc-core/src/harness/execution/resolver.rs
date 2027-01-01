@@ -12,7 +12,9 @@ use crate::config_system::{
     ConfigResolver, EffectiveScope, KEY_EXECUTION_ENVIRONMENT, KEY_EXECUTION_SANDBOX_BACKEND,
     KEY_EXECUTION_SANDBOX_CONTAINER_IMAGE, KEY_EXECUTION_SANDBOX_CONTAINER_RUNTIME,
     KEY_EXECUTION_SANDBOX_EXTRA_WRITABLE_PATHS, KEY_EXECUTION_SANDBOX_FILESYSTEM,
-    KEY_EXECUTION_SANDBOX_HELPER_PATH, KEY_EXECUTION_SANDBOX_NETWORK,
+    KEY_EXECUTION_SANDBOX_HELPER_PATH, KEY_EXECUTION_SANDBOX_MICROVM_EGRESS_ALLOW,
+    KEY_EXECUTION_SANDBOX_MICROVM_EGRESS_PROXY, KEY_EXECUTION_SANDBOX_MICROVM_GUEST_AGENT_PATH,
+    KEY_EXECUTION_SANDBOX_NETWORK,
 };
 use crate::runtime_config::readers::{optional_string, string_list_value, string_value};
 
@@ -167,6 +169,25 @@ async fn build_policy(
             .map_err(unavailable)?,
     )
     .map(PathBuf::from);
+    let microvm_egress_allowlist =
+        string_list_value(config, KEY_EXECUTION_SANDBOX_MICROVM_EGRESS_ALLOW, scope)
+            .await
+            .map_err(unavailable)?;
+    let microvm_egress_proxy = non_empty(
+        optional_string(config, KEY_EXECUTION_SANDBOX_MICROVM_EGRESS_PROXY, scope)
+            .await
+            .map_err(unavailable)?,
+    );
+    let microvm_guest_agent_path = non_empty(
+        optional_string(
+            config,
+            KEY_EXECUTION_SANDBOX_MICROVM_GUEST_AGENT_PATH,
+            scope,
+        )
+        .await
+        .map_err(unavailable)?,
+    )
+    .map(PathBuf::from);
     let policy = SandboxPolicy {
         filesystem,
         network,
@@ -174,6 +195,9 @@ async fn build_policy(
         container_image,
         container_runtime,
         helper_path,
+        microvm_egress_allowlist,
+        microvm_egress_proxy,
+        microvm_guest_agent_path,
     };
     policy.validate()?;
     Ok(policy)

@@ -17,6 +17,15 @@ pub const KEY_EXECUTION_SANDBOX_EXTRA_WRITABLE_PATHS: &str =
 pub const KEY_EXECUTION_SANDBOX_CONTAINER_RUNTIME: &str = "execution.sandbox.container_runtime";
 /// 配置键：原生沙箱助手可执行文件路径。
 pub const KEY_EXECUTION_SANDBOX_HELPER_PATH: &str = "execution.sandbox.helper_path";
+/// 配置键：microVM 沙箱出口白名单（主机名/IP 列表）。
+pub const KEY_EXECUTION_SANDBOX_MICROVM_EGRESS_ALLOW: &str =
+    "execution.sandbox.microvm_egress_allow";
+/// 配置键：microVM 沙箱出口代理地址（HTTP(S) 代理 URL）。
+pub const KEY_EXECUTION_SANDBOX_MICROVM_EGRESS_PROXY: &str =
+    "execution.sandbox.microvm_egress_proxy";
+/// 配置键：microVM guest agent 可执行文件路径。
+pub const KEY_EXECUTION_SANDBOX_MICROVM_GUEST_AGENT_PATH: &str =
+    "execution.sandbox.microvm_guest_agent_path";
 /// 配置键：是否自动压缩上下文。
 pub const KEY_HARNESS_AUTO_COMPACT: &str = "harness.auto_compact";
 /// 配置键：是否在模型请求期间后台异步执行自动压缩。
@@ -214,6 +223,8 @@ pub const KEY_CRON_MAX_AGE_DAYS: &str = "cron.max_age_days";
 pub const KEY_CRON_POLL_INTERVAL_MS: &str = "cron.poll_interval_ms";
 /// 配置键：停机恢复后是否补跑一次过期槽位。
 pub const KEY_CRON_CATCH_UP: &str = "cron.catch_up";
+/// 配置键：Cron 无人值守 turn 的审批策略（inherit/deny/allow）。
+pub const KEY_CRON_UNATTENDED_APPROVAL: &str = "cron.unattended_approval";
 /// 配置键：是否启用 Agent Teams 工具与队友 worker。
 pub const KEY_TEAM_ENABLED: &str = "team.enabled";
 /// 配置键：一个团队允许的最大队友数量。

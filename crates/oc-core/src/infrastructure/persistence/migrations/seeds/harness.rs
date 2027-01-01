@@ -7,10 +7,11 @@ use crate::config_system::{
     KEY_EXECUTION_ENVIRONMENT, KEY_EXECUTION_SANDBOX_BACKEND,
     KEY_EXECUTION_SANDBOX_CONTAINER_IMAGE, KEY_EXECUTION_SANDBOX_CONTAINER_RUNTIME,
     KEY_EXECUTION_SANDBOX_EXTRA_WRITABLE_PATHS, KEY_EXECUTION_SANDBOX_FILESYSTEM,
-    KEY_EXECUTION_SANDBOX_HELPER_PATH, KEY_EXECUTION_SANDBOX_NETWORK, KEY_HARNESS_AUTO_COMPACT,
-    KEY_HARNESS_BACKGROUND_COMPACTION, KEY_HARNESS_COMPACTION_MODEL,
-    KEY_HARNESS_CONTEXT_WINDOW_TOKENS, KEY_HARNESS_DEFAULT_MODEL, KEY_HARNESS_EXACT_TOKEN_COUNTING,
-    KEY_HARNESS_IDENTITY_PROMPT, KEY_HARNESS_KEEP_RECENT_TOKENS,
+    KEY_EXECUTION_SANDBOX_HELPER_PATH, KEY_EXECUTION_SANDBOX_MICROVM_EGRESS_ALLOW,
+    KEY_EXECUTION_SANDBOX_MICROVM_EGRESS_PROXY, KEY_EXECUTION_SANDBOX_MICROVM_GUEST_AGENT_PATH,
+    KEY_EXECUTION_SANDBOX_NETWORK, KEY_HARNESS_AUTO_COMPACT, KEY_HARNESS_BACKGROUND_COMPACTION,
+    KEY_HARNESS_COMPACTION_MODEL, KEY_HARNESS_CONTEXT_WINDOW_TOKENS, KEY_HARNESS_DEFAULT_MODEL,
+    KEY_HARNESS_EXACT_TOKEN_COUNTING, KEY_HARNESS_IDENTITY_PROMPT, KEY_HARNESS_KEEP_RECENT_TOKENS,
     KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS, KEY_HARNESS_MAX_PARALLEL_TOOL_CALLS,
     KEY_HARNESS_PARALLEL_TOOL_CALLS, KEY_HARNESS_PROMPT_CACHE_ENABLED, KEY_HARNESS_PROMPT_TEMPLATE,
     KEY_HARNESS_RESERVE_TOKENS, KEY_HARNESS_STOP_HOOK_BLOCK_CAP,
@@ -21,7 +22,7 @@ pub(super) fn seeds() -> Vec<SeedConfig> {
     SEEDS.to_vec()
 }
 
-const SEEDS: [SeedConfig; 31] = [
+const SEEDS: [SeedConfig; 34] = [
     SeedConfig {
         key: KEY_EXECUTION_ENVIRONMENT,
         category: "execution",
@@ -99,6 +100,36 @@ const SEEDS: [SeedConfig; 31] = [
         value_type: "path",
         default_value_json: r#""""#,
         description: "原生沙箱助手（oc-sandbox-helper）路径；为空时使用可执行文件同目录",
+        constraints_json: "{}",
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_EXECUTION_SANDBOX_MICROVM_EGRESS_ALLOW,
+        category: "execution",
+        tags_json: r#"["sandbox","microvm","kata","network","egress"]"#,
+        value_type: "string_list",
+        default_value_json: "[]",
+        description: "microVM/Kata 沙箱出口代理白名单主机名或 IP 列表；非空时要求 network=allow",
+        constraints_json: "{}",
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_EXECUTION_SANDBOX_MICROVM_EGRESS_PROXY,
+        category: "execution",
+        tags_json: r#"["sandbox","microvm","kata","network","proxy"]"#,
+        value_type: "string",
+        default_value_json: r#""""#,
+        description: "microVM/Kata 沙箱出口 HTTP(S) 代理 URL；为空时不注入代理环境变量",
+        constraints_json: "{}",
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_EXECUTION_SANDBOX_MICROVM_GUEST_AGENT_PATH,
+        category: "execution",
+        tags_json: r#"["sandbox","microvm","kata","guest-agent"]"#,
+        value_type: "path",
+        default_value_json: r#""""#,
+        description: "microVM/Kata guest agent 可执行文件路径；配置后只读挂载到 guest 内 /opt/opencreative/oc-guest-agent",
         constraints_json: "{}",
         is_secret_ref: false,
     },

@@ -2,15 +2,15 @@
 
 use oc_protocol::{
     CronControlParams, CronDeleteParams, CronDeleteResult, CronListParams, CronListResult,
-    CronRunNowParams, CronRunNowResult, CronScheduleDto, CronScheduleResult, JsonRpcErrorCode,
-    RequestId, RpcResponse,
+    CronRunNowParams, CronRunNowResult, CronScheduleDto, CronScheduleResult, CronUpdateParams,
+    CronUpdateResult, JsonRpcErrorCode, RequestId, RpcResponse,
 };
 use serde_json::Value;
 
 use super::super::response::{parse_params, rpc_error, rpc_success, store_error_response};
 use super::super::service::CoreService;
 use crate::constants::error_message;
-use crate::harness::cron::{CronError, CronSchedule};
+use crate::harness::cron::{CronError, CronSchedule, CronUpdateRequest};
 
 impl CoreService {
     pub(in crate::rpc) async fn handle_cron_list(
@@ -112,6 +112,42 @@ impl CoreService {
         params: Option<Value>,
     ) -> RpcResponse {
         self.handle_cron_control(id, params, true).await
+    }
+
+    pub(in crate::rpc) async fn handle_cron_update(
+        &self,
+        id: RequestId,
+        params: Option<Value>,
+    ) -> RpcResponse {
+        let params: CronUpdateParams = match parse_params(id.clone(), params) {
+            Ok(params) => params,
+            Err(response) => return *response,
+        };
+        if let Err(response) = self.require_session(id.clone(), &params.session_id).await {
+            return *response;
+        }
+        match self
+            .harness
+            .cron
+            .update(CronUpdateRequest {
+                session_id: params.session_id,
+                schedule_id: params.schedule_id,
+                cron: params.cron,
+                prompt: params.prompt,
+                recurring: params.recurring,
+                timezone: params.timezone,
+                name: params.name,
+            })
+            .await
+        {
+            Ok(schedule) => rpc_success(
+                id,
+                &CronUpdateResult {
+                    schedule: schedule_dto(&schedule),
+                },
+            ),
+            Err(error) => cron_error_response(id, error),
+        }
     }
 
     async fn handle_cron_control(

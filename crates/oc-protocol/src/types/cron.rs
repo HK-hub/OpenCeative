@@ -86,6 +86,37 @@ pub struct CronScheduleResult {
     pub schedule: CronScheduleDto,
 }
 
+/// `cron.update` 请求参数；仅更新提供的字段并重算下次触发时间。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CronUpdateParams {
+    /// 会话标识。
+    pub session_id: String,
+    /// 调度标识。
+    pub schedule_id: String,
+    /// 可选新 5 字段 cron 表达式。
+    #[serde(default)]
+    pub cron: Option<String>,
+    /// 可选新提示词。
+    #[serde(default)]
+    pub prompt: Option<String>,
+    /// 可选新周期标记。
+    #[serde(default)]
+    pub recurring: Option<bool>,
+    /// 可选新 IANA 时区。
+    #[serde(default)]
+    pub timezone: Option<String>,
+    /// 可选新名称。
+    #[serde(default)]
+    pub name: Option<String>,
+}
+
+/// `cron.update` 返回结果。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CronUpdateResult {
+    /// 更新后的调度快照。
+    pub schedule: CronScheduleDto,
+}
+
 /// `cron.run_now` 请求参数。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CronRunNowParams {

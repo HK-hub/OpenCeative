@@ -94,6 +94,11 @@ impl AgentLoopFactory {
         &self.tools
     }
 
+    /// 共享审批网关（供无人值守等场景构造作用域包装器）。
+    pub fn approvals(&self) -> &Arc<dyn ApprovalGateway> {
+        &self.approvals
+    }
+
     /// 构造默认 loop：复用组合根已安装的共享执行器；未安装时按需构建并缓存。
     pub fn build_default(&self) -> StateMachineAgentLoop {
         let executor = match self.default_executor.get() {

@@ -21,13 +21,13 @@ fn mcp_config_accepts_oauth_and_explicit_capabilities() {
             credential_ref: None,
             credential_header: None,
             credential_prefix: None,
-            oauth: Some(McpOAuthConfig {
+            oauth: Some(Box::new(McpOAuthConfig {
                 client_id: "client".to_owned(),
                 client_secret_ref: "credential:env/MCP_CLIENT_SECRET".to_owned(),
                 scopes: vec!["mcp:tools".to_owned()],
                 resource: Some("https://mcp.example.com".to_owned()),
                 ..McpOAuthConfig::default()
-            }),
+            })),
         },
         handshake: Default::default(),
         request_timeout_ms: 10_000,
@@ -54,13 +54,13 @@ fn mcp_config_rejects_oauth_without_secret_reference() {
             credential_ref: None,
             credential_header: None,
             credential_prefix: None,
-            oauth: Some(McpOAuthConfig {
+            oauth: Some(Box::new(McpOAuthConfig {
                 client_id: "client".to_owned(),
                 client_secret_ref: " ".to_owned(),
                 scopes: Vec::new(),
                 resource: None,
                 ..McpOAuthConfig::default()
-            }),
+            })),
         },
         handshake: Default::default(),
         request_timeout_ms: 10_000,
@@ -79,13 +79,13 @@ fn auth_code_config(redirect_uri: Option<&str>, timeout_ms: Option<u64>) -> McpS
             credential_ref: None,
             credential_header: None,
             credential_prefix: None,
-            oauth: Some(McpOAuthConfig {
+            oauth: Some(Box::new(McpOAuthConfig {
                 flow: McpOAuthFlow::AuthorizationCode,
                 redirect_uri: redirect_uri.map(str::to_owned),
                 callback_timeout_ms: timeout_ms,
                 open_browser: false,
                 ..McpOAuthConfig::default()
-            }),
+            })),
         },
         handshake: Default::default(),
         request_timeout_ms: 10_000,

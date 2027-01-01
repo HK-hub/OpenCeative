@@ -30,32 +30,32 @@ pub use types::{
     ControllerMutationResult, ControllerReleaseParams, ControllerTransferParams,
     CreateSessionParams, CronControlParams, CronDeleteParams, CronDeleteResult, CronListParams,
     CronListResult, CronRunNowParams, CronRunNowResult, CronScheduleDto, CronScheduleResult,
-    DEFAULT_CONFIG_ACTOR, Event, EventDesyncNotice, EventKind, EventNotification,
-    EventSubscribeParams, EventSubscribeResult, GoalControlParams, GoalGetParams, GoalResult,
-    GoalSetParams, GoalStatus, HealthResult, InboxCancelParams, InboxCancelResult, InboxDelivery,
-    InboxEditParams, InboxEditResult, InboxEnqueueParams, InboxEnqueueResult, InboxItem,
-    InboxListParams, InboxListResult, InboxPause, InboxPriority, InboxReorderParams,
-    InboxReorderResult, InboxResumeParams, InboxResumeResult, InboxSendNowParams,
-    InboxSendNowResult, InboxStatus, InboxSteerParams, InboxSteerResult, InitializeParams,
-    InitializeResult, ListEventsParams, ListEventsResult, McpElicitationActionDto,
-    McpElicitationDto, McpElicitationListResult, McpElicitationRespondParams,
-    McpElicitationRespondResult, MemoryDeleteParams, MemoryDeleteResult, MemoryEntryDto,
-    MemoryListParams, MemoryListResult, MessageAttachment, MessageAttachmentKind, MessageNode,
-    MessageReasoningBlock, MessageReasoningKind, MessageRole, ModeCapabilityPack, ModeListResult,
-    ModelCapabilitiesDto, ModelCostSummaryDto, ModelDescriptorDto, ModelListParams,
-    ModelListResult, PendingQuestion, PermissionExplainParams, PermissionExplainResult,
-    PluginDescriptor, Project, ProjectAddParams, ProjectListResult, PromptListResult,
-    PromptPreviewParams, PromptPreviewResult, PromptTemplateDescriptor, QuestionListParams,
-    QuestionListResult, QuestionRespondParams, QuestionRespondResult, QuestionSelectionMode,
-    RuntimeCostParams, RuntimeCostResult, RuntimeStatus, Session, SessionCompactParams,
-    SessionCompactResult, SessionController, SessionCreateResult, SessionForkBoundary,
-    SessionForkParams, SessionForkWorkspace, SessionGoal, SessionIdParams, SessionListResult,
-    SessionSummary, SessionSummaryResult, SkillDescriptor, SkillListParams, SkillListResult,
-    SkillLoadParams, SkillLoadResult, TaskDeleteParams, TaskDeleteResult, TaskItemDto,
-    TaskListParams, TaskListResult, TodoItem, TodoListResult, TodoStatus, ToolCall, ToolCallSpec,
-    ToolStatus, ToolTicket, TransientEvent, TransientEventNotification, TurnCancelParams,
-    TurnCancelResult, TurnResultStatus, TurnStartParams, TurnStartResult, TurnSubmitResult,
-    WorktreeRef,
+    CronUpdateParams, CronUpdateResult, DEFAULT_CONFIG_ACTOR, Event, EventDesyncNotice, EventKind,
+    EventNotification, EventSubscribeParams, EventSubscribeResult, GoalControlParams,
+    GoalGetParams, GoalResult, GoalSetParams, GoalStatus, HealthResult, InboxCancelParams,
+    InboxCancelResult, InboxDelivery, InboxEditParams, InboxEditResult, InboxEnqueueParams,
+    InboxEnqueueResult, InboxItem, InboxListParams, InboxListResult, InboxPause, InboxPriority,
+    InboxReorderParams, InboxReorderResult, InboxResumeParams, InboxResumeResult,
+    InboxSendNowParams, InboxSendNowResult, InboxStatus, InboxSteerParams, InboxSteerResult,
+    InitializeParams, InitializeResult, ListEventsParams, ListEventsResult,
+    McpElicitationActionDto, McpElicitationDto, McpElicitationListResult,
+    McpElicitationRespondParams, McpElicitationRespondResult, MemoryDeleteParams,
+    MemoryDeleteResult, MemoryEntryDto, MemoryListParams, MemoryListResult, MessageAttachment,
+    MessageAttachmentKind, MessageNode, MessageReasoningBlock, MessageReasoningKind, MessageRole,
+    ModeCapabilityPack, ModeListResult, ModelCapabilitiesDto, ModelCostSummaryDto,
+    ModelDescriptorDto, ModelListParams, ModelListResult, PendingQuestion, PermissionExplainParams,
+    PermissionExplainResult, PluginDescriptor, Project, ProjectAddParams, ProjectListResult,
+    PromptListResult, PromptPreviewParams, PromptPreviewResult, PromptTemplateDescriptor,
+    QuestionListParams, QuestionListResult, QuestionRespondParams, QuestionRespondResult,
+    QuestionSelectionMode, RuntimeCostParams, RuntimeCostResult, RuntimeStatus, Session,
+    SessionCompactParams, SessionCompactResult, SessionController, SessionCreateResult,
+    SessionForkBoundary, SessionForkParams, SessionForkWorkspace, SessionGoal, SessionIdParams,
+    SessionListResult, SessionSummary, SessionSummaryResult, SkillDescriptor, SkillListParams,
+    SkillListResult, SkillLoadParams, SkillLoadResult, TaskDeleteParams, TaskDeleteResult,
+    TaskItemDto, TaskListParams, TaskListResult, TodoItem, TodoListResult, TodoStatus, ToolCall,
+    ToolCallSpec, ToolStatus, ToolTicket, TransientEvent, TransientEventNotification,
+    TurnCancelParams, TurnCancelResult, TurnResultStatus, TurnStartParams, TurnStartResult,
+    TurnSubmitResult, WorktreeRef,
 };
 
 /// 在 `initialize` 握手阶段协商的协议版本标识。
@@ -230,6 +230,8 @@ pub mod tools {
     pub const CRON_PAUSE: &str = "cron_pause";
     /// 恢复当前会话的一条已暂停定时任务。
     pub const CRON_RESUME: &str = "cron_resume";
+    /// 更新当前会话的一条定时任务（表达式/提示词/时区/周期/名称）。
+    pub const CRON_UPDATE: &str = "cron_update";
     /// 在当前 lead 会话下创建一个持久队友。
     pub const SPAWN_TEAMMATE: &str = "spawn_teammate";
     /// 向团队成员发送一条邮箱消息。
@@ -386,6 +388,8 @@ pub mod methods {
     pub const CRON_PAUSE: &str = "cron.pause";
     /// 恢复已暂停的 Cron 定时任务。
     pub const CRON_RESUME: &str = "cron.resume";
+    /// 更新 Cron 定时任务。
+    pub const CRON_UPDATE: &str = "cron.update";
     /// 列出会话后台任务。
     pub const BACKGROUND_LIST: &str = "background.list";
     /// 读取后台任务输出。

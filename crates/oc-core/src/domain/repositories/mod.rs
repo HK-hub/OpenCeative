@@ -337,6 +337,12 @@ pub trait CronRepository: Send + Sync {
         next_run_at_ms: u64,
         now_ms: u64,
     ) -> RepoFuture<'_, Result<bool, StoreError>>;
+    /// 更新指定会话拥有的未完成调度定义（表达式/时区/提示词/周期/名称/下次触发）。
+    fn update_schedule(
+        &self,
+        schedule: &CronSchedule,
+        now_ms: u64,
+    ) -> RepoFuture<'_, Result<bool, StoreError>>;
     /// 统计当前活跃调度数。
     fn count_active_schedules(&self) -> RepoFuture<'_, Result<u64, StoreError>>;
     /// 按触发时间升序列出到期活跃调度，最多返回 `limit` 条。

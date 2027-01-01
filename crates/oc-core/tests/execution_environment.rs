@@ -33,7 +33,11 @@ async fn sandbox_config_seeds_cover_backend_policy_and_grants() {
         })
         .await
         .expect("查询执行环境配置");
-    assert_eq!(definitions.len(), 8, "执行环境应有 8 条配置种子");
+    assert_eq!(
+        definitions.len(),
+        11,
+        "执行环境应有 11 条配置种子（含 microVM 出口白名单、代理与 guest agent 资产）"
+    );
     let backend = definitions
         .iter()
         .find(|definition| definition.config_key == KEY_EXECUTION_SANDBOX_BACKEND)

@@ -1,7 +1,9 @@
 //! 默认 Cron 调度器：校验创建、CAS 认领、注入 turn、状态回写与过期处理。
 
+mod commands;
 mod controls;
 mod execution;
+mod support;
 
 use std::sync::Arc;
 
@@ -15,13 +17,12 @@ use super::error::CronError;
 use super::ports::{CronFuture, CronScheduler};
 use super::runtime::CronRuntime;
 use super::types::{
-    CronCreateRequest, CronDraft, CronOutcome, CronRunFinish, CronRunNowOutcome, CronRunStart,
-    CronRunStatus, CronSchedule, CronScheduleTransition, CronStatus, CronTickReport,
-    DEFAULT_CRON_NAME, DEFAULT_CRON_NAME_CHARS, LATE_AFTER_MS, MAX_CRON_NAME_CHARS,
-    MAX_CRON_PROMPT_CHARS,
+    CronCreateRequest, CronOutcome, CronRunFinish, CronRunNowOutcome, CronRunStart, CronRunStatus,
+    CronSchedule, CronScheduleTransition, CronStatus, CronTickReport, CronUpdateRequest,
+    LATE_AFTER_MS,
 };
+use support::to_usize;
 
-const MS_PER_DAY: u64 = 86_400_000;
 const MIN_WAKE_DELAY_MS: u64 = 1;
 
 /// 默认定时任务调度器：SQLite 持久化 + 复用 `StateMachineAgentLoop` 执行注入 turn。
@@ -29,6 +30,7 @@ pub struct DefaultCronScheduler {
     runtime: CronRuntime,
     settings: Arc<dyn SettingsProvider>,
     clock: Arc<dyn Clock>,
+    wake: Arc<tokio::sync::Notify>,
 }
 
 struct ClaimedCron {
@@ -49,6 +51,7 @@ impl DefaultCronScheduler {
             runtime,
             settings,
             clock,
+            wake: Arc::new(tokio::sync::Notify::new()),
         }
     }
 
@@ -136,63 +139,12 @@ impl CronScheduler for DefaultCronScheduler {
         &self,
         request: CronCreateRequest,
     ) -> CronFuture<'_, Result<CronSchedule, CronError>> {
-        Box::pin(async move {
-            let settings = self.settings.snapshot();
-            if !settings.cron.enabled {
-                return Err(CronError::Disabled);
-            }
-            validate_prompt(&request.prompt)?;
-            let name = resolve_name(request.name.as_deref(), &request.prompt)?;
-            let expression = request.cron.trim().to_owned();
-            let (timezone, _) = calculator::resolve_timezone(request.timezone.as_deref())?;
-            let now = self.clock.now_ms();
-            let next =
-                calculator::next_occurrence_ms(&expression, &timezone, now)?.ok_or_else(|| {
-                    CronError::InvalidCron(format!(
-                        "表达式在可搜索范围内没有下一次触发时间：{expression}"
-                    ))
-                })?;
-            let session = self
-                .runtime
-                .repositories
-                .sessions
-                .get_session(&request.session_id)
-                .await?
-                .ok_or_else(|| CronError::SessionNotFound(request.session_id.clone()))?;
-            let expires_at_ms = expiry_for(request.recurring, settings.cron.max_age_days, now);
-            let draft = CronDraft {
-                session_id: request.session_id,
-                project_id: session.project_id,
-                name,
-                cron_expression: expression,
-                timezone,
-                prompt: request.prompt,
-                recurring: request.recurring,
-                next_run_at_ms: Some(next),
-                expires_at_ms,
-                created_at_ms: now,
-            };
-            let max_active = u64::try_from(settings.cron.max_schedules).unwrap_or(u64::MAX);
-            let created = self
-                .runtime
-                .repositories
-                .cron
-                .create_schedule(draft, max_active)
-                .await?;
-            created.ok_or(CronError::TooManySchedules(settings.cron.max_schedules))
-        })
+        Box::pin(async move { commands::create(self, request).await })
     }
 
     fn list(&self, session_id: &str) -> CronFuture<'_, Result<Vec<CronSchedule>, CronError>> {
         let session_id = session_id.to_owned();
-        Box::pin(async move {
-            Ok(self
-                .runtime
-                .repositories
-                .cron
-                .list_schedules(&session_id)
-                .await?)
-        })
+        Box::pin(async move { commands::list(self, &session_id).await })
     }
 
     fn delete(
@@ -202,14 +154,7 @@ impl CronScheduler for DefaultCronScheduler {
     ) -> CronFuture<'_, Result<bool, CronError>> {
         let session_id = session_id.to_owned();
         let schedule_id = schedule_id.to_owned();
-        Box::pin(async move {
-            Ok(self
-                .runtime
-                .repositories
-                .cron
-                .delete_schedule(&session_id, &schedule_id)
-                .await?)
-        })
+        Box::pin(async move { commands::delete(self, &session_id, &schedule_id).await })
     }
 
     fn pause(
@@ -226,6 +171,18 @@ impl CronScheduler for DefaultCronScheduler {
         schedule_id: &str,
     ) -> CronFuture<'_, Result<CronSchedule, CronError>> {
         controls::resume(self, session_id, schedule_id)
+    }
+
+    fn update(
+        &self,
+        request: CronUpdateRequest,
+    ) -> CronFuture<'_, Result<CronSchedule, CronError>> {
+        Box::pin(async move {
+            if !self.settings.snapshot().cron.enabled {
+                return Err(CronError::Disabled);
+            }
+            controls::update(self, request).await
+        })
     }
 
     fn run_now(
@@ -329,59 +286,8 @@ impl CronScheduler for DefaultCronScheduler {
                 .min(max_delay))
         })
     }
-}
 
-fn validate_prompt(prompt: &str) -> Result<(), CronError> {
-    if prompt.trim().is_empty() {
-        return Err(CronError::InvalidPrompt("提示词不能为空".to_owned()));
+    fn wake_notify(&self) -> Option<Arc<tokio::sync::Notify>> {
+        Some(Arc::clone(&self.wake))
     }
-    if prompt.chars().count() > MAX_CRON_PROMPT_CHARS {
-        return Err(CronError::InvalidPrompt(format!(
-            "提示词不能超过 {MAX_CRON_PROMPT_CHARS} 个字符"
-        )));
-    }
-    if prompt.contains('\0') {
-        return Err(CronError::InvalidPrompt(
-            "提示词不能包含 NUL 字符".to_owned(),
-        ));
-    }
-    Ok(())
-}
-
-fn resolve_name(requested: Option<&str>, prompt: &str) -> Result<String, CronError> {
-    if let Some(raw) = requested {
-        let trimmed = raw.trim();
-        if trimmed.is_empty() {
-            return Err(CronError::InvalidName("名称不能为空".to_owned()));
-        }
-        if trimmed.chars().count() > MAX_CRON_NAME_CHARS {
-            return Err(CronError::InvalidName(format!(
-                "名称不能超过 {MAX_CRON_NAME_CHARS} 个字符"
-            )));
-        }
-        return Ok(trimmed.to_owned());
-    }
-    let derived: String = prompt
-        .lines()
-        .map(str::trim)
-        .find(|line| !line.is_empty())
-        .map(|line| line.chars().take(DEFAULT_CRON_NAME_CHARS).collect())
-        .unwrap_or_default();
-    if derived.is_empty() {
-        Ok(DEFAULT_CRON_NAME.to_owned())
-    } else {
-        Ok(derived)
-    }
-}
-
-fn expiry_for(recurring: bool, max_age_days: u32, now_ms: u64) -> Option<u64> {
-    if !recurring || max_age_days == 0 {
-        return None;
-    }
-    let duration = u64::from(max_age_days).saturating_mul(MS_PER_DAY);
-    Some(now_ms.saturating_add(duration))
-}
-
-fn to_usize(value: u64) -> usize {
-    usize::try_from(value).unwrap_or(usize::MAX)
 }

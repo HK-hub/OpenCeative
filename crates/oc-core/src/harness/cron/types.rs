@@ -283,6 +283,25 @@ pub struct CronCreateRequest {
     pub name: Option<String>,
 }
 
+/// 更新定时任务的应用层请求；仅更新提供的字段并重算下次触发。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CronUpdateRequest {
+    /// 绑定会话。
+    pub session_id: String,
+    /// 调度标识。
+    pub schedule_id: String,
+    /// 可选新 5 字段 cron 表达式。
+    pub cron: Option<String>,
+    /// 可选新提示词。
+    pub prompt: Option<String>,
+    /// 可选新周期标记。
+    pub recurring: Option<bool>,
+    /// 可选新 IANA 时区。
+    pub timezone: Option<String>,
+    /// 可选新名称。
+    pub name: Option<String>,
+}
+
 /// 认领一个到期槽位时写入运行记录的起始信息。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CronRunStart {

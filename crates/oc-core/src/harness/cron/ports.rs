@@ -4,7 +4,9 @@ use std::future::Future;
 use std::pin::Pin;
 
 use super::error::CronError;
-use super::types::{CronCreateRequest, CronRunNowOutcome, CronSchedule, CronTickReport};
+use super::types::{
+    CronCreateRequest, CronRunNowOutcome, CronSchedule, CronTickReport, CronUpdateRequest,
+};
 
 /// Cron 调度异步结果类型。
 pub type CronFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -39,6 +41,10 @@ pub trait CronScheduler: Send + Sync {
         schedule_id: &str,
     ) -> CronFuture<'_, Result<CronSchedule, CronError>>;
 
+    /// 更新指定会话拥有的未完成任务并重算下一次触发；已完成任务返回 `InvalidState`。
+    fn update(&self, request: CronUpdateRequest)
+    -> CronFuture<'_, Result<CronSchedule, CronError>>;
+
     /// 立即在该任务绑定的会话中执行一次注入 turn（不改变计划时间）。
     fn run_now(
         &self,
@@ -54,4 +60,9 @@ pub trait CronScheduler: Send + Sync {
 
     /// 返回距离下一个到期槽位或最大休眠间隔的等待毫秒数（至少 1ms）。
     fn next_wake_delay_ms(&self, max_delay_ms: u64) -> CronFuture<'_, Result<u64, CronError>>;
+
+    /// 返回调度变更唤醒信号（可选）；worker 用其在任务变更时立即重算等待。
+    fn wake_notify(&self) -> Option<std::sync::Arc<tokio::sync::Notify>> {
+        None
+    }
 }

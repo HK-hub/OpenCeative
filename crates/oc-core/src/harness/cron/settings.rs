@@ -2,6 +2,40 @@
 
 use serde::{Deserialize, Serialize};
 
+/// 无人值守（Cron）turn 的审批策略。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UnattendedApproval {
+    /// 沿用宿主审批网关。
+    Inherit,
+    /// 拒绝所有需要人工审批的工具调用（默认，安全）。
+    #[default]
+    Deny,
+    /// 自动允许所有需要人工审批的工具调用（仅显式配置启用）。
+    Allow,
+}
+
+impl UnattendedApproval {
+    /// 稳定配置值。
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Inherit => "inherit",
+            Self::Deny => "deny",
+            Self::Allow => "allow",
+        }
+    }
+
+    /// 解析稳定配置值；未知值返回 `None`。
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "inherit" => Some(Self::Inherit),
+            "deny" => Some(Self::Deny),
+            "allow" => Some(Self::Allow),
+            _ => None,
+        }
+    }
+}
+
 /// 默认活跃定时任务全局上限。
 pub const DEFAULT_CRON_MAX_SCHEDULES: usize = 50;
 /// 活跃定时任务全局上限的最大值。
@@ -36,6 +70,8 @@ pub struct CronSettings {
     pub poll_interval_ms: u64,
     /// 停机恢复后是否补跑一次过期槽位。
     pub catch_up: bool,
+    /// Cron 注入 turn 无人值守时的审批策略。
+    pub unattended_approval: UnattendedApproval,
 }
 
 impl Default for CronSettings {
@@ -47,6 +83,7 @@ impl Default for CronSettings {
             max_age_days: DEFAULT_CRON_MAX_AGE_DAYS,
             poll_interval_ms: DEFAULT_CRON_POLL_INTERVAL_MS,
             catch_up: true,
+            unattended_approval: UnattendedApproval::Deny,
         }
     }
 }

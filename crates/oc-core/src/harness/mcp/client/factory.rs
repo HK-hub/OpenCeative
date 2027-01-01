@@ -205,7 +205,7 @@ impl McpSessionFactory for RmcpSessionFactory {
                             credential_ref: credential_ref.as_deref(),
                             credential_header: credential_header.as_deref(),
                             credential_prefix: credential_prefix.as_deref(),
-                            oauth: oauth.as_ref(),
+                            oauth: oauth.as_deref(),
                         },
                         options,
                         changes,

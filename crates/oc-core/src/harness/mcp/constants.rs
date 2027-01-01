@@ -16,6 +16,10 @@ pub const DEFAULT_MCP_OAUTH_CALLBACK_TIMEOUT_MS: u64 = 300_000;
 pub const MIN_MCP_OAUTH_CALLBACK_TIMEOUT_MS: u64 = 10_000;
 /// OAuth 交互式回调最长等待时长（毫秒）。
 pub const MAX_MCP_OAUTH_CALLBACK_TIMEOUT_MS: u64 = 900_000;
+/// 设备码轮询间隔下界（毫秒）。
+pub const MIN_MCP_DEVICE_POLL_INTERVAL_MS: u64 = 100;
+/// 设备码轮询间隔上界（毫秒）。
+pub const MAX_MCP_DEVICE_POLL_INTERVAL_MS: u64 = 60_000;
 /// 工具/资源/模板/提示词列表默认分页上限。
 pub const DEFAULT_MCP_MAX_LIST_PAGES: usize = 50;
 /// 列表分页上限的最大允许值。
