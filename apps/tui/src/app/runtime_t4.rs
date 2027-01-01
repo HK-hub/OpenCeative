@@ -191,13 +191,16 @@ pub async fn try_execute(
             Ok(())
         }
         EffectExt::ExportFile { path, content } => {
-            match write_export(&path, &content) {
-                Ok(()) => {
+            let notice_path = path.clone();
+            // 导出是阻塞文件 IO，必须移到阻塞线程池，避免卡住 Tokio 工作线程。
+            match tokio::task::spawn_blocking(move || write_export(&path, &content)).await {
+                Ok(Ok(())) => {
                     let _ = tx.send(AppEvent::Notice(LocalizedText::with_literal(
                         Text::NoticeExported,
-                        path,
+                        notice_path,
                     )));
                 }
+                Ok(Err(error)) => fail(&tx, Text::CtxExport, error),
                 Err(error) => fail(&tx, Text::CtxExport, error),
             }
             Ok(())
