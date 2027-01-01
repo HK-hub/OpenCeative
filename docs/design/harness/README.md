@@ -65,7 +65,8 @@
 - **事件溯源会话日志（2026-12-31）**：新增单一基线表 `session_logs(session_id,seq,kind,payload_json,created_at_ms)`（复合主键+外键级联）与 `domain::session_log`（`SessionLogKind::{MessageAppended,HeadChanged}`、纯函数 `derive_messages` 重放父链、畸形/成环 fail closed）；`SessionLogRepository` 端口（`list_entries/derive_messages/verify_projection/rebuild_messages`）纳入 `Repositories`；`append_message`、`set_active_head` 与 `fork_session` 分叉消息复制在同一事务内追加日志（`message_appended`/`head_changed`）；`rebuild_messages` 单事务重建 `messages` 投影与 `session_timelines` 头；不改变现有读取与上层流程，不新增协议/依赖；研究/设计/ADR 见 `docs/research/20261231-event-sourced-session-log.md`、43 号方案、ADR-0052。
 - **大模型流式输出与尝试复位（2026-12-31）**：核查确认三协议 `ChatProvider::stream` SSE 归一化、`collect_stream_with_events` 瞬时增量发布与 IPC `event.delta` 推送链路完整；新增 `TransientEvent::StreamReset { reason }`（serde `stream_reset`，不落库）与 `publish_stream_reset`，在 `RequestFinish` retry/错误、响应恢复重试、模型错误重试四个丢弃点发布，客户端清空当前尝试累积缓冲；新增 `tests/streaming_output.rs`（草稿→StreamReset→最终、序列化形态）；研究/设计/ADR 见 `docs/research/20261231-streaming-output-reset.md`、44 号方案、ADR-0053。
 - **服务端长尾能力补齐（2027-01-01，第一批，已实施）**：跨平台 cassette 规范化（CRLF/平台/shell）、模型感知本地 `tiktoken-rs` 编码选择（保留 Provider 精确计数端口）、压缩评测集（`evals/compaction`）、OTLP Logs 桥接（`opentelemetry-appender-tracing`、`/v1/logs`、`OtelGuard` 同步关闭）、Kata microVM 出口白名单/代理/guest agent 只读资产、MCP OAuth 设备码（RFC 8628）与客户端元数据 URL、Cron `cron_update` 工具/`cron.update` RPC/调度 `Notify` 唤醒/无人值守审批（`cron.unattended_approval` 默认 `deny`）；新增 4 项配置（配置总数 228），协议保持 `0.1.0` 并重新生成 schema；研究/设计/ADR 见 `docs/research/20270101-longtail-harness-completion.md`、45 号方案、ADR-0054。
-- **尚待后续阶段**：持久 PTY 跨重启 supervisor 与后台 PTY/多会话终端/TUI 终端流、ACP/Sidecar、Cron 事件触发/UI、更多厂商精确 tokenizer（本地估算之外的 Provider 精确端点）、跨平台/内存峰值基准与夜间性能作业、桌面端/TUI 客户端接入。
+- **持久终端、ACP/Sidecar、事件触发与性能基准（2027-01-01，第二批，已实施）**：`harness/terminal_session/`（`TerminalSessionSupervisor`、进程内多会话 PTY、`OutputRing` 游标缓冲、`TerminalDaemon`/`oc-pty-daemon`、`DaemonTerminalSessionSupervisor` 跨重启重附着、`terminal.*` RPC、CLI `--pty-daemon-endpoint`）；ACP v1 适配器复用官方 `agent-client-protocol 3.6`（`rpc/acp/`、CLI `acp` 子命令、`initialize`/`session/new`/`session/prompt`/`session/cancel`）；`harness/sidecar/` 子进程监督器（握手/请求超时/有界重启/优雅关闭）与 4 项 `sidecar.*` 配置（配置总数 232）；事件触发 `event_triggers` 表/仓储/服务/Hook 后台监听器/`event_trigger.*` RPC/`WakeSource::Event`；Criterion 扩展 + Sysinfo RSS 采样 `memory_peak` 基准 + `.github/workflows/nightly-perf.yml` 三平台夜间作业；研究/设计/ADR 见 `docs/research/20270101-pty-acp-sidecar-event-trigger-perf.md`、46 号方案、ADR-0055。
+- **尚待后续阶段**：TUI/桌面端客户端接入与终端流渲染（客户端范围）；其他长尾服务端能力已闭环（厂商精确 token 计数以现有 Provider 精确端口按厂商可用性扩展）。
 
 ## 方案清单
 
@@ -117,6 +118,7 @@
 | 43 | [事件溯源会话日志与deriveMessages](./43-事件溯源会话日志与deriveMessages.md) | `session_logs` append-only 日志、`derive_messages` 重放父链、头变更/分叉日志联动、投影校验与单事务重建 | 已实施并验证（2026-12-31，方案 A） |
 | 44 | [流式输出与尝试复位](./44-流式输出与尝试复位.md) | 三协议流式链路核查、`TransientEvent::StreamReset`、四处丢弃点触发、客户端缓冲区复位与测试 | 已实施并验证（2026-12-31，方案 A） |
 | 45 | [长尾能力补齐（服务端）](./45-长尾能力补齐（服务端）.md) | cassette 跨平台、模型感知 tokenizer、压缩评测、OTLP logs、microVM 出口治理、MCP 设备码、Cron update/唤醒/无人值守审批 | 已实施并验证（2027-01-01，方案 A） |
+| 46 | [持久终端、ACP与Sidecar、事件触发与性能基准](./46-持久终端、ACP与Sidecar、事件触发与性能基准.md) | 持久 PTY 会话/守护进程、ACP v1、Sidecar 监督器、事件触发、Criterion/内存峰值基准与 nightly | 已实施并验证（2027-01-01，方案 A） |
 
 ## 统一方案模板
 
