@@ -8,6 +8,7 @@ pub(crate) const CONFIG_SCOPE_SESSION: &str = "session";
 pub(crate) const CONFIG_SCOPE_USER: &str = "user";
 
 mod catalog;
+mod catalog_extra;
 mod checkpoint;
 mod config;
 mod goal;
