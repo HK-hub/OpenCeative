@@ -9,11 +9,9 @@ use oc_protocol::{
 };
 use serde_json::Value;
 
+use super::{CONFIG_ACTOR, CONFIG_SCOPE_SESSION};
 use crate::client::CoreClient;
 use crate::error::ClientError;
-
-const CONFIG_ACTOR: &str = "opencreative-tui";
-const CONFIG_SCOPE_SESSION: &str = "session";
 
 impl CoreClient {
     /// 列出可用模型目录（可选触发远端刷新）。

@@ -105,6 +105,8 @@ pub mod config_keys {
     pub const HARNESS_DEFAULT_MODEL: &str = "harness.default_model";
     /// 权限模式键（会话/项目/用户作用域）。
     pub const PERMISSION_MODE: &str = "permission.mode";
+    /// 声明式权限规则数组键（会话/项目/用户作用域）。
+    pub const PERMISSION_RULES: &str = "permission.rules";
 }
 
 /// Core 在握手时声明的能力标识，客户端与测试必须引用这些常量。
