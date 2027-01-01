@@ -1,6 +1,6 @@
 # 48 TUI 客户端架构与实施计划（C0 前置 + T1/T2/T3）
 
-- 状态：C0 与 T1 已实施并验证（2027-01-01，方案 A）；T2/T3 待后续阶段
+- 状态：C0、T1、T2、T3 已全部实施并验证（2027-01-01）；落地细节见 ADR-0057
 - 关联调研：`docs/research/20270101-tui-deep-research.md`、`docs/research/20270101-client-readiness-tui-desktop.md`
 
 ## 1. 目标与非目标
@@ -275,3 +275,13 @@ crates/oc-client/src/
 3. **协议新增影响**：`EventKind::SessionUpdated` 与 `session.update`/`workspace.search_files` 需在 ADR 记录并影响 schema；不修改 `PROTOCOL_VERSION`（开发期固定 0.1.0）。
 4. **TUI 本地偏好配置**：主题/语言/键位/帧率/TUI 日志目录等本地设置与配置中心（`config.*`）边界需在 ADR 明确（建议：服务端可调参数走配置中心；纯客户端 UI 偏好存 `~/.opencreative/tui/settings.json`，凭据不落该文件）。
 5. **待用户确认**：本设计（尤其 C0 的 `session.update`/`workspace.search_files` 协议新增与 T1 范围）审核通过后按阶段实施与提交；若希望调整范围（例如 T1 是否包含 `/fork`、是否先不做 `workspace.search_files` 而改用本地文件扫描），需在实施前确认。
+
+## 10. T2/T3 实施补充（2027-01-01）
+
+- 受控的本地设置：`~/.opencreative/tui/settings.json`（主题/语言/vim/减少动画/线性模式/通知/自动跟随/tick/键位覆盖），不与配置中心混用。
+- 新增浮层：Inbox 队列（编辑/取消/steer/立即发送/重排/恢复）、检查点（`/rewind` 列表→预览→恢复）、转录搜索（`/search`、Ctrl+F）、会话面板（`/todo` `/tasks` `/goal` `/bg` `/cron` `/subagents`）、主题选择器（`/theme`）、权限规则页（`/rules`）、设置页（`/settings`，Local/Core/Keymap）、终端面板（`/terminal`）与文本输出查看器。
+- 新命令：`/inbox` `/rewind` `/checkpoint` `/fork` `/resume` `/search` `/copy [code]` `/todo` `/tasks` `/goal [text|pause|resume|clear]` `/bg` `/cron` `/subagents` `/rules` `/settings` `/terminal [cmd]` `/attach <path>` `/vim`。
+- 渲染：Markdown（`pulldown-cmark`）+ 代码高亮（`syntect` + LRU 缓存）+ diff 卡片；`vt100` 驱动终端面板；`screen_reader` 线性模式与 `HighContrast` 主题；OSC 0 标题/OSC 52 剪贴板/OSC 777/9/BEL 通知降级；`/attach` 读取文件为 base64 附件随消息提交。
+- 键位默认表：`palette=ctrl+p`、`transcript=ctrl+o`、`sidebar=ctrl+b`、`clear_notice=ctrl+l`、`search=ctrl+f`、`inbox=ctrl+g`、`settings=f2`、`theme=ctrl+t`、`checkpoints=ctrl+r`（可在设置页 Keymap 标签或 settings.json 覆盖）。
+- 测试：`tests/t2_features.rs`（10 项）与 `tests/t3_features.rs`（8 项）覆盖队列、检查点、搜索复制、面板、主题、规则、vim、键位覆盖、终端生命周期与输入转发、设置页、OSC、窗口标题、减少动画/线性模式、附件与 Markdown/diff。
+- 未覆盖/已知约束：终端输出为 vt100 纯文本渲染（不保留全部颜色）；内联图片仅能力探测并降级为文本；`/diff` 待 `workspace.git_diff` 设计；权限规则页当前提供读取与删除（新增复杂规则通过设置页或命令写入 JSON）。
