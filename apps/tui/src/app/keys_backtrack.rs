@@ -9,7 +9,7 @@ use oc_client::TranscriptItem;
 use super::effect::Effect;
 use super::effect_extra::EffectExt;
 use super::keys_panels::{active_session_id, lease_or_notice};
-use super::overlay_state::Overlay;
+use super::modal::Overlay;
 use super::state::AppState;
 use crate::i18n::Text;
 

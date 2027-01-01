@@ -5,11 +5,11 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
 use crate::app::keys_catalog::catalog_entries;
-use crate::app::overlay_state::CatalogKind;
+use crate::app::modal::CatalogKind;
 use crate::app::state::AppState;
 use crate::i18n::{Text, text};
 use crate::theme::Palette;
-use crate::ui::overlay::{popup, render_popup, selected_style};
+use crate::ui::modal::popup::{popup, render_popup, selected_style};
 use crate::ui::text::{ELLIPSIS, POINTER_ACTIVE, POINTER_NONE, truncate};
 
 /// 面板标题文案键。

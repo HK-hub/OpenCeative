@@ -7,7 +7,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use super::effect::Effect;
 use super::effect_extra::EffectExt;
 use super::keymap::{KeyAction, binding_to_string};
-use super::overlay_state::{Overlay, PromptPurpose, PromptState, SettingsTab};
+use super::modal::{Overlay, PromptPurpose, PromptState, SettingsTab};
 use super::settings::LocalSettings;
 use super::state::AppState;
 use crate::i18n::{LocalizedText, Text};

@@ -4,7 +4,7 @@ use crossterm::event::{KeyCode, KeyEvent};
 
 use super::effect::Effect;
 use super::effect_extra::EffectExt;
-use super::overlay_state::Overlay;
+use super::modal::Overlay;
 use super::state::AppState;
 use super::status_line::{StatusItem, default_items};
 use crate::i18n::Text;

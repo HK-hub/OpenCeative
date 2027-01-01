@@ -8,7 +8,7 @@ use crate::app::state::AppState;
 use crate::app::status_line::StatusItem;
 use crate::i18n::{Text, text};
 use crate::theme::Palette;
-use crate::ui::overlay::{popup, render_popup, selected_style};
+use crate::ui::modal::popup::{popup, render_popup, selected_style};
 use crate::ui::status_bar::status_spans;
 use crate::ui::text::{POINTER_ACTIVE, POINTER_NONE};
 

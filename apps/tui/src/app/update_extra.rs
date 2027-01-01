@@ -6,7 +6,7 @@ use base64::engine::general_purpose::STANDARD;
 use super::effect::Effect;
 use super::effect_extra::EffectExt;
 use super::event::AppEvent;
-use super::overlay_state::{Overlay, PromptPurpose, PromptState};
+use super::modal::{Overlay, PromptPurpose, PromptState};
 use super::state::AppState;
 use super::terminal::TerminalTab;
 use crate::i18n::Text;

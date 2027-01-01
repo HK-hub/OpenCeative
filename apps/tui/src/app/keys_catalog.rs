@@ -6,7 +6,7 @@ use oc_protocol::McpElicitationActionDto;
 use super::effect::Effect;
 use super::effect_extra::EffectExt;
 use super::keys_panels::active_session_id;
-use super::overlay_state::{CatalogKind, Overlay};
+use super::modal::{CatalogKind, Overlay};
 use super::state::AppState;
 
 /// 目录条目（标题 + 详情）。

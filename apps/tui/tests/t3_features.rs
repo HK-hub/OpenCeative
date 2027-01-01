@@ -237,15 +237,13 @@ fn settings_page_toggles_local_prefs_and_edits_core_config() {
         },
     );
     assert!(matches!(state.overlay, Some(Overlay::Prompt(_))));
-    state.overlay = Some(Overlay::Prompt(
-        oc_tui::app::overlay_state::PromptState::new(
-            oc_tui::app::overlay_state::PromptPurpose::EditConfigValue {
-                key: "harness.default_model".to_owned(),
-            },
-            oc_tui::i18n::Text::PromptConfigValue,
-            "\"model-b\"",
-        ),
-    ));
+    state.overlay = Some(Overlay::Prompt(oc_tui::app::modal::PromptState::new(
+        oc_tui::app::modal::PromptPurpose::EditConfigValue {
+            key: "harness.default_model".to_owned(),
+        },
+        oc_tui::i18n::Text::PromptConfigValue,
+        "\"model-b\"",
+    )));
     let effects = update(&mut state, key(KeyCode::Enter));
     match expect_ext(&effects) {
         EffectExt::SaveUserConfig { key, value } => {

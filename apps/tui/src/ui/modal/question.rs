@@ -12,7 +12,7 @@ use crate::i18n::{Locale, Text, text};
 use crate::theme::Palette;
 use crate::ui::text::{ELLIPSIS, POINTER_ACTIVE, POINTER_NONE, truncate, wrap_text};
 
-use super::overlay::{popup, render_popup, selected_style};
+use super::popup::{popup, render_popup, selected_style};
 
 /// 选项选中记号。
 const MARK_CHECKED: &str = "●";

@@ -6,7 +6,7 @@ use super::effect::Effect;
 use super::effect_extra::EffectExt;
 use super::keymap::KeyAction;
 use super::keys_panels::{active_session_id, lease_or_notice};
-use super::overlay_state::{Overlay, PanelKind, PromptPurpose, PromptState};
+use super::modal::{Overlay, PanelKind, PromptPurpose, PromptState};
 use super::state::AppState;
 use crate::i18n::Text;
 use crate::theme::ThemeMode;
@@ -79,7 +79,7 @@ pub fn open_theme_picker(state: &mut AppState) -> Vec<Effect> {
 /// 打开设置页（默认本地标签）。
 pub fn open_settings(state: &mut AppState) -> Vec<Effect> {
     state.overlay = Some(Overlay::Settings {
-        tab: super::overlay_state::SettingsTab::Local,
+        tab: super::modal::SettingsTab::Local,
         selected: 0,
     });
     Vec::new()

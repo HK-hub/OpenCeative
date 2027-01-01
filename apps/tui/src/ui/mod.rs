@@ -6,16 +6,7 @@ pub mod diff;
 pub mod footer;
 pub mod highlight;
 pub mod markdown;
-pub mod overlay;
-mod overlay_backtrack;
-mod overlay_catalog;
-mod overlay_dialogs;
-mod overlay_extra;
-mod overlay_pickers;
-mod overlay_question;
-mod overlay_settings;
-mod overlay_statusline;
-mod overlay_terminal;
+pub mod modal;
 pub mod screen_reader;
 pub mod sidebar;
 mod status_bar;
@@ -67,7 +58,7 @@ pub fn draw(frame: &mut Frame, state: &AppState) {
     footer::draw_footer(frame, state, rows[3], palette);
     status_bar::draw_status(frame, state, rows[4], palette);
     if let Some(overlay) = state.overlay.as_ref() {
-        overlay::draw(frame, state, overlay, palette);
+        modal::draw(frame, state, overlay, palette);
     }
     if let Some(position) = cursor {
         frame.set_cursor_position(position);

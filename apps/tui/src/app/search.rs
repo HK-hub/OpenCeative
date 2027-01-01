@@ -2,7 +2,7 @@
 
 use oc_client::TranscriptItem;
 
-use super::overlay_state::SearchMatch;
+use super::modal::SearchMatch;
 use super::state::AppState;
 
 /// 预览片段最大字符数。

@@ -8,7 +8,7 @@ use crate::app::keys_backtrack::user_messages;
 use crate::app::state::AppState;
 use crate::i18n::{Text, text};
 use crate::theme::Palette;
-use crate::ui::overlay::{popup, render_popup, selected_style};
+use crate::ui::modal::popup::{popup, render_popup, selected_style};
 use crate::ui::text::{ELLIPSIS, POINTER_ACTIVE, POINTER_NONE, truncate};
 
 /// 绘制回溯浮层。

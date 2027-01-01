@@ -8,7 +8,7 @@ use super::effect_extra::EffectExt;
 use super::keys_extra::{open_checkpoints, open_inbox, open_panel};
 use super::keys_panels::{active_session_id, lease_or_notice};
 use super::keys_settings::{apply_key_binding, parse_config_value};
-use super::overlay_state::{Overlay, PanelKind, PromptPurpose, PromptState, SearchMatch};
+use super::modal::{Overlay, PanelKind, PromptPurpose, PromptState, SearchMatch};
 use super::search::search_transcript;
 use super::state::AppState;
 use crate::i18n::Text;
@@ -223,7 +223,7 @@ fn load_rules(state: &mut AppState) -> Vec<Effect> {
 
 fn open_settings(state: &mut AppState) -> Vec<Effect> {
     state.overlay = Some(Overlay::Settings {
-        tab: super::overlay_state::SettingsTab::Local,
+        tab: super::modal::SettingsTab::Local,
         selected: 0,
     });
     Vec::new()

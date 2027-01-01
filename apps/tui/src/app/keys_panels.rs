@@ -4,7 +4,7 @@ use crossterm::event::{KeyCode, KeyEvent};
 
 use super::effect::Effect;
 use super::effect_extra::EffectExt;
-use super::overlay_state::{Overlay, PanelKind};
+use super::modal::{Overlay, PanelKind};
 use super::state::AppState;
 use crate::i18n::{LocalizedText, Text};
 use crate::theme::ThemeMode;
@@ -328,7 +328,7 @@ pub(super) fn handle_search(
     state: &mut AppState,
     key: KeyEvent,
     query: String,
-    matches: Vec<super::overlay_state::SearchMatch>,
+    matches: Vec<super::modal::SearchMatch>,
     mut selected: usize,
 ) -> Vec<Effect> {
     match key.code {

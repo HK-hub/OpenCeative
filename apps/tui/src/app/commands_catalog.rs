@@ -5,7 +5,7 @@ use oc_client::TranscriptItem;
 use super::effect::Effect;
 use super::effect_extra::EffectExt;
 use super::keys_backtrack::user_messages;
-use super::overlay_state::{CatalogKind, Overlay, PromptPurpose, PromptState};
+use super::modal::{CatalogKind, Overlay, PromptPurpose, PromptState};
 use super::state::AppState;
 use crate::i18n::Text;
 
