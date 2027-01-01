@@ -7,12 +7,15 @@ use std::time::Duration;
 use opentelemetry::metrics::MeterProvider as _;
 use opentelemetry::trace::TracerProvider as _;
 use opentelemetry::{KeyValue, Value};
+use opentelemetry_appender_tracing::layer::OpenTelemetryTracingBridge;
 use opentelemetry_otlp::{
-    MetricExporter, Protocol, SpanExporter, WithExportConfig, WithHttpConfig,
+    LogExporter, MetricExporter, Protocol, SpanExporter, WithExportConfig, WithHttpConfig,
 };
 use opentelemetry_sdk::Resource;
+use opentelemetry_sdk::logs::SdkLoggerProvider;
 use opentelemetry_sdk::metrics::{PeriodicReader, SdkMeterProvider, Temporality};
 use opentelemetry_sdk::trace::{BatchConfig, BatchSpanProcessor, Sampler, SdkTracerProvider};
+use tracing_subscriber::layer::SubscriberExt;
 
 use crate::harness::credentials::{CompositeCredentialProvider, CredentialProvider, ExposeSecret};
 
@@ -32,6 +35,10 @@ const ATTR_SERVICE_VERSION: &str = "service.version";
 const TRACES_SIGNAL_PATH: &str = "/v1/traces";
 /// OTLP/HTTP metrics 信号路径。
 const METRICS_SIGNAL_PATH: &str = "/v1/metrics";
+/// OTLP/HTTP logs 信号路径。
+const LOGS_SIGNAL_PATH: &str = "/v1/logs";
+/// 全局 tracing 订阅者只安装一次；宿主已安装时保持宿主配置。
+static LOG_BRIDGE_INSTALLED: std::sync::Once = std::sync::Once::new();
 
 /// 遥测装配结果：端口实现与可选的 OTel 关闭句柄。
 pub struct TelemetrySetup {
@@ -46,6 +53,7 @@ pub struct TelemetrySetup {
 pub struct OtelGuard {
     tracer_provider: SdkTracerProvider,
     meter_provider: SdkMeterProvider,
+    logger_provider: SdkLoggerProvider,
 }
 
 impl OtelGuard {
@@ -55,6 +63,9 @@ impl OtelGuard {
             .shutdown()
             .map_err(|error| OtelError::Shutdown(error.to_string()))?;
         self.tracer_provider
+            .shutdown()
+            .map_err(|error| OtelError::Shutdown(error.to_string()))?;
+        self.logger_provider
             .shutdown()
             .map_err(|error| OtelError::Shutdown(error.to_string()))?;
         Ok(())
@@ -70,22 +81,36 @@ pub fn build_telemetry(settings: &OtelSettings) -> Result<TelemetrySetup, OtelEr
             guard: None,
         });
     }
-    let (tracer_provider, meter_provider) = build_providers(settings)?;
+    let (tracer_provider, meter_provider, logger_provider) = build_providers(settings)?;
     let tracer = tracer_provider.tracer(INSTRUMENTATION_SCOPE);
     let meter = meter_provider.meter(INSTRUMENTATION_SCOPE);
     let sink = OtelTelemetry::new(tracer, meter, settings.genai_provider_name.clone());
+    install_log_bridge(&logger_provider);
     Ok(TelemetrySetup {
         sink: Arc::new(sink),
         guard: Some(OtelGuard {
             tracer_provider,
             meter_provider,
+            logger_provider,
         }),
     })
 }
 
+/// 安装 tracing→OTel Logs 桥接（仅首次调用生效；宿主已有全局订阅者时不覆盖）。
+fn install_log_bridge(provider: &SdkLoggerProvider) {
+    LOG_BRIDGE_INSTALLED.call_once(|| {
+        let subscriber = tracing_subscriber::registry()
+            .with(tracing_subscriber::fmt::layer().with_writer(std::io::stderr))
+            .with(OpenTelemetryTracingBridge::new(provider));
+        if let Err(error) = tracing::subscriber::set_global_default(subscriber) {
+            tracing::debug!(error = %error, "全局 tracing 订阅者已存在，跳过 OTel 日志桥接安装");
+        }
+    });
+}
+
 fn build_providers(
     settings: &OtelSettings,
-) -> Result<(SdkTracerProvider, SdkMeterProvider), OtelError> {
+) -> Result<(SdkTracerProvider, SdkMeterProvider, SdkLoggerProvider), OtelError> {
     let resource = build_resource(settings);
     let timeout = Duration::from_millis(settings.export_timeout_ms);
     let headers = resolve_headers(&settings.headers, &CompositeCredentialProvider::builtin())?;
@@ -113,7 +138,7 @@ fn build_providers(
         .with_endpoint(signal_endpoint(&settings.endpoint, METRICS_SIGNAL_PATH))
         .with_protocol(Protocol::HttpBinary)
         .with_timeout(timeout)
-        .with_headers(http_headers)
+        .with_headers(http_headers.clone())
         .with_temporality(Temporality::Cumulative)
         .build()
         .map_err(|error| OtelError::Exporter(error.to_string()))?;
@@ -121,10 +146,22 @@ fn build_providers(
         .with_interval(Duration::from_millis(settings.export_interval_ms))
         .build();
     let meter_provider = SdkMeterProvider::builder()
-        .with_resource(resource)
+        .with_resource(resource.clone())
         .with_reader(reader)
         .build();
-    Ok((tracer_provider, meter_provider))
+    let log_exporter = LogExporter::builder()
+        .with_http()
+        .with_endpoint(signal_endpoint(&settings.endpoint, LOGS_SIGNAL_PATH))
+        .with_protocol(Protocol::HttpBinary)
+        .with_timeout(timeout)
+        .with_headers(http_headers)
+        .build()
+        .map_err(|error| OtelError::Exporter(error.to_string()))?;
+    let logger_provider = SdkLoggerProvider::builder()
+        .with_resource(resource)
+        .with_batch_exporter(log_exporter)
+        .build();
+    Ok((tracer_provider, meter_provider, logger_provider))
 }
 
 /// 解析 OTLP 请求头：`credential:` 前缀通过凭据提供者解析，其余按字面值使用。

@@ -1,0 +1,45 @@
+[
+  {
+    "id": "old_dialogue_summary",
+    "keep_recent_tokens": 24,
+    "expected_keywords": ["发布计划", "回滚步骤", "窗口期"],
+    "messages": [
+      {"role": "user", "content": "发布计划：周五晚上八点开始灰度，先切百分之十流量。"},
+      {"role": "assistant", "content": "回滚步骤：发现错误率升高时立即回滚上一版本并通知值班同学。"},
+      {"role": "user", "content": "窗口期：本次变更窗口两小时，超时未完成则终止发布。"},
+      {"role": "assistant", "content": "收到，按窗口期执行并在每一步记录验证结果。"},
+      {"role": "user", "content": "当前问题"},
+      {"role": "assistant", "content": "当前答复"}
+    ],
+    "expect_compacted": true
+  },
+  {
+    "id": "tool_pairing_history",
+    "keep_recent_tokens": 30,
+    "expected_keywords": ["配置文件", "端口校验"],
+    "messages": [
+      {"role": "user", "content": "请检查配置文件中的端口校验逻辑，并总结关键约束。"},
+      {
+        "role": "assistant",
+        "content": "读取配置文件",
+        "tool_calls": [
+          {"id": "call-eval-1", "name": "read_file", "arguments": "{\"path\":\"config.toml\"}"}
+        ]
+      },
+      {"role": "tool", "content": "配置文件端口校验规则：端口必须在一到六五五三五之间。", "tool_call_id": "call-eval-1"},
+      {"role": "assistant", "content": "端口校验已确认，关键约束是范围校验而不是默认回退。"},
+      {"role": "user", "content": "继续"},
+      {"role": "assistant", "content": "好的"}
+    ],
+    "expect_compacted": true
+  },
+  {
+    "id": "single_message_no_compaction",
+    "keep_recent_tokens": 16,
+    "expected_keywords": [],
+    "messages": [
+      {"role": "user", "content": "只有一条消息，无需压缩。"}
+    ],
+    "expect_compacted": false
+  }
+]

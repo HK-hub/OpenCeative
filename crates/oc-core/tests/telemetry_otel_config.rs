@@ -90,6 +90,7 @@ async fn enabled_settings_export_to_otlp_http_and_shutdown_flushes() {
     setup
         .sink
         .counter("tokens.input", 3, &[("model", "gpt-4o")]);
+    tracing::info!("otlp-log-bridge-probe");
     let guard = setup.guard.expect("启用时存在关闭句柄");
     tokio::task::spawn_blocking(move || guard.shutdown())
         .await
@@ -99,6 +100,10 @@ async fn enabled_settings_export_to_otlp_http_and_shutdown_flushes() {
     assert!(
         requests.iter().any(|line| line.contains("/v1/metrics")),
         "关闭时必须向 OTLP/HTTP 指标端点刷出：{requests:?}"
+    );
+    assert!(
+        requests.iter().any(|line| line.contains("/v1/logs")),
+        "关闭时必须向 OTLP/HTTP 日志端点刷出：{requests:?}"
     );
 }
 

@@ -27,7 +27,7 @@ pub use cassette::{
     CASSETTE_VERSION, Cassette, CassetteError, CassetteFuture, CassetteId, CassetteInteraction,
     CassetteOutcome, CassetteProvider, CassetteRequestCanonicalizer, CassetteStore,
     DATE_PLACEHOLDER, FileCassetteStore, IdentityCanonicalizer, InMemoryCassetteStore,
-    PathSubstitutionCanonicalizer, WORKSPACE_PLACEHOLDER,
+    PLATFORM_PLACEHOLDER, PathSubstitutionCanonicalizer, SHELL_PLACEHOLDER, WORKSPACE_PLACEHOLDER,
 };
 pub use catalog::{
     CatalogError, ModelCapabilities, ModelCatalog, ModelDescriptor, StaticModelCatalog,
@@ -52,6 +52,7 @@ pub use resilience::{
     build_resilient_provider, rate_limit_keys,
 };
 pub use retry::{ExponentialBackoffRetry, RetryPolicy, RetryingProvider};
+pub use token_count::TiktokenEncoding;
 pub use trait_def::{ChatProvider, collect_response};
 pub use transport::{
     ByteStream, HttpTransport, ReqwestTransport, TransportError, TransportRequest,

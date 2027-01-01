@@ -15,7 +15,8 @@ use crate::harness::eval::{
 };
 use crate::harness::provider::{
     CassetteRequestCanonicalizer, ChatMessage, ChatRequest, CostSource, DATE_PLACEHOLDER,
-    IdentityCanonicalizer, PathSubstitutionCanonicalizer, PromptCachePlan, WORKSPACE_PLACEHOLDER,
+    IdentityCanonicalizer, PLATFORM_PLACEHOLDER, PathSubstitutionCanonicalizer, PromptCachePlan,
+    SHELL_PLACEHOLDER, WORKSPACE_PLACEHOLDER,
 };
 use crate::harness::settings::HarnessSettings;
 
@@ -182,6 +183,29 @@ fn path_substitution_canonicalizer_normalizes_both_separators() {
 
     let identity = IdentityCanonicalizer.canonicalize(request.clone());
     assert_eq!(identity, request);
+}
+
+#[test]
+fn path_substitution_canonicalizer_normalizes_platform_shell_and_line_endings() {
+    let request = ChatRequest {
+        model: "gpt-4o-mini".to_owned(),
+        messages: vec![ChatMessage::system(
+            "# 当前运行环境\r\n- 操作系统：windows\r\n- 终端 shell：powershell\r\n- 当前 UTC 日期：2026-12-30\r\n平台：macos",
+        )],
+        tools: Vec::new(),
+        structured_output: None,
+        prompt_cache: None,
+        max_output_tokens: None,
+    };
+    let canonicalizer = PathSubstitutionCanonicalizer::new("/tmp/eval");
+    let normalized = canonicalizer.canonicalize(request);
+    let expected = format!(
+        "# 当前运行环境\n- 操作系统：{PLATFORM_PLACEHOLDER}\n- 终端 shell：{SHELL_PLACEHOLDER}\n- 当前 UTC 日期：{DATE_PLACEHOLDER}\n平台：{PLATFORM_PLACEHOLDER}"
+    );
+    assert_eq!(
+        normalized.messages[0].text().as_deref(),
+        Some(expected.as_str())
+    );
 }
 
 #[test]

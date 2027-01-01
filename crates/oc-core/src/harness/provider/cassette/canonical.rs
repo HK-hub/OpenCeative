@@ -16,9 +16,19 @@ use crate::harness::provider::ChatRequest;
 pub const WORKSPACE_PLACEHOLDER: &str = "{{workspace}}";
 /// 运行环境日期占位符。
 pub const DATE_PLACEHOLDER: &str = "{{date}}";
+/// 运行环境平台占位符。
+pub const PLATFORM_PLACEHOLDER: &str = "{{platform}}";
+/// 终端 shell 占位符。
+pub const SHELL_PLACEHOLDER: &str = "{{shell}}";
 /// 系统提示中的环境日期行；录制时写入占位符，回放时把实际日期归一化。
 static ENVIRONMENT_DATE_PATTERN: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r"(当前 UTC 日期：|Today's date is )\d{4}-\d{2}-\d{2}").ok());
+/// 环境平台行：仅替换系统提示环境区块中的平台值，不影响普通对话文本。
+static ENVIRONMENT_PLATFORM_PATTERN: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new(r"(- 操作系统：|平台：)(windows|macos|linux)").ok());
+/// 终端 shell 行：不同平台默认 shell 不同，归一化为占位符。
+static ENVIRONMENT_SHELL_PATTERN: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new(r"- 终端 shell：[^\r\n]+").ok());
 
 /// Cassette 请求规范化端口。
 pub trait CassetteRequestCanonicalizer: Send + Sync {
@@ -106,12 +116,17 @@ fn normalize_variants(mut variants: Vec<String>) -> Vec<String> {
 fn replace_in_value(value: &mut Value, variants: &[String]) {
     match value {
         Value::String(text) => {
+            if text.contains("\r\n") {
+                *text = text.replace("\r\n", "\n");
+            }
             for variant in variants {
                 if text.contains(variant.as_str()) {
                     *text = text.replace(variant.as_str(), WORKSPACE_PLACEHOLDER);
                 }
             }
             normalize_environment_date(text);
+            normalize_environment_platform(text);
+            normalize_environment_shell(text);
         }
         Value::Array(items) => {
             for item in items {
@@ -136,6 +151,32 @@ fn normalize_environment_date(text: &mut String) {
     }
     let replaced = pattern.replace_all(text, |captures: &regex::Captures<'_>| {
         format!("{}{}", &captures[1], DATE_PLACEHOLDER)
+    });
+    *text = replaced.into_owned();
+}
+
+fn normalize_environment_platform(text: &mut String) {
+    let Some(pattern) = ENVIRONMENT_PLATFORM_PATTERN.as_ref() else {
+        return;
+    };
+    if !pattern.is_match(text) {
+        return;
+    }
+    let replaced = pattern.replace_all(text, |captures: &regex::Captures<'_>| {
+        format!("{}{}", &captures[1], PLATFORM_PLACEHOLDER)
+    });
+    *text = replaced.into_owned();
+}
+
+fn normalize_environment_shell(text: &mut String) {
+    let Some(pattern) = ENVIRONMENT_SHELL_PATTERN.as_ref() else {
+        return;
+    };
+    if !pattern.is_match(text) {
+        return;
+    }
+    let replaced = pattern.replace_all(text, |_captures: &regex::Captures<'_>| {
+        format!("- 终端 shell：{SHELL_PLACEHOLDER}")
     });
     *text = replaced.into_owned();
 }

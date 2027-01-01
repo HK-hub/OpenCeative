@@ -74,7 +74,7 @@ impl ChatProvider for MockProvider {
             if *cancel.borrow() {
                 return Err(ProviderError::Cancelled);
             }
-            Ok(self.token_counter.count(&request))
+            Ok(self.token_counter.count_for_model(&request))
         })
     }
 
