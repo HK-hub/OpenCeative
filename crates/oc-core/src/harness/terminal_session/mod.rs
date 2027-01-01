@@ -13,13 +13,15 @@
 mod client;
 mod daemon;
 mod daemon_protocol;
+mod endpoint;
 mod in_process;
 mod ports;
 mod ring;
 mod types;
 
-pub use client::{DaemonTerminalSessionSupervisor, default_daemon_endpoint, spawn_daemon_process};
+pub use client::DaemonTerminalSessionSupervisor;
 pub use daemon::{TerminalDaemon, run_daemon};
+pub use endpoint::{default_daemon_endpoint, spawn_daemon_process};
 pub use in_process::InProcessTerminalSessionSupervisor;
 pub use ports::TerminalSessionSupervisor;
 pub use ring::OutputRing;

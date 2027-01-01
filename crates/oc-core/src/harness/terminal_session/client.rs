@@ -1,8 +1,5 @@
 //! 终端守护进程客户端：Core 重启后通过本地端点重新附着到仍存活的 PTY 会话。
 
-use std::collections::hash_map::DefaultHasher;
-use std::hash::{Hash, Hasher};
-use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::task::{Context, Poll};
@@ -22,6 +19,7 @@ use super::daemon_protocol::{
     METHOD_READ, METHOD_REMOVE, METHOD_RESIZE, METHOD_SPAWN, METHOD_TERMINATE, METHOD_WRITE,
     ReadParams, ReadResult, ResizeParams, TerminalIdParams, WriteParams,
 };
+use super::endpoint::spawn_daemon_process;
 use super::ports::TerminalSessionSupervisor;
 use super::types::{
     TerminalFuture, TerminalOutputChunk, TerminalSessionError, TerminalSessionInfo,
@@ -31,10 +29,6 @@ use super::types::{
 const CALL_TIMEOUT: Duration = Duration::from_secs(10);
 const SPAWN_RETRY_TIMEOUT: Duration = Duration::from_secs(5);
 const SPAWN_RETRY_INTERVAL: Duration = Duration::from_millis(50);
-#[cfg(windows)]
-const DAEMON_BINARY_NAME: &str = "oc-pty-daemon.exe";
-#[cfg(not(windows))]
-const DAEMON_BINARY_NAME: &str = "oc-pty-daemon";
 
 /// 本地传输流（Unix domain socket 或 Windows 命名管道）。
 enum TransportStream {
@@ -204,55 +198,6 @@ fn interpret(response: DaemonResponse) -> Result<Value, TerminalSessionError> {
 fn decode<T: DeserializeOwned>(value: Value) -> Result<T, TerminalSessionError> {
     serde_json::from_value(value)
         .map_err(|error| TerminalSessionError::Daemon(format!("响应解析失败：{error}")))
-}
-
-/// 计算默认守护进程端点：Unix 为应用数据目录下的 socket，Windows 为按目录哈希隔离的命名管道。
-pub fn default_daemon_endpoint(app_data_dir: &Path) -> String {
-    #[cfg(unix)]
-    {
-        app_data_dir
-            .join("pty-daemon.sock")
-            .to_string_lossy()
-            .into_owned()
-    }
-    #[cfg(windows)]
-    {
-        let mut hasher = DefaultHasher::new();
-        app_data_dir.hash(&mut hasher);
-        format!(r"\\.\pipe\opencreative-pty-{:x}", hasher.finish())
-    }
-    #[cfg(not(any(unix, windows)))]
-    {
-        let _ = app_data_dir;
-        String::new()
-    }
-}
-
-/// 尝试启动同目录的终端守护进程可执行文件；成功发起进程返回 true。
-pub fn spawn_daemon_process(endpoint: &str) -> bool {
-    let Some(binary) = daemon_binary() else {
-        return false;
-    };
-    let mut command = std::process::Command::new(binary);
-    command
-        .arg("--endpoint")
-        .arg(endpoint)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null());
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        command.process_group(0);
-    }
-    command.spawn().is_ok()
-}
-
-fn daemon_binary() -> Option<PathBuf> {
-    let current = std::env::current_exe().ok()?;
-    let directory = current.parent()?;
-    let candidate = directory.join(DAEMON_BINARY_NAME);
-    candidate.is_file().then_some(candidate)
 }
 
 impl TerminalSessionSupervisor for DaemonTerminalSessionSupervisor {
