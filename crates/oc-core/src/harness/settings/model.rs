@@ -25,6 +25,7 @@ use crate::harness::prompts::{
 };
 use crate::harness::question::QuestionSettings;
 use crate::harness::recovery::RecoverySettings;
+use crate::harness::sidecar::SidecarSettings;
 use crate::harness::skills::SkillSettings;
 use crate::harness::subagent::SubagentSettings;
 use crate::harness::team::TeamSettings;
@@ -111,6 +112,8 @@ pub struct HarnessSettings {
     pub subagent: SubagentSettings,
     /// Cron 定时任务开关、上限、并发、TTL、轮询与补跑策略。
     pub cron: CronSettings,
+    /// Sidecar 握手/请求超时、自动重启次数与退避。
+    pub sidecar: SidecarSettings,
     /// Agent Teams 开关、成员上限、单轮模型预算与消息长度上限。
     pub team: TeamSettings,
     /// 任务级 Git worktree 管理开关。
@@ -199,6 +202,7 @@ impl Default for HarnessSettings {
             background: BackgroundSettings::default(),
             subagent: SubagentSettings::default(),
             cron: CronSettings::default(),
+            sidecar: SidecarSettings::default(),
             team: TeamSettings::default(),
             worktree: WorktreeSettings::default(),
             mcp: McpSettings::default(),
@@ -273,6 +277,9 @@ impl HarnessSettings {
             .validate()
             .map_err(HarnessSettingsError::Subagent)?;
         self.cron.validate().map_err(HarnessSettingsError::Cron)?;
+        self.sidecar
+            .validate()
+            .map_err(HarnessSettingsError::Sidecar)?;
         self.team.validate().map_err(HarnessSettingsError::Team)?;
         self.mcp.validate().map_err(HarnessSettingsError::Mcp)?;
         self.outbox

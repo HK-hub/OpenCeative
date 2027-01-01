@@ -82,6 +82,12 @@ impl CoreService {
             {
                 self.dispatch_catalog(id, &method, params).await
             }
+            ns if ns == namespace(methods::TERMINAL_LIST) => {
+                self.dispatch_terminal(id, &method, params).await
+            }
+            ns if ns == namespace(methods::EVENT_TRIGGER_LIST) => {
+                self.dispatch_event_trigger(id, &method, params).await
+            }
             _ => method_not_found(id),
         }
     }
@@ -243,6 +249,38 @@ impl CoreService {
             methods::BACKGROUND_OUTPUT => self.handle_background_output(id, params).await,
             methods::BACKGROUND_KILL => self.handle_background_kill(id, params).await,
             methods::MODEL_LIST => self.handle_model_list(id, params).await,
+            _ => method_not_found(id),
+        }
+    }
+
+    async fn dispatch_terminal(
+        &self,
+        id: RequestId,
+        method: &str,
+        params: Option<Value>,
+    ) -> RpcResponse {
+        match method {
+            methods::TERMINAL_LIST => self.handle_terminal_list(id, params).await,
+            methods::TERMINAL_SPAWN => self.handle_terminal_spawn(id, params).await,
+            methods::TERMINAL_WRITE => self.handle_terminal_write(id, params).await,
+            methods::TERMINAL_READ => self.handle_terminal_read(id, params).await,
+            methods::TERMINAL_RESIZE => self.handle_terminal_resize(id, params).await,
+            methods::TERMINAL_KILL => self.handle_terminal_kill(id, params).await,
+            methods::TERMINAL_REMOVE => self.handle_terminal_remove(id, params).await,
+            _ => method_not_found(id),
+        }
+    }
+
+    async fn dispatch_event_trigger(
+        &self,
+        id: RequestId,
+        method: &str,
+        params: Option<Value>,
+    ) -> RpcResponse {
+        match method {
+            methods::EVENT_TRIGGER_LIST => self.handle_event_trigger_list(id, params).await,
+            methods::EVENT_TRIGGER_CREATE => self.handle_event_trigger_create(id, params).await,
+            methods::EVENT_TRIGGER_DELETE => self.handle_event_trigger_delete(id, params).await,
             _ => method_not_found(id),
         }
     }

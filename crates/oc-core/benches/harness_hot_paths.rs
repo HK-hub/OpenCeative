@@ -10,6 +10,11 @@ use std::path::PathBuf;
 use criterion::{Criterion, criterion_group, criterion_main};
 
 use oc_agent::{AgentRun, AgentRunConfig};
+use oc_core::harness::provider::{
+    CassetteRequestCanonicalizer, ChatMessage, ChatRequest, PathSubstitutionCanonicalizer,
+    TiktokenEncoding,
+};
+use oc_core::harness::terminal_session::OutputRing;
 use oc_core::harness::{
     ContextBudgetInput, ContextBudgetPlanner, CutPointSelector, DefaultContextBudgetPlanner,
     PolicyEvaluator, PolicyInput, PolicyScope, RecentTokenCutPointSelector, RulePolicyEvaluator,
@@ -123,12 +128,69 @@ fn bench_compaction_cut_point(criterion: &mut Criterion) {
     });
 }
 
+fn bench_terminal_output_ring(criterion: &mut Criterion) {
+    let chunk = vec![b'x'; 4 * 1024];
+    criterion.bench_function("terminal/ring_push_4kib", |bencher| {
+        let mut ring = OutputRing::new(8 * 1024 * 1024);
+        bencher.iter(|| {
+            ring.push(black_box(&chunk));
+        });
+    });
+    let mut ring = OutputRing::new(8 * 1024 * 1024);
+    for _ in 0..1024 {
+        ring.push(&chunk);
+    }
+    let total = ring.total_written();
+    let cursor = total.saturating_sub(64 * 1024);
+    criterion.bench_function("terminal/ring_read_cursor", |bencher| {
+        bencher.iter(|| black_box(ring.read_after(cursor, 64 * 1024)));
+    });
+}
+
+fn bench_cassette_canonicalization(criterion: &mut Criterion) {
+    let workspace = "/home/example/opencreative-workspace";
+    let canonicalizer = PathSubstitutionCanonicalizer::new(workspace);
+    let mut content = format!("文件位于 {workspace}/src/main.rs，平台：linux，shell：/bin/bash\n");
+    content.push_str(&"hello cassette replay\n".repeat(BENCH_TEXT_REPEAT));
+    let request = ChatRequest {
+        model: BENCH_MODEL.to_owned(),
+        messages: vec![ChatMessage::user(content)],
+        tools: Vec::new(),
+        structured_output: None,
+        prompt_cache: None,
+        max_output_tokens: None,
+    };
+    criterion.bench_function("cassette/canonicalize_request", |bencher| {
+        bencher.iter(|| black_box(canonicalizer.canonicalize(black_box(request.clone()))));
+    });
+}
+
+fn bench_model_aware_encoding(criterion: &mut Criterion) {
+    let models = [
+        "gpt-5",
+        "claude-sonnet",
+        "gpt-4",
+        "text-davinci-003",
+        "davinci",
+    ];
+    criterion.bench_function("tokenizer/model_encoding_for_model", |bencher| {
+        bencher.iter(|| {
+            for model in models {
+                black_box(TiktokenEncoding::for_model(black_box(model)));
+            }
+        });
+    });
+}
+
 criterion_group!(
     benches,
     bench_agent_run,
     bench_policy,
     bench_token_estimation,
     bench_context_budget,
-    bench_compaction_cut_point
+    bench_compaction_cut_point,
+    bench_terminal_output_ring,
+    bench_cassette_canonicalization,
+    bench_model_aware_encoding
 );
 criterion_main!(benches);

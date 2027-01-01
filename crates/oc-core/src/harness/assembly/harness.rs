@@ -23,6 +23,9 @@ use crate::harness::driver::TurnRegistry;
 use crate::harness::driver::{
     AgentLoopFactory, AgentLoopFactoryDeps, LoopRuntime, LoopRuntimeDeps,
 };
+use crate::harness::event_trigger::{
+    DefaultEventTriggerService, EventTriggerListener, EventTriggerService,
+};
 use crate::harness::execution::ExecutionEnvironmentResolver;
 use crate::harness::hooks::HookRegistry;
 use crate::harness::mode::ModeRegistry;
@@ -36,6 +39,9 @@ use crate::harness::settings::{
 use crate::harness::skills::{FileSkillCatalog, SkillCatalog};
 use crate::harness::team::TeamManager;
 use crate::harness::telemetry::{OtelGuard, TelemetrySink, build_telemetry};
+use crate::harness::terminal_session::{
+    InProcessTerminalSessionSupervisor, TerminalSessionSupervisor,
+};
 use crate::harness::tool_executor::{ToolExecutor, ToolExecutorAssembly, assemble_tool_executor};
 use crate::harness::tools::{InMemoryToolRegistry, ToolRegistry};
 use crate::harness::worktree::WorktreeManager;
@@ -113,6 +119,10 @@ pub struct Harness {
     pub questions: Arc<QuestionBroker>,
     /// 共享 Hook 注册表（普通 turn、注入 turn 与工具执行器共用）。
     pub hooks: Arc<HookRegistry>,
+    /// 持久终端会话监督器（多会话 PTY / 后台终端 / 守护进程模式）。
+    pub terminal_sessions: Arc<dyn TerminalSessionSupervisor>,
+    /// 事件触发任务服务（Hook 事件 → 注入提示词并唤醒会话）。
+    pub event_triggers: Arc<dyn EventTriggerService>,
     /// OpenTelemetry 关闭句柄；未启用 OTel 导出时为 `None`。
     pub telemetry_guard: Option<OtelGuard>,
 }
@@ -160,6 +170,25 @@ impl Harness {
 
     fn from_assembled(parts: HarnessAssembled) -> Self {
         let runtime = parts.loop_runtime;
+        let settings_provider: Arc<dyn SettingsProvider> = parts.settings.clone();
+        let terminal_sessions: Arc<dyn TerminalSessionSupervisor> =
+            Arc::new(InProcessTerminalSessionSupervisor::new(
+                settings_provider,
+                Arc::clone(&runtime.clock),
+                Arc::clone(&runtime.ids),
+            ));
+        let event_triggers: Arc<dyn EventTriggerService> =
+            Arc::new(DefaultEventTriggerService::new(
+                parts.repositories.clone(),
+                Arc::clone(&parts.session_runner),
+                Arc::clone(&runtime.clock),
+                Arc::clone(&runtime.ids),
+            ));
+        parts
+            .hooks
+            .register(Arc::new(EventTriggerListener::new(Arc::clone(
+                &event_triggers,
+            ))));
         Self {
             provider: parts.provider,
             tools: parts.tools,
@@ -193,6 +222,8 @@ impl Harness {
             background: parts.background,
             questions: parts.questions,
             hooks: parts.hooks,
+            terminal_sessions,
+            event_triggers,
             telemetry_guard: parts.telemetry_guard,
         }
     }

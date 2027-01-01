@@ -252,6 +252,15 @@ impl CoreService {
         self.harness.current_settings()
     }
 
+    /// 替换终端会话监督器（守护进程模式或测试注入）；返回更新后的服务。
+    pub fn with_terminal_supervisor(
+        mut self,
+        supervisor: Arc<dyn crate::harness::terminal_session::TerminalSessionSupervisor>,
+    ) -> Self {
+        self.harness.terminal_sessions = supervisor;
+        self
+    }
+
     /// 订阅进程内瞬时流式事件（模型/工具增量，不落库）。
     pub(crate) fn subscribe_transient_events(
         &self,

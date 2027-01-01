@@ -4,6 +4,7 @@
 //! 该连接才能调用其他方法。所有数据访问均通过仓储接口完成，
 //! 不直接触碰 SQL 或具体存储实现。
 
+pub mod acp;
 mod constants;
 mod dispatch;
 mod handlers;

@@ -11,6 +11,7 @@ pub mod config_value;
 pub mod cron_run;
 pub mod cron_schedule;
 pub mod event;
+pub mod event_trigger;
 pub mod memory_entry;
 pub mod message;
 pub mod model_call;

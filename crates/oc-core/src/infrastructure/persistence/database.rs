@@ -12,12 +12,12 @@ use sea_orm::{
 use crate::domain::error::StoreError;
 use crate::domain::repositories::{
     ApprovalRepository, BackgroundTaskRepository, CompactionRepository, ConfigRepository,
-    ControllerLeaseRepository, CronRepository, EventRepository, GoalRepository, MessageRepository,
-    ModelCallRepository, OutboxRepository, ProjectRepository, QuestionRepository, Repositories,
-    RunSnapshotRepository, RuntimeLeaseRepository, SessionCheckpointRepository,
-    SessionInboxRepository, SessionLogRepository, SessionRepository, SessionRunnerRepository,
-    SessionSummaryRepository, SessionTodoRepository, SpillRepository, TeamRepository,
-    TeamRequestRepository, UnitOfWorkFactory, WorktreeRepository,
+    ControllerLeaseRepository, CronRepository, EventRepository, EventTriggerRepository,
+    GoalRepository, MessageRepository, ModelCallRepository, OutboxRepository, ProjectRepository,
+    QuestionRepository, Repositories, RunSnapshotRepository, RuntimeLeaseRepository,
+    SessionCheckpointRepository, SessionInboxRepository, SessionLogRepository, SessionRepository,
+    SessionRunnerRepository, SessionSummaryRepository, SessionTodoRepository, SpillRepository,
+    TeamRepository, TeamRequestRepository, UnitOfWorkFactory, WorktreeRepository,
 };
 
 use super::connection::SqliteConn;
@@ -25,13 +25,13 @@ use super::projections::SqliteSessionSummaryProjection;
 use super::repositories::{
     SqliteApprovalRepository, SqliteBackgroundTaskRepository, SqliteCompactionRepository,
     SqliteConfigRepository, SqliteControllerLeaseRepository, SqliteCronRepository,
-    SqliteEventRepository, SqliteGoalRepository, SqliteMemoryRetriever, SqliteMemoryStore,
-    SqliteMessageRepository, SqliteModelCallRepository, SqliteOutboxRepository,
-    SqliteProjectRepository, SqliteQuestionRepository, SqliteRunSnapshotRepository,
-    SqliteRuntimeLeaseRepository, SqliteSessionCheckpointRepository, SqliteSessionInboxRepository,
-    SqliteSessionLogRepository, SqliteSessionRepository, SqliteSessionRunnerRepository,
-    SqliteSessionSummaryRepository, SqliteSessionTodoRepository, SqliteSpillRepository,
-    SqliteTaskRepository, SqliteTeamRepository, SqliteTeamRequestRepository,
+    SqliteEventRepository, SqliteEventTriggerRepository, SqliteGoalRepository,
+    SqliteMemoryRetriever, SqliteMemoryStore, SqliteMessageRepository, SqliteModelCallRepository,
+    SqliteOutboxRepository, SqliteProjectRepository, SqliteQuestionRepository,
+    SqliteRunSnapshotRepository, SqliteRuntimeLeaseRepository, SqliteSessionCheckpointRepository,
+    SqliteSessionInboxRepository, SqliteSessionLogRepository, SqliteSessionRepository,
+    SqliteSessionRunnerRepository, SqliteSessionSummaryRepository, SqliteSessionTodoRepository,
+    SqliteSpillRepository, SqliteTaskRepository, SqliteTeamRepository, SqliteTeamRequestRepository,
     SqliteWorktreeRepository,
 };
 use super::unit_of_work::SqliteUnitOfWorkFactory;
@@ -185,6 +185,8 @@ pub(crate) fn build_repositories(
         checkpoints: activity.checkpoints,
         session_runner: Arc::new(SqliteSessionRunnerRepository::new(conn.clone()))
             as Arc<dyn SessionRunnerRepository>,
+        event_triggers: Arc::new(SqliteEventTriggerRepository::new(conn.clone()))
+            as Arc<dyn EventTriggerRepository>,
     }
 }
 

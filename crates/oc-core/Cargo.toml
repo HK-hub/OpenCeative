@@ -59,6 +59,7 @@ bm25.workspace = true
 globset.workspace = true
 croner.workspace = true
 jiff.workspace = true
+agent-client-protocol.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 nix = { workspace = true, features = ["signal", "process"] }
@@ -68,10 +69,23 @@ oc-client = { path = "../oc-client" }
 opentelemetry_sdk = { workspace = true, features = ["testing"] }
 proptest.workspace = true
 criterion.workspace = true
+sysinfo = "0.37"
 
 [[bench]]
 name = "harness_hot_paths"
 harness = false
+
+[[bench]]
+name = "memory_peak"
+harness = false
+
+[[bin]]
+name = "oc-pty-daemon"
+path = "src/bin/oc_pty_daemon.rs"
+
+[[bin]]
+name = "oc-sidecar-echo"
+path = "src/bin/oc_sidecar_echo.rs"
 
 [lints]
 workspace = true

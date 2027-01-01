@@ -10,6 +10,7 @@ mod query;
 mod terminate;
 
 use std::ffi::OsString;
+use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
@@ -44,7 +45,6 @@ const TERMINAL_IDENTITY_PREFIXES: &[&str] = &[
 static SPAWN_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 
 pub(in crate::harness::execution) use handle::PtyHandle;
-#[cfg(test)]
 pub(crate) use query::TerminalQueryModel;
 
 /// 当前平台是否支持 PTY。
@@ -137,9 +137,14 @@ fn cleanup_child(child: &mut Box<dyn Child + Send + Sync>) {
 }
 
 fn build_command(request: &ExecutionRequest) -> CommandBuilder {
-    let mut command = CommandBuilder::new(&request.program);
-    command.cwd(&request.cwd);
-    command.args(&request.args);
+    terminal_command(&request.program, &request.args, &request.cwd)
+}
+
+/// 构造并净化 PTY 终端命令（供持久终端会话复用同一环境净化规则）。
+pub(crate) fn terminal_command(program: &str, args: &[String], cwd: &Path) -> CommandBuilder {
+    let mut command = CommandBuilder::new(program);
+    command.cwd(cwd);
+    command.args(args);
     sanitize_terminal_environment(&mut command);
     command
 }

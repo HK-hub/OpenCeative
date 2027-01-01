@@ -31,31 +31,36 @@ pub use types::{
     CreateSessionParams, CronControlParams, CronDeleteParams, CronDeleteResult, CronListParams,
     CronListResult, CronRunNowParams, CronRunNowResult, CronScheduleDto, CronScheduleResult,
     CronUpdateParams, CronUpdateResult, DEFAULT_CONFIG_ACTOR, Event, EventDesyncNotice, EventKind,
-    EventNotification, EventSubscribeParams, EventSubscribeResult, GoalControlParams,
-    GoalGetParams, GoalResult, GoalSetParams, GoalStatus, HealthResult, InboxCancelParams,
-    InboxCancelResult, InboxDelivery, InboxEditParams, InboxEditResult, InboxEnqueueParams,
-    InboxEnqueueResult, InboxItem, InboxListParams, InboxListResult, InboxPause, InboxPriority,
-    InboxReorderParams, InboxReorderResult, InboxResumeParams, InboxResumeResult,
-    InboxSendNowParams, InboxSendNowResult, InboxStatus, InboxSteerParams, InboxSteerResult,
-    InitializeParams, InitializeResult, ListEventsParams, ListEventsResult,
-    McpElicitationActionDto, McpElicitationDto, McpElicitationListResult,
-    McpElicitationRespondParams, McpElicitationRespondResult, MemoryDeleteParams,
-    MemoryDeleteResult, MemoryEntryDto, MemoryListParams, MemoryListResult, MessageAttachment,
-    MessageAttachmentKind, MessageNode, MessageReasoningBlock, MessageReasoningKind, MessageRole,
-    ModeCapabilityPack, ModeListResult, ModelCapabilitiesDto, ModelCostSummaryDto,
-    ModelDescriptorDto, ModelListParams, ModelListResult, PendingQuestion, PermissionExplainParams,
-    PermissionExplainResult, PluginDescriptor, Project, ProjectAddParams, ProjectListResult,
-    PromptListResult, PromptPreviewParams, PromptPreviewResult, PromptTemplateDescriptor,
-    QuestionListParams, QuestionListResult, QuestionRespondParams, QuestionRespondResult,
-    QuestionSelectionMode, RuntimeCostParams, RuntimeCostResult, RuntimeStatus, Session,
-    SessionCompactParams, SessionCompactResult, SessionController, SessionCreateResult,
-    SessionForkBoundary, SessionForkParams, SessionForkWorkspace, SessionGoal, SessionIdParams,
-    SessionListResult, SessionSummary, SessionSummaryResult, SkillDescriptor, SkillListParams,
-    SkillListResult, SkillLoadParams, SkillLoadResult, TaskDeleteParams, TaskDeleteResult,
-    TaskItemDto, TaskListParams, TaskListResult, TodoItem, TodoListResult, TodoStatus, ToolCall,
-    ToolCallSpec, ToolStatus, ToolTicket, TransientEvent, TransientEventNotification,
-    TurnCancelParams, TurnCancelResult, TurnResultStatus, TurnStartParams, TurnStartResult,
-    TurnSubmitResult, WorktreeRef,
+    EventNotification, EventSubscribeParams, EventSubscribeResult, EventTriggerCreateParams,
+    EventTriggerCreateResult, EventTriggerDeleteParams, EventTriggerDeleteResult, EventTriggerDto,
+    EventTriggerListParams, EventTriggerListResult, GoalControlParams, GoalGetParams, GoalResult,
+    GoalSetParams, GoalStatus, HealthResult, InboxCancelParams, InboxCancelResult, InboxDelivery,
+    InboxEditParams, InboxEditResult, InboxEnqueueParams, InboxEnqueueResult, InboxItem,
+    InboxListParams, InboxListResult, InboxPause, InboxPriority, InboxReorderParams,
+    InboxReorderResult, InboxResumeParams, InboxResumeResult, InboxSendNowParams,
+    InboxSendNowResult, InboxStatus, InboxSteerParams, InboxSteerResult, InitializeParams,
+    InitializeResult, ListEventsParams, ListEventsResult, McpElicitationActionDto,
+    McpElicitationDto, McpElicitationListResult, McpElicitationRespondParams,
+    McpElicitationRespondResult, MemoryDeleteParams, MemoryDeleteResult, MemoryEntryDto,
+    MemoryListParams, MemoryListResult, MessageAttachment, MessageAttachmentKind, MessageNode,
+    MessageReasoningBlock, MessageReasoningKind, MessageRole, ModeCapabilityPack, ModeListResult,
+    ModelCapabilitiesDto, ModelCostSummaryDto, ModelDescriptorDto, ModelListParams,
+    ModelListResult, PendingQuestion, PermissionExplainParams, PermissionExplainResult,
+    PluginDescriptor, Project, ProjectAddParams, ProjectListResult, PromptListResult,
+    PromptPreviewParams, PromptPreviewResult, PromptTemplateDescriptor, QuestionListParams,
+    QuestionListResult, QuestionRespondParams, QuestionRespondResult, QuestionSelectionMode,
+    RuntimeCostParams, RuntimeCostResult, RuntimeStatus, Session, SessionCompactParams,
+    SessionCompactResult, SessionController, SessionCreateResult, SessionForkBoundary,
+    SessionForkParams, SessionForkWorkspace, SessionGoal, SessionIdParams, SessionListResult,
+    SessionSummary, SessionSummaryResult, SkillDescriptor, SkillListParams, SkillListResult,
+    SkillLoadParams, SkillLoadResult, TaskDeleteParams, TaskDeleteResult, TaskItemDto,
+    TaskListParams, TaskListResult, TerminalIdParams, TerminalKillResult, TerminalListParams,
+    TerminalListResult, TerminalReadParams, TerminalReadResult, TerminalRemoveResult,
+    TerminalResizeParams, TerminalResizeResult, TerminalSessionDto, TerminalSpawnParams,
+    TerminalSpawnResult, TerminalWriteParams, TerminalWriteResult, TodoItem, TodoListResult,
+    TodoStatus, ToolCall, ToolCallSpec, ToolStatus, ToolTicket, TransientEvent,
+    TransientEventNotification, TurnCancelParams, TurnCancelResult, TurnResultStatus,
+    TurnStartParams, TurnStartResult, TurnSubmitResult, WorktreeRef,
 };
 
 /// 在 `initialize` 握手阶段协商的协议版本标识。
@@ -398,4 +403,24 @@ pub mod methods {
     pub const BACKGROUND_KILL: &str = "background.kill";
     /// 列出可用模型目录（可触发远端刷新）。
     pub const MODEL_LIST: &str = "model.list";
+    /// 列出持久终端会话。
+    pub const TERMINAL_LIST: &str = "terminal.list";
+    /// 启动持久终端会话。
+    pub const TERMINAL_SPAWN: &str = "terminal.spawn";
+    /// 向终端会话写入输入。
+    pub const TERMINAL_WRITE: &str = "terminal.write";
+    /// 读取终端输出增量。
+    pub const TERMINAL_READ: &str = "terminal.read";
+    /// 调整终端会话尺寸。
+    pub const TERMINAL_RESIZE: &str = "terminal.resize";
+    /// 终止终端会话进程。
+    pub const TERMINAL_KILL: &str = "terminal.kill";
+    /// 移除终端会话记录。
+    pub const TERMINAL_REMOVE: &str = "terminal.remove";
+    /// 列出会话事件触发规则。
+    pub const EVENT_TRIGGER_LIST: &str = "event_trigger.list";
+    /// 创建会话事件触发规则。
+    pub const EVENT_TRIGGER_CREATE: &str = "event_trigger.create";
+    /// 删除会话事件触发规则。
+    pub const EVENT_TRIGGER_DELETE: &str = "event_trigger.delete";
 }

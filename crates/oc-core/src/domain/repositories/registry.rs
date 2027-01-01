@@ -4,12 +4,12 @@ use std::sync::Arc;
 
 use crate::domain::repositories::{
     ApprovalRepository, BackgroundTaskRepository, CompactionRepository, ConfigRepository,
-    ControllerLeaseRepository, CronRepository, EventRepository, GoalRepository, MessageRepository,
-    ModelCallRepository, OutboxRepository, ProjectRepository, Projection, QuestionRepository,
-    RunSnapshotRepository, RuntimeLeaseRepository, SessionCheckpointRepository,
-    SessionInboxRepository, SessionLogRepository, SessionRepository, SessionRunnerRepository,
-    SessionSummaryRepository, SessionTodoRepository, SpillRepository, TaskRepository,
-    TeamRepository, TeamRequestRepository, UnitOfWorkFactory, WorktreeRepository,
+    ControllerLeaseRepository, CronRepository, EventRepository, EventTriggerRepository,
+    GoalRepository, MessageRepository, ModelCallRepository, OutboxRepository, ProjectRepository,
+    Projection, QuestionRepository, RunSnapshotRepository, RuntimeLeaseRepository,
+    SessionCheckpointRepository, SessionInboxRepository, SessionLogRepository, SessionRepository,
+    SessionRunnerRepository, SessionSummaryRepository, SessionTodoRepository, SpillRepository,
+    TaskRepository, TeamRepository, TeamRequestRepository, UnitOfWorkFactory, WorktreeRepository,
 };
 use crate::harness::memory::{MemoryRetriever, MemoryStore};
 
@@ -78,4 +78,6 @@ pub struct Repositories {
     pub checkpoints: Arc<dyn SessionCheckpointRepository>,
     /// 会话唤醒 doorbell 仓储。
     pub session_runner: Arc<dyn SessionRunnerRepository>,
+    /// 事件触发任务仓储。
+    pub event_triggers: Arc<dyn EventTriggerRepository>,
 }

@@ -11,6 +11,7 @@ mod config;
 mod cost;
 mod cron;
 mod event;
+mod event_trigger;
 mod goal;
 mod inbox;
 mod mcp;
@@ -20,6 +21,7 @@ mod session;
 mod session_summary;
 mod system;
 mod task;
+mod terminal;
 mod todo;
 mod tool;
 mod turn;
@@ -60,6 +62,10 @@ pub use event::{
     EventSubscribeResult, ListEventsParams, ListEventsResult, TransientEvent,
     TransientEventNotification,
 };
+pub use event_trigger::{
+    EventTriggerCreateParams, EventTriggerCreateResult, EventTriggerDeleteParams,
+    EventTriggerDeleteResult, EventTriggerDto, EventTriggerListParams, EventTriggerListResult,
+};
 pub use goal::{
     GoalControlParams, GoalGetParams, GoalResult, GoalSetParams, GoalStatus, SessionGoal,
 };
@@ -92,6 +98,12 @@ pub use system::{
     ProjectListResult, RuntimeStatus,
 };
 pub use task::{TaskDeleteParams, TaskDeleteResult, TaskItemDto, TaskListParams, TaskListResult};
+pub use terminal::{
+    TerminalIdParams, TerminalKillResult, TerminalListParams, TerminalListResult,
+    TerminalReadParams, TerminalReadResult, TerminalRemoveResult, TerminalResizeParams,
+    TerminalResizeResult, TerminalSessionDto, TerminalSpawnParams, TerminalSpawnResult,
+    TerminalWriteParams, TerminalWriteResult,
+};
 pub use todo::{TodoItem, TodoListResult, TodoStatus};
 pub use tool::{
     ApprovalDecision, ApprovalListParams, ApprovalListResult, ApprovalRequest, ApprovalRisk,

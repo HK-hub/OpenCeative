@@ -28,11 +28,13 @@ use crate::config_system::{
     KEY_RECOVERY_MAX_OUTPUT_CONTINUATIONS, KEY_RECOVERY_MAX_STREAM_RETRIES,
     KEY_RECOVERY_OVERLOAD_FALLBACK_THRESHOLD, KEY_RECOVERY_RETRY_BASE_DELAY_MS,
     KEY_RECOVERY_RETRY_MAX_DELAY_MS, KEY_RECOVERY_TOOL_FAILURE_THRESHOLD,
-    KEY_TEAM_AUTO_CLAIM_TASKS, KEY_TEAM_ENABLED, KEY_TEAM_IDLE_POLL_MS, KEY_TEAM_MAX_MEMBERS,
-    KEY_TEAM_MAX_MESSAGE_CHARS, KEY_TEAM_MAX_MODEL_CALLS, KEY_TEAM_PERMISSION_BUBBLING,
-    KEY_TEAM_PLAN_APPROVAL_TIMEOUT_MS, KEY_TEAM_SHUTDOWN_GRACE_MS, KEY_TOOLS_MAX_FILE_READ_BYTES,
-    KEY_TOOLS_MAX_LIST_ENTRIES, KEY_TOOLS_MAX_TOOL_OUTPUT_CHARS, KEY_WORKTREE_ENABLED,
-    KEY_WORKTREE_GH_TIMEOUT_MS, KEY_WORKTREE_GIT_TIMEOUT_MS,
+    KEY_SIDECAR_HANDSHAKE_TIMEOUT_MS, KEY_SIDECAR_MAX_RESTARTS, KEY_SIDECAR_REQUEST_TIMEOUT_MS,
+    KEY_SIDECAR_RESTART_BACKOFF_MS, KEY_TEAM_AUTO_CLAIM_TASKS, KEY_TEAM_ENABLED,
+    KEY_TEAM_IDLE_POLL_MS, KEY_TEAM_MAX_MEMBERS, KEY_TEAM_MAX_MESSAGE_CHARS,
+    KEY_TEAM_MAX_MODEL_CALLS, KEY_TEAM_PERMISSION_BUBBLING, KEY_TEAM_PLAN_APPROVAL_TIMEOUT_MS,
+    KEY_TEAM_SHUTDOWN_GRACE_MS, KEY_TOOLS_MAX_FILE_READ_BYTES, KEY_TOOLS_MAX_LIST_ENTRIES,
+    KEY_TOOLS_MAX_TOOL_OUTPUT_CHARS, KEY_WORKTREE_ENABLED, KEY_WORKTREE_GH_TIMEOUT_MS,
+    KEY_WORKTREE_GIT_TIMEOUT_MS,
 };
 use crate::harness::cron::{CronSettings, UnattendedApproval};
 use crate::harness::goal::GoalSettings;
@@ -42,6 +44,7 @@ use crate::harness::outbox::OutboxSettings;
 use crate::harness::policy::{PermissionMode, PermissionRuleConfig, PermissionSettings};
 use crate::harness::recovery::RecoverySettings;
 use crate::harness::settings::HarnessSettings;
+use crate::harness::sidecar::SidecarSettings;
 use crate::harness::team::TeamSettings;
 use crate::harness::worktree::WorktreeSettings;
 use crate::runtime_config::readers::{
@@ -152,6 +155,7 @@ async fn apply_feature_settings(
     settings.background = resolve_background_settings(resolver, scope).await?;
     settings.subagent = resolve_subagent_settings(resolver, scope).await?;
     settings.cron = resolve_cron_settings(resolver, scope).await?;
+    settings.sidecar = resolve_sidecar_settings(resolver, scope).await?;
     settings.team = resolve_team_settings(resolver, scope).await?;
     settings.worktree = resolve_worktree_settings(resolver, scope).await?;
     settings.mcp = resolve_mcp_settings(resolver, scope).await?;
@@ -325,6 +329,19 @@ async fn resolve_cron_settings(
         poll_interval_ms: u64_value(resolver, KEY_CRON_POLL_INTERVAL_MS, scope).await?,
         catch_up: bool_value(resolver, KEY_CRON_CATCH_UP, scope).await?,
         unattended_approval,
+    })
+}
+
+async fn resolve_sidecar_settings(
+    resolver: &dyn ConfigResolver,
+    scope: &EffectiveScope,
+) -> Result<SidecarSettings, RuntimeConfigError> {
+    Ok(SidecarSettings {
+        handshake_timeout_ms: u64_value(resolver, KEY_SIDECAR_HANDSHAKE_TIMEOUT_MS, scope).await?,
+        request_timeout_ms: u64_value(resolver, KEY_SIDECAR_REQUEST_TIMEOUT_MS, scope).await?,
+        max_restarts: u32::try_from(u64_value(resolver, KEY_SIDECAR_MAX_RESTARTS, scope).await?)
+            .map_err(|_| invalid_value(KEY_SIDECAR_MAX_RESTARTS, "超出 u32 可表示范围"))?,
+        restart_backoff_ms: u64_value(resolver, KEY_SIDECAR_RESTART_BACKOFF_MS, scope).await?,
     })
 }
 

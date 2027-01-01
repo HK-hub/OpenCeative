@@ -17,6 +17,7 @@ mod prompt;
 mod prompt_input;
 mod provider;
 mod recovery;
+mod sidecar;
 mod skills;
 mod subagent;
 mod team;
@@ -46,6 +47,7 @@ pub(crate) fn baseline_seeds() -> Vec<SeedConfig> {
     seeds.extend(prompt_input::seeds());
     seeds.extend(provider::seeds());
     seeds.extend(recovery::seeds());
+    seeds.extend(sidecar::seeds());
     seeds.extend(skills::seeds());
     seeds.extend(subagent::seeds());
     seeds.extend(team::seeds());

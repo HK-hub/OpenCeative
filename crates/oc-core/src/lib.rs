@@ -34,6 +34,7 @@ pub use domain::repositories::Repositories;
 pub use infrastructure::persistence::SqliteDatabase;
 pub use infrastructure::persistence::eval::InMemoryEvalStoreFactory;
 pub use ipc::{IpcError, serve};
+pub use rpc::acp::{AcpError, prompt_to_input, run_acp_stdio};
 pub use rpc::{ConnectionState, CoreInitError, CoreService};
 pub use runtime_config::{
     ReloadFuture, RestartRequirements, RuntimeConfig, RuntimeConfigError, SettingsReloadReport,

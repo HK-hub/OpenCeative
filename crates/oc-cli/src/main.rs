@@ -15,6 +15,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use clap::{Args, Parser, Subcommand};
+use oc_core::harness::terminal_session::DaemonTerminalSessionSupervisor;
 use oc_core::harness::{
     ChatProvider, CompositeCredentialProvider, CredentialProvider, ExposeSecret, McpServerConfig,
     ProviderConfig, ProviderIdentity, ProviderProtocol, ProviderRegistry, SecretString,
@@ -22,6 +23,7 @@ use oc_core::harness::{
     run_cron_worker, run_outbox_worker,
 };
 use oc_core::harness::{CronSettings, OutboxSettings};
+use oc_core::run_acp_stdio;
 use oc_core::{
     ConfigService, CoreConfig, CoreService, DefaultConfigValidator, EffectiveScope, Repositories,
     RuntimeConfig, SqliteDatabase, serve,
@@ -34,6 +36,7 @@ const ENV_MODEL: &str = "OPENCREATIVE_MODEL";
 const ENV_BASE_URL: &str = "OPENCREATIVE_BASE_URL";
 const ENV_OPENAI_API_KEY: &str = "OPENAI_API_KEY";
 const ENV_ANTHROPIC_API_KEY: &str = "ANTHROPIC_API_KEY";
+const ENV_PTY_DAEMON: &str = "OPENCREATIVE_PTY_DAEMON";
 const SERVER_STARTED_MESSAGE: &str = "OpenCreative Core 已启动，等待本地 IPC 连接";
 const UNCONFIGURED_PROVIDER_MESSAGE: &str =
     "未检测到可用的模型凭据，Core 将以未配置 Provider 模式启动";
@@ -74,6 +77,38 @@ enum Command {
     Eval(eval_cmd::EvalArgs),
     /// 数据库维护（一致性备份导出）。
     Db(db_cmd::DbArgs),
+    /// 通过 stdio 提供 ACP（Agent Client Protocol）v1 服务，供编辑器等客户端驱动。
+    Acp(AcpArgs),
+}
+
+#[derive(Debug, Args)]
+struct AcpArgs {
+    /// SQLite 数据库文件路径；不存在时自动创建。
+    #[arg(
+        long,
+        env = ENV_DATABASE,
+        value_name = "PATH",
+        help = "SQLite 数据库文件路径"
+    )]
+    database: PathBuf,
+
+    /// 默认模型标识。
+    #[arg(
+        long,
+        env = ENV_MODEL,
+        value_name = "MODEL",
+        help = "默认模型标识（覆盖数据库配置）"
+    )]
+    model: Option<String>,
+
+    /// 可选 OpenAI 兼容端点 base URL。
+    #[arg(
+        long,
+        env = ENV_BASE_URL,
+        value_name = "URL",
+        help = "OpenAI 兼容端点 base URL（默认官方端点）"
+    )]
+    base_url: Option<String>,
 }
 
 #[derive(Debug, Args)]
@@ -123,6 +158,15 @@ struct ServeArgs {
         help = "OpenAI 兼容端点 base URL（默认官方端点）"
     )]
     base_url: Option<String>,
+
+    /// 可选终端守护进程本地端点；设置后使用跨重启可重附着的持久 PTY 会话。
+    #[arg(
+        long,
+        env = ENV_PTY_DAEMON,
+        value_name = "ENDPOINT",
+        help = "终端守护进程本地端点（Windows 命名管道或 Unix socket 路径）"
+    )]
+    pty_daemon_endpoint: Option<String>,
 }
 
 #[tokio::main]
@@ -133,22 +177,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Command::Config(args) => config_cmd::run(args).await,
         Command::Eval(args) => eval_cmd::run(args).await,
         Command::Db(args) => db_cmd::run(args).await,
+        Command::Acp(args) => run_acp(args).await,
     }
 }
 
 async fn run_serve(args: ServeArgs) -> Result<(), Box<dyn std::error::Error>> {
     let database = SqliteDatabase::open(&args.database).await?;
     let repositories = database.repositories();
-    let (runtime, overrides) = resolve_runtime(&repositories, &args).await?;
+    let (runtime, overrides) = resolve_runtime(&repositories, args.model.clone()).await?;
     let provider = build_provider(&runtime, args.base_url)?;
     let config = CoreConfig::new(args.token, SERVER_VERSION.to_owned());
-    let service = Arc::new(CoreService::with_provider_and_runtime_config(
+    let mut service = CoreService::with_provider_and_runtime_config(
         repositories,
         config,
         provider,
         runtime.clone(),
         overrides,
-    )?);
+    )?;
+    if let Some(endpoint) = args.pty_daemon_endpoint.as_deref() {
+        let supervisor = DaemonTerminalSessionSupervisor::connect_or_spawn(endpoint).await?;
+        service = service.with_terminal_supervisor(Arc::new(supervisor));
+    }
+    let service = Arc::new(service);
     report_recovery(&service).await;
     report_background_recovery(&service).await;
     attach_mcp(&service, &runtime.mcp_servers).await;
@@ -161,16 +211,41 @@ async fn run_serve(args: ServeArgs) -> Result<(), Box<dyn std::error::Error>> {
     .await
 }
 
+async fn run_acp(args: AcpArgs) -> Result<(), Box<dyn std::error::Error>> {
+    let database = SqliteDatabase::open(&args.database).await?;
+    let repositories = database.repositories();
+    let (runtime, overrides) = resolve_runtime(&repositories, args.model).await?;
+    let provider = build_provider(&runtime, args.base_url)?;
+    let local_token = format!(
+        "acp-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or_default()
+    );
+    let config = CoreConfig::new(local_token, SERVER_VERSION.to_owned());
+    let service = CoreService::with_provider_and_runtime_config(
+        repositories,
+        config,
+        provider,
+        runtime,
+        overrides,
+    )?;
+    run_acp_stdio(Arc::new(service)).await?;
+    Ok(())
+}
+
 async fn resolve_runtime(
     repositories: &Repositories,
-    args: &ServeArgs,
+    model: Option<String>,
 ) -> Result<(RuntimeConfig, SettingsOverrides), Box<dyn std::error::Error>> {
     let config_service = ConfigService::new(
         repositories.configs.clone(),
         Arc::new(DefaultConfigValidator),
     );
     let mut runtime = RuntimeConfig::resolve(&config_service, &EffectiveScope::default()).await?;
-    let overrides = match args.model.clone() {
+    let overrides = match model {
         Some(model) => {
             runtime.settings.default_model = model.clone();
             runtime.settings.validate()?;

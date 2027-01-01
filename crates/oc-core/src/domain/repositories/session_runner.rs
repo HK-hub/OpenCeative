@@ -18,6 +18,8 @@ pub enum WakeSource {
     Cron,
     /// 用户回答恢复后的续跑。
     QuestionResume,
+    /// 事件触发任务注入。
+    Event,
 }
 
 impl WakeSource {
@@ -30,6 +32,7 @@ impl WakeSource {
             Self::Team => "team",
             Self::Cron => "cron",
             Self::QuestionResume => "question_resume",
+            Self::Event => "event",
         }
     }
 
@@ -42,6 +45,7 @@ impl WakeSource {
             "team" => Some(Self::Team),
             "cron" => Some(Self::Cron),
             "question_resume" => Some(Self::QuestionResume),
+            "event" => Some(Self::Event),
             _ => None,
         }
     }
@@ -51,7 +55,7 @@ impl WakeSource {
     /// Inbox/Team 属于必须处理的排队工作；其他来源沿用“忙碌时由活动 turn
     /// 读取已注入消息”的既有语义，不额外开启并发或重复 turn。
     pub const fn waits_for_idle(self) -> bool {
-        matches!(self, Self::Inbox | Self::Team)
+        matches!(self, Self::Inbox | Self::Team | Self::Event)
     }
 
     /// 同批多来源并存时用于遥测/选择的高优先级数值。
@@ -63,6 +67,7 @@ impl WakeSource {
             Self::Background => 30,
             Self::Subagent => 20,
             Self::Cron => 10,
+            Self::Event => 15,
         }
     }
 }

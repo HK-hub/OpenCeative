@@ -98,6 +98,9 @@ pub enum HarnessSettingsError {
     /// Cron 定时任务配置无效。
     #[error("Cron 配置无效：{0}")]
     Cron(String),
+    /// Sidecar 配置无效。
+    #[error("Sidecar 配置无效：{0}")]
+    Sidecar(String),
     /// Agent Teams 配置无效。
     #[error("Agent Teams 配置无效：{0}")]
     Team(String),

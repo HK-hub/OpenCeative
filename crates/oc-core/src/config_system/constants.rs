@@ -225,6 +225,14 @@ pub const KEY_CRON_POLL_INTERVAL_MS: &str = "cron.poll_interval_ms";
 pub const KEY_CRON_CATCH_UP: &str = "cron.catch_up";
 /// 配置键：Cron 无人值守 turn 的审批策略（inherit/deny/allow）。
 pub const KEY_CRON_UNATTENDED_APPROVAL: &str = "cron.unattended_approval";
+/// 配置键：Sidecar 握手超时（毫秒）。
+pub const KEY_SIDECAR_HANDSHAKE_TIMEOUT_MS: &str = "sidecar.handshake_timeout_ms";
+/// 配置键：Sidecar 单次请求超时（毫秒）。
+pub const KEY_SIDECAR_REQUEST_TIMEOUT_MS: &str = "sidecar.request_timeout_ms";
+/// 配置键：Sidecar 最大自动重启次数。
+pub const KEY_SIDECAR_MAX_RESTARTS: &str = "sidecar.max_restarts";
+/// 配置键：Sidecar 重启退避（毫秒）。
+pub const KEY_SIDECAR_RESTART_BACKOFF_MS: &str = "sidecar.restart_backoff_ms";
 /// 配置键：是否启用 Agent Teams 工具与队友 worker。
 pub const KEY_TEAM_ENABLED: &str = "team.enabled";
 /// 配置键：一个团队允许的最大队友数量。

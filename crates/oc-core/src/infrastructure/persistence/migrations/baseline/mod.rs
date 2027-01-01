@@ -10,6 +10,7 @@ mod config;
 mod conversation;
 mod core;
 mod cron;
+mod event_trigger;
 mod goal;
 mod inbox;
 mod memory;
@@ -49,6 +50,7 @@ pub(super) async fn migrate(tx: &DatabaseTransaction) -> Result<(), StoreError> 
     goal::create(tx).await?;
     inbox::create(tx).await?;
     cron::create(tx).await?;
+    event_trigger::create(tx).await?;
     team::create(tx).await?;
     worktree::create(tx).await?;
     background::create(tx).await?;

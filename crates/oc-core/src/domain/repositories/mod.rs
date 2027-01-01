@@ -24,6 +24,7 @@ use crate::harness::provider::CostSummary;
 mod background;
 mod checkpoint;
 mod config;
+mod event_trigger;
 mod fork;
 mod goal;
 mod inbox;
@@ -45,6 +46,7 @@ pub use checkpoint::{
     CheckpointRestoreStatus, SessionCheckpointRepository,
 };
 pub use config::ConfigRepository;
+pub use event_trigger::EventTriggerRepository;
 pub use fork::{ForkCheckpointPlan, ForkMessageCopy, ForkSessionPlan};
 pub use goal::GoalRepository;
 pub use inbox::{

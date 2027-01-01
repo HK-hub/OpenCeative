@@ -1,0 +1,51 @@
+name: Nightly Performance
+
+on:
+  schedule:
+    # 每天 UTC 18:00（北京时间 02:00）运行
+    - cron: "0 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  perf:
+    name: Perf (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build benchmarks
+        shell: bash
+        run: cargo bench -p oc-core --no-run
+
+      - name: Hot-path microbenchmarks
+        shell: bash
+        run: |
+          mkdir -p perf-artifacts
+          cargo bench -p oc-core --bench harness_hot_paths -- --save-baseline nightly | tee perf-artifacts/hot_paths-${{ matrix.os }}.log
+
+      - name: Memory peak benchmark
+        shell: bash
+        run: |
+          mkdir -p perf-artifacts
+          cargo bench -p oc-core --bench memory_peak | tee perf-artifacts/memory_peak-${{ matrix.os }}.log
+
+      - name: Upload perf logs
+        uses: actions/upload-artifact@v4
+        with:
+          name: perf-artifacts-${{ matrix.os }}
+          path: perf-artifacts/
+          retention-days: 30
