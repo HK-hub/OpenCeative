@@ -17,16 +17,22 @@ name = "opencreative-tui"
 path = "src/main.rs"
 
 [dependencies]
+base64.workspace = true
 clap.workspace = true
 crossterm.workspace = true
 futures-util.workspace = true
+lru.workspace = true
 oc-client = { path = "../../crates/oc-client" }
 oc-protocol = { path = "../../crates/oc-protocol" }
+pulldown-cmark.workspace = true
 ratatui.workspace = true
+serde.workspace = true
 serde_json.workspace = true
+syntect.workspace = true
 tokio.workspace = true
 unicode-segmentation.workspace = true
 unicode-width.workspace = true
+vt100.workspace = true
 
 [dev-dependencies]
 insta.workspace = true

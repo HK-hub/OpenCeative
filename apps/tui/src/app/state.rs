@@ -2,15 +2,25 @@
 
 use oc_client::{ConnectionPhase, SessionProjection};
 use oc_protocol::{
-    AgentProfileDescriptor, InboxItem, ModeCapabilityPack, ModelDescriptorDto, Project,
-    RuntimeCostResult, Session, SkillDescriptor, WorkspaceFileMatch,
+    AgentProfileDescriptor, CheckpointSummary, ConfigDefinitionDto, InboxItem, InboxPause,
+    ModeCapabilityPack, ModelDescriptorDto, Project, RuntimeCostResult, Session, SkillDescriptor,
+    WorkspaceFileMatch,
 };
 
+use super::keymap::Keymap;
+use super::panels::PanelsData;
 use super::permission_mode::PermissionMode;
+use super::settings::LocalSettings;
+use super::terminal::TerminalState;
+use super::vim::VimState;
 use crate::i18n::{Locale, LocalizedText};
 use crate::theme::ThemeMode;
 
-pub use super::overlay_state::{Overlay, QuestionFocus, QuestionForm};
+pub use super::composer::{CompletionItem, CompletionKind, CompletionState, ComposerState};
+pub use super::overlay_state::{
+    Overlay, PanelKind, PromptPurpose, PromptState, QuestionFocus, QuestionForm, SearchMatch,
+    SettingsTab,
+};
 
 /// 当前连接状态。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -24,176 +34,6 @@ pub enum ConnectionStatus {
     Reconnecting,
     /// 连接失败。
     Failed,
-}
-
-/// 补全类型。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CompletionKind {
-    /// `/` 命令补全。
-    Command,
-    /// `@` 文件补全。
-    File,
-    /// `$` 技能补全。
-    Skill,
-}
-
-/// 单个补全项。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CompletionItem {
-    /// 展示标签。
-    pub label: String,
-    /// 次级说明。
-    pub detail: String,
-    /// 接受补全时插入的文本。
-    pub insert: String,
-}
-
-/// 补全弹层状态。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CompletionState {
-    /// 补全类型。
-    pub kind: CompletionKind,
-    /// 触发字符在输入中的字符下标。
-    pub trigger_index: usize,
-    /// 候选项。
-    pub items: Vec<CompletionItem>,
-    /// 当前选中项。
-    pub selected: usize,
-    /// 是否正在加载（文件搜索）。
-    pub loading: bool,
-}
-
-/// 输入框状态（字符级光标，CJK 安全）。
-#[derive(Debug, Clone, Default)]
-pub struct ComposerState {
-    /// 当前文本。
-    pub text: String,
-    /// 光标字符下标（0..=字符数）。
-    pub cursor: usize,
-    /// 已发送历史。
-    pub history: Vec<String>,
-    /// 当前历史浏览位置。
-    pub history_index: Option<usize>,
-    /// 浏览历史前的草稿。
-    pub history_draft: String,
-    /// 补全弹层。
-    pub completion: Option<CompletionState>,
-}
-
-impl ComposerState {
-    /// 设置文本并把光标放到末尾。
-    pub fn set_text(&mut self, text: impl Into<String>) {
-        self.text = text.into();
-        self.cursor = self.text.chars().count();
-        self.completion = None;
-    }
-
-    /// 清空输入与历史浏览状态（保留输入历史）。
-    pub fn clear(&mut self) {
-        self.text.clear();
-        self.cursor = 0;
-        self.history_index = None;
-        self.history_draft.clear();
-        self.completion = None;
-    }
-
-    /// 在光标处插入文本。
-    pub fn insert_str(&mut self, value: &str) {
-        let byte = char_to_byte(&self.text, self.cursor);
-        self.text.insert_str(byte, value);
-        self.cursor += value.chars().count();
-    }
-
-    /// 在光标处插入换行。
-    pub fn insert_newline(&mut self) {
-        self.insert_str("\n");
-    }
-
-    /// 删除光标前一个字符。
-    pub fn backspace(&mut self) {
-        if self.cursor == 0 {
-            return;
-        }
-        let end = char_to_byte(&self.text, self.cursor);
-        let start = char_to_byte(&self.text, self.cursor - 1);
-        self.text.replace_range(start..end, "");
-        self.cursor -= 1;
-    }
-
-    /// 删除光标处字符。
-    pub fn delete(&mut self) {
-        let count = self.text.chars().count();
-        if self.cursor >= count {
-            return;
-        }
-        let start = char_to_byte(&self.text, self.cursor);
-        let end = char_to_byte(&self.text, self.cursor + 1);
-        self.text.replace_range(start..end, "");
-    }
-
-    /// 光标左移。
-    pub fn move_left(&mut self) {
-        self.cursor = self.cursor.saturating_sub(1);
-    }
-
-    /// 光标右移。
-    pub fn move_right(&mut self) {
-        let count = self.text.chars().count();
-        if self.cursor < count {
-            self.cursor += 1;
-        }
-    }
-
-    /// 光标移到行首/全文开头。
-    pub fn move_home(&mut self) {
-        self.cursor = 0;
-    }
-
-    /// 光标移到全文末尾。
-    pub fn move_end(&mut self) {
-        self.cursor = self.text.chars().count();
-    }
-
-    /// 光标所在行首/行尾。
-    pub fn move_line_start(&mut self) {
-        let chars: Vec<char> = self.text.chars().collect();
-        let mut index = self.cursor.min(chars.len());
-        while index > 0 && chars[index - 1] != '\n' {
-            index -= 1;
-        }
-        self.cursor = index;
-    }
-
-    /// 光标移到当前行尾。
-    pub fn move_line_end(&mut self) {
-        let chars: Vec<char> = self.text.chars().collect();
-        let mut index = self.cursor.min(chars.len());
-        while index < chars.len() && chars[index] != '\n' {
-            index += 1;
-        }
-        self.cursor = index;
-    }
-
-    /// 取出当前文本并清空（用于提交）。
-    pub fn take(&mut self) -> String {
-        let value = std::mem::take(&mut self.text);
-        let trimmed = value.trim().to_owned();
-        if !trimmed.is_empty() {
-            self.history.push(trimmed.clone());
-        }
-        self.cursor = 0;
-        self.history_index = None;
-        self.history_draft.clear();
-        self.completion = None;
-        trimmed
-    }
-}
-
-fn char_to_byte(text: &str, char_index: usize) -> usize {
-    text.char_indices()
-        .nth(char_index)
-        .map(|(index, _)| index)
-        .unwrap_or(text.len())
 }
 
 /// 活动会话视图状态。
@@ -223,6 +63,8 @@ pub struct ActiveSession {
     pub cost: Option<RuntimeCostResult>,
     /// 待处理 Inbox 队列（展示用）。
     pub inbox: Vec<InboxItem>,
+    /// Inbox 自动推进暂停状态。
+    pub inbox_paused: Option<InboxPause>,
 }
 
 impl ActiveSession {
@@ -241,6 +83,7 @@ impl ActiveSession {
             model: String::new(),
             cost: None,
             inbox: Vec::new(),
+            inbox_paused: None,
         }
     }
 
@@ -282,6 +125,24 @@ pub struct AppState {
     pub theme: ThemeMode,
     /// 客户端标识。
     pub client_id: String,
+    /// 本地偏好（持久化到 settings.json）。
+    pub settings: LocalSettings,
+    /// 生效键位表。
+    pub keymap: Keymap,
+    /// vim 输入状态。
+    pub vim: VimState,
+    /// 面板数据缓存（Todo/Task/Goal/Cron/Background）。
+    pub panels: PanelsData,
+    /// 终端面板状态。
+    pub terminal: TerminalState,
+    /// 检查点列表（`/rewind` 面板）。
+    pub checkpoints: Vec<CheckpointSummary>,
+    /// 权限规则数组（`/rules` 面板）。
+    pub permission_rules: Vec<serde_json::Value>,
+    /// 配置定义列表（设置页 Core 标签）。
+    pub config_definitions: Vec<ConfigDefinitionDto>,
+    /// 正在编辑的 Inbox 项标识（提交输入框时走 `inbox.edit`）。
+    pub inbox_edit: Option<String>,
     /// 连接状态。
     pub connection: ConnectionStatus,
     /// 连接状态补充信息。
@@ -304,6 +165,8 @@ pub struct AppState {
     pub clear_transcript: bool,
     /// 转录滚动偏移（0 表示贴底）。
     pub transcript_scroll: usize,
+    /// 搜索跳转目标（转录行号，来自顶部）。
+    pub transcript_jump: Option<usize>,
     /// 侧栏是否折叠。
     pub sidebar_collapsed: bool,
     /// 是否等待二次 Ctrl+C 确认退出。
@@ -314,15 +177,42 @@ pub struct AppState {
     pub bootstrapped: bool,
     /// 是否已尝试自动创建首个会话。
     pub auto_session_attempted: bool,
+    /// 动画帧计数（减少动画时保持 0）。
+    pub animation_frame: u64,
 }
 
 impl AppState {
     /// 创建初始状态。
     pub fn new(locale: Locale, theme: ThemeMode, client_id: String) -> Self {
+        let mut settings = LocalSettings::default();
+        settings.set_theme(theme);
+        settings.set_locale(locale);
+        Self::with_settings(locale, theme, client_id, settings)
+    }
+
+    /// 以已加载的本地设置创建初始状态。
+    pub fn with_settings(
+        locale: Locale,
+        theme: ThemeMode,
+        client_id: String,
+        mut settings: LocalSettings,
+    ) -> Self {
+        settings.set_theme(theme);
+        settings.set_locale(locale);
+        let keymap = Keymap::from_overrides(&settings.keymap);
         Self {
             locale,
             theme,
             client_id,
+            settings,
+            keymap,
+            vim: VimState::default(),
+            panels: PanelsData::default(),
+            terminal: TerminalState::default(),
+            checkpoints: Vec::new(),
+            permission_rules: Vec::new(),
+            config_definitions: Vec::new(),
+            inbox_edit: None,
             connection: ConnectionStatus::Starting,
             connection_message: None,
             projects: Vec::new(),
@@ -334,11 +224,13 @@ impl AppState {
             should_quit: false,
             clear_transcript: false,
             transcript_scroll: 0,
+            transcript_jump: None,
             sidebar_collapsed: false,
             quit_pending: false,
             file_search: FileSearchCache::default(),
             bootstrapped: false,
             auto_session_attempted: false,
+            animation_frame: 0,
         }
     }
 
@@ -359,5 +251,22 @@ impl AppState {
     /// 设置一条轻量提示（渲染时按当前 locale 解析）。
     pub fn set_notice(&mut self, notice: impl Into<LocalizedText>) {
         self.notice = Some(notice.into());
+    }
+
+    /// 同步偏好变更到生效字段并返回需要持久化的设置。
+    pub fn apply_theme(&mut self, theme: ThemeMode) {
+        self.theme = theme;
+        self.settings.set_theme(theme);
+    }
+
+    /// 同步语言并写入偏好。
+    pub fn apply_locale(&mut self, locale: Locale) {
+        self.locale = locale;
+        self.settings.set_locale(locale);
+    }
+
+    /// 以本地设置重建键位表。
+    pub fn rebuild_keymap(&mut self) {
+        self.keymap = Keymap::from_overrides(&self.settings.keymap);
     }
 }

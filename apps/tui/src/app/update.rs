@@ -1,16 +1,28 @@
 //! TUI 事件 reducer：`AppEvent -> (AppState 变更, Vec<Effect>)`。
 
-use oc_client::{ClientEvent, ControllerStatus, ProjectionDirty};
+use oc_client::ControllerStatus;
 use oc_protocol::config_keys;
 
 use super::commands_exec::DEFAULT_SESSION_MODE;
 use super::event::{AppEvent, Effect};
 use super::keys::handle_key;
 use super::state::{ActiveSession, AppState, ConnectionStatus, Overlay, QuestionFocus};
+use super::update_sync::{
+    apply_client_event, normalize_paste, on_tick, resize_terminal_if_visible, sync_approvals,
+    sync_questions,
+};
 use crate::i18n::{LocalizedText, Text};
 
 /// 处理一个应用事件并返回需要执行的副作用。
 pub fn update(state: &mut AppState, event: AppEvent) -> Vec<Effect> {
+    match super::update_extra::handle(state, event) {
+        Ok(effects) => effects,
+        Err(other) => update_core(state, *other),
+    }
+}
+
+/// 核心事件 reducer（T1 范围）。
+fn update_core(state: &mut AppState, event: AppEvent) -> Vec<Effect> {
     match event {
         AppEvent::Key(key) => handle_key(state, key),
         AppEvent::Paste(text) => {
@@ -31,7 +43,8 @@ pub fn update(state: &mut AppState, event: AppEvent) -> Vec<Effect> {
             let effect = super::keys::refresh_completion(state);
             effect.into_iter().collect()
         }
-        AppEvent::Resize | AppEvent::Tick => Vec::new(),
+        AppEvent::Resize => resize_terminal_if_visible(state),
+        AppEvent::Tick => on_tick(state),
         AppEvent::CoreReady(_) => {
             state.connection = ConnectionStatus::Connected;
             state.connection_message = None;
@@ -115,6 +128,12 @@ pub fn update(state: &mut AppState, event: AppEvent) -> Vec<Effect> {
                 Effect::ClaimController(session_id.clone()),
                 Effect::LoadSkills(project_id),
                 Effect::LoadCost(Some(session_id.clone())),
+                Effect::Extra(super::effect_extra::EffectExt::LoadInbox(
+                    session_id.clone(),
+                )),
+                Effect::Extra(super::effect_extra::EffectExt::LoadPanels(
+                    session_id.clone(),
+                )),
             ];
             if state
                 .active
@@ -172,7 +191,23 @@ pub fn update(state: &mut AppState, event: AppEvent) -> Vec<Effect> {
                     active.permission_mode = value.as_str().unwrap_or_default().to_owned();
                 }
             }
-            state.set_notice(LocalizedText::with_literal(Text::NoticeConfigUpdated, key));
+            state.set_notice(LocalizedText::with_literal(
+                Text::NoticeConfigUpdated,
+                key.clone(),
+            ));
+            if key == config_keys::PERMISSION_RULES {
+                let session_id = state
+                    .active
+                    .as_ref()
+                    .map(|active| active.session.id.clone());
+                return session_id
+                    .map(|session_id| {
+                        vec![Effect::Extra(
+                            super::effect_extra::EffectExt::LoadPermissionRules { session_id },
+                        )]
+                    })
+                    .unwrap_or_default();
+            }
             Vec::new()
         }
         AppEvent::ControllerChecked { session_id, result } => {
@@ -300,99 +335,6 @@ pub fn update(state: &mut AppState, event: AppEvent) -> Vec<Effect> {
             state.notice = Some(message);
             Vec::new()
         }
+        _ => Vec::new(),
     }
-}
-
-fn apply_client_event(state: &mut AppState, event: ClientEvent) -> Vec<Effect> {
-    let Some(active) = state.active.as_mut() else {
-        return Vec::new();
-    };
-    let session_id = active.session.id.clone();
-    let dirty = active.projection.apply(event);
-    let effects = apply_dirty(&session_id, dirty);
-    if let Some(projected) = active.projection.session.clone() {
-        active.sync_session(projected);
-    }
-    effects
-}
-
-fn apply_dirty(session_id: &str, dirty: ProjectionDirty) -> Vec<Effect> {
-    let mut effects = Vec::new();
-    if dirty.approvals {
-        effects.push(Effect::RefreshApprovals(session_id.to_owned()));
-    }
-    if dirty.questions {
-        effects.push(Effect::RefreshQuestions(session_id.to_owned()));
-    }
-    if dirty.resync {
-        effects.push(Effect::ResyncSession(session_id.to_owned()));
-    }
-    effects
-}
-
-fn sync_approvals(state: &mut AppState, approvals: Vec<oc_protocol::ApprovalRequest>) {
-    let Some(active) = state.active.as_mut() else {
-        return;
-    };
-    active.projection.set_approvals(approvals);
-    let pending = active
-        .projection
-        .approvals
-        .iter()
-        .find(|approval| approval.decision.is_none())
-        .cloned();
-    match &mut state.overlay {
-        Some(Overlay::Approval {
-            approval,
-            explain,
-            selected,
-        }) => match pending {
-            Some(pending) if pending.id == approval.id => {}
-            Some(pending) => {
-                *approval = pending;
-                *explain = None;
-                *selected = 0;
-            }
-            None => state.overlay = None,
-        },
-        Some(_) => {}
-        None => {
-            if let Some(approval) = pending {
-                state.overlay = Some(Overlay::Approval {
-                    approval,
-                    explain: None,
-                    selected: 0,
-                });
-            }
-        }
-    }
-}
-
-fn sync_questions(state: &mut AppState, questions: Vec<oc_protocol::PendingQuestion>) {
-    let Some(active) = state.active.as_mut() else {
-        return;
-    };
-    active.projection.set_questions(questions);
-    let pending = active.projection.questions.first().cloned();
-    match &mut state.overlay {
-        Some(Overlay::Question(form)) => {
-            let still_pending = pending
-                .as_ref()
-                .is_some_and(|question| question.id == form.question.id);
-            if !still_pending {
-                state.overlay = pending
-                    .map(|question| Overlay::Question(super::state::QuestionForm::new(question)));
-            }
-        }
-        Some(_) => {}
-        None => {
-            if let Some(question) = pending {
-                state.overlay = Some(Overlay::Question(super::state::QuestionForm::new(question)));
-            }
-        }
-    }
-}
-
-fn normalize_paste(text: &str) -> String {
-    text.replace("\r\n", "\n").replace('\r', "\n")
 }

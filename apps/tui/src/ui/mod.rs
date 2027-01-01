@@ -2,10 +2,17 @@
 
 pub mod chat;
 pub mod composer;
+pub mod diff;
+pub mod highlight;
+pub mod markdown;
 pub mod overlay;
 mod overlay_dialogs;
+mod overlay_extra;
 mod overlay_pickers;
 mod overlay_question;
+mod overlay_settings;
+mod overlay_terminal;
+pub mod screen_reader;
 pub mod sidebar;
 pub mod text;
 
@@ -20,6 +27,10 @@ const MIN_SIDEBAR_TERMINAL_WIDTH: u16 = 72;
 
 /// 绘制整个界面。
 pub fn draw(frame: &mut Frame, state: &AppState) {
+    if state.settings.screen_reader {
+        screen_reader::draw(frame, state);
+        return;
+    }
     let palette = Palette::for_mode(state.theme);
     let area = frame.area();
     let show_sidebar = !state.sidebar_collapsed && area.width >= MIN_SIDEBAR_TERMINAL_WIDTH;

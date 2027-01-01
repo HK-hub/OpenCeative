@@ -3,7 +3,9 @@
 //! 目录内分工：本文件只负责「哪种浮层 → 哪个渲染器」的分发与共用绘制原语
 //! （居中遮罩、边框、选中样式）；具体浮层渲染拆分到
 //! `overlay_dialogs`（帮助 / 转录 / 审批 / 冲突）、`overlay_pickers`
-//! （命令面板与各类选择器）与 `overlay_question`（提问表单）。
+//! （命令面板与各类选择器）、`overlay_question`（提问表单）、
+//! `overlay_extra`（Inbox / 检查点 / 搜索 / 面板 / 设置等）与
+//! `overlay_terminal`（终端面板）。
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -14,7 +16,7 @@ use ratatui::widgets::{Block, Clear, Paragraph};
 use crate::app::state::{AppState, Overlay};
 use crate::theme::Palette;
 
-use super::{overlay_dialogs, overlay_pickers};
+use super::{overlay_dialogs, overlay_extra, overlay_pickers, overlay_settings, overlay_terminal};
 
 /// 绘制当前浮层。
 pub fn draw(frame: &mut Frame, state: &AppState, overlay: &Overlay, palette: Palette) {
@@ -57,6 +59,41 @@ pub fn draw(frame: &mut Frame, state: &AppState, overlay: &Overlay, palette: Pal
             controller,
             selected,
         } => overlay_dialogs::draw_conflict(frame, state, controller, *selected, palette),
+        Overlay::Inbox { selected } => {
+            overlay_extra::draw_inbox(frame, state, *selected, palette);
+        }
+        Overlay::Checkpoints { selected } => {
+            overlay_extra::draw_checkpoints(frame, state, *selected, palette);
+        }
+        Overlay::CheckpointPreview { preview, selected } => {
+            overlay_extra::draw_checkpoint_preview(frame, state, preview, *selected, palette);
+        }
+        Overlay::Search {
+            query,
+            matches,
+            selected,
+        } => overlay_extra::draw_search(frame, state, query, matches, *selected, palette),
+        Overlay::Panel { kind, selected } => {
+            overlay_extra::draw_panel(frame, state, *kind, *selected, palette);
+        }
+        Overlay::ThemePicker { selected } => {
+            overlay_settings::draw_theme_picker(frame, state, *selected, palette);
+        }
+        Overlay::Rules { selected } => {
+            overlay_settings::draw_rules(frame, state, *selected, palette);
+        }
+        Overlay::Settings { tab, selected } => {
+            overlay_settings::draw_settings(frame, state, *tab, *selected, palette);
+        }
+        Overlay::Terminal => overlay_terminal::draw(frame, state, palette),
+        Overlay::TextOutput {
+            title,
+            lines,
+            scroll,
+        } => overlay_settings::draw_text_output(frame, state, *title, lines, *scroll, palette),
+        Overlay::Prompt(prompt) => {
+            overlay_settings::draw_prompt(frame, state, prompt, palette);
+        }
     }
 }
 

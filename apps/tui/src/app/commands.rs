@@ -90,6 +90,96 @@ pub const COMMANDS: &[CommandSpec] = &[
         zh: "退出客户端",
         en: "Quit",
     },
+    CommandSpec {
+        name: "inbox",
+        zh: "Inbox 队列面板",
+        en: "Inbox queue panel",
+    },
+    CommandSpec {
+        name: "rewind",
+        zh: "检查点与回退",
+        en: "Checkpoints and rewind",
+    },
+    CommandSpec {
+        name: "checkpoint",
+        zh: "创建检查点（可选标签）",
+        en: "Create checkpoint (optional label)",
+    },
+    CommandSpec {
+        name: "fork",
+        zh: "分叉当前会话（可选标题）",
+        en: "Fork current session (optional title)",
+    },
+    CommandSpec {
+        name: "resume",
+        zh: "恢复/切换历史会话",
+        en: "Resume/switch session",
+    },
+    CommandSpec {
+        name: "search",
+        zh: "搜索转录内容",
+        en: "Search transcript",
+    },
+    CommandSpec {
+        name: "copy",
+        zh: "复制最后一条助手消息（copy code 仅代码块）",
+        en: "Copy last assistant message (or: copy code)",
+    },
+    CommandSpec {
+        name: "todo",
+        zh: "待办清单面板",
+        en: "Todo list panel",
+    },
+    CommandSpec {
+        name: "tasks",
+        zh: "任务板面板",
+        en: "Task board panel",
+    },
+    CommandSpec {
+        name: "goal",
+        zh: "会话目标（文本/pause/resume/clear）",
+        en: "Session goal (text/pause/resume/clear)",
+    },
+    CommandSpec {
+        name: "bg",
+        zh: "后台任务面板",
+        en: "Background tasks panel",
+    },
+    CommandSpec {
+        name: "cron",
+        zh: "定时任务面板",
+        en: "Cron schedules panel",
+    },
+    CommandSpec {
+        name: "subagents",
+        zh: "子代理面板",
+        en: "Subagents panel",
+    },
+    CommandSpec {
+        name: "rules",
+        zh: "权限规则页",
+        en: "Permission rules page",
+    },
+    CommandSpec {
+        name: "settings",
+        zh: "设置页",
+        en: "Settings page",
+    },
+    CommandSpec {
+        name: "terminal",
+        zh: "终端面板（可选启动命令）",
+        en: "Terminal panel (optional command)",
+    },
+    CommandSpec {
+        name: "attach",
+        zh: "附加本地文件到消息",
+        en: "Attach a local file to next message",
+    },
+    CommandSpec {
+        name: "vim",
+        zh: "切换 vim 输入模式",
+        en: "Toggle vim input mode",
+    },
 ];
 
 /// 按名称查找命令规格。

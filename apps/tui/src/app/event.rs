@@ -1,11 +1,15 @@
-//! TUI 事件与副作用（Effect）定义。
+//! TUI 应用事件（AppEvent）定义；副作用见 `effect` / `effect_extra`。
 
 use oc_client::{ClientEvent, ControllerStatus};
 use oc_protocol::{
-    AgentProfileDescriptor, ApprovalDecision, ApprovalRequest, AskQuestionAnswer,
-    ModeCapabilityPack, ModelDescriptorDto, PendingQuestion, Project, RuntimeCostResult, Session,
-    SessionController, SkillDescriptor, WorkspaceFileMatch,
+    AgentProfileDescriptor, ApprovalRequest, BackgroundTaskDto, CheckpointPreview,
+    CheckpointRestoreResult, CheckpointSummary, ConfigDefinitionDto, CronScheduleDto, InboxItem,
+    InboxPause, MessageAttachment, ModeCapabilityPack, ModelDescriptorDto, PendingQuestion,
+    Project, RuntimeCostResult, Session, SessionGoal, SkillDescriptor, TaskItemDto,
+    TerminalSessionDto, TodoItem, WorkspaceFileMatch,
 };
+
+pub use super::effect::Effect;
 
 /// 应用层输入事件。
 pub enum AppEvent {
@@ -90,6 +94,81 @@ pub enum AppEvent {
     CostLoaded(RuntimeCostResult),
     /// 文件搜索结果。
     FilesSearched(Vec<WorkspaceFileMatch>),
+    /// Inbox 队列已加载。
+    InboxLoaded {
+        /// pending 项。
+        items: Vec<InboxItem>,
+        /// 暂停状态。
+        paused: Option<InboxPause>,
+    },
+    /// 检查点列表已加载。
+    CheckpointsLoaded(Vec<CheckpointSummary>),
+    /// 检查点预览已返回。
+    CheckpointPreviewed(Box<CheckpointPreview>),
+    /// 检查点恢复完成。
+    CheckpointRestored(Box<CheckpointRestoreResult>),
+    /// 会话分叉完成。
+    SessionForked(Session),
+    /// 会话面板数据已加载。
+    PanelsLoaded {
+        /// 待办。
+        todos: Vec<TodoItem>,
+        /// 任务板。
+        tasks: Vec<TaskItemDto>,
+        /// 目标。
+        goal: Option<SessionGoal>,
+        /// Cron。
+        crons: Vec<CronScheduleDto>,
+        /// 后台任务。
+        background: Vec<BackgroundTaskDto>,
+    },
+    /// 会话目标已刷新（仅目标变化时使用，避免重复拉取其他面板数据）。
+    GoalRefreshed(Option<SessionGoal>),
+    /// 权限规则已加载。
+    PermissionRulesLoaded(Vec<serde_json::Value>),
+    /// 配置定义已加载。
+    ConfigDefinitionsLoaded(Vec<ConfigDefinitionDto>),
+    /// 配置有效值已加载（用于编辑预填）。
+    ConfigValueLoaded {
+        /// 配置键。
+        key: String,
+        /// 当前有效值。
+        value: serde_json::Value,
+    },
+    /// 终端会话列表已加载。
+    TerminalsLoaded(Vec<TerminalSessionDto>),
+    /// 终端会话已启动。
+    TerminalSpawned(TerminalSessionDto),
+    /// 终端增量输出。
+    TerminalOutput {
+        /// 终端标识。
+        terminal_id: String,
+        /// base64 编码输出。
+        data_base64: String,
+        /// 下一次读取游标。
+        next_cursor: u64,
+        /// 会话状态。
+        status: String,
+        /// 退出码。
+        exit_code: Option<i32>,
+    },
+    /// 终端尺寸已调整。
+    TerminalResized(TerminalSessionDto),
+    /// 终端已终止或移除。
+    TerminalClosed(String),
+    /// 后台任务输出已读取。
+    BackgroundOutputLoaded {
+        /// 任务标识。
+        task_id: String,
+        /// 输出文本。
+        content: String,
+        /// 下次偏移。
+        next_offset: u64,
+        /// 是否丢失前缀。
+        lost_prefix: bool,
+    },
+    /// 附件已读取并加入输入框。
+    AttachmentLoaded(MessageAttachment),
     /// 通用 RPC 失败。
     RpcFailed {
         /// 失败操作上下文文案键。
@@ -99,157 +178,4 @@ pub enum AppEvent {
     },
     /// 轻量提示。
     Notice(crate::i18n::LocalizedText),
-}
-
-/// 应用副作用（由运行时异步执行）。
-#[derive(Debug)]
-pub enum Effect {
-    /// 载入项目列表。
-    LoadProjects,
-    /// 注册项目目录。
-    AddProject {
-        /// 目录路径。
-        path: String,
-        /// 展示名称。
-        name: String,
-    },
-    /// 载入会话列表。
-    LoadSessions,
-    /// 创建新会话。
-    CreateSession {
-        /// 所属项目。
-        project_id: String,
-        /// 初始标题。
-        title: String,
-        /// 初始模式。
-        mode: String,
-    },
-    /// 打开会话（读取详情、消息、审批、问题并订阅事件）。
-    OpenSession {
-        /// 目标会话。
-        session_id: String,
-        /// 已有的本地游标（首次为 0）。
-        after_seq: u64,
-    },
-    /// 申请 controller 租约。
-    ClaimController(String),
-    /// 接管 controller。
-    TakeoverController {
-        /// 目标会话。
-        session_id: String,
-        /// 当前持有者。
-        controller: SessionController,
-    },
-    /// 释放 controller。
-    ReleaseController {
-        /// 目标会话。
-        session_id: String,
-        /// 当前 epoch。
-        lease_epoch: u64,
-    },
-    /// 提交 turn。
-    SubmitTurn {
-        /// 目标会话。
-        session_id: String,
-        /// 当前 epoch。
-        lease_epoch: u64,
-        /// 提示词。
-        prompt: String,
-    },
-    /// 入队消息。
-    EnqueueInbox {
-        /// 目标会话。
-        session_id: String,
-        /// 当前 epoch。
-        lease_epoch: u64,
-        /// 提示词。
-        prompt: String,
-    },
-    /// 取消当前 turn。
-    CancelTurn {
-        /// 目标会话。
-        session_id: String,
-        /// 当前 epoch。
-        lease_epoch: u64,
-    },
-    /// 响应审批。
-    RespondApproval {
-        /// 目标会话。
-        session_id: String,
-        /// 审批标识。
-        approval_id: String,
-        /// 当前 epoch。
-        lease_epoch: u64,
-        /// 决定。
-        decision: ApprovalDecision,
-    },
-    /// 响应问题组。
-    RespondQuestion {
-        /// 目标会话。
-        session_id: String,
-        /// 问题组标识。
-        question_id: String,
-        /// 当前 epoch。
-        lease_epoch: u64,
-        /// 逐题回答。
-        answers: Vec<AskQuestionAnswer>,
-        /// 最终补充。
-        supplement: Option<String>,
-    },
-    /// 更新会话元数据。
-    UpdateSession {
-        /// 目标会话。
-        session_id: String,
-        /// 当前 epoch。
-        lease_epoch: u64,
-        /// 新标题。
-        title: Option<String>,
-        /// 新模式。
-        mode: Option<String>,
-        /// 新 Agent Profile。
-        agent_profile: Option<String>,
-        /// 清空 Agent Profile。
-        clear_agent_profile: bool,
-    },
-    /// 写入会话作用域配置。
-    SetSessionConfig {
-        /// 目标会话。
-        session_id: String,
-        /// 配置键。
-        key: String,
-        /// 新值。
-        value: serde_json::Value,
-    },
-    /// 压缩会话上下文。
-    CompactSession {
-        /// 目标会话。
-        session_id: String,
-        /// 当前 epoch。
-        lease_epoch: u64,
-    },
-    /// 刷新待审批列表。
-    RefreshApprovals(String),
-    /// 刷新待回答问题列表。
-    RefreshQuestions(String),
-    /// 刷新模型目录。
-    LoadModels,
-    /// 刷新模式列表。
-    LoadModes,
-    /// 刷新 Agent 列表。
-    LoadAgents,
-    /// 刷新技能列表。
-    LoadSkills(String),
-    /// 刷新账单。
-    LoadCost(Option<String>),
-    /// 搜索工作区文件。
-    SearchFiles {
-        /// 目标会话。
-        session_id: String,
-        /// 查询串。
-        query: String,
-    },
-    /// 重读会话快照（desync 恢复）。
-    ResyncSession(String),
-    /// 退出前释放资源。
-    Shutdown,
 }

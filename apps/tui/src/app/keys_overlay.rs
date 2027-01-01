@@ -1,4 +1,5 @@
-//! 模态浮层键位处理（帮助、命令面板、选择器、审批、对话冲突、提问）。
+//! 模态浮层键位处理（帮助、命令面板、选择器、审批、对话冲突、提问）；
+//! T2/T3 新增浮层委托给 `keys_extra` / `keys_settings`。
 
 use crossterm::event::{KeyCode, KeyEvent};
 use oc_protocol::config_keys;
@@ -36,6 +37,7 @@ pub fn handle_overlay_key(state: &mut AppState, key: KeyEvent) -> Vec<Effect> {
             controller,
             selected,
         } => handle_conflict(state, key, controller, selected),
+        other => super::keys_extra::handle_overlay_extra(state, key, other).unwrap_or_default(),
     }
 }
 

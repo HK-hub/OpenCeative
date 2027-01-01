@@ -3,22 +3,40 @@
 pub mod args;
 pub mod commands;
 pub mod commands_exec;
+pub mod commands_extra;
+pub mod composer;
+pub mod effect;
+pub mod effect_extra;
 pub mod event;
+pub mod keymap;
 pub mod keys;
+pub mod keys_extra;
 pub mod keys_forms;
 pub mod keys_overlay;
+pub mod keys_panels;
 pub mod keys_question;
+pub mod keys_settings;
+pub mod osc;
 pub mod overlay_state;
+pub mod panels;
 pub mod permission_mode;
 pub mod runtime;
+pub mod runtime_extra;
+pub mod runtime_ops;
+pub mod runtime_terminal;
+pub mod search;
+pub mod settings;
 pub mod state;
 pub mod stream;
+pub mod terminal;
 pub mod update;
+pub mod update_extra;
+pub mod update_sync;
+pub mod vim;
 
 pub use args::CliArgs;
 
-use std::io::{self, Stdout};
-use std::time::Duration;
+use std::io::{self, Stdout, Write};
 
 use crossterm::event::{DisableBracketedPaste, EnableBracketedPaste};
 use crossterm::execute;
@@ -31,14 +49,16 @@ use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
 use tokio::sync::mpsc;
 
+use self::effect::Effect;
+use self::effect_extra::EffectExt;
 use self::event::AppEvent;
 use self::runtime::Runtime;
+use self::settings::{LocalSettings, load_settings, save_settings};
 use self::state::AppState;
 use crate::i18n::Locale;
 use crate::theme::ThemeMode;
 use crate::ui;
 
-const TICK_INTERVAL: Duration = Duration::from_millis(250);
 const FALLBACK_CLIENT_ID_PREFIX: &str = "tui";
 
 /// 解析客户端标识（命令行指定或随机生成）。
@@ -57,20 +77,29 @@ fn uuid_like() -> String {
     format!("{}-{}", std::process::id(), nanos)
 }
 
-/// 启动 TUI 主循环。
-pub async fn run(args: CliArgs) -> Result<(), Box<dyn std::error::Error>> {
+/// 合并命令行参数与本地设置：命令行显式值优先。
+fn resolve_settings(args: &CliArgs) -> (Locale, ThemeMode, LocalSettings) {
+    let mut settings = load_settings();
     let locale = args
         .lang
         .as_deref()
         .and_then(Locale::parse)
-        .unwrap_or_default();
+        .unwrap_or_else(|| settings.locale_value());
     let theme = args
         .theme
         .as_deref()
         .and_then(ThemeMode::parse)
-        .unwrap_or_default();
+        .unwrap_or_else(|| settings.theme_mode());
+    settings.set_locale(locale);
+    settings.set_theme(theme);
+    (locale, theme, settings)
+}
+
+/// 启动 TUI 主循环。
+pub async fn run(args: CliArgs) -> Result<(), Box<dyn std::error::Error>> {
+    let (locale, theme, settings) = resolve_settings(&args);
     let client_id = resolve_client_id(args.client_id.clone());
-    let mut state = AppState::new(locale, theme, client_id.clone());
+    let mut state = AppState::with_settings(locale, theme, client_id.clone(), settings);
 
     enable_raw_mode()?;
     let mut stdout = io::stdout();
@@ -109,9 +138,6 @@ pub async fn run(args: CliArgs) -> Result<(), Box<dyn std::error::Error>> {
     });
 
     let mut input = crossterm::event::EventStream::new();
-    let mut ticker = tokio::time::interval(TICK_INTERVAL);
-    ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-
     let run_result = run_loop(
         &mut terminal,
         &mut state,
@@ -119,7 +145,6 @@ pub async fn run(args: CliArgs) -> Result<(), Box<dyn std::error::Error>> {
         &tx,
         &mut rx,
         &mut input,
-        &mut ticker,
     )
     .await;
 
@@ -135,9 +160,19 @@ async fn run_loop(
     tx: &mpsc::UnboundedSender<AppEvent>,
     rx: &mut mpsc::UnboundedReceiver<AppEvent>,
     input: &mut crossterm::event::EventStream,
-    ticker: &mut tokio::time::Interval,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    let caps = osc::detect_caps();
+    let mut last_title = String::new();
+    let mut ticker = tokio::time::interval(std::time::Duration::from_millis(
+        state.settings.effective_tick_ms(),
+    ));
+    ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
+        let title = window_title(state);
+        if title != last_title {
+            emit_terminal_sequence(terminal, &osc::set_title(&title));
+            last_title = title;
+        }
         terminal.draw(|frame| ui::draw(frame, state))?;
         let mut pending = Vec::new();
         tokio::select! {
@@ -160,6 +195,7 @@ async fn run_loop(
                 pending.push(AppEvent::Tick);
             }
         }
+        let mut refresh_ticker = false;
         for event in pending {
             let effects = match event {
                 AppEvent::CoreReady(client) => {
@@ -169,13 +205,60 @@ async fn run_loop(
                 other => update::update(state, other),
             };
             for effect in effects {
-                runtime.spawn(effect, tx.clone());
+                match effect {
+                    Effect::Extra(EffectExt::CopyText(text)) => {
+                        emit_terminal_sequence(terminal, &osc::osc52_copy(&text));
+                    }
+                    Effect::Extra(EffectExt::Notify { title, body }) => {
+                        if state.settings.notifications {
+                            emit_terminal_sequence(
+                                terminal,
+                                &osc::notify(&title, &body, caps.notify),
+                            );
+                        }
+                    }
+                    Effect::Extra(EffectExt::SaveSettings(settings)) => {
+                        if let Err(error) = save_settings(&settings) {
+                            state.set_notice(crate::i18n::LocalizedText::failure(
+                                crate::i18n::Text::CtxSaveSettings,
+                                error.to_string(),
+                            ));
+                        }
+                        refresh_ticker = true;
+                    }
+                    other => runtime.spawn(other, tx.clone()),
+                }
             }
             if state.should_quit {
                 return Ok(());
             }
         }
+        if refresh_ticker {
+            ticker = tokio::time::interval(std::time::Duration::from_millis(
+                state.settings.effective_tick_ms(),
+            ));
+            ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        }
     }
+}
+
+/// 组装终端窗口标题（会话标题 + 运行态）。
+pub fn window_title(state: &AppState) -> String {
+    let base = match state.active.as_ref() {
+        Some(active) if !active.session.title.is_empty() => active.session.title.clone(),
+        _ => "OpenCreative".to_owned(),
+    };
+    if state.active.as_ref().is_some_and(|active| active.is_busy()) {
+        format!("● {base} — OpenCreative")
+    } else {
+        format!("{base} — OpenCreative")
+    }
+}
+
+fn emit_terminal_sequence(terminal: &mut Terminal<CrosstermBackend<Stdout>>, sequence: &str) {
+    let writer = terminal.backend_mut();
+    let _ = writer.write_all(sequence.as_bytes());
+    let _ = writer.flush();
 }
 
 fn map_terminal_event(event: crossterm::event::Event) -> Option<AppEvent> {

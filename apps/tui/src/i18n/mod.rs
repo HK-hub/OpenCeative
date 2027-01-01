@@ -2,15 +2,18 @@
 //!
 //! 装配关系：
 //! - [`Locale`] 语言区域与解析；
-//! - [`Text`] 全部界面文案键与双语模板（见 `text_table.rs`，单一定义源）；
+//! - [`Text`] 全部界面文案键（见 `text_table.rs`，单一定义源）；
+//! - `zh_cn.rs` / `en_us.rs` 两张穷尽翻译表，由编译器保证不漏翻；
 //! - [`LocalizedText`] 带参数的提示文本，渲染时才决定语言，
 //!   因此异步副作用层无需持有当前 locale，也不会在切换语言后留下旧文案。
 //!
 //! 关键不变量：任何用户可见文案必须来自本模块；禁止在 UI 或应用层硬编码文案。
 
+mod en_us;
 mod locale;
 mod localized;
 mod text_table;
+mod zh_cn;
 
 pub use locale::Locale;
 pub use localized::{Arg, LocalizedText};

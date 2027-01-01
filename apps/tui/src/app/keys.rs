@@ -2,8 +2,9 @@
 
 use super::commands::COMMANDS;
 use super::event::Effect;
+use super::keys_extra::handle_action;
 use super::keys_overlay::handle_overlay_key;
-use super::state::{AppState, CompletionItem, CompletionKind, CompletionState, Overlay};
+use super::state::{AppState, CompletionItem, CompletionKind, CompletionState};
 use crate::i18n::Text;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -16,6 +17,14 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> Vec<Effect> {
         && let Some(effects) = handle_control_key(state, key.code)
     {
         return effects;
+    }
+    if let Some(action) = state.keymap.action_for(&key) {
+        return handle_action(state, action);
+    }
+    if state.settings.vim_mode
+        && super::vim::handle_vim_key(&mut state.composer, &mut state.vim, key)
+    {
+        return Vec::new();
     }
     state.quit_pending = false;
     match key.code {
@@ -134,25 +143,6 @@ fn handle_control_key(state: &mut AppState, code: KeyCode) -> Option<Vec<Effect>
                 state.composer.delete();
                 Some(Vec::new())
             }
-        }
-        KeyCode::Char('p') => {
-            state.overlay = Some(Overlay::CommandPalette {
-                query: String::new(),
-                selected: 0,
-            });
-            Some(Vec::new())
-        }
-        KeyCode::Char('o') => {
-            state.overlay = Some(Overlay::Transcript { scroll: 0 });
-            Some(Vec::new())
-        }
-        KeyCode::Char('b') => {
-            state.sidebar_collapsed = !state.sidebar_collapsed;
-            Some(Vec::new())
-        }
-        KeyCode::Char('l') => {
-            state.notice = None;
-            Some(Vec::new())
         }
         _ => None,
     }

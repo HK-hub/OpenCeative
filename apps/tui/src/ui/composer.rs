@@ -34,11 +34,15 @@ pub fn draw_composer(
     area: Rect,
     palette: Palette,
 ) -> Option<Position> {
-    let block = Block::bordered().border_style(Style::default().fg(if state.overlay.is_none() {
-        palette.border
-    } else {
-        palette.muted
-    }));
+    let mut block =
+        Block::bordered().border_style(Style::default().fg(if state.overlay.is_none() {
+            palette.border
+        } else {
+            palette.muted
+        }));
+    if let Some(title) = composer_title(state) {
+        block = block.title(title);
+    }
     let inner_width = area.width.saturating_sub(2).max(1) as usize;
     let inner_height = area.height.saturating_sub(2).max(1) as usize;
     let empty = state.composer.text.is_empty();
@@ -217,8 +221,45 @@ pub fn draw_status(frame: &mut Frame, state: &AppState, area: Rect, palette: Pal
             );
             spans.push(Span::styled(badge, Style::default().fg(palette.warning)));
         }
+        if !active.inbox.is_empty() {
+            let label = format!(
+                "{} {}",
+                text(state.locale, Text::InboxTitle),
+                active.inbox.len()
+            );
+            let badge = text_with(
+                state.locale,
+                Text::StatusControllerBadge,
+                &[Arg::literal(label)],
+            );
+            spans.push(Span::styled(badge, Style::default().fg(palette.warning)));
+        }
     }
     frame.render_widget(Paragraph::new(Line::from(spans)), area);
+}
+
+/// 输入框标题：vim 模式与待提交附件。
+fn composer_title(state: &AppState) -> Option<String> {
+    let mut parts: Vec<String> = Vec::new();
+    if state.settings.vim_mode {
+        let mode = match state.vim.mode {
+            crate::app::vim::VimMode::Insert => "INSERT",
+            crate::app::vim::VimMode::Normal => "NORMAL",
+        };
+        parts.push(format!(" VIM·{mode} "));
+    }
+    if !state.composer.attachments.is_empty() {
+        parts.push(text_with(
+            state.locale,
+            Text::AttachmentCount,
+            &[Arg::literal(state.composer.attachments.len().to_string())],
+        ));
+    }
+    if parts.is_empty() {
+        None
+    } else {
+        Some(parts.join(" "))
+    }
 }
 
 /// 状态栏模型/模式/权限段。

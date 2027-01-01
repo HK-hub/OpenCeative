@@ -24,8 +24,8 @@ expression: render(&state)
 "│            │  /lang        切换中英文                                               │            │" Hidden by multi-width symbols: [(30, " "), (32, " "), (34, " "), (36, " "), (38, " ")]
 "│            │  /clear       清空当前转录视图                                         │            │" Hidden by multi-width symbols: [(30, " "), (32, " "), (34, " "), (36, " "), (38, " "), (40, " "), (42, " "), (44, " ")]
 "│            │  /quit        退出客户端                                               │            │" Hidden by multi-width symbols: [(30, " "), (32, " "), (34, " "), (36, " "), (38, " ")]
-"│            │                                                                        │────────────┘"
-"│            │Esc / Enter 关闭                                                        │────────────┐" Hidden by multi-width symbols: [(27, " "), (29, " ")]
+"│            │  /inbox       Inbox 队列面板                                           │────────────┘" Hidden by multi-width symbols: [(36, " "), (38, " "), (40, " "), (42, " ")]
+"│            │  /rewind      检查点与回退                                             │────────────┐" Hidden by multi-width symbols: [(30, " "), (32, " "), (34, " "), (36, " "), (38, " "), (40, " ")]
 "│            └────────────────────────────────────────────────────────────────────────┘ · Ctrl+O 转│" Hidden by multi-width symbols: [(98, " ")]
 "│                          ││录）                                                                  │" Hidden by multi-width symbols: [(30, " "), (32, " ")]
 "│                          │└──────────────────────────────────────────────────────────────────────┘"

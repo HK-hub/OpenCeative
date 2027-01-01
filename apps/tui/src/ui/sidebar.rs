@@ -37,7 +37,46 @@ pub fn draw(frame: &mut Frame, state: &AppState, area: Rect, palette: Palette) {
     } else {
         lines.extend(session_lines(state, max_width, palette));
     }
+    if let Some(badges) = badge_line(state, max_width) {
+        lines.push(Line::default());
+        lines.push(Line::from(Span::styled(
+            badges,
+            Style::default().fg(palette.muted),
+        )));
+    }
     frame.render_widget(Paragraph::new(lines).block(block), area);
+}
+
+/// 侧栏徽标：Inbox / 待办 / 目标 / 后台 / 子代理计数。
+fn badge_line(state: &AppState, max_width: usize) -> Option<String> {
+    let active = state.active.as_ref()?;
+    let mut parts: Vec<String> = Vec::new();
+    if !active.inbox.is_empty() {
+        parts.push(format!("✉{}", active.inbox.len()));
+    }
+    let todos = state.panels.pending_todos();
+    if todos > 0 {
+        parts.push(format!("☑{todos}"));
+    }
+    if state.panels.has_active_goal() {
+        parts.push("◎".to_owned());
+    }
+    let background = state.panels.running_background();
+    if background > 0 {
+        parts.push(format!("⚙{background}"));
+    }
+    let subagents = state
+        .sessions
+        .iter()
+        .filter(|session| session.parent_session_id.as_deref() == Some(active.session.id.as_str()))
+        .count();
+    if subagents > 0 {
+        parts.push(format!("◈{subagents}"));
+    }
+    if parts.is_empty() {
+        return None;
+    }
+    Some(truncate(&parts.join(" "), max_width, ELLIPSIS))
 }
 
 /// 构建会话条目行。

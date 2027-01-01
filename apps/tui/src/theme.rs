@@ -1,4 +1,4 @@
-//! TUI 语义色主题（dark/light）。
+//! TUI 语义色主题（dark / light / high-contrast）。
 
 use ratatui::style::Color;
 
@@ -10,14 +10,20 @@ pub enum ThemeMode {
     Dark,
     /// 浅色终端背景。
     Light,
+    /// 高对比度（无障碍）。
+    HighContrast,
 }
 
 impl ThemeMode {
-    /// 切换主题。
+    /// 全部主题（顺序稳定，供主题选择器展示）。
+    pub const ALL: [ThemeMode; 3] = [Self::Dark, Self::Light, Self::HighContrast];
+
+    /// 循环切换到下一主题。
     pub fn toggle(self) -> Self {
         match self {
             Self::Dark => Self::Light,
-            Self::Light => Self::Dark,
+            Self::Light => Self::HighContrast,
+            Self::HighContrast => Self::Dark,
         }
     }
 
@@ -26,7 +32,17 @@ impl ThemeMode {
         match raw.trim().to_ascii_lowercase().as_str() {
             "dark" => Some(Self::Dark),
             "light" => Some(Self::Light),
+            "high-contrast" | "high_contrast" | "highcontrast" => Some(Self::HighContrast),
             _ => None,
+        }
+    }
+
+    /// 稳定主题名（用于设置持久化与设置页）。
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Dark => "dark",
+            Self::Light => "light",
+            Self::HighContrast => "high-contrast",
         }
     }
 }
@@ -91,6 +107,20 @@ impl Palette {
                 assistant: Color::Green,
                 tool: Color::Magenta,
                 selection_bg: Color::Gray,
+            },
+            ThemeMode::HighContrast => Self {
+                bg: Color::Black,
+                fg: Color::White,
+                muted: Color::LightYellow,
+                accent: Color::LightCyan,
+                success: Color::LightGreen,
+                warning: Color::LightYellow,
+                error: Color::LightRed,
+                border: Color::White,
+                user: Color::LightBlue,
+                assistant: Color::LightGreen,
+                tool: Color::LightMagenta,
+                selection_bg: Color::Blue,
             },
         }
     }

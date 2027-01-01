@@ -73,7 +73,7 @@ fn enter_submits_when_idle_and_queues_when_busy() {
     let effects = update(&mut state, key(KeyCode::Enter));
     assert!(matches!(
         effects.as_slice(),
-        [Effect::SubmitTurn { session_id, lease_epoch: 3, prompt }]
+        [Effect::SubmitTurn { session_id, lease_epoch: 3, prompt, .. }]
             if session_id == SESSION_ID && prompt == "你好"
     ));
     assert!(state.notice.is_none());

@@ -18,9 +18,29 @@ pub const DEFAULT_SESSION_MODE: &str = "code";
 
 /// 提交输入框内容：`/` 进入命令执行，其余按空闲提交 / 忙碌入队处理。
 pub fn submit_composer(state: &mut AppState) -> Vec<Effect> {
+    let attachments = state.composer.attachments.clone();
     let text = state.composer.take();
     if text.is_empty() {
         return Vec::new();
+    }
+    if let Some(item_id) = state.inbox_edit.take() {
+        let Some(active) = state.active.as_ref() else {
+            state.set_notice(Text::NoticeNoActiveSession);
+            return Vec::new();
+        };
+        let Some(lease_epoch) = active.lease_epoch() else {
+            state.set_notice(Text::NoticeReadOnlyUpdate);
+            return Vec::new();
+        };
+        let session_id = active.session.id.clone();
+        let attachments = (!attachments.is_empty()).then_some(attachments);
+        return vec![Effect::Extra(super::effect_extra::EffectExt::InboxEdit {
+            session_id,
+            lease_epoch,
+            item_id,
+            content: text,
+            attachments,
+        })];
     }
     if let Some(rest) = text.strip_prefix('/')
         && !rest.contains('\n')
@@ -47,18 +67,20 @@ pub fn submit_composer(state: &mut AppState) -> Vec<Effect> {
             session_id,
             lease_epoch,
             prompt: text,
+            attachments,
         }]
     } else {
         vec![Effect::SubmitTurn {
             session_id,
             lease_epoch,
             prompt: text,
+            attachments,
         }]
     }
 }
 
 /// 执行一个 slash 命令。
-pub fn execute_command(state: &mut AppState, name: &str, _args: &str) -> Vec<Effect> {
+pub fn execute_command(state: &mut AppState, name: &str, args: &str) -> Vec<Effect> {
     match name {
         "help" => {
             state.overlay = Some(Overlay::Help);
@@ -83,12 +105,26 @@ pub fn execute_command(state: &mut AppState, name: &str, _args: &str) -> Vec<Eff
             Vec::new()
         }
         "theme" => {
-            state.theme = state.theme.toggle();
-            state.set_notice(LocalizedText::with_literal(
-                Text::NoticeTheme,
-                theme_label(state.theme),
-            ));
-            Vec::new()
+            let args = args.trim();
+            if args.is_empty() {
+                return super::keys_extra::open_theme_picker(state);
+            }
+            match ThemeMode::parse(args) {
+                Some(theme) => {
+                    state.apply_theme(theme);
+                    state.set_notice(LocalizedText::with_literal(
+                        Text::NoticeThemeApplied,
+                        theme.name(),
+                    ));
+                    vec![Effect::Extra(super::effect_extra::EffectExt::SaveSettings(
+                        state.settings.clone(),
+                    ))]
+                }
+                None => {
+                    state.set_notice(Text::NoticeInvalidValue);
+                    Vec::new()
+                }
+            }
         }
         "lang" => {
             state.locale = state.locale.toggle();
@@ -107,13 +143,16 @@ pub fn execute_command(state: &mut AppState, name: &str, _args: &str) -> Vec<Eff
             state.should_quit = true;
             vec![Effect::Shutdown]
         }
-        other => {
-            state.set_notice(LocalizedText::with_literal(
-                Text::NoticeUnknownCommand,
-                other,
-            ));
-            Vec::new()
-        }
+        other => match super::commands_extra::execute(state, other, args) {
+            Some(effects) => effects,
+            None => {
+                state.set_notice(LocalizedText::with_literal(
+                    Text::NoticeUnknownCommand,
+                    other,
+                ));
+                Vec::new()
+            }
+        },
     }
 }
 
@@ -157,14 +196,6 @@ const fn picker_empty_notice(kind: PickerKind) -> Text {
         PickerKind::Model => Text::NoticeEmptyModels,
         PickerKind::Mode => Text::NoticeEmptyModes,
         PickerKind::Agent => Text::NoticeEmptyAgents,
-    }
-}
-
-/// 主题展示名。
-fn theme_label(theme: ThemeMode) -> &'static str {
-    match theme {
-        ThemeMode::Dark => "dark",
-        ThemeMode::Light => "light",
     }
 }
 

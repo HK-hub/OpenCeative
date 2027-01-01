@@ -147,9 +147,10 @@ async fn execute(
             session_id,
             lease_epoch,
             prompt,
+            attachments,
         } => {
             if let Err(error) = client
-                .submit_turn(&session_id, lease_epoch, prompt, Vec::new())
+                .submit_turn(&session_id, lease_epoch, prompt, attachments)
                 .await
             {
                 fail(&tx, Text::CtxSubmitTurn, error);
@@ -159,13 +160,14 @@ async fn execute(
             session_id,
             lease_epoch,
             prompt,
+            attachments,
         } => {
             match client
                 .enqueue_inbox(
                     &session_id,
                     lease_epoch,
                     prompt,
-                    Vec::new(),
+                    attachments,
                     InboxDelivery::Queue,
                     None,
                 )
@@ -331,5 +333,6 @@ async fn execute(
             }
         }
         Effect::Shutdown => {}
+        Effect::Extra(ext) => super::runtime_extra::execute(client, ext, tx).await,
     }
 }
