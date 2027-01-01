@@ -41,7 +41,7 @@ fn temp_endpoint() -> (PathBuf, String) {
 
 async fn connect(endpoint: &str) -> LocalClient {
     for _ in 0..100 {
-        if let Ok(mut client) = LocalClient::connect(endpoint).await {
+        if let Ok(client) = LocalClient::connect(endpoint).await {
             client
                 .initialize(CLIENT_ID, "0.1.0", AUTH_TOKEN)
                 .await
@@ -53,7 +53,7 @@ async fn connect(endpoint: &str) -> LocalClient {
     panic!("无法连接到 IPC 端点");
 }
 
-async fn create_claimed_session(client: &mut LocalClient, root: &Path) -> (String, u64) {
+async fn create_claimed_session(client: &LocalClient, root: &Path) -> (String, u64) {
     let project_dir = root.join("project");
     fs::create_dir_all(&project_dir).expect("创建项目目录");
     let project: Project = client
@@ -143,8 +143,8 @@ async fn single_connection_streams_turn_and_answers_approval() {
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
     let server = tokio::spawn(serve(endpoint.clone(), service, shutdown_rx));
 
-    let mut client = connect(&endpoint).await;
-    let (session_id, lease_epoch) = create_claimed_session(&mut client, &root).await;
+    let client = connect(&endpoint).await;
+    let (session_id, lease_epoch) = create_claimed_session(&client, &root).await;
     let mut events = client
         .subscribe_events(&session_id, 0)
         .await
@@ -220,8 +220,8 @@ async fn single_connection_cancels_submitted_turn() {
     );
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
     let server = tokio::spawn(serve(endpoint.clone(), service, shutdown_rx));
-    let mut client = connect(&endpoint).await;
-    let (session_id, lease_epoch) = create_claimed_session(&mut client, &root).await;
+    let client = connect(&endpoint).await;
+    let (session_id, lease_epoch) = create_claimed_session(&client, &root).await;
     let mut events = client
         .subscribe_events(&session_id, 0)
         .await

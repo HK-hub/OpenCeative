@@ -64,7 +64,7 @@ async fn client_runs_session_lifecycle_over_local_ipc() {
     let endpoint = unique_endpoint(&root);
     let server = tokio::spawn(serve(endpoint.clone(), service, shutdown_rx));
 
-    let mut client = connect_with_retry(&endpoint).await;
+    let client = connect_with_retry(&endpoint).await;
     let initialized = client
         .initialize("ipc-test-client", "0.1.0", "ipc-token")
         .await

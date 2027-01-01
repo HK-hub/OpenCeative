@@ -21,6 +21,8 @@ tokio.workspace = true
 
 [dev-dependencies]
 uuid.workspace = true
+oc-client = { path = "../oc-client" }
+oc-protocol = { path = "../oc-protocol" }
 
 [lints]
 workspace = true
