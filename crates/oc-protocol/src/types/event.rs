@@ -10,6 +10,8 @@ use serde_json::Value;
 pub enum EventKind {
     /// 会话元数据与工作目录已创建。
     SessionCreated,
+    /// 会话元数据已更新（标题、工作模式或 Agent Profile）。
+    SessionUpdated,
     /// 客户端已取得 active controller 租约。
     ControllerClaimed,
     /// Active controller 已释放租约。

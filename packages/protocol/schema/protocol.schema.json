@@ -1226,6 +1226,11 @@
           "type": "string"
         },
         {
+          "const": "session_updated",
+          "description": "会话元数据已更新（标题、工作模式或 Agent Profile）。",
+          "type": "string"
+        },
+        {
           "const": "controller_claimed",
           "description": "客户端已取得 active controller 租约。",
           "type": "string"

@@ -10,7 +10,7 @@ use serde_json::json;
 
 use crate::constants::event_payload;
 use crate::domain::error::StoreError;
-use crate::domain::repositories::{ForkSessionPlan, RepoFuture, SessionRepository};
+use crate::domain::repositories::{ForkSessionPlan, RepoFuture, SessionRepository, SessionUpdate};
 use crate::infrastructure::persistence::connection::SqliteConn;
 use crate::infrastructure::persistence::entities;
 use crate::infrastructure::persistence::mappers;
@@ -117,6 +117,71 @@ impl SessionRepository for SqliteSessionRepository {
     fn session_count(&self) -> RepoFuture<'_, Result<u64, StoreError>> {
         let db = self.db.clone();
         Box::pin(async move { Ok(entities::session::Entity::find().count(&db).await?) })
+    }
+
+    fn update_session(
+        &self,
+        session_id: &str,
+        update: SessionUpdate,
+    ) -> RepoFuture<'_, Result<Session, StoreError>> {
+        let db = self.db.clone();
+        let session_id = session_id.to_owned();
+        Box::pin(async move {
+            let tx = db.begin().await?;
+            let model = entities::session::Entity::find_by_id(&session_id)
+                .one(&tx)
+                .await?
+                .ok_or_else(|| StoreError::SessionNotFound(session_id.clone()))?;
+            let worktree = entities::worktree::Entity::find_by_id(&session_id)
+                .one(&tx)
+                .await?;
+            let now = now_ms();
+            let mut active: entities::session::ActiveModel = model.into();
+            let mut changed = false;
+            if let Some(title) = update.title {
+                active.title = ActiveValue::Set(title);
+                changed = true;
+            }
+            if let Some(mode) = update.mode {
+                if !modes::is_valid(&mode) {
+                    return Err(StoreError::InvalidData(format!("不支持的工作模式：{mode}")));
+                }
+                active.mode = ActiveValue::Set(mode);
+                changed = true;
+            }
+            let profile = if update.clear_agent_profile {
+                Some(None)
+            } else {
+                update.agent_profile.map(Some)
+            };
+            if let Some(profile) = profile {
+                active.agent_profile = ActiveValue::Set(profile);
+                changed = true;
+            }
+            if !changed {
+                let session = mappers::session_to_domain(
+                    entities::session::Entity::find_by_id(&session_id)
+                        .one(&tx)
+                        .await?
+                        .ok_or_else(|| StoreError::SessionNotFound(session_id.clone()))?,
+                    worktree,
+                );
+                tx.commit().await?;
+                return Ok(session);
+            }
+            active.updated_at_ms = ActiveValue::Set(mappers::to_i64(now));
+            let updated = active.update(&tx).await?;
+            let session = mappers::session_to_domain(updated, worktree);
+            let payload = json!({
+                event_payload::TITLE: session.title.clone(),
+                event_payload::MODE: session.mode.clone(),
+                event_payload::AGENT_PROFILE: session.agent_profile.clone(),
+            });
+            append_event_in_connection(&tx, &session_id, EventKind::SessionUpdated, payload, now)
+                .await?;
+            tx.commit().await?;
+            Ok(session)
+        })
     }
 }
 

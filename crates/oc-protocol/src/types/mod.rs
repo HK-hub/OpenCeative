@@ -25,6 +25,7 @@ mod terminal;
 mod todo;
 mod tool;
 mod turn;
+mod workspace;
 
 pub use agent::{
     AgentListResult, AgentProfileDescriptor, AgentRunStep, MessageAttachment,
@@ -90,7 +91,8 @@ pub use session::{
     ControllerClaimParams, ControllerClaimResult, ControllerMutationResult,
     ControllerReleaseParams, ControllerTransferParams, CreateSessionParams, Session,
     SessionController, SessionCreateResult, SessionForkBoundary, SessionForkParams,
-    SessionForkWorkspace, SessionIdParams, SessionListResult, WorktreeRef,
+    SessionForkWorkspace, SessionIdParams, SessionListResult, SessionMessagesResult,
+    SessionUpdateParams, SessionUpdateResult, WorktreeRef,
 };
 pub use session_summary::{SessionSummary, SessionSummaryResult};
 pub use system::{
@@ -114,3 +116,4 @@ pub use turn::{
     TurnCancelParams, TurnCancelResult, TurnResultStatus, TurnStartParams, TurnStartResult,
     TurnSubmitResult,
 };
+pub use workspace::{WorkspaceFileMatch, WorkspaceSearchParams, WorkspaceSearchResult};

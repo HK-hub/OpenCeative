@@ -52,15 +52,17 @@ pub use types::{
     RuntimeCostParams, RuntimeCostResult, RuntimeStatus, Session, SessionCompactParams,
     SessionCompactResult, SessionController, SessionCreateResult, SessionForkBoundary,
     SessionForkParams, SessionForkWorkspace, SessionGoal, SessionIdParams, SessionListResult,
-    SessionSummary, SessionSummaryResult, SkillDescriptor, SkillListParams, SkillListResult,
-    SkillLoadParams, SkillLoadResult, TaskDeleteParams, TaskDeleteResult, TaskItemDto,
-    TaskListParams, TaskListResult, TerminalIdParams, TerminalKillResult, TerminalListParams,
-    TerminalListResult, TerminalReadParams, TerminalReadResult, TerminalRemoveResult,
-    TerminalResizeParams, TerminalResizeResult, TerminalSessionDto, TerminalSpawnParams,
-    TerminalSpawnResult, TerminalWriteParams, TerminalWriteResult, TodoItem, TodoListResult,
-    TodoStatus, ToolCall, ToolCallSpec, ToolStatus, ToolTicket, TransientEvent,
-    TransientEventNotification, TurnCancelParams, TurnCancelResult, TurnResultStatus,
-    TurnStartParams, TurnStartResult, TurnSubmitResult, WorktreeRef,
+    SessionMessagesResult, SessionSummary, SessionSummaryResult, SessionUpdateParams,
+    SessionUpdateResult, SkillDescriptor, SkillListParams, SkillListResult, SkillLoadParams,
+    SkillLoadResult, TaskDeleteParams, TaskDeleteResult, TaskItemDto, TaskListParams,
+    TaskListResult, TerminalIdParams, TerminalKillResult, TerminalListParams, TerminalListResult,
+    TerminalReadParams, TerminalReadResult, TerminalRemoveResult, TerminalResizeParams,
+    TerminalResizeResult, TerminalSessionDto, TerminalSpawnParams, TerminalSpawnResult,
+    TerminalWriteParams, TerminalWriteResult, TodoItem, TodoListResult, TodoStatus, ToolCall,
+    ToolCallSpec, ToolStatus, ToolTicket, TransientEvent, TransientEventNotification,
+    TurnCancelParams, TurnCancelResult, TurnResultStatus, TurnStartParams, TurnStartResult,
+    TurnSubmitResult, WorkspaceFileMatch, WorkspaceSearchParams, WorkspaceSearchResult,
+    WorktreeRef,
 };
 
 /// 在 `initialize` 握手阶段协商的协议版本标识。
@@ -97,6 +99,14 @@ pub mod modes {
     }
 }
 
+/// 客户端可读写的配置中心键名（与 Core 配置常量保持一致，供客户端避免魔法字符串）。
+pub mod config_keys {
+    /// 默认模型 / 会话作用域模型覆盖键。
+    pub const HARNESS_DEFAULT_MODEL: &str = "harness.default_model";
+    /// 权限模式键（会话/项目/用户作用域）。
+    pub const PERMISSION_MODE: &str = "permission.mode";
+}
+
 /// Core 在握手时声明的能力标识，客户端与测试必须引用这些常量。
 pub mod capabilities {
     /// 客户端可从事件游标继续读取会话事件。
@@ -121,6 +131,12 @@ pub mod capabilities {
     pub const COST_LEDGER: &str = "cost.ledger";
     /// 客户端可读取并控制会话目标（Goal）。
     pub const GOAL_MANAGE: &str = "goal.manage";
+    /// 客户端可查询工作区文件（用于 `@` 文件补全等只读能力）。
+    pub const WORKSPACE_SEARCH: &str = "workspace.search_files";
+    /// 客户端可管理持久终端会话。
+    pub const TERMINAL_SESSIONS: &str = "terminal.sessions";
+    /// 客户端可管理事件触发规则。
+    pub const EVENT_TRIGGER_MANAGE: &str = "event_trigger.manage";
 }
 
 /// 内置工具名称，策略、注册表与插件必须引用同一组常量。
@@ -269,6 +285,10 @@ pub mod methods {
     pub const SESSION_CREATE: &str = "session.create";
     /// 以现有顶层会话为源创建分叉会话（复制消息与待办）。
     pub const SESSION_FORK: &str = "session.fork";
+    /// 更新会话元数据（标题、工作模式、Agent Profile）。
+    pub const SESSION_UPDATE: &str = "session.update";
+    /// 读取会话活动时间线的持久化消息历史。
+    pub const SESSION_MESSAGES: &str = "session.messages";
     /// 按标识读取会话。
     pub const SESSION_GET: &str = "session.get";
     /// 列出全部本地会话。
@@ -417,6 +437,8 @@ pub mod methods {
     pub const TERMINAL_KILL: &str = "terminal.kill";
     /// 移除终端会话记录。
     pub const TERMINAL_REMOVE: &str = "terminal.remove";
+    /// 搜索会话工作区文件（只读；用于客户端文件补全）。
+    pub const WORKSPACE_SEARCH_FILES: &str = "workspace.search_files";
     /// 列出会话事件触发规则。
     pub const EVENT_TRIGGER_LIST: &str = "event_trigger.list";
     /// 创建会话事件触发规则。

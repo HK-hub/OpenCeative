@@ -25,3 +25,4 @@ mod system;
 mod tasks;
 mod terminal;
 mod turn;
+mod workspace;

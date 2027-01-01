@@ -93,6 +93,7 @@ pub fn apply_event(summary: &mut SessionSummary, event: &Event) -> Result<(), St
 fn apply_kind(summary: &mut SessionSummary, event: &Event) {
     match event.kind {
         EventKind::SessionCreated => apply_session_created(summary, event),
+        EventKind::SessionUpdated => apply_session_updated(summary, &event.payload),
         EventKind::ControllerClaimed => apply_controller_claimed(summary, &event.payload),
         EventKind::ControllerReleased => summary.controller_client_id = None,
         EventKind::ControllerTransferred => {
@@ -138,6 +139,12 @@ fn apply_session_created(summary: &mut SessionSummary, event: &Event) {
     summary.parent_session_id =
         payload_str(&event.payload, event_payload::PARENT_SESSION_ID).map(str::to_owned);
     summary.created_at_ms = event.created_at_ms;
+}
+
+fn apply_session_updated(summary: &mut SessionSummary, payload: &serde_json::Value) {
+    if let Some(title) = payload_str(payload, event_payload::TITLE) {
+        summary.title = title.to_owned();
+    }
 }
 
 fn apply_controller_claimed(summary: &mut SessionSummary, payload: &serde_json::Value) {

@@ -3,6 +3,8 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::agent::MessageNode;
+
 /// 创建会话时可选绑定的 Git worktree 信息。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct WorktreeRef {
@@ -87,6 +89,43 @@ pub struct CreateSessionParams {
 pub struct SessionCreateResult {
     /// 新建的会话。
     pub session: Session,
+}
+
+/// 更新会话元数据的参数（仅 controller 有效租约可调用）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SessionUpdateParams {
+    /// 目标会话标识。
+    pub session_id: String,
+    /// 调用方客户端标识。
+    pub client_id: String,
+    /// 调用方当前持有的 controller 租约 epoch。
+    pub lease_epoch: u64,
+    /// 可选的会话展示标题新值。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// 可选的工作模式新值（code/work/design/team/general）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<String>,
+    /// 可选的 Agent Profile 新值。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_profile: Option<String>,
+    /// 为 true 时清空 Agent Profile（与 `agent_profile` 互斥）。
+    #[serde(default)]
+    pub clear_agent_profile: bool,
+}
+
+/// 更新会话元数据的结果。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SessionUpdateResult {
+    /// 更新后的会话。
+    pub session: Session,
+}
+
+/// 列出会话活动时间线消息的结果。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SessionMessagesResult {
+    /// 按活动时间线从根到头的消息列表。
+    pub messages: Vec<MessageNode>,
 }
 
 /// 会话分叉边界。

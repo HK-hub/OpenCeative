@@ -31,6 +31,7 @@ pub const SUPPORTED_CAPABILITIES: [&str; 11] = [
 
 pub(crate) mod event_kind {
     pub(crate) const SESSION_CREATED: &str = "session_created";
+    pub(crate) const SESSION_UPDATED: &str = "session_updated";
     pub(crate) const CONTROLLER_CLAIMED: &str = "controller_claimed";
     pub(crate) const CONTROLLER_RELEASED: &str = "controller_released";
     pub(crate) const CONTROLLER_TRANSFERRED: &str = "controller_transferred";

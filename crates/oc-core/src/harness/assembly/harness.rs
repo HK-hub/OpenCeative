@@ -44,6 +44,7 @@ use crate::harness::terminal_session::{
 };
 use crate::harness::tool_executor::{ToolExecutor, ToolExecutorAssembly, assemble_tool_executor};
 use crate::harness::tools::{InMemoryToolRegistry, ToolRegistry};
+use crate::harness::workspace_search::{IgnoreWorkspaceFileSearcher, WorkspaceFileSearcher};
 use crate::harness::worktree::WorktreeManager;
 
 use super::builders::{
@@ -123,6 +124,8 @@ pub struct Harness {
     pub terminal_sessions: Arc<dyn TerminalSessionSupervisor>,
     /// 事件触发任务服务（Hook 事件 → 注入提示词并唤醒会话）。
     pub event_triggers: Arc<dyn EventTriggerService>,
+    /// 工作区文件搜索端口（客户端文件补全等只读查询）。
+    pub workspace_searcher: Arc<dyn WorkspaceFileSearcher>,
     /// OpenTelemetry 关闭句柄；未启用 OTel 导出时为 `None`。
     pub telemetry_guard: Option<OtelGuard>,
 }
@@ -224,6 +227,7 @@ impl Harness {
             hooks: parts.hooks,
             terminal_sessions,
             event_triggers,
+            workspace_searcher: Arc::new(IgnoreWorkspaceFileSearcher),
             telemetry_guard: parts.telemetry_guard,
         }
     }

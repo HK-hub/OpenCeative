@@ -88,6 +88,9 @@ impl CoreService {
             ns if ns == namespace(methods::EVENT_TRIGGER_LIST) => {
                 self.dispatch_event_trigger(id, &method, params).await
             }
+            ns if ns == namespace(methods::WORKSPACE_SEARCH_FILES) => {
+                self.dispatch_workspace_search(id, &method, params).await
+            }
             _ => method_not_found(id),
         }
     }
@@ -116,6 +119,8 @@ impl CoreService {
         match method {
             methods::SESSION_CREATE => self.handle_session_create(id, params).await,
             methods::SESSION_FORK => self.handle_session_fork(id, params).await,
+            methods::SESSION_UPDATE => self.handle_session_update(id, params).await,
+            methods::SESSION_MESSAGES => self.handle_session_messages(id, params).await,
             methods::SESSION_GET => self.handle_session_get(id, params).await,
             methods::SESSION_LIST => self.handle_session_list(id).await,
             methods::SESSION_SUMMARY => self.handle_session_summary(id, params).await,
@@ -281,6 +286,18 @@ impl CoreService {
             methods::EVENT_TRIGGER_LIST => self.handle_event_trigger_list(id, params).await,
             methods::EVENT_TRIGGER_CREATE => self.handle_event_trigger_create(id, params).await,
             methods::EVENT_TRIGGER_DELETE => self.handle_event_trigger_delete(id, params).await,
+            _ => method_not_found(id),
+        }
+    }
+
+    async fn dispatch_workspace_search(
+        &self,
+        id: RequestId,
+        method: &str,
+        params: Option<Value>,
+    ) -> RpcResponse {
+        match method {
+            methods::WORKSPACE_SEARCH_FILES => self.handle_workspace_search_files(id, params).await,
             _ => method_not_found(id),
         }
     }

@@ -11,6 +11,7 @@ use crate::infrastructure::persistence::entities;
 pub(crate) fn event_kind_to_str(kind: EventKind) -> &'static str {
     match kind {
         EventKind::SessionCreated => event_kind::SESSION_CREATED,
+        EventKind::SessionUpdated => event_kind::SESSION_UPDATED,
         EventKind::ControllerClaimed => event_kind::CONTROLLER_CLAIMED,
         EventKind::ControllerReleased => event_kind::CONTROLLER_RELEASED,
         EventKind::ControllerTransferred => event_kind::CONTROLLER_TRANSFERRED,
@@ -49,6 +50,7 @@ pub(crate) fn event_kind_to_str(kind: EventKind) -> &'static str {
 pub(crate) fn parse_event_kind(value: &str) -> Option<EventKind> {
     match value {
         event_kind::SESSION_CREATED => Some(EventKind::SessionCreated),
+        event_kind::SESSION_UPDATED => Some(EventKind::SessionUpdated),
         event_kind::CONTROLLER_CLAIMED => Some(EventKind::ControllerClaimed),
         event_kind::CONTROLLER_RELEASED => Some(EventKind::ControllerReleased),
         event_kind::CONTROLLER_TRANSFERRED => Some(EventKind::ControllerTransferred),

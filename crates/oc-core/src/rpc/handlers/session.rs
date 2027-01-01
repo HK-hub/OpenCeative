@@ -2,12 +2,16 @@
 
 use oc_protocol::{
     CreateSessionParams, RequestId, RpcResponse, SessionCreateResult, SessionForkParams,
-    SessionIdParams, SessionListResult, SessionSummaryResult, modes,
+    SessionIdParams, SessionListResult, SessionMessagesResult, SessionSummaryResult,
+    SessionUpdateParams, SessionUpdateResult, modes,
 };
 use serde_json::Value;
 
 use super::super::response::{parse_params, rpc_error, rpc_success, store_error_response};
 use super::super::service::CoreService;
+use crate::domain::repositories::SessionUpdate;
+
+const MAX_SESSION_TITLE_CHARS: usize = 200;
 
 impl CoreService {
     pub(in crate::rpc) async fn handle_session_create(
@@ -110,6 +114,142 @@ impl CoreService {
         }
     }
 
+    pub(in crate::rpc) async fn handle_session_update(
+        &self,
+        id: RequestId,
+        params: Option<Value>,
+    ) -> RpcResponse {
+        use oc_protocol::JsonRpcErrorCode;
+
+        let params: SessionUpdateParams = match parse_params(id.clone(), params) {
+            Ok(params) => params,
+            Err(response) => return *response,
+        };
+        if let Err(response) = self
+            .require_controller(
+                id.clone(),
+                &params.session_id,
+                &params.client_id,
+                params.lease_epoch,
+            )
+            .await
+        {
+            return *response;
+        }
+        if params.agent_profile.is_some() && params.clear_agent_profile {
+            return rpc_error(
+                id,
+                JsonRpcErrorCode::INVALID_PARAMS,
+                "agent_profile 与 clear_agent_profile 不能同时提供",
+            );
+        }
+        let title = match params.title {
+            Some(raw) => match validate_session_title(&raw) {
+                Ok(title) => Some(title),
+                Err(message) => return rpc_error(id, JsonRpcErrorCode::INVALID_PARAMS, message),
+            },
+            None => None,
+        };
+        let mode = match params.mode {
+            Some(raw) => {
+                let normalized = raw.trim().to_owned();
+                if !modes::is_valid(&normalized) || self.harness.modes.get(&normalized).is_none() {
+                    return rpc_error(
+                        id,
+                        JsonRpcErrorCode::INVALID_PARAMS,
+                        format!(
+                            "{}：{normalized}",
+                            crate::constants::error_message::UNSUPPORTED_MODE
+                        ),
+                    );
+                }
+                Some(normalized)
+            }
+            None => None,
+        };
+        let agent_profile = match params.agent_profile {
+            Some(raw) => {
+                let profile = raw.trim().to_owned();
+                if profile.is_empty() || self.harness.agents.profile(&profile).is_none() {
+                    return rpc_error(
+                        id,
+                        JsonRpcErrorCode::INVALID_PARAMS,
+                        format!(
+                            "{}：{profile}",
+                            crate::constants::error_message::UNSUPPORTED_AGENT_PROFILE
+                        ),
+                    );
+                }
+                Some(profile)
+            }
+            None => None,
+        };
+        let update = SessionUpdate {
+            title,
+            mode,
+            agent_profile,
+            clear_agent_profile: params.clear_agent_profile,
+        };
+        if update.is_empty() {
+            return rpc_error(
+                id,
+                JsonRpcErrorCode::INVALID_PARAMS,
+                "session.update 至少需要一个更新字段",
+            );
+        }
+        match self
+            .repositories
+            .sessions
+            .update_session(&params.session_id, update)
+            .await
+        {
+            Ok(session) => rpc_success(id, &SessionUpdateResult { session }),
+            Err(error @ crate::domain::error::StoreError::SessionNotFound(_)) => {
+                store_error_response(id, error)
+            }
+            Err(error @ crate::domain::error::StoreError::InvalidData(_)) => {
+                rpc_error(id, JsonRpcErrorCode::INVALID_PARAMS, error.to_string())
+            }
+            Err(error) => store_error_response(id, error),
+        }
+    }
+
+    pub(in crate::rpc) async fn handle_session_messages(
+        &self,
+        id: RequestId,
+        params: Option<Value>,
+    ) -> RpcResponse {
+        let params: SessionIdParams = match parse_params(id.clone(), params) {
+            Ok(params) => params,
+            Err(response) => return *response,
+        };
+        match self
+            .repositories
+            .sessions
+            .get_session(&params.session_id)
+            .await
+        {
+            Ok(Some(_)) => {}
+            Ok(None) => {
+                return super::super::response::rpc_error(
+                    id,
+                    oc_protocol::JsonRpcErrorCode::NOT_FOUND,
+                    crate::constants::error_message::NOT_FOUND,
+                );
+            }
+            Err(error) => return store_error_response(id, error),
+        }
+        match self
+            .repositories
+            .messages
+            .list_messages(&params.session_id)
+            .await
+        {
+            Ok(messages) => rpc_success(id, &SessionMessagesResult { messages }),
+            Err(error) => store_error_response(id, error),
+        }
+    }
+
     pub(in crate::rpc) async fn handle_session_summary(
         &self,
         id: RequestId,
@@ -129,6 +269,20 @@ impl CoreService {
             Err(error) => store_error_response(id, error),
         }
     }
+}
+
+fn validate_session_title(raw: &str) -> Result<String, String> {
+    let title = raw.trim();
+    if title.is_empty() {
+        return Err("会话标题不能为空".to_owned());
+    }
+    if title.chars().count() > MAX_SESSION_TITLE_CHARS {
+        return Err(format!("会话标题不能超过 {MAX_SESSION_TITLE_CHARS} 个字符"));
+    }
+    if title.chars().any(char::is_control) {
+        return Err("会话标题不能包含控制字符".to_owned());
+    }
+    Ok(title.to_owned())
 }
 
 fn fork_error_response(

@@ -104,6 +104,35 @@ pub trait SessionRepository: Send + Sync {
     fn list_sessions(&self) -> RepoFuture<'_, Result<Vec<Session>, StoreError>>;
     /// 统计会话数量。
     fn session_count(&self) -> RepoFuture<'_, Result<u64, StoreError>>;
+    /// 更新会话标题、工作模式或 Agent Profile；同一事务追加 `SessionUpdated` 事件。
+    fn update_session(
+        &self,
+        session_id: &str,
+        update: SessionUpdate,
+    ) -> RepoFuture<'_, Result<Session, StoreError>>;
+}
+
+/// 会话元数据更新请求（仅包含需要变更的字段）。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SessionUpdate {
+    /// 新标题。
+    pub title: Option<String>,
+    /// 新工作模式。
+    pub mode: Option<String>,
+    /// 新 Agent Profile；与 `clear_agent_profile` 互斥。
+    pub agent_profile: Option<String>,
+    /// 是否清空 Agent Profile。
+    pub clear_agent_profile: bool,
+}
+
+impl SessionUpdate {
+    /// 是否包含任何变更项。
+    pub fn is_empty(&self) -> bool {
+        self.title.is_none()
+            && self.mode.is_none()
+            && self.agent_profile.is_none()
+            && !self.clear_agent_profile
+    }
 }
 
 /// Controller 租约仓储接口。
