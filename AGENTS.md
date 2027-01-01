@@ -28,6 +28,7 @@
 9. 目录与文件命名使用 `snake_case`；Rust 模块名与公开 API 使用英文；禁止用无意义缩写或 `misc`/`utils` 大杂烩模块。
 10. Core 的非 Harness 模块同样必须目录化并按职责拆分：`config_system/`（constants/types/ports/validator/service/resolver）、`runtime_config/`（types/readers/resolver）、`rpc/`（state/service/response/handlers/*）、`infrastructure/persistence/`（`database.rs`、`entities/` 按表、`mappers/` 按聚合、`migrations/` 单一基线+种子、`repositories/` 按聚合）；`oc-protocol/src/types/` 按协议域拆分；`oc-agent` 拆为 `settings/types/error/state_machine`。
 11. 开发阶段禁止任何内部兼容：禁止兼容别名/兼容门面/旧类型名、旧表/旧字段/旧配置键、双读双写与兼容分支；同一概念只允许一个规范名称与定义（例如统一使用 `StateMachineAgentLoop`，禁止 `AgentDriver` 之类的替代名称）。重构必须同步替换全部调用方并删除旧实现，禁止保留“兼容旧调用”的构造器或转发层；旧数据库、旧快照、旧序列化格式由版本校验直接拒绝，不迁移、不回退、不静默反序列化。仅对外协议与外部标准（JSON-RPC 版本协商、MCP 协议代际、OpenAI 兼容端点等）保留规范要求的兼容能力。
+12. 拆分出来的文件与目录必须按职责/业务命名，禁止用 `overlay_`、`common_`、`extra`、`misc`、`utils`、`helper` 等泛化前缀或大杂烩名；同一类组件收入领域目录并按具体业务命名（例如 UI 浮层放 `apps/tui/src/ui/modal/{dialog,picker,panel,setting}/`，每文件一个浮层，入口 `mod.rs`/`dispatch.rs` 只做装配与分发；状态侧对应 `apps/tui/src/app/modal/`）。判断标准：仅看文件名就能知道它负责哪个业务对象与哪一项职责，而不是“它是第几份/补丁版/杂项”。
 
 ## 3. 接口与抽象（强制）
 
