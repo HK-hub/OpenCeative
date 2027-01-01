@@ -285,3 +285,16 @@ crates/oc-client/src/
 - 键位默认表：`palette=ctrl+p`、`transcript=ctrl+o`、`sidebar=ctrl+b`、`clear_notice=ctrl+l`、`search=ctrl+f`、`inbox=ctrl+g`、`settings=f2`、`theme=ctrl+t`、`checkpoints=ctrl+r`（可在设置页 Keymap 标签或 settings.json 覆盖）。
 - 测试：`tests/t2_features.rs`（10 项）与 `tests/t3_features.rs`（8 项）覆盖队列、检查点、搜索复制、面板、主题、规则、vim、键位覆盖、终端生命周期与输入转发、设置页、OSC、窗口标题、减少动画/线性模式、附件与 Markdown/diff。
 - 未覆盖/已知约束：终端输出为 vt100 纯文本渲染（不保留全部颜色）；内联图片仅能力探测并降级为文本；`/diff` 待 `workspace.git_diff` 设计；权限规则页当前提供读取与删除（新增复杂规则通过设置页或命令写入 JSON）。
+
+## 11. T4 实施补充（2027-01-01）
+
+- 目标：在不动协议与 Core 的前提下，补齐与 Claude Code / Codex / OpenCode 的交互差距，并把 T2/T3 遗留的泛前缀文件结构整改为按职责命名的模态目录。决策见 ADR-0058，调研见 `docs/research/20270102-tui-t4-parity-research.md`。
+- 新增/增强命令：`/backtrack`（消息级回溯分叉）、`/statusline`（状态栏条目编排）、`/rename`、`/export [path]`、`/prompts` `/skills` `/memory` `/triggers` `/mcp` `/tools`；`/copy all`；`/sessions` 支持输入关键字过滤；`/diff` 明确提示未实现。
+- 输入编辑：`app/undo.rs` 撤销栈、`app/kill_ring.rs` kill-ring、`app/composer_edit.rs` 编辑动作、`app/fuzzy.rs` 模糊评分（命令/技能/文件补全统一使用）；键位 `Ctrl+K/U/W/Y/Z/A/E`、`Alt+B/F/D/Y/Backspace`。
+- 状态栏：`app/status_line.rs` 定义 21 项条目、默认顺序与别名；`settings.json` 新增 `status_line` 字段；`ui/status_bar.rs` 按显示宽度裁剪，`ui/status_items.rs` 无数据静默。
+- 回溯与导出：`/backtrack` 通过 `session.fork`（`BeforeMessage`）分叉并把原文回填输入框，`f` 分叉后联动检查点面板回退文件；`/export` 写文件走 `spawn_blocking`。
+- 目录面板：统一 `Overlay::Catalog`，支持提示词预览、技能正文、记忆/触发删除、MCP elicitation 响应、权限解释查看与刷新。
+- 审批：新增 `4/A` 始终允许、过期倒计时与 `e` 规则解释（`permission.explain`）。
+- 模态目录结构：UI 侧 `apps/tui/src/ui/modal/{dispatch,popup,dialog/*,picker/*,panel/*,setting/*,question,terminal,statusline,backtrack,catalog}.rs`，状态侧 `apps/tui/src/app/modal/{state,question,prompt,panel,search}.rs`；移除全部 `overlay_*` 文件与 `app/overlay_state.rs`，无兼容别名。命名规则已写入 `AGENTS.md` §2 第 12 条。
+- 测试：`tests/t4_features.rs`（10 项：撤销合并、kill-ring/yank、CJK 编辑、模糊排序、状态栏解析/渲染/选择器/转义、目录加载、通知开关）与 `tests/t4_panels.rs`（10 项：回溯分叉/空态/带文件打开检查点、重命名、导出、`/copy all`/`/diff`、目录面板刷新、记忆删除/详情、审批始终允许与解释、会话过滤）。
+- 未覆盖：`/diff`（待 `workspace.git_diff`）、`/delete`（协议无 `session.delete`）、目录面板的批量编辑（保持查看/删除/响应）。
