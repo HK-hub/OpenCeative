@@ -1,0 +1,273 @@
+# 48 TUI 客户端架构与实施计划（C0 前置 + T1/T2/T3）
+
+- 状态：调研完成，方案待用户审核确认后进入实施（2027-01-01；用户已选 `2A`：先 TUI 方向、先 C0 前置）
+- 关联调研：`docs/research/20270101-tui-deep-research.md`、`docs/research/20270101-client-readiness-tui-desktop.md`
+
+## 1. 目标与非目标
+
+**目标**
+1. 交付纯 Rust TUI 薄客户端 `opencreative-tui`（crate `apps/tui`，包名 `oc-tui`），只依赖 `oc-protocol`/`oc-client`，不依赖 `oc-core`。
+2. 先完成 C0：补齐客户端 SDK 与最小协议缺口（类型化客户端、自动重连/游标续订/desync、Core 启动器、controller 接管、`session.update`、`workspace.search_files`、能力常量、共享事件投影/契约测试）。
+3. 再按 T1/T2/T3 逐步实现 Codex/OpenCode/Claude Code 级 TUI 功能子集，每阶段可独立验收、独立提交。
+
+**非目标（MVP 不做）**
+- 云账号/登录、语音、Pets、Remote Control、云任务、插件市场；Codex 的 70+ slash 命令与 70+ 子模块不照搬。
+- 内联历史插入（`insert_history`）与复杂终端回滚策略：MVP 使用 alt-screen 全屏 + 转录 overlay。
+- 图片内联缩略图（iTerm2/kitty/Ghostty 协议）：T3 按终端能力降级；桌面端与 UI 原型相关实现不在本设计内。
+- 不支持不存在的服务端能力（缺 RPC 的功能只在协议补齐后上线，不在 TUI 层伪造）。
+
+## 2. 总体架构
+
+```text
+apps/tui (bin: opencreative-tui)
+  ├── app/        main 事件循环、AppState 所有权、Effect 执行、帧调度
+  ├── input/      crossterm EventStream 适配、键位上下文、补全触发
+  ├── ui/         纯渲染：screens/ + widgets/（ratatui）
+  ├── render/     markdown → Lines、syntect 高亮、diff、宽度/换行
+  ├── theme/      语义色 token + dark/light 调色板
+  └── i18n/       zh-CN（默认）/ en-US key 表
+        │
+        ▼
+oc-client (CoreClient / EventStream / Controller / Launch / projection)
+        │
+        ▼
+oc-protocol (DTO / methods / capabilities / TransientEvent / EventKind)
+```
+
+依赖方向：`apps/tui -> oc-client -> oc-protocol`，禁止引入 `oc-core` 依赖或复制 Core 业务规则。
+
+### 2.1 运行时模型（参考 Codex `AppEvent` + Elm Architecture）
+
+- **单一 UI 所有者**：`AppState` 只由主循环线程（单 Tokio 任务）持有；渲染与 reducer 不持有锁、不跨 `.await` 持有 `std::sync::Mutex`。
+- **单向数据流**：`UiEvent -> reduce(&mut AppState, UiEvent) -> Vec<Effect>`；`Effect` 由 `EffectRunner` 异步执行并把结果再投递为 `UiEvent::RpcResult`。
+- **事件来源**：
+  1. 终端输入：`crossterm::event::EventStream` → `UiEvent::Key/Resize/Paste/Focus`；
+  2. Core 实时事件：`oc-client::EventStream` → `UiEvent::Persistent(Event)` / `UiEvent::Delta(TransientEventNotification)` / `UiEvent::Desync`；
+  3. 异步 RPC 结果：`UiEvent::RpcResult { tag, result }`；
+  4. 定时器：`UiEvent::Tick`（重连状态、spinner、节流刷新）。
+- **帧调度**：`FrameRequester` + 最小帧间隔（默认 `TUI_MIN_FRAME_INTERVAL_MS = 16`，可按设置调整）合并高频 delta；绘制使用 `crossterm::SynchronizedUpdate` 包裹（终端的 DEC 2026 同步更新），draw 前后隐藏/恢复光标。
+- **终端恢复**：`TerminalGuard` 在 Drop/panic hook 中关闭 raw mode、退出 alt-screen、关闭 bracketed paste/mouse/focus capture、恢复光标（防止崩溃后终端损坏）。
+
+### 2.2 事件投影（C0 共享 reducer，TUI/未来客户端复用）
+
+C0 在 `oc-client` 提供纯数据投影模块（不依赖 ratatui），语义与 OpenCode `solid/data.ts` 的“live/reloaded”合并、Codex 事件驱动的转录模型一致：
+
+```rust
+/// 持久事件 + 瞬时增量 + 快照重载的统一客户端事件。
+pub enum ClientEvent {
+    Persistent(Event),            // 持久事件（按 seq 递增）
+    Delta(TransientEventNotification),
+    Desync { session_id: String, after_seq: u64 },
+    Resynced { session_id: String, snapshot_seq: u64 },
+}
+
+/// 会话级 UI 投影状态（TUI 与未来客户端共用规则）。
+pub struct SessionProjection {
+    pub session: Session,
+    pub last_seq: u64,
+    pub transcript: Vec<TranscriptItem>,
+    pub streaming: Option<StreamingDraft>,
+    pub approvals: Vec<ApprovalRequest>,
+    pub questions: Vec<PendingQuestion>,
+    pub inbox: Vec<InboxItem>,
+    pub todos: Vec<TodoItem>,
+    pub goal: Option<SessionGoal>,
+    pub connection: ConnectionPhase,
+}
+impl SessionProjection {
+    pub fn apply(&mut self, event: ClientEvent) -> ProjectionDirty;
+}
+```
+
+关键规则：
+- **幂等/有序**：持久事件按 `seq` 去重，`seq <= last_seq` 丢弃；`event.delta` 按 turn 内 `seq` 排序，跨 turn 忽略旧 run/turn。
+- **流式草稿**：`ModelTextDelta`/`ModelReasoningDelta`/`ToolCallDelta` 写入 `StreamingDraft`；`StreamReset{reason}` 清空草稿；`AssistantMessage` 持久化到达时以持久消息替换草稿；`TurnCompleted/Failed/Cancelled` 终结当前草稿。
+- **审批/提问**：`ApprovalRequested`/`QuestionRequested` 加入待处理列表，`ApprovalResolved`/`QuestionResolved` 移除；同时支持 `approval.list`/`question.list` 在重连/快照时对账。
+- **desync 恢复**：收到 `event.desync` 或 `event.list` 返回 `requires_snapshot=true` 时，丢弃流式草稿与本地乐观项，依次执行 `session.get` + `event.list(after_seq=0 或最近检查点)` 重建 `SessionProjection`，再恢复 `event.subscribe(after_seq=last_seq)`。
+- **重连**：连接断开后指数退避（1s→2s→4s→…上限 15s，可配置）重连 + `initialize`（同一 client_id）+ 重新 `event.subscribe(after_seq=last_seq)`；重连期间 UI 显示 `Reconnecting` 状态并禁用提交。
+
+### 2.3 控制器租约（C0 封装）
+
+- 客户端以稳定 `client_id`（例如 `tui-<uuid>` 持久化于本地 TUI 设置，重启保持同一 ID）在打开会话时 `session.controller.claim`。
+- 冲突（`leased=false`，返回当前 `controller`）：UI 弹出冲突对话框，提供：
+  1. **接管控制权**：调用 `session.controller.transfer { from_client_id=当前持有者, to_client_id=本客户端, lease_epoch=当前 epoch }`，成功后更新本地 epoch 并继续；
+  2. **只读查看**：不提交 turn/审批，只订阅事件；
+  3. **取消**。
+- 退出/切换会话时 `session.controller.release`；进程崩溃遗留租约由下次启动的“接管”流程处理（无需服务端 TTL 改造）。
+
+## 3. C0：客户端 SDK 与协议前置（实施在 T1 之前）
+
+### 3.1 `oc-protocol` 增补（`PROTOCOL_VERSION` 保持 `0.1.0`）
+
+1. 能力常量：`capabilities::{TERMINAL_SESSIONS="terminal.sessions", EVENT_TRIGGER_MANAGE="event_trigger.manage", WORKSPACE_SEARCH="workspace.search_files"}`；`LocalClient`/`CoreClient` initialize 能力列表按需声明。
+2. `session.update`：`SessionUpdateParams { session_id, client_id, lease_epoch, title: Option<String>, mode: Option<String>, agent_profile: Option<String>, clear_agent_profile: bool }` → `SessionUpdateResult { session: Session }`；仅 controller 有效 epoch 可调用；校验 mode 合法与 profile 存在；仓储更新 `sessions.title/mode/agent_profile/updated_at_ms`，事务内追加 `EventKind::SessionUpdated`（新增事件类型与 payload `{title,mode,agent_profile}`），并广播给事件订阅者。
+3. `workspace.search_files`：`WorkspaceSearchParams { session_id, query, limit: Option<u32> }` → `WorkspaceSearchResult { files: Vec<WorkspaceFileMatch { path, name, score }> }`。Core 按会话 `cwd`（含 worktree 覆盖）使用既有 `ignore` + `globset` 遍历，跳过 `.git` 与越界路径，返回相对路径（最多 200 条，默认 50）；查询为空返回最近文件/根目录文件（按 mtime 或字典序，具体在实施设计中确定并测试）。
+4. `EventKind::SessionUpdated` 进入持久事件流；schema 重新生成（`cargo xtask schema`），`packages/protocol/schema/protocol.schema.json` 同步。
+
+### 3.2 `oc-client` 重构与扩展（依赖仍仅 `oc-protocol`）
+
+```text
+crates/oc-client/src/
+  lib.rs            re-exports CoreClient / CoreLaunchOptions / ClientEvent / SessionProjection
+  transport.rs      现有 LocalClient（全双工行帧、请求 id 关联、通知广播）
+  client.rs         CoreClient：initialize + 类型化 RPC 方法
+  events.rs         订阅管理、游标、重连、desync 判定、ClientEvent 分发
+  controller.rs     claim/ensure/takeover/release + client_id 持久化辅助
+  launch.rs         启动/发现 Core 二进制、随机 Token、健康探测、退出回收
+  projection.rs     SessionProjection 与纯 reducer（见 §2.2）
+```
+
+`CoreClient` 类型化方法（C0/T1 必需）：`connect`、`connect_or_launch`、`health`、`add_project/list_projects`、`create_session/get_session/list_sessions/fork_session/update_session`、`subscribe_session`、`claim_controller/ensure_controller/takeover_controller/release_controller`、`submit_turn/cancel_turn`、`list_approvals/respond_approval`、`list_questions/respond_question`、`list_models/list_modes/list_agents`、`list_skills/load_skill`、`list_inbox/enqueue/edit/cancel/steer/reorder/send_now/resume`、`search_files`、`compact_session`、`config_list/config_get/config_set`、`session_cost`、`terminal_*`（T3 用）、通用 `call` 兜底。
+
+`oc-client::launch` 设计：
+- `CoreLaunchOptions { database: Option<PathBuf>, endpoint: Option<String>, core_binary: Option<PathBuf>, model: Option<String>, base_url: Option<String>, startup_timeout_ms: u64 }`（默认值来自常量/配置，禁止魔法值）。
+- 默认数据库路径复用 `~/.opencreative/`（与 Core `default_app_data_dir` 一致）；默认 endpoint 与 Core CLI 约定一致（Windows 命名管道名带目录哈希 / Unix socket 路径）。
+- 生成随机 Token（UUID v4 组合），只通过子进程环境变量 `OPENCREATIVE_TOKEN` 传递；**不写入命令行参数、日志、错误信息**；Core 已支持 `OPENCREATIVE_TOKEN` 环境变量（clap `env`）。
+- 启动 `opencreative-core serve --database <path> --endpoint <endpoint> [--model ...] [--base-url ...]`，轮询 `runtime.health`/连接直到就绪（超时可配置），失败时终止子进程并返回脱敏错误。
+- Drop/退出时先释放 controller、关闭连接，再优雅/强制终止子进程（不允许孤儿 Core）；若连接的是既有 Core 则不拥有其生命周期。
+
+### 3.3 C0 测试与验收
+
+- `oc-protocol`：新 DTO 序列化往返/schema 漂移检查。
+- `oc-core`：`session.update`（controller 校验、mode/agent 校验、`SessionUpdated` 事件、并发 epoch 拒绝）；`workspace.search_files`（查询/限制/隐藏/越界/不存在会话、gitignore 行为）；RPC 往返。
+- `oc-client`：纯 reducer 单测（事件序列→投影、delta 合并、`StreamReset`、desync 重载、重复 seq 幂等）；启动器单测（fake binary/超时/退出清理/Token 不泄漏）；重连逻辑用 fake duplex transport 测试续订游标。
+- `oc-core` 契约测试（使用 dev-dependency `oc-client`）：真实 CoreService + IPC 服务端 → `CoreClient` 类型化调用、订阅、重连后 `after_seq` 续传、`event.desync` 快照重建。
+
+## 4. TUI 信息架构与交互（T1–T3）
+
+### 4.1 主界面布局（alt-screen）
+
+```text
+┌─ Sidebar (28–34 cols, Ctrl+B 折叠) ─┬─ Transcript (flex, 可滚动/搜索) ───────────────┐
+│ Projects / Sessions (当前高亮)        │ 用户消息 / 助手消息 / reasoning / 工具调用卡片    │
+│ + New Session                        │ 压缩摘要 / 系统通知 / 审批与提问状态徽标          │
+│ 活动会话: mode · agent · 控制权徽标     │ 流式草稿（文本/reasoning/tool 参数）             │
+├──────────────────────────────────────┴──────────────────────────────────────────────┤
+│ Composer（多行自适应，最多 8 行；`/` 命令、`@` 文件、`$` 技能补全浮层）                 │
+├─────────────────────────────────────────────────────────────────────────────────────┤
+│ Status line: 连接状态 · 模型 · 模式/Agent · cwd/分支 · context 用量 · 成本 · 队列数     │
+└─────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+- 转录滚动：`PgUp/PgDn`、`Ctrl+U/Ctrl+D`、鼠标滚轮（可选）；底部粘性仅当用户位于底部时自动跟随新内容。
+- Overlay 层（模态）：
+  - Command palette（`Ctrl+P`）：搜索/执行动作（slash 命令 UI 化）；
+  - Session picker（`/sessions`、启动参数 `--continue`/`--session <id>`），显示标题/模式/时间/消息数；
+  - Model / Mode / Agent picker（`/model` `/mode` `/agent`；模型切换通过 `config.set` 的 session 作用域写 `harness.default_model`；mode/agent 调用 `session.update`）；
+  - Transcript pager（`Ctrl+O`，只读全文/复制友好模式）；
+  - Approval modal（风险等级、参数摘要、规则说明 `permission.explain`、选项：允许一次/本会话允许/拒绝/永久规则 T2）；
+  - Question form（单选/多选/自定义答案/补充答案）；
+  - Todo/Task/Goal/Cron/Background/Subagents 面板（T2）；
+  - Terminal panel（T3，`terminal.*` 增量游标）；
+  - Settings/Theme/Keymap/Help 弹窗（T3）。
+
+### 4.2 默认键位（可配置，TUI 键位表集中定义）
+
+| 上下文 | 按键 | 动作 |
+|---|---|---|
+| 全局 | `Ctrl+P` | 命令面板 |
+| 全局 | `Ctrl+O` | 转录 pager |
+| 全局 | `Ctrl+B` | 折叠/展开侧栏 |
+| 全局 | `Ctrl+R` | 历史消息/输入搜索（T2） |
+| 全局 | `Ctrl+L` | 重绘（清屏） |
+| 全局 | `Ctrl+C` | 输入非空：清空输入；空：取消当前 turn（若运行）/再次退出 |
+| 全局 | `Ctrl+D` | 空输入时退出（释放 controller/终止自启 Core） |
+| 全局 | `Ctrl+T` | Todo/Task 面板（T2） |
+| 全局 | `Ctrl+G` | Goal 面板（T2） |
+| 输入框 | `Enter` | 提交（turn.submit / 队列规则见下） |
+| 输入框 | `Shift+Enter`（终端不支持时 `Alt+Enter`/`Ctrl+J`） | 插入换行 |
+| 输入框 | `Esc` | 关闭补全/浮层；否则取消运行中 turn（`turn.cancel`） |
+| 输入框 | `Tab` | 接受补全（`/` 命令、`@` 文件、`$` 技能） |
+| 输入框 | `↑` / `↓` | 历史输入（空输入时）/ 补全选择（补全打开时） |
+| 输入框 | `Ctrl+V` / 终端粘贴 | 多行粘贴（bracketed paste 事件合并） |
+| 输入框 | `Shift+Tab` | 循环会话权限模式（`config.set` session 作用域 `permission.mode`，T2） |
+| 审批弹窗 | `1/Y`、`2/S`、`3/N`、`Esc` | 允许一次 / 本会话允许 / 拒绝 / 关闭（提交拒绝需明确确认，防误触） |
+| 弹窗列表 | `↑↓/jk`、`Enter`、`Esc`、`/` 过滤 | 选择/确认/关闭/过滤 |
+
+> 提交语义（T1）：空闲时 `turn.submit`；运行中默认进入 Inbox 排队（`session.inbox.enqueue`），提供“steer/立即发送”快捷动作（T2），避免 UI 层并发启动第二个 turn。
+
+### 4.3 功能分期
+
+**T1（MVP 主流程）**
+- 连接/自启 Core、`initialize`、controller 获取/接管/释放、重连状态显示。
+- 项目列表 + 会话列表/新建/切换（`project.*`、`session.list/create/get`）。
+- 会话流式对话：`turn.submit`、`event.subscribe`、`event.delta`（文本/reasoning/tool 参数）、`stream_reset`、`turn.cancel`、`AssistantMessage/TurnCompleted/Failed/Cancelled` 落盘对账。
+- 工具调用卡片（名称/参数摘要/状态：运行中/成功/失败/取消；结果截断预览）。
+- 审批弹窗（`approval.list/respond` + `ApprovalRequested/Resolved` 事件对账、`permission.explain` 说明）。
+- 提问表单（`question.list/respond` + 事件对账）。
+- 模型选择（`model.list` + `config.set` session 作用域）与模式/Agent 选择（`mode.list`/`agent.list` + `session.update`）。
+- Composer：多行输入、历史、bracketed paste、`/` 命令补全（内置核心命令）、`@` 文件补全（`workspace.search_files`）、`$` 技能补全（`skill.list`）。
+- 核心 slash 命令：`/help` `/new` `/sessions` `/model` `/mode` `/agent` `/permissions`（查看/切换 mode）`/compact` `/status` `/clear` `/quit`；`/resume` `/fork` `/rewind` 放 T2。
+- 状态栏：连接状态、模型、模式/Agent、cwd、controller 状态、上下文/用量（`runtime.cost` 或事件 usage，按可用数据）。
+- 中英文文案 + dark/light 语义主题（基础 token，可在配置中切换）。
+
+**T2（效率与对标增强）**
+- Inbox 队列面板/编辑/取消/重排/steer/send_now；运行中消息排队与提醒。
+- 检查点 `/rewind`（`session.checkpoint.list/preview/restore`）与会话 `/fork`、`/resume`。
+- 转录搜索/跳转、历史会话 picker、消息复制（文本/代码块）。
+- Todo/Task/Goal/Cron/Background/Subagents 面板与侧栏徽标；`/goal`、`/tasks`、`/bg`、`/cron` 命令。
+- Markdown 完整渲染 + syntect 代码高亮 + diff 卡片（工具参数/结果 diff；`/diff` 待 `workspace.git_diff` 设计）。
+- 主题选择器、键位覆盖（本地 TUI 设置 + 文档化默认表）、vim 模式（输入框，T2 末或 T3）。
+- 审批规则页（`permission.rules` 配置读写）与权限模式循环。
+
+**T3（终端、设置与无障碍）**
+- 终端面板：`terminal.spawn/write/read/resize/kill` 游标增量渲染；多终端 tab；守护进程模式（`--pty-daemon-endpoint`）可选。
+- 设置页：`config.list/get/set` + 本地 TUI 偏好（主题/语言/键位/帧率/自动跟随）；凭据只显示 `credential:` 引用。
+- 终端标题/进度、桌面通知（终端 OSC 与平台能力降级）、减少动画、高对比/屏幕阅读器友好模式（线性文本输出）。
+- 图片粘贴/附件（`MessageAttachment`）与可选内联图片缩略图（按终端能力探测降级）。
+
+## 5. 渲染与输入技术方案
+
+- **Markdown**：`pulldown-cmark 0.13` 解析事件流 → 自研 `render/markdown.rs` 输出 `ratatui::text::{Line, Span}`；支持标题/粗斜体/行内代码/代码块/列表/引用/链接/表格（T2）；不引入 Web HTML 渲染。
+- **高亮**：`syntect 5` + `two-face 0.5`，按代码块语言缓存高亮结果（LRU，容量配置化）；未知语言降级纯文本。
+- **宽度与换行**：统一 `render/width.rs`：`unicode-width`（CJK/全角，ambigous 明确策略）+ `unicode-segmentation`（grapheme/emoji ZWJ）+ `unicode-linebreak`/`unicode-bidi` 负责换行与双向文本；所有截断/对齐/光标定位必须经该模块，附中英混排/Emoji 快照测试。
+- **输入框**：优先 `ratatui-textarea 0.9.5`（实施前 `cargo tree` 校验与 ratatui 0.30 兼容）；若不兼容，实现独立 `ui/widgets/textarea.rs`（自持 Vec<Line> 与光标/选区/粘贴队列/vim 模式，不复制第三方源码）。输入框必须支持 bracketed paste 合并、多行、CJK 光标宽度、补全浮层（命令/文件/技能）与历史。
+- **终端能力探测**：`terminal.rs` 检测 Windows Terminal/ConPTY、TERM、COLORTERM、tmux、kitty/iTerm2、支持 OSC 8 超链接/同步输出等；能力不足时降级（无颜色降级、Shift+Enter 不支持则用 Ctrl+J、无 mouse 则纯键盘）。
+- **剪贴板**：T1 依赖终端 bracketed paste（不直接读系统剪贴板）；T2/T3 如需系统剪贴板/图片粘贴，评估 `arboard 3.7` 或 Codex 平台分包策略（平台验证后引入）。
+- **异常与恢复**：panic hook 恢复终端；RPC 错误以 Toast/状态栏呈现并写入本地 TUI 日志（`~/.opencreative/tui/`，默认不含消息正文与 Token）；Core 断开自动重连，自启 Core 崩溃时提示重启/重新拉起。
+
+## 6. 影响矩阵（C0 + T1 首批）
+
+| 位置 | 变更 |
+|---|---|
+| `crates/oc-protocol/src/types/session.rs`、`types/workspace.rs`(新)、`types/event.rs`、`lib.rs` | `session.update`、`workspace.search_files` DTO/方法常量/能力常量/`EventKind::SessionUpdated` |
+| `crates/oc-core/src/domain/repositories/mod.rs`、`infrastructure/persistence/repositories/session.rs` | `SessionRepository::update_session`（标题/mode/agent_profile + 事件同事务） |
+| `crates/oc-core/src/rpc/handlers/session.rs`、`handlers/workspace.rs`(新)、`rpc/dispatch.rs`、`handlers/mod.rs` | 新 RPC 处理器与分发；`session.update` controller 校验 |
+| `crates/oc-core/src/harness/workspace_search.rs`(新) | 复用 `ignore`/`globset` 的文件搜索领域辅助（会话 cwd/worktree 解析） |
+| `crates/oc-client/src/{lib,transport,client,events,controller,launch,projection}.rs` | 类型化客户端、重连/desync、controller、启动器、共享投影 |
+| `crates/oc-core/tests/client_contract.rs`(新)、`crates/oc-client/src/testing/*` 或 tests | 契约/重连/启动器/投影测试 |
+| `apps/tui/`（新 workspace member，`oc-tui`，bin `opencreative-tui`） | TUI 实现（T1 起）；`Cargo.toml` workspace members/default-members 增加 |
+| `packages/protocol/schema/protocol.schema.json` | `cargo xtask schema` 重新生成 |
+| 文档 | 新 ADR（`session.update`/`workspace.search_files` 公共契约与客户端边界）、`docs/standards/agent-verified-components.md` 增补 TUI 组件实证 |
+
+无数据库基线变更（`session.update` 复用既有 `sessions` 列；`SessionUpdated` 只是新增事件类型，SQLite `events.kind` 为文本列）。
+
+## 7. 测试策略
+
+1. **纯逻辑单测**：`oc-client::projection` reducer（持久事件序列、delta 合并、`StreamReset`、desync 重载、重复 seq、turn 边界）；`oc-client::controller` 状态机；`oc-client::launch` 参数/Token 脱敏/退出清理。
+2. **契约测试**（`oc-core/tests`，dev-dependency `oc-client`）：真实 `CoreService` + IPC 服务端 + `CoreClient`（类型化调用、事件游标、重连续传、desync、controller 接管、`session.update`、`workspace.search_files`）。
+3. **TUI 快照测试**：`TestBackend` + `insta 1.49`（`apps/tui/tests/snapshots/`）覆盖主界面/侧栏/转录/工具卡片/审批弹窗/提问表单/命令面板/模型模式选择器/空态/错误态/中英混排/窄终端；CJK/Emoji/长行截断必须有用例。
+4. **TUI reducer 测试**：`apps/tui/tests/reducer.rs` 以 fake `ClientEvent` 驱动 `AppState`，断言 Effect 产生与状态迁移（不触网）。
+5. **PTY 冒烟（可选/本地脚本）**：`portable-pty` 启动 `opencreative-tui` + fake/真实 Core，验证启动、输入、退出终端恢复；CI 仅跑不依赖外部服务/模型的用例。
+6. **门禁**：每阶段 `cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --offline -- -D warnings`、`cargo test --workspace`、`cargo xtask schema --check`、`cargo xtask check`。
+
+## 8. 验收标准
+
+**C0 验收**
+- `oc-client` 提供类型化 `CoreClient`、`EventStream`（重连/续订/desync）、`CoreLaunchOptions` 启动器、controller 封装与 `SessionProjection`；契约测试覆盖断线重连续传、desync 重载、Token 不泄漏、退出无孤儿进程。
+- `session.update` 与 `workspace.search_files` 经 RPC/事件/仓储/测试/文档完整上线；schema 同步；无旧兼容分支。
+
+**T1 验收**
+- 真实 Core 下可完成：启动/连接 → 选项目/建会话 → 流式对话（文本/reasoning/工具卡片）→ 审批 → 提问 → 取消 → 切换模型/模式 → `@`/`$`/`/` 补全 → 退出释放控制权且无孤儿 Core。
+- 快照覆盖所有 T1 屏幕与中英混排；reducer 单测覆盖 `stream_reset`、desync、重连。
+
+**T2/T3 验收**
+- 按 §4.3 功能清单逐项验收；每项对应 RPC/事件接线与测试；不出现“仅有 UI 无后端能力”的假功能。
+
+## 9. 风险与待确认
+
+1. **终端差异**：Windows Terminal/ConPTY、VS Code 终端、tmux、macOS Terminal 的键位（Shift+Enter）、鼠标、同步输出支持不同；需能力探测与降级（测试矩阵至少覆盖 Windows Terminal 与 macOS Terminal 模拟）。
+2. **alt-screen 回滚**：MVP 无终端历史滚动，用户依赖 `Ctrl+O` pager；T2 评估 raw/scrollback 模式。
+3. **协议新增影响**：`EventKind::SessionUpdated` 与 `session.update`/`workspace.search_files` 需在 ADR 记录并影响 schema；不修改 `PROTOCOL_VERSION`（开发期固定 0.1.0）。
+4. **TUI 本地偏好配置**：主题/语言/键位/帧率/TUI 日志目录等本地设置与配置中心（`config.*`）边界需在 ADR 明确（建议：服务端可调参数走配置中心；纯客户端 UI 偏好存 `~/.opencreative/tui/settings.json`，凭据不落该文件）。
+5. **待用户确认**：本设计（尤其 C0 的 `session.update`/`workspace.search_files` 协议新增与 T1 范围）审核通过后按阶段实施与提交；若希望调整范围（例如 T1 是否包含 `/fork`、是否先不做 `workspace.search_files` 而改用本地文件扫描），需在实施前确认。
