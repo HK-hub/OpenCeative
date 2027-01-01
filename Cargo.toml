@@ -11,6 +11,7 @@ members = [
     "crates/oc-sandbox-native",
     "crates/xtask",
     "plugins/oc-plugin-code",
+    "apps/tui",
 ]
 default-members = [
     "crates/oc-protocol",
@@ -23,6 +24,7 @@ default-members = [
     "crates/oc-sandbox-native",
     "crates/xtask",
     "plugins/oc-plugin-code",
+    "apps/tui",
 ]
 
 [workspace.package]
@@ -89,6 +91,11 @@ croner = { version = "=5.1.2", default-features = false, features = ["std", "jif
 jiff = "=1.1.1"
 proptest = "=1.12.0"
 agent-client-protocol = { version = "3.6", features = ["stdio"] }
+ratatui = { version = "=0.30.2", default-features = false, features = ["crossterm"] }
+crossterm = { version = "=0.29.0", features = ["event-stream", "bracketed-paste"] }
+unicode-width = "=0.2.3"
+unicode-segmentation = "=1.14.0"
+insta = "=1.49.0"
 criterion = { version = "=0.8.2", default-features = false, features = ["cargo_bench_support"] }
 
 [workspace.lints.rust]

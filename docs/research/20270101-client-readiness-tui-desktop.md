@@ -113,6 +113,8 @@
 
 > 选项确认工具说明：本轮处于 Default 模式，`request_user_input` 工具不可用（返回 “request_user_input is unavailable in Default mode”），因此按规则记录无法询问原因，方案保持“待用户确认”状态，不开始任何客户端编码。
 
+> 后续补充（2027-01-01）：用户确认“先 TUI + 先 C0”后，实施中发现另一个协议缺口——缺少读取会话活动时间线历史消息的 RPC（客户端无法恢复完整对话与工具结果）。已在 C0 中补充 `session.messages`（`SessionIdParams -> SessionMessagesResult`），与 `session.update`、`workspace.search_files` 一并见 `docs/adr/0056-tui-c0-protocol-and-client.md`。
+
 ## 6. 方案选项（待用户确认）
 
 | 选项 | 内容 |

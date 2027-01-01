@@ -1,6 +1,6 @@
 # 48 TUI 客户端架构与实施计划（C0 前置 + T1/T2/T3）
 
-- 状态：调研完成，方案待用户审核确认后进入实施（2027-01-01；用户已选 `2A`：先 TUI 方向、先 C0 前置）
+- 状态：C0 与 T1 已实施并验证（2027-01-01，方案 A）；T2/T3 待后续阶段
 - 关联调研：`docs/research/20270101-tui-deep-research.md`、`docs/research/20270101-client-readiness-tui-desktop.md`
 
 ## 1. 目标与非目标
@@ -102,7 +102,9 @@ impl SessionProjection {
 1. 能力常量：`capabilities::{TERMINAL_SESSIONS="terminal.sessions", EVENT_TRIGGER_MANAGE="event_trigger.manage", WORKSPACE_SEARCH="workspace.search_files"}`；`LocalClient`/`CoreClient` initialize 能力列表按需声明。
 2. `session.update`：`SessionUpdateParams { session_id, client_id, lease_epoch, title: Option<String>, mode: Option<String>, agent_profile: Option<String>, clear_agent_profile: bool }` → `SessionUpdateResult { session: Session }`；仅 controller 有效 epoch 可调用；校验 mode 合法与 profile 存在；仓储更新 `sessions.title/mode/agent_profile/updated_at_ms`，事务内追加 `EventKind::SessionUpdated`（新增事件类型与 payload `{title,mode,agent_profile}`），并广播给事件订阅者。
 3. `workspace.search_files`：`WorkspaceSearchParams { session_id, query, limit: Option<u32> }` → `WorkspaceSearchResult { files: Vec<WorkspaceFileMatch { path, name, score }> }`。Core 按会话 `cwd`（含 worktree 覆盖）使用既有 `ignore` + `globset` 遍历，跳过 `.git` 与越界路径，返回相对路径（最多 200 条，默认 50）；查询为空返回最近文件/根目录文件（按 mtime 或字典序，具体在实施设计中确定并测试）。
-4. `EventKind::SessionUpdated` 进入持久事件流；schema 重新生成（`cargo xtask schema`），`packages/protocol/schema/protocol.schema.json` 同步。
+4. `session.messages`：`SessionIdParams` → `SessionMessagesResult { messages: Vec<MessageNode> }`，读取会话活动时间线的持久化消息历史（用于打开/恢复会话、desync 重建与工具结果回显）；会话不存在返回 NOT_FOUND。
+5. `EventKind::SessionUpdated` 进入持久事件流；schema 重新生成（`cargo xtask schema`），`packages/protocol/schema/protocol.schema.json` 同步。
+6. 客户端配置键常量：`oc_protocol::config_keys::{HARNESS_DEFAULT_MODEL, PERMISSION_MODE}`，供客户端避免魔法字符串（与 Core 配置常量保持一致）。
 
 ### 3.2 `oc-client` 重构与扩展（依赖仍仅 `oc-protocol`）
 
@@ -239,6 +241,8 @@ crates/oc-client/src/
 | `apps/tui/`（新 workspace member，`oc-tui`，bin `opencreative-tui`） | TUI 实现（T1 起）；`Cargo.toml` workspace members/default-members 增加 |
 | `packages/protocol/schema/protocol.schema.json` | `cargo xtask schema` 重新生成 |
 | 文档 | 新 ADR（`session.update`/`workspace.search_files` 公共契约与客户端边界）、`docs/standards/agent-verified-components.md` 增补 TUI 组件实证 |
+
+> 实施补充：实际落地时新增了 `session.messages`（历史消息读取）与 `config_keys` 常量模块，见 ADR-0056；C0 契约测试位于 `crates/oc-cli/tests/client_contract.rs`（真实 Core 二进制 + IPC + 事件流 + controller 接管）。
 
 无数据库基线变更（`session.update` 复用既有 `sessions` 列；`SessionUpdated` 只是新增事件类型，SQLite `events.kind` 为文本列）。
 
