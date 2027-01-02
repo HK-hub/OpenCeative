@@ -173,31 +173,44 @@ impl CoreService {
             None => None,
         };
         let cwd = match params.cwd {
-            Some(raw) => {
-                let candidate = std::path::PathBuf::from(raw.trim());
-                if !candidate.is_dir() {
-                    return rpc_error(
-                        id,
-                        JsonRpcErrorCode::INVALID_PARAMS,
-                        "工作目录不存在或不是目录",
-                    );
+            Some(raw) => match super::session_workspace::canonicalize_session_cwd(raw).await {
+                Ok(cwd) => Some(cwd),
+                Err(message) => {
+                    return rpc_error(id, JsonRpcErrorCode::INVALID_PARAMS, message);
                 }
-                match tokio::task::spawn_blocking(move || candidate.canonicalize()).await {
-                    Ok(Ok(path)) => Some(path.to_string_lossy().into_owned()),
-                    Ok(Err(_)) => {
-                        return rpc_error(
-                            id,
-                            JsonRpcErrorCode::INVALID_PARAMS,
-                            "工作目录不存在或不可访问",
-                        );
-                    }
-                    Err(error) => {
-                        tracing::warn!(error = %error, "规范化工作目录任务失败");
-                        return rpc_error(
-                            id,
-                            JsonRpcErrorCode::INTERNAL_ERROR,
-                            crate::constants::error_message::INTERNAL_ERROR,
-                        );
+            },
+            None => None,
+        };
+        let additional_dirs = match params.additional_dirs {
+            Some(raw) => {
+                let validation_cwd = match cwd.as_deref() {
+                    Some(cwd) => cwd.to_owned(),
+                    None => match self
+                        .repositories
+                        .sessions
+                        .get_session(&params.session_id)
+                        .await
+                    {
+                        Ok(Some(session)) => session.cwd,
+                        Ok(None) => {
+                            return rpc_error(
+                                id,
+                                JsonRpcErrorCode::NOT_FOUND,
+                                crate::constants::error_message::NOT_FOUND,
+                            );
+                        }
+                        Err(error) => return store_error_response(id, error),
+                    },
+                };
+                match super::session_workspace::normalize_session_additional_dirs(
+                    &validation_cwd,
+                    raw,
+                )
+                .await
+                {
+                    Ok(dirs) => Some(dirs),
+                    Err(message) => {
+                        return rpc_error(id, JsonRpcErrorCode::INVALID_PARAMS, message);
                     }
                 }
             }
@@ -209,6 +222,7 @@ impl CoreService {
             agent_profile,
             clear_agent_profile: params.clear_agent_profile,
             cwd,
+            additional_dirs,
         };
         if update.is_empty() {
             return rpc_error(

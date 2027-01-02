@@ -38,6 +38,7 @@ pub(super) async fn fork_session_in_tx<C: ConnectionTrait>(
         agent_profile: plan.agent_profile.clone(),
         title: plan.title.clone(),
         cwd: plan.cwd.clone(),
+        additional_dirs: plan.additional_dirs.clone(),
         worktree: plan.worktree.clone(),
         parent_session_id: None,
         delegation_depth: 0,
@@ -61,6 +62,7 @@ async fn insert_forked_session<C: ConnectionTrait>(
         agent_profile: ActiveValue::Set(plan.agent_profile.clone()),
         title: ActiveValue::Set(plan.title.clone()),
         cwd: ActiveValue::Set(plan.cwd.clone()),
+        additional_dirs: ActiveValue::Set(serde_json::to_string(&plan.additional_dirs)?),
         parent_session_id: ActiveValue::Set(None),
         delegation_depth: ActiveValue::Set(0),
         controller_client_id: ActiveValue::Set(None),
@@ -212,6 +214,7 @@ async fn append_session_created_event<C: ConnectionTrait>(
     let payload = json!({
         event_payload::TITLE: plan.title.clone(),
         event_payload::CWD: plan.cwd.clone(),
+        event_payload::ADDITIONAL_DIRS: plan.additional_dirs.clone(),
         event_payload::MODE: plan.mode.clone(),
         event_payload::AGENT_PROFILE: plan.agent_profile.clone(),
         event_payload::FORKED_FROM_SESSION_ID: plan.source_session_id.clone(),

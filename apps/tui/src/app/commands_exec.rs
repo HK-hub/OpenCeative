@@ -224,6 +224,7 @@ fn create_session(state: &mut AppState) -> Vec<Effect> {
         project_id,
         title: LocalizedText::new(Text::NewSessionTitle).render(state.locale),
         mode,
+        additional_dirs: state.desired_additional_dirs(),
     }]
 }
 

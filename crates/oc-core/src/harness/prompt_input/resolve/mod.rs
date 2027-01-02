@@ -69,6 +69,7 @@ impl PromptInputResolver for DefaultPromptInputResolver {
             self.fs.as_ref(),
             &prepared.file_mentions,
             &request.cwd,
+            &request.additional_dirs,
             request.settings,
             request.attachments.len(),
         )?;

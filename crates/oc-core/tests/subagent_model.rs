@@ -26,6 +26,7 @@ fn session_stub() -> Session {
         agent_profile: None,
         title: "parent".to_owned(),
         cwd: ".".to_owned(),
+        additional_dirs: Vec::new(),
         worktree: None,
         parent_session_id: None,
         delegation_depth: 0,

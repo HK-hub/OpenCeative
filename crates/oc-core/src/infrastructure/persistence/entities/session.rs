@@ -12,6 +12,7 @@ pub struct Model {
     pub agent_profile: Option<String>,
     pub title: String,
     pub cwd: String,
+    pub additional_dirs: String,
     pub parent_session_id: Option<String>,
     pub delegation_depth: i64,
     pub controller_client_id: Option<String>,

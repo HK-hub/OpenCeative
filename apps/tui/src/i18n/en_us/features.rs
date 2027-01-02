@@ -246,6 +246,13 @@ pub(super) fn translate(key: Text) -> Option<&'static str> {
         Text::CtxLoadInfo => "load info",
         Text::CtxOpenEditor => "open external editor",
         Text::PromptCwd => "Change working directory",
+        Text::PromptAddDirectory => "Additional directory path",
+        Text::WorkspaceDirsTitle => "Workspace directories",
+        Text::NoticeDirectoryAdded => "Additional directory added",
+        Text::NoticeDirectoryAlreadyAuthorized => {
+            "Directory is already authorized or equals the main workspace"
+        }
+        Text::NoAdditionalDirs => "No additional authorized directories",
         Text::NoticeSessionArchived => "Session archived",
         Text::NoticeSessionUnarchived => "Session unarchived",
         Text::NoticeSessionDeleted => "Session deleted",

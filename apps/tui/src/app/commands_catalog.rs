@@ -5,9 +5,10 @@ use oc_client::TranscriptItem;
 use super::effect::Effect;
 use super::effect_extra::EffectExt;
 use super::keys_backtrack::user_messages;
+use super::keys_panels::{active_session_id, lease_or_notice};
 use super::modal::{CatalogKind, Overlay, PanelKind, PromptPurpose, PromptState};
 use super::state::AppState;
-use crate::i18n::Text;
+use crate::i18n::{Text, text};
 
 /// 尝试执行 T4 命令；未识别返回 `None`。
 pub fn execute(state: &mut AppState, name: &str, args: &str) -> Option<Vec<Effect>> {
@@ -18,6 +19,8 @@ pub fn execute(state: &mut AppState, name: &str, args: &str) -> Option<Vec<Effec
         "export" => export_command(state, args),
         "diff" => load_git_diff(state, args),
         "worktrees" => super::keys_extra::open_panel(state, PanelKind::Worktrees),
+        "add-dir" => add_dir_command(state, args),
+        "dirs" => show_dirs(state),
         "prompts" => open_catalog(state, CatalogKind::Prompts),
         "skills" => open_catalog(state, CatalogKind::Skills),
         "memory" => open_catalog(state, CatalogKind::Memory),
@@ -27,6 +30,77 @@ pub fn execute(state: &mut AppState, name: &str, args: &str) -> Option<Vec<Effec
         other => return super::commands_ops::execute(state, other, args),
     };
     Some(effects)
+}
+
+/// `/add-dir <path>`：添加一个附加授权工作目录并写回当前会话。
+pub(crate) fn add_dir_command(state: &mut AppState, raw: &str) -> Vec<Effect> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        state.overlay = Some(Overlay::Prompt(PromptState::new(
+            PromptPurpose::AddDirectory,
+            Text::PromptAddDirectory,
+            String::new(),
+        )));
+        return Vec::new();
+    }
+    let Some(session_id) = active_session_id(state) else {
+        state.set_notice(Text::NoticeNoActiveSession);
+        return Vec::new();
+    };
+    let Some(lease_epoch) = lease_or_notice(state) else {
+        return Vec::new();
+    };
+    let Some(path) = super::keys_settings::resolve_path(raw) else {
+        state.set_notice(Text::NoticeInvalidValue);
+        return Vec::new();
+    };
+    let main_cwd = state
+        .active
+        .as_ref()
+        .map(|active| active.session.cwd.clone());
+    if main_cwd.as_deref() == Some(path.as_str()) || state.additional_dirs.contains(&path) {
+        state.set_notice(Text::NoticeDirectoryAlreadyAuthorized);
+        return Vec::new();
+    }
+    let mut additional_dirs = state.additional_dirs.clone();
+    additional_dirs.push(path);
+    state.set_notice(Text::NoticeDirectoryAdded);
+    vec![Effect::UpdateSession {
+        session_id,
+        lease_epoch,
+        title: None,
+        mode: None,
+        agent_profile: None,
+        clear_agent_profile: false,
+        cwd: None,
+        additional_dirs: Some(additional_dirs),
+    }]
+}
+
+/// `/dirs`：只读展示主工作目录与附加授权目录。
+pub(crate) fn show_dirs(state: &mut AppState) -> Vec<Effect> {
+    let Some(active) = state.active.as_ref() else {
+        state.set_notice(Text::NoticeNoActiveSession);
+        return Vec::new();
+    };
+    let mut lines = vec![format!(
+        "{}: {}",
+        text(state.locale, Text::LabelWorkspace),
+        active.session.cwd
+    )];
+    if state.additional_dirs.is_empty() {
+        lines.push(text(state.locale, Text::NoAdditionalDirs).to_owned());
+    } else {
+        for dir in &state.additional_dirs {
+            lines.push(format!("+ {dir}"));
+        }
+    }
+    state.overlay = Some(Overlay::TextOutput {
+        title: Text::WorkspaceDirsTitle,
+        lines,
+        scroll: 0,
+    });
+    Vec::new()
 }
 
 fn open_backtrack(state: &mut AppState) -> Vec<Effect> {

@@ -195,6 +195,7 @@ async fn tool_search_respects_mode_whitelist() {
             mode: Some(modes::WORK.to_owned()),
             agent_profile: None,
             cwd: Some(code_session.cwd),
+            additional_dirs: Vec::new(),
             worktree: None,
         })
         .await

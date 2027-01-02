@@ -57,6 +57,8 @@ pub struct PolicyInput {
     pub arguments: Value,
     /// 会话工作目录。
     pub cwd: PathBuf,
+    /// 会话显式授权的附加工作目录（策略护栏与路径解析共用同一授权根）。
+    pub additional_dirs: Vec<PathBuf>,
     /// 当前作用域上下文。
     pub scope: PolicyScope,
     /// 本 turn 解析后的会话作用域设置快照；直接调用策略且未注入时使用全局快照。
@@ -77,6 +79,7 @@ impl PolicyInput {
             risk,
             arguments,
             cwd: cwd.into(),
+            additional_dirs: Vec::new(),
             scope,
             settings: None,
         }
@@ -85,6 +88,12 @@ impl PolicyInput {
     /// 注入本 turn 的会话作用域设置快照，使权限模式与规则遵循项目/模式/会话覆盖。
     pub fn with_settings(mut self, settings: Arc<HarnessSettings>) -> Self {
         self.settings = Some(settings);
+        self
+    }
+
+    /// 注入会话显式授权的附加工作目录。
+    pub fn with_additional_dirs(mut self, additional_dirs: Vec<PathBuf>) -> Self {
+        self.additional_dirs = additional_dirs;
         self
     }
 }

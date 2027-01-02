@@ -24,6 +24,8 @@ pub enum Effect {
         title: String,
         /// 初始模式。
         mode: String,
+        /// 附加授权工作目录。
+        additional_dirs: Vec<String>,
     },
     /// 打开会话（读取详情、消息、审批、问题并订阅事件）。
     OpenSession {
@@ -117,6 +119,8 @@ pub enum Effect {
         clear_agent_profile: bool,
         /// 新工作目录。
         cwd: Option<String>,
+        /// 附加授权目录（替换语义）。
+        additional_dirs: Option<Vec<String>>,
     },
     /// 归档或取消归档会话。
     ArchiveSession {

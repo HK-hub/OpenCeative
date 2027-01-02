@@ -223,6 +223,7 @@ impl DefaultToolExecutor {
             request.cwd.clone(),
             request.policy_scope.clone(),
         )
+        .with_additional_dirs(request.additional_dirs.clone())
         .with_settings(Arc::clone(&request.settings));
         self.deps.policy.evaluate(&input)
     }

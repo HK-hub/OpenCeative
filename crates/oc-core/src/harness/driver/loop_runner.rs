@@ -51,6 +51,8 @@ pub(super) struct LoopState<'a> {
     pub(super) hook_context: Vec<String>,
     /// 本 turn 生效的工作目录（会话 cwd 或 worktree cwd 覆盖）。
     pub(super) cwd: PathBuf,
+    /// 本 turn 显式授权的附加工作目录（仅影响工具与绝对路径 `@file`）。
+    pub(super) additional_dirs: Vec<PathBuf>,
     /// 本 turn 开始时捕获的设置快照；整个 turn 内保持不变。
     pub(super) settings: Arc<HarnessSettings>,
     /// 本 turn 的错误恢复状态。

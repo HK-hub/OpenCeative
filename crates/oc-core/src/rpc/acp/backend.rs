@@ -80,6 +80,7 @@ impl AcpBackend {
                 mode: None,
                 agent_profile: None,
                 cwd: Some(cwd_text),
+                additional_dirs: Vec::new(),
                 worktree: None,
             })
             .await?;

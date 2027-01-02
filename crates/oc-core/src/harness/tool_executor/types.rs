@@ -37,6 +37,8 @@ pub struct ToolExecutionRequest {
     pub session_id: String,
     /// 会话工作目录。
     pub cwd: PathBuf,
+    /// 会话显式授权的附加工作目录。
+    pub additional_dirs: Vec<PathBuf>,
     /// 所属 run。
     pub run_id: String,
     /// 所属 turn。

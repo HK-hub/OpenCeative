@@ -49,6 +49,7 @@ pub(super) fn fingerprint(name: &str, input: &PromptAssemblyInput) -> u64 {
         "skills" => hash_skills(&input.skills, input.omitted_skills),
         "workspace" => hash_parts(&[
             &input.workspace,
+            &input.additional_dirs.join("\n"),
             input.git_branch.as_deref().unwrap_or(""),
             &input
                 .git_dirty
@@ -161,10 +162,17 @@ fn render_workspace_section(input: &PromptAssemblyInput) -> Option<String> {
         Some(false) => "干净",
         None => "未探测",
     };
-    Some(format!(
-        "# 工作区\n- 工作目录：{}\n- {branch}\n- Git 状态：{dirty}\n",
-        input.workspace
-    ))
+    let mut rendered = format!("# 工作区\n- 工作目录：{}\n", input.workspace);
+    if !input.additional_dirs.is_empty() {
+        rendered.push_str("- 附加授权目录（仅绝对路径可访问）：\n");
+        for dir in &input.additional_dirs {
+            rendered.push_str("- ");
+            rendered.push_str(dir);
+            rendered.push('\n');
+        }
+    }
+    rendered.push_str(&format!("- {branch}\n- Git 状态：{dirty}\n"));
+    Some(rendered)
 }
 
 fn render_platform_section(input: &PromptAssemblyInput) -> Option<String> {

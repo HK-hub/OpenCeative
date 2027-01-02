@@ -70,6 +70,7 @@ async fn core_client_contract_launch_rpc_events_and_controller_takeover() {
             mode: Some(modes::CODE.to_owned()),
             agent_profile: None,
             cwd: None,
+            additional_dirs: Vec::new(),
             worktree: None,
         })
         .await
@@ -95,6 +96,7 @@ async fn core_client_contract_launch_rpc_events_and_controller_takeover() {
             agent_profile: None,
             clear_agent_profile: false,
             cwd: None,
+            additional_dirs: None,
         })
         .await
         .expect("更新会话");
@@ -164,6 +166,7 @@ async fn core_client_contract_launch_rpc_events_and_controller_takeover() {
             agent_profile: None,
             clear_agent_profile: false,
             cwd: None,
+            additional_dirs: None,
         })
         .await;
     assert!(matches!(

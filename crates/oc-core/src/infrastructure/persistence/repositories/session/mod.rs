@@ -92,7 +92,7 @@ impl SessionRepository for SqliteSessionRepository {
             let worktree = entities::worktree::Entity::find_by_id(&session_id)
                 .one(&db)
                 .await?;
-            Ok(Some(mappers::session_to_domain(session, worktree)))
+            Ok(Some(mappers::session_to_domain(session, worktree)?))
         })
     }
 
@@ -111,13 +111,13 @@ impl SessionRepository for SqliteSessionRepository {
                 .into_iter()
                 .map(|worktree| (worktree.session_id.clone(), worktree))
                 .collect();
-            Ok(sessions
+            sessions
                 .into_iter()
                 .map(|session| {
                     let worktree = worktrees.get(&session.id).cloned();
                     mappers::session_to_domain(session, worktree)
                 })
-                .collect())
+                .collect()
         })
     }
 
@@ -155,6 +155,10 @@ impl SessionRepository for SqliteSessionRepository {
                 active.cwd = ActiveValue::Set(cwd);
                 changed = true;
             }
+            if let Some(additional_dirs) = update.additional_dirs {
+                active.additional_dirs = ActiveValue::Set(serde_json::to_string(&additional_dirs)?);
+                changed = true;
+            }
             if let Some(title) = update.title {
                 active.title = ActiveValue::Set(title);
                 changed = true;
@@ -183,17 +187,18 @@ impl SessionRepository for SqliteSessionRepository {
                         .await?
                         .ok_or_else(|| StoreError::SessionNotFound(session_id.clone()))?,
                     worktree,
-                );
+                )?;
                 tx.commit().await?;
                 return Ok(session);
             }
             active.updated_at_ms = ActiveValue::Set(mappers::to_i64(now));
             let updated = active.update(&tx).await?;
-            let session = mappers::session_to_domain(updated, worktree);
+            let session = mappers::session_to_domain(updated, worktree)?;
             let payload = json!({
                 event_payload::TITLE: session.title.clone(),
                 event_payload::MODE: session.mode.clone(),
                 event_payload::AGENT_PROFILE: session.agent_profile.clone(),
+                event_payload::ADDITIONAL_DIRS: session.additional_dirs.clone(),
             });
             append_event_in_connection(&tx, &session_id, EventKind::SessionUpdated, payload, now)
                 .await?;
@@ -224,7 +229,7 @@ impl SessionRepository for SqliteSessionRepository {
             active.archived = ActiveValue::Set(archived);
             active.updated_at_ms = ActiveValue::Set(mappers::to_i64(now));
             let updated = active.update(&tx).await?;
-            let session = mappers::session_to_domain(updated, worktree);
+            let session = mappers::session_to_domain(updated, worktree)?;
             append_event_in_connection(
                 &tx,
                 &session_id,

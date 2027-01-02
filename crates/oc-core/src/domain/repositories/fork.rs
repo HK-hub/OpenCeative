@@ -62,6 +62,8 @@ pub struct ForkSessionPlan {
     pub agent_profile: Option<String>,
     /// 目标工作目录。
     pub cwd: String,
+    /// 继承自源会话的附加授权目录（已规范化并剔除目标 cwd）。
+    pub additional_dirs: Vec<String>,
     /// 目标共享或新建的 worktree 绑定。
     pub worktree: Option<WorktreeRef>,
     /// 按活动链顺序复制的消息快照。

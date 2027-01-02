@@ -21,6 +21,7 @@ pub(super) fn session_for_scope_test() -> oc_protocol::Session {
         agent_profile: Some("review".to_owned()),
         title: "test".to_owned(),
         cwd: "/workspace".to_owned(),
+        additional_dirs: Vec::new(),
         worktree: None,
         parent_session_id: None,
         delegation_depth: 0,

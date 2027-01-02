@@ -328,6 +328,7 @@ async fn empty_session_fork_creates_null_anchor_base_and_inherits_worktree_refer
             mode: Some(modes::CODE.to_owned()),
             agent_profile: None,
             cwd: None,
+            additional_dirs: Vec::new(),
             worktree: Some(oc_protocol::WorktreeRef {
                 branch: "oc-wt/fork".to_owned(),
                 base_branch: "main".to_owned(),

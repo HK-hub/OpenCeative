@@ -167,6 +167,7 @@ pub(crate) mod event_payload {
     pub(crate) const FORKED_FROM_MESSAGE_ID: &str = "forked_from_message_id";
     pub(crate) const FORK_BOUNDARY: &str = "fork_boundary";
     pub(crate) const FORK_WORKSPACE_MODE: &str = "fork_workspace_mode";
+    pub(crate) const ADDITIONAL_DIRS: &str = "additional_dirs";
     pub(crate) const STEP: &str = "step";
     pub(crate) const PROMPT_SHA256: &str = "prompt_sha256";
     pub(crate) const SYSTEM_PROMPT_CHARS: &str = "system_prompt_chars";

@@ -59,6 +59,7 @@ async fn question_repository_persists_across_database_reopen() {
             mode: None,
             agent_profile: None,
             cwd: None,
+            additional_dirs: Vec::new(),
             worktree: None,
         })
         .await

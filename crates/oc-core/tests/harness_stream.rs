@@ -80,6 +80,7 @@ async fn create_claimed_session(client: &LocalClient, root: &Path) -> (String, u
                 mode: None,
                 agent_profile: None,
                 cwd: None,
+                additional_dirs: Vec::new(),
                 worktree: None,
             },
         )

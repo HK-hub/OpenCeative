@@ -36,6 +36,7 @@ fn prompt_renders_omitted_skill_and_deferred_tool_hints() {
         assembly_template: "{{identity}}\n\n{{tools}}\n\n{{skills}}".to_owned(),
         user_identity: String::new(),
         workspace: "D:/ws".to_owned(),
+        additional_dirs: Vec::new(),
         platform: "windows".to_owned(),
         shell: "pwsh".to_owned(),
         date: "2026-12-30".to_owned(),
@@ -129,6 +130,7 @@ async fn setup_design_session(root: &std::path::Path) -> (oc_core::Repositories,
             mode: Some("design".to_owned()),
             agent_profile: None,
             cwd: None,
+            additional_dirs: Vec::new(),
             worktree: None,
         })
         .await

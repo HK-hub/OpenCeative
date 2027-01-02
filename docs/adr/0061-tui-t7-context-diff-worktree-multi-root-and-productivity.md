@@ -63,7 +63,8 @@ T1–T6 已交付 TUI 基础命令面、会话生命周期、Team、推理强度
   - `SessionCreated`/`SessionUpdated` 事件载荷包含 `additional_dirs`。
 - 持久化：`sessions.additional_dirs` TEXT 列保存 JSON 数组（单一 baseline）；Mapper/仓储/实体同步；写入时 `spawn_blocking` 校验目录存在、canonicalize、去重、去主 cwd、数量上限（常量 `MAX_ADDITIONAL_DIRS=32`）。
 - 安全：
-  - `ToolContext.additional_dirs` 仅由会话注入；`resolve_workspace_path` 必须对主 cwd 或任一 additional root 做 canonicalize 前缀校验，继续拒绝 `..` 与逃逸；
+  - `ToolContext.additional_dirs` 仅由会话注入；`resolve_workspace_path` 必须对主 cwd 或任一 additional root 做 canonicalize 前缀校验，继续拒绝 `..` 与逃逸；策略层 `PolicyInput` 同步携带同一授权根，避免路径护栏在工具前误拒绝合法绝对路径；
+  - 子代理会话继承父会话 `additional_dirs`，分叉会话继承源会话并剔除与新 cwd 重复的项；
   - 相对路径只解析到主 cwd；绝对路径可落在任一已授权根；
   - 追加目录不自动继承 `.opencreative`/`AGENTS.md` 配置发现（对齐 Claude `/add-dir` 仅授权文件访问）；系统提示词列出 extra roots。
 - TUI：`--add-dir <PATH>`（可重复）、`/add-dir <path>`、`/dirs`；会话加载后对 CLI 追加目录做合并更新；新建会话传递列表。

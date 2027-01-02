@@ -25,6 +25,7 @@ pub(in crate::harness::driver) struct ToolRequestFactory {
     mode: String,
     agent_profile: Option<String>,
     cwd: PathBuf,
+    additional_dirs: Vec<PathBuf>,
     run_id: String,
     turn_id: String,
     controller_epoch: Option<u64>,
@@ -59,6 +60,7 @@ impl ToolRequestFactory {
         ToolExecutionRequest {
             session_id: self.session_id.clone(),
             cwd: self.cwd.clone(),
+            additional_dirs: self.additional_dirs.clone(),
             run_id: self.run_id.clone(),
             turn_id: self.turn_id.clone(),
             call_index: ticket.call_index,
@@ -101,6 +103,7 @@ impl StateMachineAgentLoop {
             mode: session.mode.clone(),
             agent_profile: session.agent_profile.clone(),
             cwd: state.cwd.clone(),
+            additional_dirs: session.additional_dirs.iter().map(PathBuf::from).collect(),
             run_id: state.meta.run_id.to_owned(),
             turn_id: state.meta.turn_id.to_owned(),
             controller_epoch: session

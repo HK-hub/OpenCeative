@@ -191,17 +191,17 @@ proptest! {
         let cwd = std::env::temp_dir();
         let canonical_cwd = std::fs::canonicalize(&cwd).expect("规范化临时目录");
         let safe = segments.join("/");
-        let resolved = resolve_workspace_path(&cwd, &safe).expect("安全相对路径应解析成功");
+        let resolved = resolve_workspace_path(&cwd, &[], &safe).expect("安全相对路径应解析成功");
         prop_assert!(resolved.starts_with(&canonical_cwd));
 
         let escaping = format!("../{safe}");
         prop_assert!(matches!(
-            resolve_workspace_path(&cwd, &escaping),
+            resolve_workspace_path(&cwd, &[], &escaping),
             Err(ToolError::PathOutsideWorkspace(_))
         ));
         let nested_escape = format!("{safe}/../outside");
         prop_assert!(matches!(
-            resolve_workspace_path(&cwd, &nested_escape),
+            resolve_workspace_path(&cwd, &[], &nested_escape),
             Err(ToolError::PathOutsideWorkspace(_))
         ));
     }

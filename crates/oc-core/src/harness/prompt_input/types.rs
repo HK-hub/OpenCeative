@@ -15,6 +15,8 @@ pub struct PromptInputRequest {
     pub attachments: Vec<MessageAttachment>,
     /// 本次 turn 的生效工作目录（路径安全根）。
     pub cwd: PathBuf,
+    /// 本次 turn 显式授权的附加目录（仅绝对路径可进入）。
+    pub additional_dirs: Vec<PathBuf>,
     /// 已校验的提示词输入设置快照。
     pub settings: PromptInputSettings,
 }

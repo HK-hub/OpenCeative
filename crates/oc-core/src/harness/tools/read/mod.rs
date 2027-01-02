@@ -77,7 +77,7 @@ impl Tool for ReadFileTool {
         Box::pin(async move {
             check_cancelled(&context.cancel)?;
             let args: ReadFileArgs = parse_arguments(arguments)?;
-            let path = resolve_workspace_path(&context.cwd, &args.path)?;
+            let path = resolve_workspace_path(&context.cwd, &context.additional_dirs, &args.path)?;
             if self.fs.kind(&path)? == PathKind::Directory {
                 return Err(ToolError::IsDirectory(args.path));
             }

@@ -82,6 +82,7 @@ async fn create_sessions(count: usize, prefix: &str) -> (Repositories, Vec<Strin
                 mode: None,
                 agent_profile: None,
                 cwd: None,
+                additional_dirs: Vec::new(),
                 worktree: None,
             })
             .await
@@ -321,6 +322,7 @@ async fn long_event_stream_paging_has_no_gaps_or_duplicates() {
             mode: None,
             agent_profile: None,
             cwd: None,
+            additional_dirs: Vec::new(),
             worktree: None,
         })
         .await

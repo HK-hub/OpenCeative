@@ -132,7 +132,7 @@ impl Tool for BackgroundStartTool {
 
 fn resolve_cwd(context: &ToolContext, cwd: Option<&str>) -> Result<PathBuf, ToolError> {
     let resolved = match cwd {
-        Some(path) => resolve_workspace_path(&context.cwd, path)?,
+        Some(path) => resolve_workspace_path(&context.cwd, &context.additional_dirs, path)?,
         None => context.cwd.clone(),
     };
     if !resolved.is_dir() {

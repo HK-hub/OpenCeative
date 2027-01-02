@@ -51,6 +51,7 @@ async fn database_persists_sessions_controllers_and_event_cursors() {
             mode: None,
             agent_profile: None,
             cwd: None,
+            additional_dirs: Vec::new(),
             worktree: None,
         })
         .await
@@ -65,6 +66,7 @@ async fn database_persists_sessions_controllers_and_event_cursors() {
             mode: None,
             agent_profile: None,
             cwd: None,
+            additional_dirs: Vec::new(),
             worktree: Some(WorktreeRef {
                 branch: "feat/protocol".to_owned(),
                 base_branch: "main".to_owned(),
@@ -173,6 +175,7 @@ async fn database_reopens_with_sessions_and_controllers_intact() {
                 mode: None,
                 agent_profile: None,
                 cwd: None,
+                additional_dirs: Vec::new(),
                 worktree: None,
             })
             .await

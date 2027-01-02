@@ -93,7 +93,7 @@ impl Tool for EditFileTool {
             check_cancelled(&context.cancel)?;
             let args: EditFileArgs = parse_arguments(arguments)?;
             let operations = normalize_operations(&args)?;
-            let path = resolve_workspace_path(&context.cwd, &args.path)?;
+            let path = resolve_workspace_path(&context.cwd, &context.additional_dirs, &args.path)?;
             if self.fs.kind(&path)? == PathKind::Directory {
                 return Err(ToolError::IsDirectory(args.path));
             }

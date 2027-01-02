@@ -61,8 +61,8 @@ impl Tool for MoveFileTool {
         Box::pin(async move {
             check_cancelled(&context.cancel)?;
             let args: MoveFileArgs = parse_arguments(arguments)?;
-            let from = resolve_workspace_path(&context.cwd, &args.from)?;
-            let to = resolve_workspace_path(&context.cwd, &args.to)?;
+            let from = resolve_workspace_path(&context.cwd, &context.additional_dirs, &args.from)?;
+            let to = resolve_workspace_path(&context.cwd, &context.additional_dirs, &args.to)?;
             match self.fs.kind(&from)? {
                 PathKind::Missing => {
                     return Err(ToolError::Io(format!("源文件不存在：{}", args.from)));

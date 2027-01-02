@@ -136,6 +136,7 @@ async fn harness_turn_injects_project_instructions_and_environment() {
             mode: None,
             agent_profile: None,
             cwd: None,
+            additional_dirs: Vec::new(),
             worktree: None,
         })
         .await

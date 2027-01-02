@@ -46,6 +46,7 @@ async fn mode_and_profile_drive_prompt_tools_and_scoped_model() {
             mode: Some(modes::DESIGN.to_owned()),
             agent_profile: Some("explore".to_owned()),
             cwd: None,
+            additional_dirs: Vec::new(),
             worktree: None,
         })
         .await
@@ -163,6 +164,7 @@ async fn session_create_rejects_unknown_mode_and_profile() {
                     mode: Some("bogus".to_owned()),
                     agent_profile: None,
                     cwd: None,
+                    additional_dirs: Vec::new(),
                     worktree: None,
                 },
             )
@@ -185,6 +187,7 @@ async fn session_create_rejects_unknown_mode_and_profile() {
                     mode: Some(modes::CODE.to_owned()),
                     agent_profile: Some("bogus".to_owned()),
                     cwd: None,
+                    additional_dirs: Vec::new(),
                     worktree: None,
                 },
             )

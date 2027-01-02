@@ -25,6 +25,7 @@ fn resolver_rejects_oversized_command_arguments_for_builtin_commands() {
         text: "/help oversized-args".to_owned(),
         attachments: Vec::new(),
         cwd: root.clone(),
+        additional_dirs: Vec::new(),
         settings: PromptInputSettings {
             max_command_args_chars: 4,
             ..PromptInputSettings::default()

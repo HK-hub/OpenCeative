@@ -36,6 +36,11 @@ impl StateMachineAgentLoop {
                         .to_owned(),
                     user_identity: state.settings.identity_prompt.clone(),
                     workspace: state.cwd.display().to_string(),
+                    additional_dirs: state
+                        .additional_dirs
+                        .iter()
+                        .map(|dir| dir.display().to_string())
+                        .collect(),
                     platform: String::new(),
                     shell: String::new(),
                     date: String::new(),

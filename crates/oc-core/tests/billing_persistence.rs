@@ -49,6 +49,7 @@ async fn create_project_session(repos: &Repositories, name: &str) -> (String, St
             mode: None,
             agent_profile: None,
             cwd: None,
+            additional_dirs: Vec::new(),
             worktree: None,
         })
         .await

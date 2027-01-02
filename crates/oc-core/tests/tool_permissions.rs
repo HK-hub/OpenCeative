@@ -30,6 +30,7 @@ async fn create_session(repositories: &Repositories, mode: Option<&str>) -> Stri
             mode: mode.map(str::to_owned),
             agent_profile: None,
             cwd: None,
+            additional_dirs: Vec::new(),
             worktree: None,
         })
         .await

@@ -42,4 +42,7 @@ pub struct CliArgs {
     /// 主题：dark（默认）或 light。
     #[arg(long, value_name = "THEME")]
     pub theme: Option<String>,
+    /// 附加授权工作目录（可重复，规范化后合并到会话）。
+    #[arg(long = "add-dir", value_name = "PATH")]
+    pub additional_dirs: Vec<PathBuf>,
 }

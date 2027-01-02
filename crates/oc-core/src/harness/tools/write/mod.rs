@@ -61,7 +61,7 @@ impl Tool for WriteFileTool {
         Box::pin(async move {
             check_cancelled(&context.cancel)?;
             let args: WriteFileArgs = parse_arguments(arguments)?;
-            let path = resolve_workspace_path(&context.cwd, &args.path)?;
+            let path = resolve_workspace_path(&context.cwd, &context.additional_dirs, &args.path)?;
             let kind = self.fs.kind(&path)?;
             if kind == PathKind::Directory {
                 return Err(ToolError::IsDirectory(args.path));

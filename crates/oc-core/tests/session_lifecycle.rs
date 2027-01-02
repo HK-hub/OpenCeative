@@ -92,6 +92,7 @@ async fn session_update_cwd_archived_and_delete_lifecycle() {
             agent_profile: None,
             clear_agent_profile: false,
             cwd: Some(new_cwd.to_string_lossy().into_owned()),
+            additional_dirs: None,
         })
         .expect("参数"),
     )

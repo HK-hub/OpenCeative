@@ -47,6 +47,7 @@ pub fn submit_prompt(state: &mut AppState, prompt: PromptState) -> Vec<Effect> {
             vec![super::update_extra::spawn_terminal_effect(state, command)]
         }
         PromptPurpose::ChangeCwd => change_cwd(state, &value),
+        PromptPurpose::AddDirectory => super::commands_catalog::add_dir_command(state, &value),
     }
 }
 
@@ -69,6 +70,7 @@ fn rename_session(state: &mut AppState, title: String) -> Vec<Effect> {
         agent_profile: None,
         clear_agent_profile: false,
         cwd: None,
+        additional_dirs: None,
     }]
 }
 
@@ -93,6 +95,7 @@ pub(super) fn change_cwd(state: &mut AppState, raw: &str) -> Vec<Effect> {
         agent_profile: None,
         clear_agent_profile: false,
         cwd: Some(cwd),
+        additional_dirs: None,
     }]
 }
 

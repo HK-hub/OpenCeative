@@ -19,6 +19,7 @@ impl StateMachineAgentLoop {
     pub(super) async fn resolve_prompt_input(
         &self,
         cwd: &Path,
+        additional_dirs: &[std::path::PathBuf],
         settings: &HarnessSettings,
         text: String,
         attachments: Vec<MessageAttachment>,
@@ -28,6 +29,7 @@ impl StateMachineAgentLoop {
             text,
             attachments,
             cwd: cwd.to_path_buf(),
+            additional_dirs: additional_dirs.to_vec(),
             settings: settings.prompt_input,
         };
         tokio::task::spawn_blocking(move || resolver.resolve(request))

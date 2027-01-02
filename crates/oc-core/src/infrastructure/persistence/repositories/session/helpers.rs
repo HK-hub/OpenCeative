@@ -33,13 +33,16 @@ pub(super) async fn create_session_in_tx(
         return Err(StoreError::InvalidData(format!("不支持的工作模式：{mode}")));
     }
     params.mode = Some(mode.clone());
-    insert_session_row(tx, &session_id, &params, &cwd, now).await?;
+    let additional_dirs = std::mem::take(&mut params.additional_dirs);
+    let additional_dirs_json = serde_json::to_string(&additional_dirs)?;
+    insert_session_row(tx, &session_id, &params, &cwd, &additional_dirs_json, now).await?;
     if let Some(worktree) = &params.worktree {
         insert_worktree_row(tx, &session_id, worktree, now).await?;
     }
     let payload = json!({
         event_payload::TITLE: params.title.clone(),
         event_payload::CWD: cwd.clone(),
+        event_payload::ADDITIONAL_DIRS: additional_dirs.clone(),
         event_payload::MODE: mode.clone(),
         event_payload::AGENT_PROFILE: params.agent_profile.clone(),
     });
@@ -51,6 +54,7 @@ pub(super) async fn create_session_in_tx(
         agent_profile: params.agent_profile,
         title: params.title,
         cwd,
+        additional_dirs,
         worktree: params.worktree,
         parent_session_id: None,
         delegation_depth: 0,
@@ -68,6 +72,7 @@ async fn insert_session_row(
     session_id: &str,
     params: &CreateSessionParams,
     cwd: &str,
+    additional_dirs_json: &str,
     now: u64,
 ) -> Result<(), StoreError> {
     entities::session::ActiveModel {
@@ -82,6 +87,7 @@ async fn insert_session_row(
         agent_profile: ActiveValue::Set(params.agent_profile.clone()),
         title: ActiveValue::Set(params.title.clone()),
         cwd: ActiveValue::Set(cwd.to_owned()),
+        additional_dirs: ActiveValue::Set(additional_dirs_json.to_owned()),
         parent_session_id: ActiveValue::Set(None),
         delegation_depth: ActiveValue::Set(0),
         controller_client_id: ActiveValue::Set(None),
@@ -123,6 +129,7 @@ pub(super) async fn create_subagent_in_tx(
             client_id,
             lease_epoch: mappers::to_u64(parent.controller_lease_epoch),
         });
+    let additional_dirs = mappers::decode_additional_dirs(&parent.additional_dirs)?;
     Ok(Session {
         id: session_id,
         project_id: parent.project_id,
@@ -130,6 +137,7 @@ pub(super) async fn create_subagent_in_tx(
         agent_profile: None,
         title,
         cwd: parent.cwd,
+        additional_dirs,
         worktree: None,
         parent_session_id: Some(parent_session_id.to_owned()),
         delegation_depth: depth,
@@ -169,6 +177,7 @@ fn new_subagent_model(
         agent_profile: ActiveValue::Set(None),
         title: ActiveValue::Set(fields.title.to_owned()),
         cwd: ActiveValue::Set(parent.cwd.clone()),
+        additional_dirs: ActiveValue::Set(parent.additional_dirs.clone()),
         parent_session_id: ActiveValue::Set(Some(fields.parent_session_id.to_owned())),
         delegation_depth: ActiveValue::Set(mappers::to_i64(u64::from(fields.depth))),
         controller_client_id: ActiveValue::Set(parent.controller_client_id.clone()),
@@ -191,6 +200,7 @@ async fn append_subagent_created_event(
     let payload = json!({
         event_payload::TITLE: fields.title,
         event_payload::CWD: parent.cwd.clone(),
+        event_payload::ADDITIONAL_DIRS: parent.additional_dirs.clone(),
         event_payload::PARENT_SESSION_ID: fields.parent_session_id,
         event_payload::DELEGATION_DEPTH: fields.depth,
         event_payload::MODE: parent.mode.clone(),

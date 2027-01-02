@@ -17,6 +17,7 @@ fn session() -> Session {
         agent_profile: None,
         title: "旧标题".to_owned(),
         cwd: "/workspace".to_owned(),
+        additional_dirs: Vec::new(),
         worktree: None,
         parent_session_id: None,
         delegation_depth: 0,
@@ -184,13 +185,19 @@ fn session_updated_and_interaction_events_set_dirty_flags() {
     let dirty = projection.apply(event(
         1,
         EventKind::SessionUpdated,
-        json!({"title": "新标题", "mode": "work", "agent_profile": "architect"}),
+        json!({
+            "title": "新标题",
+            "mode": "work",
+            "agent_profile": "architect",
+            "additional_dirs": ["/workspace/extra"]
+        }),
     ));
     assert!(dirty.session);
     let updated = projection.session.as_ref().expect("会话");
     assert_eq!(updated.title, "新标题");
     assert_eq!(updated.mode, "work");
     assert_eq!(updated.agent_profile.as_deref(), Some("architect"));
+    assert_eq!(updated.additional_dirs, vec!["/workspace/extra".to_owned()]);
 
     assert!(
         projection

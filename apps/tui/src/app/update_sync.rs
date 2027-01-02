@@ -15,8 +15,15 @@ pub(super) fn apply_client_event(state: &mut AppState, event: ClientEvent) -> Ve
     let session_id = active.session.id.clone();
     let dirty = active.projection.apply(event);
     effects.extend(apply_dirty(&session_id, dirty));
+    let mut synced_additional_dirs = None;
     if let Some(projected) = active.projection.session.clone() {
         active.sync_session(projected);
+        if dirty.session {
+            synced_additional_dirs = Some(active.session.additional_dirs.clone());
+        }
+    }
+    if let Some(additional_dirs) = synced_additional_dirs {
+        state.additional_dirs = additional_dirs;
     }
     effects
 }

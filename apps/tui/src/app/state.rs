@@ -186,6 +186,12 @@ pub struct AppState {
     pub animation_frame: u64,
     /// 分叉后是否自动打开检查点面板（回溯「分叉并回退文件」）。
     pub pending_rewind: bool,
+    /// 启动时通过 `--add-dir` 传入的目录（规范化绝对路径）。
+    pub cli_add_dirs: Vec<String>,
+    /// 当前会话/新会话生效的附加授权目录。
+    pub additional_dirs: Vec<String>,
+    /// 当前会话是否待合并启动参数中的附加目录（取得 controller 后写回 Core）。
+    pub pending_cli_merge: bool,
 }
 
 impl AppState {
@@ -241,7 +247,21 @@ impl AppState {
             auto_session_attempted: false,
             animation_frame: 0,
             pending_rewind: false,
+            cli_add_dirs: Vec::new(),
+            additional_dirs: Vec::new(),
+            pending_cli_merge: false,
         }
+    }
+
+    /// 计算新会话应携带的附加目录：当前列表 + 启动参数，去重并保序。
+    pub fn desired_additional_dirs(&self) -> Vec<String> {
+        let mut dirs = self.additional_dirs.clone();
+        for dir in &self.cli_add_dirs {
+            if !dirs.contains(dir) {
+                dirs.push(dir.clone());
+            }
+        }
+        dirs
     }
 
     /// 更新连接阶段到活动投影。

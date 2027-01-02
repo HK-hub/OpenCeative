@@ -143,6 +143,7 @@ async fn killed_process_keeps_pending_question_and_resumes_on_restart() {
             mode: None,
             agent_profile: None,
             cwd: None,
+            additional_dirs: Vec::new(),
             worktree: None,
         })
         .await

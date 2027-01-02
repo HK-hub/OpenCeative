@@ -1,7 +1,7 @@
 //! `@file` 材料化：工作区安全路径、文本内联、目录清单与图片/PDF 附件。
 
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use base64::Engine as _;
 use oc_protocol::{MessageAttachment, MessageAttachmentKind};
@@ -24,6 +24,7 @@ pub(crate) fn resolve_files(
     fs: &dyn WorkspaceFs,
     mentions: &[FileMention],
     cwd: &Path,
+    additional_dirs: &[PathBuf],
     settings: PromptInputSettings,
     existing_attachments: usize,
 ) -> Result<(Vec<String>, Vec<MessageAttachment>), PromptInputError> {
@@ -36,7 +37,8 @@ pub(crate) fn resolve_files(
     let mut attachment_count = existing_attachments;
     let mut inline_bytes = 0;
     for mention in &unique {
-        let resolved = resolve_workspace_path(cwd, &mention.path).map_err(map_tool_error)?;
+        let resolved =
+            resolve_workspace_path(cwd, additional_dirs, &mention.path).map_err(map_tool_error)?;
         match fs.kind(&resolved).map_err(map_tool_error)? {
             PathKind::Missing => {
                 return Err(PromptInputError::FileNotFound(mention.path.clone()));

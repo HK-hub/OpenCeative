@@ -844,6 +844,13 @@
     "CreateSessionParams": {
       "description": "在已注册项目中创建会话的参数。",
       "properties": {
+        "additional_dirs": {
+          "description": "附加授权工作目录（会话内工具可访问，规范化后保存；默认空）。",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "agent_profile": {
           "description": "可选 Agent Profile 标识；省略时使用模式默认画像。",
           "type": [
@@ -2663,6 +2670,13 @@
     "Session": {
       "description": "持久化的会话状态。",
       "properties": {
+        "additional_dirs": {
+          "description": "会话显式授权的附加工作目录（规范化绝对路径，去重且不含主 cwd）。",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "agent_profile": {
           "description": "可选的 Agent Profile 标识；`None` 表示使用模式默认画像。",
           "type": [
@@ -2767,6 +2781,7 @@
         "mode",
         "title",
         "cwd",
+        "additional_dirs",
         "delegation_depth",
         "created_at_ms",
         "updated_at_ms"
@@ -3016,7 +3031,7 @@
       ]
     },
     "SessionForkParams": {
-      "description": "`session.fork` 请求参数：以现有顶层会话为源创建分叉会话。",
+      "description": "`session.fork` 请求参数：以现有顶层会话为源创建分叉会话，并继承其附加授权目录。",
       "properties": {
         "agent_profile": {
           "description": "可选覆盖 Agent Profile。",

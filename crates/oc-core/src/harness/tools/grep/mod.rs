@@ -169,7 +169,7 @@ fn build_plan(context: &ToolContext, args: GrepArgs) -> Result<GrepPlan, ToolErr
         .path
         .clone()
         .unwrap_or_else(|| DEFAULT_DIRECTORY.to_owned());
-    let root = resolve_workspace_path(&context.cwd, &raw_path)?;
+    let root = resolve_workspace_path(&context.cwd, &context.additional_dirs, &raw_path)?;
     let max_entries = context.settings.max_list_entries.max(1);
     let symmetric = args.context.unwrap_or(0).min(MAX_GREP_CONTEXT_LINES);
     let before_context = args

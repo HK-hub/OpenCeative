@@ -52,12 +52,14 @@ pub mod terminal;
 pub mod undo;
 pub mod update;
 pub mod update_extra;
+pub mod update_session;
 pub mod update_sync;
 pub mod vim;
 
 pub use args::CliArgs;
 
-use std::io::{self, Stdout, Write};
+use std::io::{self, ErrorKind, Stdout, Write};
+use std::path::PathBuf;
 
 use crossterm::event::{DisableBracketedPaste, EnableBracketedPaste};
 use crossterm::execute;
@@ -116,11 +118,32 @@ fn resolve_settings(args: &CliArgs) -> (Locale, ThemeMode, LocalSettings) {
     (locale, theme, settings)
 }
 
+/// 规范化启动参数中的 `--add-dir` 目录；无效路径在进入终端前失败。
+fn resolve_cli_add_dirs(paths: &[PathBuf]) -> io::Result<Vec<String>> {
+    let mut dirs = Vec::new();
+    for path in paths {
+        let raw = path.to_string_lossy();
+        let Some(canonical) = keys_settings::resolve_path(&raw) else {
+            return Err(io::Error::new(
+                ErrorKind::InvalidInput,
+                format!("--add-dir 路径不存在或不是目录：{}", path.display()),
+            ));
+        };
+        if !dirs.contains(&canonical) {
+            dirs.push(canonical);
+        }
+    }
+    Ok(dirs)
+}
+
 /// 启动 TUI 主循环。
 pub async fn run(args: CliArgs) -> Result<(), Box<dyn std::error::Error>> {
     let (locale, theme, settings) = resolve_settings(&args);
     let client_id = resolve_client_id(args.client_id.clone());
+    let cli_add_dirs = resolve_cli_add_dirs(&args.additional_dirs)?;
     let mut state = AppState::with_settings(locale, theme, client_id.clone(), settings);
+    state.cli_add_dirs = cli_add_dirs.clone();
+    state.additional_dirs = cli_add_dirs;
 
     enable_raw_mode()?;
     let mut stdout = io::stdout();

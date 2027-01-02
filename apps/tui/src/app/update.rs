@@ -3,10 +3,9 @@
 use oc_client::ControllerStatus;
 use oc_protocol::config_keys;
 
-use super::commands_exec::DEFAULT_SESSION_MODE;
 use super::event::{AppEvent, Effect};
 use super::keys::handle_key;
-use super::state::{ActiveSession, AppState, ConnectionStatus, Overlay, QuestionFocus};
+use super::state::{AppState, ConnectionStatus, Overlay, QuestionFocus};
 use super::update_sync::{
     apply_client_event, normalize_paste, on_tick, resize_terminal_if_visible, sync_approvals,
     sync_questions,
@@ -21,8 +20,45 @@ pub fn update(state: &mut AppState, event: AppEvent) -> Vec<Effect> {
     }
 }
 
+/// 取得 controller 后，把启动参数中的附加目录合并写回当前会话。
+fn pending_cli_merge_effect(state: &mut AppState) -> Option<Effect> {
+    if !state.pending_cli_merge {
+        return None;
+    }
+    let (session_id, lease_epoch) = {
+        let active = state.active.as_ref()?;
+        (active.session.id.clone(), active.lease_epoch()?)
+    };
+    let merged = state.desired_additional_dirs();
+    state.pending_cli_merge = false;
+    if merged == state.additional_dirs {
+        return None;
+    }
+    state.additional_dirs = merged.clone();
+    Some(Effect::UpdateSession {
+        session_id,
+        lease_epoch,
+        title: None,
+        mode: None,
+        agent_profile: None,
+        clear_agent_profile: false,
+        cwd: None,
+        additional_dirs: Some(merged),
+    })
+}
+
 /// 核心事件 reducer（T1 范围）。
 fn update_core(state: &mut AppState, event: AppEvent) -> Vec<Effect> {
+    if matches!(
+        &event,
+        AppEvent::SessionsLoaded { .. }
+            | AppEvent::SessionLoaded { .. }
+            | AppEvent::SessionUpdated(_)
+            | AppEvent::SessionArchived { .. }
+            | AppEvent::SessionDeleted(_)
+    ) {
+        return super::update_session::handle(state, event);
+    }
     match event {
         AppEvent::Key(key) => handle_key(state, key),
         AppEvent::Paste(text) => {
@@ -74,151 +110,6 @@ fn update_core(state: &mut AppState, event: AppEvent) -> Vec<Effect> {
                 }
             }
             Vec::new()
-        }
-        AppEvent::SessionsLoaded { sessions, archived } => {
-            state.sessions = sessions;
-            state.archived_sessions = archived;
-            if state.active.is_none() {
-                if state.sessions.is_empty() && !state.auto_session_attempted {
-                    if let Some(project) = state.projects.first() {
-                        state.auto_session_attempted = true;
-                        return vec![Effect::CreateSession {
-                            project_id: project.id.clone(),
-                            title: LocalizedText::new(Text::NewSessionTitle).render(state.locale),
-                            mode: DEFAULT_SESSION_MODE.to_owned(),
-                        }];
-                    }
-                } else if let Some(session) = state.sessions.last() {
-                    return vec![Effect::OpenSession {
-                        session_id: session.id.clone(),
-                        after_seq: 0,
-                    }];
-                }
-            }
-            Vec::new()
-        }
-        AppEvent::SessionLoaded {
-            session,
-            messages,
-            approvals,
-            questions,
-            last_seq,
-            summary,
-        } => {
-            let previous = state.active.as_ref();
-            let mut active = ActiveSession::new(session.clone());
-            if let Some(previous) = previous {
-                active.models = previous.models.clone();
-                active.modes = previous.modes.clone();
-                active.agents = previous.agents.clone();
-                active.skills = previous.skills.clone();
-            }
-            active.projection.rebuild_from_snapshot(
-                session.clone(),
-                &messages,
-                approvals,
-                questions,
-                last_seq,
-            );
-            if let Some(summary) = summary.as_deref() {
-                active.projection.apply_summary(summary);
-            }
-            let session_id = session.id.clone();
-            let project_id = session.project_id.clone();
-            state.active = Some(active);
-            state.overlay = None;
-            state.transcript_scroll = 0;
-            state.sync_connection_phase();
-            let mut effects = vec![
-                Effect::ClaimController(session_id.clone()),
-                Effect::LoadSkills(project_id),
-                Effect::LoadCost(Some(session_id.clone())),
-                Effect::Extra(super::effect_extra::EffectExt::LoadInbox(
-                    session_id.clone(),
-                )),
-                Effect::Extra(super::effect_extra::EffectExt::LoadPanels(
-                    session_id.clone(),
-                )),
-                Effect::Extra(super::effect_extra::EffectExt::LoadCatalog {
-                    session_id: session_id.clone(),
-                }),
-            ];
-            if state
-                .active
-                .as_ref()
-                .is_some_and(|active| active.models.is_empty())
-            {
-                effects.push(Effect::LoadModels);
-            }
-            if state
-                .active
-                .as_ref()
-                .is_some_and(|active| active.modes.is_empty())
-            {
-                effects.push(Effect::LoadModes);
-            }
-            if state
-                .active
-                .as_ref()
-                .is_some_and(|active| active.agents.is_empty())
-            {
-                effects.push(Effect::LoadAgents);
-            }
-            if state.pending_rewind {
-                state.pending_rewind = false;
-                effects.push(Effect::Extra(
-                    super::effect_extra::EffectExt::LoadCheckpoints(session_id),
-                ));
-            }
-            effects
-        }
-        AppEvent::SessionUpdated(session) => {
-            if let Some(active) = state.active.as_mut()
-                && active.session.id == session.id
-            {
-                active.sync_session(session.clone());
-            }
-            if let Some(existing) = state
-                .sessions
-                .iter_mut()
-                .find(|existing| existing.id == session.id)
-            {
-                *existing = session;
-            }
-            Vec::new()
-        }
-        AppEvent::SessionArchived {
-            session_id,
-            archived,
-        } => {
-            state
-                .archived_sessions
-                .retain(|existing| existing != &session_id);
-            if archived {
-                state.archived_sessions.push(session_id);
-            }
-            state.set_notice(if archived {
-                Text::NoticeSessionArchived
-            } else {
-                Text::NoticeSessionUnarchived
-            });
-            vec![Effect::LoadSessions]
-        }
-        AppEvent::SessionDeleted(session_id) => {
-            state.sessions.retain(|session| session.id != session_id);
-            state
-                .archived_sessions
-                .retain(|existing| existing != &session_id);
-            let was_active = state
-                .active
-                .as_ref()
-                .is_some_and(|active| active.session.id == session_id);
-            if was_active {
-                state.active = None;
-                state.overlay = None;
-            }
-            state.set_notice(Text::NoticeSessionDeleted);
-            vec![Effect::LoadSessions]
         }
         AppEvent::SessionConfigLoaded {
             permission_mode,
@@ -274,6 +165,7 @@ fn update_core(state: &mut AppState, event: AppEvent) -> Vec<Effect> {
             if !matches {
                 return Vec::new();
             }
+            let mut effects = Vec::new();
             match result {
                 Ok(ControllerStatus::Leased { lease_epoch }) => {
                     if let Some(active) = state.active.as_mut() {
@@ -282,6 +174,9 @@ fn update_core(state: &mut AppState, event: AppEvent) -> Vec<Effect> {
                     }
                     if matches!(state.overlay, Some(Overlay::Conflict { .. })) {
                         state.overlay = None;
+                    }
+                    if let Some(effect) = pending_cli_merge_effect(state) {
+                        effects.push(effect);
                     }
                 }
                 Ok(ControllerStatus::Conflict { controller }) => {
@@ -298,7 +193,7 @@ fn update_core(state: &mut AppState, event: AppEvent) -> Vec<Effect> {
                     message,
                 )),
             }
-            Vec::new()
+            effects
         }
         AppEvent::ControllerTakenOver {
             session_id,
@@ -312,6 +207,14 @@ fn update_core(state: &mut AppState, event: AppEvent) -> Vec<Effect> {
             }
             state.overlay = None;
             state.set_notice(Text::NoticeTakeoverDone);
+            if state
+                .active
+                .as_ref()
+                .is_some_and(|active| active.session.id == session_id)
+                && let Some(effect) = pending_cli_merge_effect(state)
+            {
+                return vec![effect];
+            }
             Vec::new()
         }
         AppEvent::ClientEvent(event) => apply_client_event(state, event),

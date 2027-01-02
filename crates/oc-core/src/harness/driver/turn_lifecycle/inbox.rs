@@ -27,9 +27,10 @@ impl StateMachineAgentLoop {
         let session_id = state.session.id.clone();
         let turn_id = state.meta.turn_id.to_owned();
         let cwd = state.cwd.clone();
+        let additional_dirs = state.additional_dirs.clone();
         let settings = std::sync::Arc::clone(&state.settings);
         let prepared = self
-            .resolve_steer_items(&session_id, &cwd, &settings)
+            .resolve_steer_items(&session_id, &cwd, &additional_dirs, &settings)
             .await?;
         if prepared.is_empty() {
             return Ok(());
@@ -46,6 +47,7 @@ impl StateMachineAgentLoop {
         &self,
         session_id: &str,
         cwd: &Path,
+        additional_dirs: &[std::path::PathBuf],
         settings: &HarnessSettings,
     ) -> Result<Vec<(InboxItem, ResolvedPromptInput)>, HarnessError> {
         let items = self.inbox.list_boundary_steers(session_id).await?;
@@ -54,6 +56,7 @@ impl StateMachineAgentLoop {
             let resolved = self
                 .resolve_prompt_input(
                     cwd,
+                    additional_dirs,
                     settings,
                     item.content.clone(),
                     item.attachments.clone(),

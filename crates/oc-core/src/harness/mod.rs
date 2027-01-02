@@ -55,6 +55,7 @@ pub mod tool_schema;
 pub mod tools;
 pub mod web;
 pub mod workspace_diff;
+pub mod workspace_roots;
 pub mod workspace_search;
 pub mod worktree;
 
@@ -361,6 +362,9 @@ pub use web::{
     WebSearchProvider, WebSearchProviderId, WebSearchProviderInfo, WebSearchProviderSettings,
     WebSearchRequest, WebSearchResponse, WebSearchResult, WebSearchSelection, WebSearchSettings,
     WebSearchSettingsError, WebSearchTarget, is_public_ip, validate_public_url,
+};
+pub use workspace_roots::{
+    MAX_ADDITIONAL_DIRS, WorkspaceDirError, canonicalize_existing_dir, normalize_additional_dirs,
 };
 pub use worktree::{
     CreateWorktreeRequest, DEFAULT_WORKTREE_BASE_REF, DEFAULT_WORKTREE_ENABLED,

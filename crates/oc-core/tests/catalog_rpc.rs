@@ -169,6 +169,7 @@ async fn task_list_and_delete_rpc_work() {
             mode: None,
             agent_profile: None,
             cwd: None,
+            additional_dirs: Vec::new(),
             worktree: None,
         })
         .await

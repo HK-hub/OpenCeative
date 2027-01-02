@@ -346,6 +346,12 @@ impl SessionProjection {
         if let Some(profile) = payload.get("agent_profile") {
             session.agent_profile = profile.as_str().map(str::to_owned);
         }
+        if let Some(dirs) = payload
+            .get("additional_dirs")
+            .and_then(|value| serde_json::from_value::<Vec<String>>(value.clone()).ok())
+        {
+            session.additional_dirs = dirs;
+        }
     }
 }
 

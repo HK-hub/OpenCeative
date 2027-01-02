@@ -79,6 +79,11 @@ fn sessions_table() -> sea_orm::sea_query::TableCreateStatement {
         string_optional(entities::session::Column::AgentProfile),
         string_required(entities::session::Column::Title),
         string_required(entities::session::Column::Cwd),
+        ColumnDef::new(entities::session::Column::AdditionalDirs)
+            .text()
+            .not_null()
+            .default("[]")
+            .to_owned(),
         string_optional(entities::session::Column::ParentSessionId),
         ColumnDef::new(entities::session::Column::DelegationDepth)
             .big_integer()

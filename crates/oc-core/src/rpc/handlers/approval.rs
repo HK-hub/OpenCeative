@@ -97,6 +97,13 @@ impl CoreService {
                 agent_profile: session.agent_profile.clone(),
                 session_id: Some(session.id.clone()),
             },
+        )
+        .with_additional_dirs(
+            session
+                .additional_dirs
+                .iter()
+                .map(std::path::PathBuf::from)
+                .collect(),
         );
         let decision = self.harness.policy.evaluate(&input);
         rpc_success(

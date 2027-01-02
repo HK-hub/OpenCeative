@@ -105,6 +105,7 @@ pub async fn extra_session(repositories: &Repositories) -> String {
             mode: None,
             agent_profile: None,
             cwd: Some(base.cwd),
+            additional_dirs: Vec::new(),
             worktree: None,
         })
         .await

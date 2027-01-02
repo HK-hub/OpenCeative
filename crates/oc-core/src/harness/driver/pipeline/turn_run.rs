@@ -142,6 +142,12 @@ impl TurnPipeline<'_> {
                     attachments: std::mem::take(&mut request.attachments),
                     from_inbox: request.from_inbox,
                     resolve_input: request.resolve_input,
+                    additional_dirs: request
+                        .session
+                        .additional_dirs
+                        .iter()
+                        .map(std::path::PathBuf::from)
+                        .collect(),
                     top_level: request.session.parent_session_id.is_none()
                         && request.session.delegation_depth == 0,
                 },
@@ -182,6 +188,12 @@ impl TurnPipeline<'_> {
             step_runtime: None,
             hook_context,
             cwd: request.cwd.to_path_buf(),
+            additional_dirs: request
+                .session
+                .additional_dirs
+                .iter()
+                .map(std::path::PathBuf::from)
+                .collect(),
             settings: Arc::clone(request.settings),
             recovery,
             allowed_tools: request.allowed_tools.clone(),

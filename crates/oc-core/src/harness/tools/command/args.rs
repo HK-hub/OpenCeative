@@ -102,7 +102,7 @@ fn resolve_timeout(context: &ToolContext, timeout_ms: Option<u64>) -> Result<u64
 
 fn resolve_cwd(context: &ToolContext, cwd: Option<&str>) -> Result<PathBuf, ToolError> {
     let cwd = match cwd {
-        Some(path) => resolve_workspace_path(&context.cwd, path)?,
+        Some(path) => resolve_workspace_path(&context.cwd, &context.additional_dirs, path)?,
         None => context.cwd.clone(),
     };
     if !cwd.is_dir() {

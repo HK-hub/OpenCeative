@@ -301,6 +301,16 @@ pub const COMMANDS: &[CommandSpec] = &[
         en: "Show current session working directory",
     },
     CommandSpec {
+        name: "add-dir",
+        zh: "添加附加授权工作目录",
+        en: "Add an additional authorized working directory",
+    },
+    CommandSpec {
+        name: "dirs",
+        zh: "查看主工作目录与附加授权目录",
+        en: "Show main and additional authorized directories",
+    },
+    CommandSpec {
         name: "stash",
         zh: "暂存当前输入草稿（/stash pop 恢复）",
         en: "Stash composer draft (/stash pop to restore)",
@@ -339,6 +349,7 @@ pub const COMMAND_ALIASES: &[(&str, &str)] = &[
     ("agents", "subagents"),
     ("teammates", "team"),
     ("worktree", "worktrees"),
+    ("add-dirs", "add-dir"),
 ];
 
 /// 把别名解析为规范命令名；未命中时原样返回。

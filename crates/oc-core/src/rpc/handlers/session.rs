@@ -49,6 +49,60 @@ impl CoreService {
             );
         }
         params.mode = Some(mode);
+        if !params.additional_dirs.is_empty() {
+            let cwd = match &params.worktree {
+                Some(worktree) => worktree.path.clone(),
+                None => match params.cwd.clone() {
+                    Some(raw) => {
+                        match super::session_workspace::canonicalize_session_cwd(raw).await {
+                            Ok(cwd) => {
+                                params.cwd = Some(cwd.clone());
+                                cwd
+                            }
+                            Err(message) => {
+                                return super::super::response::rpc_error(
+                                    id,
+                                    oc_protocol::JsonRpcErrorCode::INVALID_PARAMS,
+                                    message,
+                                );
+                            }
+                        }
+                    }
+                    None => match self.repositories.projects.list_projects().await {
+                        Ok(projects) => match projects
+                            .into_iter()
+                            .find(|project| project.id == params.project_id)
+                        {
+                            Some(project) => project.path,
+                            None => {
+                                return super::super::response::rpc_error(
+                                    id,
+                                    oc_protocol::JsonRpcErrorCode::INVALID_PARAMS,
+                                    "会话所属项目不存在",
+                                );
+                            }
+                        },
+                        Err(error) => return store_error_response(id, error),
+                    },
+                },
+            };
+            params.additional_dirs =
+                match super::session_workspace::normalize_session_additional_dirs(
+                    &cwd,
+                    params.additional_dirs,
+                )
+                .await
+                {
+                    Ok(dirs) => dirs,
+                    Err(message) => {
+                        return super::super::response::rpc_error(
+                            id,
+                            oc_protocol::JsonRpcErrorCode::INVALID_PARAMS,
+                            message,
+                        );
+                    }
+                };
+        }
         match self.repositories.sessions.create_session(params).await {
             Ok(session) => rpc_success(id, &SessionCreateResult { session }),
             Err(error) => store_error_response(id, error),

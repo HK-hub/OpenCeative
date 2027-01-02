@@ -40,6 +40,8 @@ pub struct Session {
     pub title: String,
     /// 会话内工具使用的固定工作目录。
     pub cwd: String,
+    /// 会话显式授权的附加工作目录（规范化绝对路径，去重且不含主 cwd）。
+    pub additional_dirs: Vec<String>,
     /// 创建会话时可选绑定的 worktree 信息。
     pub worktree: Option<WorktreeRef>,
     /// 父会话标识；顶层会话为 `None`，子代理会话指向创建它的父会话。
@@ -79,6 +81,9 @@ pub struct CreateSessionParams {
     /// 未提供 worktree 时可选覆盖的工作目录。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cwd: Option<String>,
+    /// 附加授权工作目录（会话内工具可访问，规范化后保存；默认空）。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub additional_dirs: Vec<String>,
     /// 可选 Git worktree 绑定；存在时优先于 `cwd`。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree: Option<WorktreeRef>,
@@ -115,6 +120,9 @@ pub struct SessionUpdateParams {
     /// 可选的会话工作目录新值（必须是已存在目录，按规范路径保存）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cwd: Option<String>,
+    /// 可选的附加授权目录新值（替换语义；规范化、去重、去主 cwd）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub additional_dirs: Option<Vec<String>>,
 }
 
 /// 更新会话元数据的结果。
@@ -165,7 +173,7 @@ pub enum SessionForkWorkspace {
     },
 }
 
-/// `session.fork` 请求参数：以现有顶层会话为源创建分叉会话。
+/// `session.fork` 请求参数：以现有顶层会话为源创建分叉会话，并继承其附加授权目录。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SessionForkParams {
     /// 源会话标识。

@@ -323,6 +323,7 @@ async fn new_worktree_fork_creates_isolated_checkout_with_session_binding() {
             mode: None,
             agent_profile: None,
             cwd: None,
+            additional_dirs: Vec::new(),
             worktree: None,
         })
         .await

@@ -332,6 +332,13 @@ fn build_fork_plan(input: ForkPlanInput<'_>) -> Result<ForkSessionPlan, ForkErro
     let todos_json =
         serde_json::to_string(&input.todos).map_err(|error| ForkError::Store(error.into()))?;
     let checkpoint = fork_checkpoint_plan(input.fork_base, todos_json, input.now);
+    let additional_dirs = input
+        .source
+        .additional_dirs
+        .iter()
+        .filter(|dir| dir.as_str() != input.target_cwd)
+        .cloned()
+        .collect();
     Ok(ForkSessionPlan {
         target_session_id: input.target_session_id.to_owned(),
         source_session_id: input.source.id.clone(),
@@ -340,6 +347,7 @@ fn build_fork_plan(input: ForkPlanInput<'_>) -> Result<ForkSessionPlan, ForkErro
         mode: input.overrides.mode,
         agent_profile: input.overrides.agent_profile,
         cwd: input.target_cwd,
+        additional_dirs,
         worktree: input.worktree,
         messages: input.boundary.prefix.iter().map(message_copy).collect(),
         boundary_head_source_message_id: input.boundary.boundary_head_message_id.clone(),

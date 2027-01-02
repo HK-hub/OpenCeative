@@ -62,7 +62,7 @@ impl Tool for ListDirTool {
             check_cancelled(&context.cancel)?;
             let args: ListDirArgs = parse_arguments(arguments)?;
             let raw = args.path.as_deref().unwrap_or(DEFAULT_DIRECTORY);
-            let path = resolve_workspace_path(&context.cwd, raw)?;
+            let path = resolve_workspace_path(&context.cwd, &context.additional_dirs, raw)?;
             if self.fs.kind(&path)? != PathKind::Directory {
                 return Err(ToolError::NotAFile(raw.to_owned()));
             }

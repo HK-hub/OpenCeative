@@ -4,6 +4,8 @@ use std::path::{Component, Path};
 
 use serde_json::Value;
 
+use crate::harness::workspace_roots::comparable_path;
+
 use super::super::ports::Guardrail;
 use super::super::types::{PolicyDecision, PolicyInput};
 
@@ -27,7 +29,14 @@ impl Guardrail for PathEscapeGuardrail {
         {
             return Some(PolicyDecision::deny("路径包含 .. 越界组件，已由护栏拒绝"));
         }
-        if path.is_absolute() && !path.starts_with(&input.cwd) {
+        let candidate = comparable_path(path);
+        let workspace = comparable_path(&input.cwd);
+        let comparable_authorized_root = candidate.starts_with(&workspace)
+            || input
+                .additional_dirs
+                .iter()
+                .any(|root| candidate.starts_with(comparable_path(root)));
+        if path.is_absolute() && !comparable_authorized_root {
             return Some(PolicyDecision::deny("绝对路径超出会话工作区，已由护栏拒绝"));
         }
         None

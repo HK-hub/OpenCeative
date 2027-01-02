@@ -36,6 +36,7 @@ async fn overlay_session(repositories: &oc_core::Repositories) -> oc_protocol::S
             mode: None,
             agent_profile: None,
             cwd: None,
+            additional_dirs: Vec::new(),
             worktree: None,
         })
         .await

@@ -136,6 +136,8 @@ pub struct SessionUpdate {
     pub clear_agent_profile: bool,
     /// 新工作目录。
     pub cwd: Option<String>,
+    /// 新的附加授权目录（替换语义）。
+    pub additional_dirs: Option<Vec<String>>,
 }
 
 impl SessionUpdate {
@@ -146,6 +148,7 @@ impl SessionUpdate {
             && self.agent_profile.is_none()
             && !self.clear_agent_profile
             && self.cwd.is_none()
+            && self.additional_dirs.is_none()
     }
 }
 

@@ -76,7 +76,7 @@ impl Tool for GlobTool {
                 return Err(ToolError::InvalidArguments("pattern 不能为空".to_owned()));
             }
             let raw = args.path.as_deref().unwrap_or(DEFAULT_DIRECTORY);
-            let root = resolve_workspace_path(&context.cwd, raw)?;
+            let root = resolve_workspace_path(&context.cwd, &context.additional_dirs, raw)?;
             let max_entries = context.settings.max_list_entries.max(1);
             let limit = match args.limit {
                 Some(0) => {

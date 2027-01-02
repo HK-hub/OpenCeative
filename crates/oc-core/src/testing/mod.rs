@@ -35,4 +35,5 @@ mod terminal_shell;
 mod tokenizer;
 mod tool_scheduling;
 mod tool_snapshot;
+mod workspace_roots;
 mod worktree;

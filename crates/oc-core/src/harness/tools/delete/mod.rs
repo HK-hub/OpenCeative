@@ -66,7 +66,7 @@ impl Tool for DeleteFileTool {
         Box::pin(async move {
             check_cancelled(&context.cancel)?;
             let args: PathArgs = parse_arguments(arguments)?;
-            let path = resolve_workspace_path(&context.cwd, &args.path)?;
+            let path = resolve_workspace_path(&context.cwd, &context.additional_dirs, &args.path)?;
             match self.fs.kind(&path)? {
                 PathKind::Missing => {
                     return Err(ToolError::Io(format!("文件不存在：{}", args.path)));

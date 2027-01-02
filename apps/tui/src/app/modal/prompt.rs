@@ -27,6 +27,8 @@ pub enum PromptPurpose {
     ExportPath,
     /// 切换会话工作目录（`/cd <path>`）。
     ChangeCwd,
+    /// 添加附加授权工作目录（`/add-dir <path>`）。
+    AddDirectory,
 }
 
 /// 单行输入浮层状态。

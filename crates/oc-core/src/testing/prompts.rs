@@ -145,6 +145,7 @@ fn sample_input() -> PromptAssemblyInput {
         assembly_template: "{{identity}}\n\n{{style}}\n\n{{tools}}\n\n{{skills}}\n\n{{project_instructions}}\n\n{{workspace}}\n\n{{platform}}\n\n{{user_identity}}".to_owned(),
         user_identity: "偏好中文注释".to_owned(),
         workspace: "D:/ws".to_owned(),
+        additional_dirs: Vec::new(),
         platform: "windows".to_owned(),
         shell: "pwsh".to_owned(),
         date: "2026-12-30".to_owned(),

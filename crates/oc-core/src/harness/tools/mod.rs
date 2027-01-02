@@ -11,6 +11,7 @@ mod ask_user_question;
 mod background;
 mod catalog;
 mod command;
+mod context;
 mod contract;
 mod cron;
 mod delete;

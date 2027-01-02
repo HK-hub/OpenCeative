@@ -42,6 +42,7 @@ async fn ready_repositories() -> (Repositories, String) {
             mode: None,
             agent_profile: None,
             cwd: None,
+            additional_dirs: Vec::new(),
             worktree: None,
         })
         .await

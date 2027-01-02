@@ -339,5 +339,6 @@ fn apply_session_update(
         agent_profile,
         clear_agent_profile: false,
         cwd: None,
+        additional_dirs: None,
     }]
 }

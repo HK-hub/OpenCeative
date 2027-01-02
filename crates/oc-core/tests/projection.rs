@@ -262,6 +262,7 @@ async fn rebuild_all_reports_sessions_and_events() {
             mode: None,
             agent_profile: None,
             cwd: None,
+            additional_dirs: Vec::new(),
             worktree: None,
         })
         .await

@@ -23,6 +23,8 @@ pub struct PromptAssemblyInput {
     pub user_identity: String,
     /// 工作区路径。
     pub workspace: String,
+    /// 显式授权的附加工作目录（仅展示，不触发项目配置发现）。
+    pub additional_dirs: Vec<String>,
     /// 运行平台。
     pub platform: String,
     /// 终端 shell。
@@ -89,6 +91,7 @@ pub fn plain_assembly_input(
         assembly_template: assembly_template.to_owned(),
         user_identity: user_identity.to_owned(),
         workspace: workspace.to_owned(),
+        additional_dirs: Vec::new(),
         platform: PromptVariables::detect_platform().to_owned(),
         shell: String::new(),
         date: PromptVariables::today_utc(),

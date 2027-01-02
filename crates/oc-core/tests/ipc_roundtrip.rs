@@ -100,6 +100,7 @@ async fn client_runs_session_lifecycle_over_local_ipc() {
                 mode: None,
                 agent_profile: None,
                 cwd: None,
+                additional_dirs: Vec::new(),
                 worktree: None,
             },
         )

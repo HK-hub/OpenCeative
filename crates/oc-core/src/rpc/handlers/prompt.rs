@@ -96,6 +96,7 @@ impl CoreService {
                 .identity
                 .unwrap_or_else(|| settings.identity_prompt.clone()),
             workspace,
+            additional_dirs: Vec::new(),
             platform: String::new(),
             shell: String::new(),
             date: String::new(),

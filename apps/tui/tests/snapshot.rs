@@ -22,6 +22,7 @@ fn session() -> Session {
         agent_profile: None,
         title: "实现 TUI 客户端".to_owned(),
         cwd: "/workspace".to_owned(),
+        additional_dirs: Vec::new(),
         worktree: None,
         parent_session_id: None,
         delegation_depth: 0,

@@ -113,6 +113,7 @@ async fn goal_config_seeds_and_scope_override_control_limits() {
             mode: None,
             agent_profile: None,
             cwd: None,
+            additional_dirs: Vec::new(),
             worktree: None,
         })
         .await

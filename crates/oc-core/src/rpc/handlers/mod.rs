@@ -21,6 +21,7 @@ mod prompt;
 mod question;
 mod session;
 mod session_lifecycle;
+mod session_workspace;
 mod skills;
 mod system;
 mod tasks;

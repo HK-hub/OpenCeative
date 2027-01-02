@@ -217,6 +217,7 @@ async fn fork_messages_are_logged_and_derivable() {
         mode: source.mode.clone(),
         agent_profile: None,
         cwd: source.cwd.clone(),
+        additional_dirs: Vec::new(),
         worktree: None,
         messages: vec![fork_copy(&first), fork_copy(&second)],
         boundary_head_source_message_id: Some(second.id.clone()),

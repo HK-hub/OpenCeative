@@ -53,7 +53,7 @@ pub(crate) use outbox::outbox_event_to_domain;
 pub(crate) use project::project_to_domain;
 pub(crate) use question::{question_to_domain, question_to_model};
 pub(crate) use run_snapshot::{run_snapshot_to_domain, run_snapshot_to_model};
-pub(crate) use session::session_to_domain;
+pub(crate) use session::{decode_additional_dirs, session_to_domain};
 pub(crate) use session_log::session_log_to_domain;
 pub(crate) use session_runner::{wake_source_to_str, wakeup_to_source};
 pub(crate) use session_summary::{session_summary_to_active_model, session_summary_to_record};

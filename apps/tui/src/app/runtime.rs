@@ -94,6 +94,7 @@ async fn execute(
             project_id,
             title,
             mode,
+            additional_dirs,
         } => {
             let params = CreateSessionParams {
                 project_id,
@@ -101,6 +102,7 @@ async fn execute(
                 mode: Some(mode),
                 agent_profile: None,
                 cwd: None,
+                additional_dirs,
                 worktree: None,
             };
             match client.create_session(params).await {
@@ -244,6 +246,7 @@ async fn execute(
             agent_profile,
             clear_agent_profile,
             cwd,
+            additional_dirs,
         } => {
             let params = SessionUpdateParams {
                 session_id,
@@ -254,6 +257,7 @@ async fn execute(
                 agent_profile,
                 clear_agent_profile,
                 cwd,
+                additional_dirs,
             };
             match client.update_session(params).await {
                 Ok(session) => {

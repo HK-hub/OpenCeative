@@ -5,7 +5,7 @@
 
 mod persist;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use oc_agent::AgentRun;
 use oc_protocol::MessageAttachment;
@@ -37,6 +37,7 @@ pub(in crate::harness::driver) struct StartTurnInput {
     pub(in crate::harness::driver) from_inbox: bool,
     pub(in crate::harness::driver) top_level: bool,
     pub(in crate::harness::driver) resolve_input: bool,
+    pub(in crate::harness::driver) additional_dirs: Vec<PathBuf>,
 }
 
 /// 启动阶段结果：Hook 附加上下文与本 turn 显式 Skill 激活作用域。
@@ -66,6 +67,7 @@ impl StateMachineAgentLoop {
         let from_inbox = input.from_inbox;
         let top_level = input.top_level;
         let resolve_inputs = input.resolve_input || from_inbox;
+        let additional_dirs = input.additional_dirs.clone();
         let inputs = self.collect_user_inputs(meta, input).await?;
         let (drafts, active_skills) = self
             .submit_user_prompts(
@@ -75,6 +77,7 @@ impl StateMachineAgentLoop {
                     cwd,
                     settings,
                     resolve_inputs,
+                    additional_dirs: &additional_dirs,
                 },
                 inputs,
                 &mut hook_context,
@@ -174,13 +177,20 @@ impl StateMachineAgentLoop {
             cwd,
             settings,
             resolve_inputs,
+            additional_dirs,
         } = context;
         let mut drafts = Vec::with_capacity(inputs.len());
         let mut active_skills = Vec::new();
         for input in inputs {
             let resolved = if resolve_inputs {
-                self.resolve_prompt_input(cwd, settings, input.prompt, input.attachments)
-                    .await?
+                self.resolve_prompt_input(
+                    cwd,
+                    additional_dirs,
+                    settings,
+                    input.prompt,
+                    input.attachments,
+                )
+                .await?
             } else {
                 ResolvedPromptInput {
                     text: input.prompt,
@@ -294,4 +304,5 @@ struct SubmitPromptContext<'a> {
     cwd: &'a Path,
     settings: &'a HarnessSettings,
     resolve_inputs: bool,
+    additional_dirs: &'a [PathBuf],
 }
