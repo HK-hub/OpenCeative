@@ -67,5 +67,11 @@ fn summary_columns() -> Vec<ColumnDef> {
         i64_required(Column::SubagentsCompleted),
         i64_required(Column::CreatedAtMs),
         i64_required(Column::UpdatedAtMs),
+        i64_required(Column::LastContextTokens),
+        i64_required(Column::InputTokensTotal),
+        i64_required(Column::OutputTokensTotal),
+        i64_required(Column::CacheReadTokensTotal),
+        i64_required(Column::CacheWriteTokensTotal),
+        string_optional(Column::LastModel),
     ]
 }

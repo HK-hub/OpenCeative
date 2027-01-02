@@ -25,6 +25,7 @@ pub(super) fn render_item(state: &AppState, item: StatusItem, palette: Palette) 
         | StatusItem::Permission
         | StatusItem::Controller
         | StatusItem::Cwd => session_badge(state, item, palette),
+        StatusItem::Context => context_badge(state, palette),
         StatusItem::Tokens | StatusItem::Cost => usage_badge(state, item, palette),
         StatusItem::Inbox
         | StatusItem::Todos
@@ -146,6 +147,35 @@ fn usage_badge(state: &AppState, item: StatusItem, palette: Palette) -> Option<B
         _ => return None,
     };
     Some((labeled(state, item, value), palette.muted))
+}
+
+fn context_badge(state: &AppState, palette: Palette) -> Option<Badge> {
+    let active = state.active.as_ref()?;
+    let used = active.projection.usage.last_context_tokens;
+    if used == 0 {
+        return None;
+    }
+    let model_id = active
+        .projection
+        .usage
+        .last_model
+        .as_deref()
+        .filter(|model| !model.is_empty())
+        .unwrap_or(active.model.as_str());
+    let window = active
+        .models
+        .iter()
+        .find(|model| model.id == model_id)
+        .map(|model| model.capabilities.context_window)
+        .filter(|window| *window > 0);
+    let value = match window {
+        Some(window) => {
+            let percent = (used as u128 * 100) / window as u128;
+            format!("{used}/{window} ({percent}%)")
+        }
+        None => used.to_string(),
+    };
+    Some((labeled(state, StatusItem::Context, value), palette.muted))
 }
 
 fn activity_badge(state: &AppState, item: StatusItem, palette: Palette) -> Option<Badge> {

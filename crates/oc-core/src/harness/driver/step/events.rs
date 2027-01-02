@@ -26,6 +26,8 @@ pub(in crate::harness::driver) struct ModelStepSummary {
     pub(in crate::harness::driver) finish_reason: Option<String>,
     pub(in crate::harness::driver) input_tokens: u64,
     pub(in crate::harness::driver) output_tokens: u64,
+    pub(in crate::harness::driver) cache_read_tokens: u64,
+    pub(in crate::harness::driver) cache_write_tokens: u64,
     pub(in crate::harness::driver) tool_call_count: usize,
 }
 
@@ -54,6 +56,8 @@ pub(in crate::harness::driver) struct StepEndSummary {
     pub(in crate::harness::driver) finish_reason: Option<String>,
     pub(in crate::harness::driver) input_tokens: u64,
     pub(in crate::harness::driver) output_tokens: u64,
+    pub(in crate::harness::driver) cache_read_tokens: u64,
+    pub(in crate::harness::driver) cache_write_tokens: u64,
     pub(in crate::harness::driver) tool_call_count: usize,
 }
 
@@ -75,6 +79,8 @@ impl StepEndSummary {
             finish_reason: model.finish_reason,
             input_tokens: model.input_tokens,
             output_tokens: model.output_tokens,
+            cache_read_tokens: model.cache_read_tokens,
+            cache_write_tokens: model.cache_write_tokens,
             tool_call_count: model.tool_call_count,
         }
     }
@@ -152,6 +158,8 @@ impl StateMachineAgentLoop {
             payload[event_payload::TOOL_CALL_COUNT] = json!(summary.tool_call_count);
             payload[event_payload::INPUT_TOKENS] = json!(summary.input_tokens);
             payload[event_payload::OUTPUT_TOKENS] = json!(summary.output_tokens);
+            payload[event_payload::CACHE_READ_TOKENS] = json!(summary.cache_read_tokens);
+            payload[event_payload::CACHE_WRITE_TOKENS] = json!(summary.cache_write_tokens);
             if let Some(reason) = &summary.finish_reason {
                 payload[event_payload::FINISH_REASON] = json!(reason);
             }

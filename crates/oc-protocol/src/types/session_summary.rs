@@ -55,6 +55,24 @@ pub struct SessionSummary {
     pub created_at_ms: u64,
     /// 最近一次折叠事件的时间，UTC Unix 毫秒。
     pub updated_at_ms: u64,
+    /// 最近一次成功模型步的 Provider 输入 token 数（上下文真实占用）。
+    #[serde(default)]
+    pub last_context_tokens: u64,
+    /// 会话累计 Provider 输入 token 数。
+    #[serde(default)]
+    pub input_tokens_total: u64,
+    /// 会话累计 Provider 输出 token 数。
+    #[serde(default)]
+    pub output_tokens_total: u64,
+    /// 会话累计缓存读取输入 token 数。
+    #[serde(default)]
+    pub cache_read_tokens_total: u64,
+    /// 会话累计缓存写入输入 token 数。
+    #[serde(default)]
+    pub cache_write_tokens_total: u64,
+    /// 最近一次 `StepStarted` 使用的模型标识。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_model: Option<String>,
 }
 
 /// `session.summary` 返回结果。

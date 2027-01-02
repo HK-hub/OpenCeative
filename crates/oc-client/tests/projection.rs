@@ -290,3 +290,40 @@ fn snapshot_rebuild_maps_messages_and_tool_results() {
         TranscriptItem::Assistant { content, .. } if content == "完成"
     ));
 }
+
+#[test]
+fn step_events_fold_context_usage_and_cache_tokens() {
+    let mut projection = SessionProjection::new();
+    projection.rebuild_from_snapshot(session(), &[], Vec::new(), Vec::new(), 0);
+
+    assert!(
+        projection
+            .apply(event(
+                1,
+                EventKind::StepStarted,
+                json!({"model": "claude-sonnet"}),
+            ))
+            .usage
+    );
+    assert_eq!(
+        projection.usage.last_model.as_deref(),
+        Some("claude-sonnet")
+    );
+
+    let dirty = projection.apply(event(
+        2,
+        EventKind::StepEnded,
+        json!({
+            "input_tokens": 1500,
+            "output_tokens": 250,
+            "cache_read_tokens": 400,
+            "cache_write_tokens": 50,
+        }),
+    ));
+    assert!(dirty.usage);
+    assert_eq!(projection.usage.last_context_tokens, 1500);
+    assert_eq!(projection.usage.input_tokens_total, 1500);
+    assert_eq!(projection.usage.output_tokens_total, 250);
+    assert_eq!(projection.usage.cache_read_tokens_total, 400);
+    assert_eq!(projection.usage.cache_write_tokens_total, 50);
+}

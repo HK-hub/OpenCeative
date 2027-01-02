@@ -22,6 +22,8 @@ const JSON_SCHEMA_TYPE: &str = "json_schema";
 const CACHE_CONTROL_EPHEMERAL: &str = "ephemeral";
 const NATIVE_WEB_SEARCH_TYPE: &str = "web_search_20250305";
 const NATIVE_WEB_SEARCH_NAME: &str = "web_search";
+const THINKING_TYPE_ADAPTIVE: &str = "adaptive";
+const THINKING_DISPLAY_SUMMARIZED: &str = "summarized";
 
 #[derive(Debug, serde::Serialize)]
 pub(super) struct AnthropicRequest {
@@ -33,13 +35,25 @@ pub(super) struct AnthropicRequest {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     tools: Vec<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    thinking: Option<AnthropicThinking>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     output_config: Option<AnthropicOutputConfig>,
     stream: bool,
 }
 
 #[derive(Debug, serde::Serialize)]
 struct AnthropicOutputConfig {
-    format: AnthropicOutputFormat,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    effort: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    format: Option<AnthropicOutputFormat>,
+}
+
+#[derive(Debug, serde::Serialize)]
+struct AnthropicThinking {
+    #[serde(rename = "type")]
+    kind: &'static str,
+    display: &'static str,
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -116,13 +130,25 @@ impl AnthropicRequest {
             .as_ref()
             .is_some_and(|plan| plan.stable_prefix);
         let tools = anthropic_tools(&request.tools, native_web_search, cache_enabled);
-        let output_config = match &request.structured_output {
+        let format = match &request.structured_output {
             Some(spec) => {
                 spec.validate()?;
-                Some(AnthropicOutputConfig::from_spec(spec))
+                Some(AnthropicOutputFormat::from_spec(spec))
             }
             None => None,
         };
+        let effort = request
+            .reasoning_effort
+            .as_deref()
+            .map(anthropic_effort)
+            .transpose()?
+            .flatten();
+        let thinking = effort.map(|_| AnthropicThinking {
+            kind: THINKING_TYPE_ADAPTIVE,
+            display: THINKING_DISPLAY_SUMMARIZED,
+        });
+        let output_config = (effort.is_some() || format.is_some())
+            .then_some(AnthropicOutputConfig { effort, format });
         Ok(Self {
             model: request.model.clone(),
             max_tokens,
@@ -137,6 +163,7 @@ impl AnthropicRequest {
             }),
             messages,
             tools,
+            thinking,
             output_config,
             stream: true,
         })
@@ -151,6 +178,7 @@ impl AnthropicRequest {
             object.remove("max_tokens");
             object.remove("stream");
             object.remove("output_config");
+            object.remove("thinking");
         }
         Ok(value)
     }
@@ -186,15 +214,34 @@ fn anthropic_tools(
     tools
 }
 
-impl AnthropicOutputConfig {
+impl AnthropicOutputFormat {
     fn from_spec(spec: &StructuredOutputSpec) -> Self {
         Self {
-            format: AnthropicOutputFormat {
-                kind: JSON_SCHEMA_TYPE,
-                schema: spec.schema.clone(),
-            },
+            kind: JSON_SCHEMA_TYPE,
+            schema: spec.schema.clone(),
         }
     }
+}
+
+/// 将项目推理强度映射到 Anthropic `output_config.effort`；`minimal` 映射为官方最低档 `low`。
+fn anthropic_effort(raw: &str) -> Result<Option<&'static str>, ProviderError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    let effort = match trimmed.to_ascii_lowercase().as_str() {
+        "minimal" | "low" => "low",
+        "medium" => "medium",
+        "high" => "high",
+        "xhigh" => "xhigh",
+        "max" => "max",
+        other => {
+            return Err(ProviderError::InvalidRequest(format!(
+                "不支持的 Anthropic 推理强度：{other}"
+            )));
+        }
+    };
+    Ok(Some(effort))
 }
 
 fn anthropic_user_blocks(message: &ChatMessage) -> Result<Vec<Value>, ProviderError> {

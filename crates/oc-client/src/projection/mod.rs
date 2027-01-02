@@ -7,6 +7,7 @@ mod reducer;
 
 use oc_protocol::{
     ApprovalRequest, MessageAttachment, MessageNode, MessageRole, PendingQuestion, Session,
+    SessionSummary,
 };
 
 pub use reducer::ProjectionDirty;
@@ -152,6 +153,37 @@ pub struct ActiveTurn {
     pub turn_id: String,
 }
 
+/// 上下文与累计 token 用量（来自持久事件或 `session.summary`）。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ContextUsage {
+    /// 最近一次成功模型步的 Provider 输入 token 数（上下文真实占用）。
+    pub last_context_tokens: u64,
+    /// 会话累计 Provider 输入 token 数。
+    pub input_tokens_total: u64,
+    /// 会话累计 Provider 输出 token 数。
+    pub output_tokens_total: u64,
+    /// 会话累计缓存读取输入 token 数。
+    pub cache_read_tokens_total: u64,
+    /// 会话累计缓存写入输入 token 数。
+    pub cache_write_tokens_total: u64,
+    /// 最近一次模型步使用的模型标识。
+    pub last_model: Option<String>,
+}
+
+impl ContextUsage {
+    /// 由会话摘要读模型初始化（打开会话或重连时使用）。
+    pub fn from_summary(summary: &SessionSummary) -> Self {
+        Self {
+            last_context_tokens: summary.last_context_tokens,
+            input_tokens_total: summary.input_tokens_total,
+            output_tokens_total: summary.output_tokens_total,
+            cache_read_tokens_total: summary.cache_read_tokens_total,
+            cache_write_tokens_total: summary.cache_write_tokens_total,
+            last_model: summary.last_model.clone(),
+        }
+    }
+}
+
 /// 单个会话的客户端投影状态。
 #[derive(Debug, Clone, Default)]
 pub struct SessionProjection {
@@ -169,6 +201,8 @@ pub struct SessionProjection {
     pub questions: Vec<PendingQuestion>,
     /// 当前活动 turn。
     pub active_turn: Option<ActiveTurn>,
+    /// 上下文与累计 token 用量。
+    pub usage: ContextUsage,
     /// 连接阶段。
     pub connection: ConnectionPhase,
 }
@@ -205,6 +239,7 @@ impl SessionProjection {
         self.questions = questions;
         self.last_seq = last_seq;
         self.active_turn = None;
+        self.usage = ContextUsage::default();
     }
 
     /// 用最新消息快照刷新转录（保留活动 turn 与流式草稿）。
@@ -220,6 +255,11 @@ impl SessionProjection {
     /// 用最新问题列表刷新待处理项。
     pub fn set_questions(&mut self, questions: Vec<PendingQuestion>) {
         self.questions = questions;
+    }
+
+    /// 用会话摘要中的累计用量初始化/重置投影。
+    pub fn apply_summary(&mut self, summary: &SessionSummary) {
+        self.usage = ContextUsage::from_summary(summary);
     }
 }
 

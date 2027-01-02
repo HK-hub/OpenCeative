@@ -98,7 +98,53 @@ fn folds_every_event_kind_into_summary_counters() {
     assert_eq!(summary.recovery_attempts, 1);
     assert_eq!(summary.subagents_started, 1);
     assert_eq!(summary.subagents_completed, 1);
-    assert_eq!(SESSION_SUMMARY_SCHEMA_VERSION, 1);
+    assert_eq!(SESSION_SUMMARY_SCHEMA_VERSION, 2);
+}
+
+#[test]
+fn folds_step_usage_cache_tokens_and_last_model() {
+    let summary = fold(&[
+        event(
+            1,
+            EventKind::StepStarted,
+            json!({ event_payload::MODEL: "claude-sonnet" }),
+            10,
+        ),
+        event(
+            2,
+            EventKind::StepEnded,
+            json!({
+                event_payload::INPUT_TOKENS: 1200,
+                event_payload::OUTPUT_TOKENS: 300,
+                event_payload::CACHE_READ_TOKENS: 200,
+                event_payload::CACHE_WRITE_TOKENS: 50,
+            }),
+            20,
+        ),
+        event(
+            3,
+            EventKind::StepStarted,
+            json!({ event_payload::MODEL: "claude-opus" }),
+            30,
+        ),
+        event(
+            4,
+            EventKind::StepEnded,
+            json!({
+                event_payload::INPUT_TOKENS: 1800,
+                event_payload::OUTPUT_TOKENS: 400,
+                event_payload::CACHE_READ_TOKENS: 600,
+                event_payload::CACHE_WRITE_TOKENS: 100,
+            }),
+            40,
+        ),
+    ]);
+    assert_eq!(summary.last_context_tokens, 1800);
+    assert_eq!(summary.input_tokens_total, 3000);
+    assert_eq!(summary.output_tokens_total, 700);
+    assert_eq!(summary.cache_read_tokens_total, 800);
+    assert_eq!(summary.cache_write_tokens_total, 150);
+    assert_eq!(summary.last_model.as_deref(), Some("claude-opus"));
 }
 
 #[test]

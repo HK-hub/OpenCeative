@@ -7,7 +7,7 @@
 use crate::i18n::Text;
 
 /// 状态栏条目总数（由 [`StatusItem::ALL`] 唯一决定）。
-pub const STATUS_ITEM_COUNT: usize = 22;
+pub const STATUS_ITEM_COUNT: usize = 23;
 
 /// 状态栏条目。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -24,6 +24,8 @@ pub enum StatusItem {
     Model,
     /// 权限模式。
     Permission,
+    /// 上下文 token 占用。
+    Context,
     /// 控制权。
     Controller,
     /// 工作目录。
@@ -67,6 +69,7 @@ impl StatusItem {
         Self::Agent,
         Self::Model,
         Self::Permission,
+        Self::Context,
         Self::Controller,
         Self::Cwd,
         Self::Tokens,
@@ -86,12 +89,13 @@ impl StatusItem {
     ];
 
     /// 默认启用的条目顺序。
-    pub const DEFAULT_ORDER: [StatusItem; 12] = [
+    pub const DEFAULT_ORDER: [StatusItem; 13] = [
         Self::Connection,
         Self::Model,
         Self::Mode,
         Self::Agent,
         Self::Permission,
+        Self::Context,
         Self::Controller,
         Self::Tokens,
         Self::Cost,
@@ -110,6 +114,7 @@ impl StatusItem {
             Self::Agent => "agent",
             Self::Model => "model",
             Self::Permission => "permission",
+            Self::Context => "context",
             Self::Controller => "controller",
             Self::Cwd => "cwd",
             Self::Tokens => "tokens",
@@ -138,6 +143,7 @@ impl StatusItem {
             Self::Agent => Text::StatusItemAgent,
             Self::Model => Text::StatusItemModel,
             Self::Permission => Text::StatusItemPermission,
+            Self::Context => Text::StatusItemContext,
             Self::Controller => Text::StatusItemController,
             Self::Cwd => Text::StatusItemCwd,
             Self::Tokens => Text::StatusItemTokens,

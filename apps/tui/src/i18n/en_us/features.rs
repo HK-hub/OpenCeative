@@ -233,6 +233,8 @@ pub(super) fn translate(key: Text) -> Option<&'static str> {
         Text::LabelCacheTokens => "Cache tokens (read/write)",
         Text::ContextTitle => "Context & stats",
         Text::LabelContextWindow => "Context window (model/configured)",
+        Text::LabelContextUsage => "Context usage (last input/window)",
+        Text::LabelTokenTotals => "Token totals (in/out/cache read/write)",
         Text::ContextStatsLine => {
             "Turns {0}/{1}/{2}/{3} · Tools {4}/{5}/{6} · Compactions {7} · Recovery {8} · Subagents {9}/{10}"
         }
@@ -255,6 +257,7 @@ pub(super) fn translate(key: Text) -> Option<&'static str> {
         Text::NoticeStashRestored => "Draft restored",
         Text::NoticeStashEmpty => "No stashed drafts",
         Text::StatusItemTeam => "team",
+        Text::StatusItemContext => "context",
         _ => return None,
     };
     Some(text)

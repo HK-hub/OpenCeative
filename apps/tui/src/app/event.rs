@@ -6,7 +6,8 @@ use oc_protocol::{
     CheckpointRestoreResult, CheckpointSummary, ConfigDefinitionDto, CronScheduleDto,
     EventTriggerDto, HealthResult, InboxItem, InboxPause, MemoryEntryDto, MessageAttachment,
     ModeCapabilityPack, ModelDescriptorDto, PendingQuestion, Project, RuntimeCostResult, Session,
-    SessionGoal, SkillDescriptor, TaskItemDto, TerminalSessionDto, TodoItem, WorkspaceFileMatch,
+    SessionGoal, SessionSummary, SkillDescriptor, TaskItemDto, TerminalSessionDto, TodoItem,
+    WorkspaceFileMatch,
 };
 
 pub use super::effect::Effect;
@@ -47,6 +48,8 @@ pub enum AppEvent {
         questions: Vec<PendingQuestion>,
         /// 最后持久事件序号。
         last_seq: u64,
+        /// 会话摘要（含 token 用量与最近模型）；读取失败时为 `None`。
+        summary: Option<Box<SessionSummary>>,
     },
     /// 会话元数据已更新。
     SessionUpdated(Session),

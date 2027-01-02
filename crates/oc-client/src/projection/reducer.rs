@@ -26,6 +26,8 @@ pub struct ProjectionDirty {
     pub todos: bool,
     /// Goal 可能变化。
     pub goal: bool,
+    /// 上下文与 token 用量变化。
+    pub usage: bool,
     /// 事件流失步，需要以快照重建。
     pub resync: bool,
 }
@@ -41,6 +43,7 @@ impl ProjectionDirty {
             || self.inbox
             || self.todos
             || self.goal
+            || self.usage
             || self.resync
     }
 }
@@ -87,6 +90,43 @@ impl SessionProjection {
                 });
                 self.streaming.clear();
                 dirty.streaming = true;
+            }
+            EventKind::StepStarted => {
+                if let Some(model) = payload_str(&payload, "model")
+                    && !model.trim().is_empty()
+                {
+                    self.usage.last_model = Some(model.to_owned());
+                    dirty.usage = true;
+                }
+            }
+            EventKind::StepEnded => {
+                let mut changed = false;
+                if let Some(input) = payload_u64(&payload, "input_tokens") {
+                    self.usage.last_context_tokens = input;
+                    self.usage.input_tokens_total =
+                        self.usage.input_tokens_total.saturating_add(input);
+                    changed = true;
+                }
+                if let Some(output) = payload_u64(&payload, "output_tokens") {
+                    self.usage.output_tokens_total =
+                        self.usage.output_tokens_total.saturating_add(output);
+                    changed = true;
+                }
+                if let Some(cache_read) = payload_u64(&payload, "cache_read_tokens") {
+                    self.usage.cache_read_tokens_total = self
+                        .usage
+                        .cache_read_tokens_total
+                        .saturating_add(cache_read);
+                    changed = true;
+                }
+                if let Some(cache_write) = payload_u64(&payload, "cache_write_tokens") {
+                    self.usage.cache_write_tokens_total = self
+                        .usage
+                        .cache_write_tokens_total
+                        .saturating_add(cache_write);
+                    changed = true;
+                }
+                dirty.usage = changed;
             }
             EventKind::AssistantMessage => {
                 let content = payload_str(&payload, "content").unwrap_or_default();
@@ -311,4 +351,8 @@ impl SessionProjection {
 
 fn payload_str<'a>(payload: &'a serde_json::Value, key: &str) -> Option<&'a str> {
     payload.get(key).and_then(serde_json::Value::as_str)
+}
+
+fn payload_u64(payload: &serde_json::Value, key: &str) -> Option<u64> {
+    payload.get(key).and_then(serde_json::Value::as_u64)
 }

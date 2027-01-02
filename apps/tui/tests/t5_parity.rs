@@ -94,6 +94,21 @@ fn render(state: &AppState) {
         .expect("绘制");
 }
 
+fn render_text(state: &AppState, width: u16, height: u16) -> String {
+    let backend = TestBackend::new(width, height);
+    let mut terminal = Terminal::new(backend).expect("终端");
+    terminal
+        .draw(|frame| oc_tui::ui::draw(frame, state))
+        .expect("绘制");
+    terminal
+        .backend()
+        .buffer()
+        .content
+        .iter()
+        .map(|cell| cell.symbol())
+        .collect::<String>()
+}
+
 #[test]
 fn diff_command_loads_workspace_diff_and_view_scrolls() {
     let mut state = fixture();
@@ -222,6 +237,41 @@ fn context_command_requires_session_and_renders_summary() {
     assert!(state.notice.is_some());
 }
 
+#[test]
+fn context_usage_uses_real_tokens_in_status_bar_and_context_overlay() {
+    let mut state = fixture();
+    update(
+        &mut state,
+        AppEvent::SessionLoaded {
+            session: session(),
+            messages: Vec::new(),
+            approvals: Vec::new(),
+            questions: Vec::new(),
+            last_seq: 0,
+            summary: Some(Box::new(summary())),
+        },
+    );
+    let active = state.active.as_ref().expect("活动会话");
+    assert_eq!(active.projection.usage.last_context_tokens, 12_000);
+    assert_eq!(active.projection.usage.last_model.as_deref(), Some("gpt-5"));
+    let screen = render_text(&state, 140, 30);
+    assert!(screen.contains("12000/128000 (9%)"), "{screen}");
+
+    update(
+        &mut state,
+        AppEvent::ContextLoaded(ContextView {
+            summary: summary(),
+            configured_window: Some(64_000),
+        }),
+    );
+    let overlay = render_text(&state, 120, 30);
+    assert!(overlay.contains("12000 / 64000 (18%)"), "{overlay}");
+    assert!(
+        overlay.contains("30000 / 5000 / 2000 / 500"),
+        "应展示累计输入/输出/缓存读写 token：{overlay}"
+    );
+}
+
 fn summary() -> SessionSummary {
     SessionSummary {
         session_id: SESSION_ID.to_owned(),
@@ -247,6 +297,12 @@ fn summary() -> SessionSummary {
         subagents_completed: 1,
         created_at_ms: 1,
         updated_at_ms: 2,
+        last_context_tokens: 12_000,
+        input_tokens_total: 30_000,
+        output_tokens_total: 5_000,
+        cache_read_tokens_total: 2_000,
+        cache_write_tokens_total: 500,
+        last_model: Some("gpt-5".to_owned()),
     }
 }
 

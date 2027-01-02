@@ -3311,6 +3311,20 @@
           "minimum": 0,
           "type": "integer"
         },
+        "cache_read_tokens_total": {
+          "default": 0,
+          "description": "会话累计缓存读取输入 token 数。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cache_write_tokens_total": {
+          "default": 0,
+          "description": "会话累计缓存写入输入 token 数。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
         "compactions": {
           "description": "上下文压缩事件数。",
           "format": "uint64",
@@ -3340,8 +3354,36 @@
           "description": "会话工作目录。",
           "type": "string"
         },
+        "input_tokens_total": {
+          "default": 0,
+          "description": "会话累计 Provider 输入 token 数。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "last_context_tokens": {
+          "default": 0,
+          "description": "最近一次成功模型步的 Provider 输入 token 数（上下文真实占用）。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
         "last_event_seq": {
           "description": "已折叠的最后一条事件序号（投影水位）。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "last_model": {
+          "description": "最近一次 `StepStarted` 使用的模型标识。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "output_tokens_total": {
+          "default": 0,
+          "description": "会话累计 Provider 输出 token 数。",
           "format": "uint64",
           "minimum": 0,
           "type": "integer"

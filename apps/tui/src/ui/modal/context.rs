@@ -54,6 +54,24 @@ pub(crate) fn draw_context(
         ),
         palette,
     );
+    push_pair(
+        &mut lines,
+        text(locale, Text::LabelContextUsage),
+        &context_usage_text(view, model_window(state)),
+        palette,
+    );
+    push_pair(
+        &mut lines,
+        text(locale, Text::LabelTokenTotals),
+        &format!(
+            "{} / {} / {} / {}",
+            summary.input_tokens_total,
+            summary.output_tokens_total,
+            summary.cache_read_tokens_total,
+            summary.cache_write_tokens_total
+        ),
+        palette,
+    );
     lines.push(Line::default());
     let args = vec![
         Arg::literal(summary.turns_started.to_string()),
@@ -106,6 +124,25 @@ fn model_window(state: &AppState) -> Option<u64> {
 fn window_text(value: Option<u64>) -> String {
     match value {
         Some(tokens) => tokens.to_string(),
+        None => "-".to_owned(),
+    }
+}
+
+/// 上下文占用文本：优先使用 Provider 上报的最近输入 token 与模型窗口，
+/// 无窗口数据时只展示真实 token，不伪造百分比。
+fn context_usage_text(view: &ContextView, model_window: Option<u64>) -> String {
+    let used = view.summary.last_context_tokens;
+    let window = view
+        .configured_window
+        .or(model_window)
+        .filter(|value| *value > 0);
+    match window {
+        Some(window) if used > 0 => {
+            let percent = (used as u128 * 100) / window as u128;
+            format!("{used} / {window} ({percent}%)")
+        }
+        Some(window) => format!("0 / {window}"),
+        None if used > 0 => used.to_string(),
         None => "-".to_owned(),
     }
 }

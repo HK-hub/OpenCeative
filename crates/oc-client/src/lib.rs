@@ -25,7 +25,7 @@ pub use launch::{
     CoreLaunchOptions, DEFAULT_CORE_STARTUP_TIMEOUT_MS, default_database_path, default_endpoint,
 };
 pub use projection::{
-    ActiveTurn, ConnectionPhase, ProjectionDirty, SessionProjection, StreamingDraft, ToolCallDraft,
-    ToolCallStatus, TranscriptItem,
+    ActiveTurn, ConnectionPhase, ContextUsage, ProjectionDirty, SessionProjection, StreamingDraft,
+    ToolCallDraft, ToolCallStatus, TranscriptItem,
 };
 pub use transport::LocalClient;

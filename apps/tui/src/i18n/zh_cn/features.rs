@@ -225,6 +225,8 @@ pub(super) fn translate(key: Text) -> Option<&'static str> {
         Text::LabelCacheTokens => "缓存 token（读/写）",
         Text::ContextTitle => "上下文与统计",
         Text::LabelContextWindow => "上下文窗口（模型/配置）",
+        Text::LabelContextUsage => "上下文占用（最近输入/窗口）",
+        Text::LabelTokenTotals => "累计 token（入/出/缓存读/写）",
         Text::ContextStatsLine => {
             "回合 {0}/{1}/{2}/{3} · 工具 {4}/{5}/{6} · 压缩 {7} · 恢复 {8} · 子代理 {9}/{10}"
         }
@@ -247,6 +249,7 @@ pub(super) fn translate(key: Text) -> Option<&'static str> {
         Text::NoticeStashRestored => "提示：草稿已恢复",
         Text::NoticeStashEmpty => "提示：无暂存草稿",
         Text::StatusItemTeam => "团队",
+        Text::StatusItemContext => "上下文",
         _ => return None,
     };
     Some(text)

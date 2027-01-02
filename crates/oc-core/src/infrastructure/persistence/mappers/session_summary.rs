@@ -37,6 +37,12 @@ pub(crate) fn session_summary_to_record(
             subagents_completed: to_u64(model.subagents_completed),
             created_at_ms: to_u64(model.created_at_ms),
             updated_at_ms: to_u64(model.updated_at_ms),
+            last_context_tokens: to_u64(model.last_context_tokens),
+            input_tokens_total: to_u64(model.input_tokens_total),
+            output_tokens_total: to_u64(model.output_tokens_total),
+            cache_read_tokens_total: to_u64(model.cache_read_tokens_total),
+            cache_write_tokens_total: to_u64(model.cache_write_tokens_total),
+            last_model: model.last_model,
         },
     }
 }
@@ -71,5 +77,11 @@ pub(crate) fn session_summary_to_active_model(
         subagents_completed: ActiveValue::Set(to_i64(summary.subagents_completed)),
         created_at_ms: ActiveValue::Set(to_i64(summary.created_at_ms)),
         updated_at_ms: ActiveValue::Set(to_i64(summary.updated_at_ms)),
+        last_context_tokens: ActiveValue::Set(to_i64(summary.last_context_tokens)),
+        input_tokens_total: ActiveValue::Set(to_i64(summary.input_tokens_total)),
+        output_tokens_total: ActiveValue::Set(to_i64(summary.output_tokens_total)),
+        cache_read_tokens_total: ActiveValue::Set(to_i64(summary.cache_read_tokens_total)),
+        cache_write_tokens_total: ActiveValue::Set(to_i64(summary.cache_write_tokens_total)),
+        last_model: ActiveValue::Set(summary.last_model.clone()),
     }
 }

@@ -154,6 +154,8 @@ impl StateMachineAgentLoop {
             finish_reason: response.finish_reason.clone(),
             input_tokens: response.usage.input_tokens,
             output_tokens: response.usage.output_tokens,
+            cache_read_tokens: response.usage.cache_read_tokens,
+            cache_write_tokens: response.usage.cache_write_tokens,
             tool_call_count: response.tool_calls.len(),
         };
         if response.tool_calls.is_empty()

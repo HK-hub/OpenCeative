@@ -177,6 +177,7 @@ fn backtrack_with_files_opens_checkpoints_after_fork() {
             approvals: Vec::new(),
             questions: Vec::new(),
             last_seq: 0,
+            summary: None,
         },
     );
     assert!(!state.pending_rewind);

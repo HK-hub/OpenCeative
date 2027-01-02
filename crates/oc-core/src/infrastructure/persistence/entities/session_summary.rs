@@ -30,6 +30,12 @@ pub struct Model {
     pub subagents_completed: i64,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
+    pub last_context_tokens: i64,
+    pub input_tokens_total: i64,
+    pub output_tokens_total: i64,
+    pub cache_read_tokens_total: i64,
+    pub cache_write_tokens_total: i64,
+    pub last_model: Option<String>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

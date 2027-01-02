@@ -103,6 +103,7 @@ fn update_core(state: &mut AppState, event: AppEvent) -> Vec<Effect> {
             approvals,
             questions,
             last_seq,
+            summary,
         } => {
             let previous = state.active.as_ref();
             let mut active = ActiveSession::new(session.clone());
@@ -119,6 +120,9 @@ fn update_core(state: &mut AppState, event: AppEvent) -> Vec<Effect> {
                 questions,
                 last_seq,
             );
+            if let Some(summary) = summary.as_deref() {
+                active.projection.apply_summary(summary);
+            }
             let session_id = session.id.clone();
             let project_id = session.project_id.clone();
             state.active = Some(active);

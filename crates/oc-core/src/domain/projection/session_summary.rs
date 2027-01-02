@@ -9,7 +9,7 @@ use crate::domain::error::StoreError;
 pub const SESSION_SUMMARY_PROJECTION: &str = "session_summary";
 
 /// 会话摘要投影状态版本；字段或折叠语义变化时必须递增以失效旧检查点。
-pub const SESSION_SUMMARY_SCHEMA_VERSION: u32 = 1;
+pub const SESSION_SUMMARY_SCHEMA_VERSION: u32 = 2;
 
 /// 会话摘要持久化检查点：读模型与生成它的状态版本。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,6 +63,12 @@ pub fn initial_summary(session_id: &str) -> SessionSummary {
         subagents_completed: 0,
         created_at_ms: 0,
         updated_at_ms: 0,
+        last_context_tokens: 0,
+        input_tokens_total: 0,
+        output_tokens_total: 0,
+        cache_read_tokens_total: 0,
+        cache_write_tokens_total: 0,
+        last_model: None,
     }
 }
 
@@ -100,7 +106,8 @@ fn apply_kind(summary: &mut SessionSummary, event: &Event) {
             apply_controller_transferred(summary, &event.payload);
         }
         EventKind::TurnStarted => increment(&mut summary.turns_started),
-        EventKind::StepStarted | EventKind::StepEnded => {}
+        EventKind::StepStarted => apply_step_started(summary, &event.payload),
+        EventKind::StepEnded => apply_step_ended(summary, &event.payload),
         EventKind::AssistantMessage => increment(&mut summary.assistant_messages),
         EventKind::ToolCallStarted => increment(&mut summary.tool_calls_started),
         EventKind::ToolCallCompleted => apply_tool_completed(summary, &event.payload),
@@ -170,6 +177,32 @@ fn apply_tool_completed(summary: &mut SessionSummary, payload: &serde_json::Valu
     let succeeded = payload_str(payload, event_payload::STATUS) == Some(event_status::OK);
     if !succeeded {
         increment(&mut summary.tool_calls_failed);
+    }
+}
+
+fn apply_step_started(summary: &mut SessionSummary, payload: &serde_json::Value) {
+    if let Some(model) = payload_str(payload, event_payload::MODEL)
+        && !model.trim().is_empty()
+    {
+        summary.last_model = Some(model.to_owned());
+    }
+}
+
+fn apply_step_ended(summary: &mut SessionSummary, payload: &serde_json::Value) {
+    if let Some(input) = payload_u64(payload, event_payload::INPUT_TOKENS) {
+        summary.last_context_tokens = input;
+        summary.input_tokens_total = summary.input_tokens_total.saturating_add(input);
+    }
+    if let Some(output) = payload_u64(payload, event_payload::OUTPUT_TOKENS) {
+        summary.output_tokens_total = summary.output_tokens_total.saturating_add(output);
+    }
+    if let Some(cache_read) = payload_u64(payload, event_payload::CACHE_READ_TOKENS) {
+        summary.cache_read_tokens_total =
+            summary.cache_read_tokens_total.saturating_add(cache_read);
+    }
+    if let Some(cache_write) = payload_u64(payload, event_payload::CACHE_WRITE_TOKENS) {
+        summary.cache_write_tokens_total =
+            summary.cache_write_tokens_total.saturating_add(cache_write);
     }
 }
 

@@ -31,10 +31,10 @@ pub(super) async fn load_session(
     let mut approvals = client.list_approvals(session_id).await.unwrap_or_default();
     approvals.retain(|approval| approval.decision.is_none());
     let questions = client.list_questions(session_id).await.unwrap_or_default();
-    let last_seq = match client.session_summary(session_id).await {
-        Ok(summary) => summary.last_event_seq.max(after_seq),
-        Err(_) => after_seq,
-    };
+    let summary = client.session_summary(session_id).await.ok();
+    let last_seq = summary
+        .as_ref()
+        .map_or(after_seq, |summary| summary.last_event_seq.max(after_seq));
     let permission_mode = client
         .get_config(config_keys::PERMISSION_MODE, Some(session_id))
         .await
@@ -53,6 +53,7 @@ pub(super) async fn load_session(
         approvals,
         questions,
         last_seq,
+        summary: summary.map(Box::new),
     });
     let _ = tx.send(AppEvent::SessionConfigLoaded {
         permission_mode,

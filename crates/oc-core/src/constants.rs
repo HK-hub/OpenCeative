@@ -179,6 +179,8 @@ pub(crate) mod event_payload {
     pub(crate) const FINISH_REASON: &str = "finish_reason";
     pub(crate) const INPUT_TOKENS: &str = "input_tokens";
     pub(crate) const OUTPUT_TOKENS: &str = "output_tokens";
+    pub(crate) const CACHE_READ_TOKENS: &str = "cache_read_tokens";
+    pub(crate) const CACHE_WRITE_TOKENS: &str = "cache_write_tokens";
     pub(crate) const TOOL_CALL_COUNT: &str = "tool_call_count";
     pub(crate) const DURATION_MS: &str = "duration_ms";
     pub(crate) const ERROR_CODE: &str = "error_code";
