@@ -1,6 +1,8 @@
 //! 终端守护进程本地端点解析与可执行文件发现。
 
+#[cfg(windows)]
 use std::collections::hash_map::DefaultHasher;
+#[cfg(windows)]
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 

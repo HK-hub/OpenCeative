@@ -3,7 +3,9 @@
 //! 安全不变量：认证 Token 仅通过子进程环境变量 `OPENCREATIVE_TOKEN` 传递，
 //! 不写入命令行参数、日志或错误信息；由本客户端拉起的 Core 在客户端退出时终止。
 
+#[cfg(windows)]
 use std::collections::hash_map::DefaultHasher;
+#[cfg(windows)]
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
