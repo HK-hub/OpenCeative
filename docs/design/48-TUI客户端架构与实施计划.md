@@ -298,3 +298,14 @@ crates/oc-client/src/
 - 模态目录结构：UI 侧 `apps/tui/src/ui/modal/{dispatch,popup,dialog/*,picker/*,panel/*,setting/*,question,terminal,statusline,backtrack,catalog}.rs`，状态侧 `apps/tui/src/app/modal/{state,question,prompt,panel,search}.rs`；移除全部 `overlay_*` 文件与 `app/overlay_state.rs`，无兼容别名。命名规则已写入 `AGENTS.md` §2 第 12 条。
 - 测试：`tests/t4_features.rs`（10 项：撤销合并、kill-ring/yank、CJK 编辑、模糊排序、状态栏解析/渲染/选择器/转义、目录加载、通知开关）与 `tests/t4_panels.rs`（10 项：回溯分叉/空态/带文件打开检查点、重命名、导出、`/copy all`/`/diff`、目录面板刷新、记忆删除/详情、审批始终允许与解释、会话过滤）。
 - 未覆盖：`/diff`（待 `workspace.git_diff`）、`/delete`（协议无 `session.delete`）、目录面板的批量编辑（保持查看/删除/响应）。
+
+## 12. T5 对标补充（2027-01-02）
+
+- 目标：按 `docs/research/20270102-tui-full-parity-research.md` 补齐命令面与只读查询数据面。决策见 ADR-0059。
+- 协议与 Core：新增只读 `workspace.git_diff`（`{session_id, path?}` → `{root, diff, untracked, truncated}`）；Git 参数固定禁外部 diff/textconv/子模块递归，禁交互与网络环境变量，超时取 `tools.command_timeout_ms`，输出 512 KiB 截断；`Harness.workspace_differ` 注入；Schema 收录工作区查询 DTO 并重新生成。
+- 客户端：`CoreClient::git_diff`；能力列表同步 `workspace.git_diff`。
+- 新命令：`/diff [path]`、`/doctor`、`/usage`、`/cost`、`/context`、`/plan [off|default]`、`/init`、`/review [instructions]`、`/hooks`。
+- 新浮层：`Overlay::Diff`（`ui/modal/diff.rs`，复用 unified diff 着色、滚动/翻页/首尾/Esc）、`Overlay::Health`、`Overlay::Usage`、`Overlay::Context`、`Overlay::Hooks`；只读信息浮层统一 `Esc/q` 关闭。
+- 语义边界：`/init` 与 `/review` 以普通用户消息提交（忙碌入队、只读拒绝），由 Agent Loop 执行；`/context` 只展示 `session.summary` 与模型/配置窗口，不估算伪造 token；`/hooks` 读取 `hooks.*` 配置定义与生效值。
+- 测试：`crates/oc-core/tests/workspace_git_diff.rs`、`apps/tui/tests/t5_parity.rs`（8 项）。
+- 仍未覆盖（需协议/仓储前置）：`session.delete`/`session.archive`、`/cd` 与 `--add-dir`、Team/Hooks 写管理、模型 reasoning effort/变体、`/timeline`、`/undo` 别名、`/editor`、草稿 stash。

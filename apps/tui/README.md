@@ -1,6 +1,6 @@
 # Terminal UI（`oc-tui` / `opencreative-tui`）
 
-状态：C0 + T1 + T2 + T3 + T4 已实现（2027-01-01）；设计见 `docs/design/48-TUI客户端架构与实施计划.md`，决策见 ADR-0056 / ADR-0057 / ADR-0058。
+状态：C0 + T1 + T2 + T3 + T4 + T5 已实现（2027-01-02）；设计见 `docs/design/48-TUI客户端架构与实施计划.md`，决策见 ADR-0056 / ADR-0057 / ADR-0058 / ADR-0059。
 
 - 技术栈：Rust + `ratatui 0.30.2` + `crossterm 0.29.0` + `unicode-width`/`unicode-segmentation`；Markdown 用 `pulldown-cmark`，代码高亮用 `syntect` + `lru`，终端面板用 `vt100` + `base64`；开发测试使用 `insta` 快照 + ratatui `TestBackend`。
 - 依赖方向：`apps/tui -> oc-client -> oc-protocol`，不依赖 `oc-core`，不包含 Agent 内核。
@@ -27,8 +27,16 @@
   - 导出：`/export [path]` 写 Markdown 文件（`spawn_blocking`、自动建父目录），无路径时走 OSC 52 复制；`/copy all` 复制整段转录；`/diff` 明确提示协议尚未提供，不伪造输出。
   - 目录面板：`/prompts`（预览装配）、`/skills`（正文/资源）、`/memory`（删除）、`/triggers`（删除）、`/mcp`（接受/拒绝/取消 elicitation）、`/tools`（权限解释）；`r` 刷新。
   - 审批增强：第 4 档「始终允许」、剩余时间倒计时、`e` 查看规则解释。
+- T5 能力：
+  - `/diff [path]`：经 `workspace.git_diff` 查看相对 `HEAD` 的统一 diff 与未跟踪文件（`↑↓/j k`、`PgUp/PgDn`、`g/G` 滚动，`Esc` 关闭；截断与无改动有明确提示）。
+  - `/doctor`：连接状态、客户端、协议版本、Core 状态、数据库、会话数、沙箱与执行环境。
+  - `/usage` `/cost`：请求数、输入/输出/缓存 token、累计成本、定价覆盖与分模型明细（有会话按会话过滤，否则全局）。
+  - `/context`：会话摘要（回合/工具/压缩/恢复/子代理/事件水位）、模型声明窗口与配置窗口。
+  - `/plan [off|default]`：切换计划权限模式并写会话作用域配置。
+  - `/init` `/review [补充指令]`：把内置指令作为用户消息提交给 Agent Loop（忙碌入队、只读拒绝）。
+  - `/hooks`：只读查看 `hooks.*` 配置定义与当前生效值。
 - 本地偏好：`~/.opencreative/tui/settings.json`（`theme`、`locale`、`vim_mode`、`reduced_motion`、`screen_reader`、`notifications`、`auto_follow`、`tick_ms`、`status_line`、`keymap` 覆盖表）；不写凭据。
 - 默认键位：`palette=ctrl+p`、`transcript=ctrl+o`、`sidebar=ctrl+b`、`clear_notice=ctrl+l`、`search=ctrl+f`、`inbox=ctrl+g`、`settings=f2`、`theme=ctrl+t`、`checkpoints=ctrl+r`（可被 settings.json 的 `keymap` 覆盖）。
 - 国际化：`src/i18n/` 为唯一文案来源——`text_table.rs` 由宏只生成 `Text` 枚举，`zh_cn.rs`/`en_us.rs` 是穷尽翻译表（漏翻无法编译）；`LocalizedText` 保存键与参数并在绘制时按当前 locale 渲染，副作用层无需持有语言。权限模式集中在 `PermissionMode` 枚举。
 - 模块结构：浮层渲染集中在 `src/ui/modal/`（`dispatch.rs` 分发、`popup.rs` 几何与样式原语，`dialog/` `picker/` `panel/` `setting/` 一文件一浮层，另有 `question`/`terminal`/`statusline`/`backtrack`/`catalog`）；状态集中在 `src/app/modal/`（`Overlay`、`QuestionForm`、`PromptState`、面板类别、搜索结果）。`mod.rs` 只做装配与 re-export，禁止 `overlay_` 等泛前缀文件名。
-- 测试：`tests/update.rs`（reducer/键位/审批/提问/冲突/补全）、`tests/snapshot.rs`（TestBackend + insta）、`tests/i18n.rs`（双语/占位符/权限模式）、`tests/t2_features.rs`（10 项）、`tests/t3_features.rs`（8 项）、`tests/t4_features.rs`（10 项）、`tests/t4_panels.rs`（10 项）。
+- 测试：`tests/update.rs`（reducer/键位/审批/提问/冲突/补全）、`tests/snapshot.rs`（TestBackend + insta）、`tests/i18n.rs`（双语/占位符/权限模式）、`tests/t2_features.rs`（10 项）、`tests/t3_features.rs`（8 项）、`tests/t4_features.rs`（10 项）、`tests/t4_panels.rs`（10 项）、`tests/t5_parity.rs`（8 项）。
