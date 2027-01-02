@@ -9,6 +9,8 @@ use tokio::sync::{mpsc, oneshot};
 
 use super::io::{self, CapturedOutput, WaitResult};
 use super::query::TerminalQueryModel;
+#[cfg(unix)]
+use super::terminate::kill_unix_group;
 use crate::harness::execution::types::{
     CancelToken, ExecutionEnvironmentError, ExecutionOutput, TerminalSize,
 };

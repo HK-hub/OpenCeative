@@ -109,7 +109,7 @@ impl Drop for PtyHandle {
 }
 
 #[cfg(unix)]
-fn kill_unix_group(pgid: i32) -> Result<bool, ExecutionEnvironmentError> {
+pub(super) fn kill_unix_group(pgid: i32) -> Result<bool, ExecutionEnvironmentError> {
     use nix::sys::signal::{Signal, killpg};
     use nix::unistd::Pid;
     match killpg(Pid::from_raw(pgid), Signal::SIGKILL) {

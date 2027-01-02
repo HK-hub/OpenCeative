@@ -22,7 +22,10 @@ fn main() {
         HelperMode::WindowsJob => {
             // Job 句柄必须在子进程运行期间保持打开，否则 KILL_ON_JOB_CLOSE
             // 会在句柄释放时立刻终结当前进程。
+            #[cfg(windows)]
             let _job = apply_windows_job();
+            #[cfg(not(windows))]
+            apply_windows_job();
             exec(request.program, request.program_args);
         }
         HelperMode::WindowsAppContainer => apply_windows_appcontainer(
