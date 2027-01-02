@@ -29,3 +29,5 @@ pub const WORKSPACE_GIT_DIFF: &str = "workspace.git_diff";
 pub const TERMINAL_SESSIONS: &str = "terminal.sessions";
 /// 客户端可管理事件触发规则。
 pub const EVENT_TRIGGER_MANAGE: &str = "event_trigger.manage";
+/// 客户端可只读查看团队花名册。
+pub const TEAM_ROSTER: &str = "team.roster";

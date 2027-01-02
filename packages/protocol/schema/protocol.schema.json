@@ -1389,6 +1389,16 @@
           "const": "checkpoint_deleted",
           "description": "会话检查点已删除。",
           "type": "string"
+        },
+        {
+          "const": "session_archived",
+          "description": "会话归档状态已变更。",
+          "type": "string"
+        },
+        {
+          "const": "session_deleted",
+          "description": "会话已软删除（审计事件保留）。",
+          "type": "string"
         }
       ]
     },
@@ -2763,6 +2773,54 @@
       ],
       "type": "object"
     },
+    "SessionArchiveParams": {
+      "description": "`session.archive` 请求参数（仅 controller 有效租约可调用）。",
+      "properties": {
+        "archived": {
+          "description": "`true` 归档；`false` 取消归档。",
+          "type": "boolean"
+        },
+        "client_id": {
+          "description": "调用方客户端标识。",
+          "type": "string"
+        },
+        "lease_epoch": {
+          "description": "调用方当前持有的 controller 租约 epoch。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "session_id": {
+          "description": "目标会话标识。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "client_id",
+        "lease_epoch",
+        "archived"
+      ],
+      "type": "object"
+    },
+    "SessionArchiveResult": {
+      "description": "`session.archive` 返回结果。",
+      "properties": {
+        "archived": {
+          "description": "会话当前是否处于归档状态。",
+          "type": "boolean"
+        },
+        "session": {
+          "$ref": "#/$defs/Session",
+          "description": "更新后的会话。"
+        }
+      },
+      "required": [
+        "session",
+        "archived"
+      ],
+      "type": "object"
+    },
     "SessionCompactParams": {
       "description": "`session.compact` 请求参数。",
       "properties": {
@@ -2857,6 +2915,49 @@
       },
       "required": [
         "session"
+      ],
+      "type": "object"
+    },
+    "SessionDeleteParams": {
+      "description": "`session.delete` 请求参数（仅 controller 有效租约可调用）。",
+      "properties": {
+        "client_id": {
+          "description": "调用方客户端标识。",
+          "type": "string"
+        },
+        "lease_epoch": {
+          "description": "调用方当前持有的 controller 租约 epoch。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "session_id": {
+          "description": "目标会话标识。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "client_id",
+        "lease_epoch"
+      ],
+      "type": "object"
+    },
+    "SessionDeleteResult": {
+      "description": "`session.delete` 返回结果。",
+      "properties": {
+        "deleted": {
+          "description": "固定为 `true`：会话已从列表与读取视图隐藏（审计事件保留）。",
+          "type": "boolean"
+        },
+        "session_id": {
+          "description": "被标记删除的会话标识。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "deleted"
       ],
       "type": "object"
     },
@@ -3169,8 +3270,15 @@
     "SessionListResult": {
       "description": "列出会话的结果。",
       "properties": {
+        "archived_session_ids": {
+          "description": "处于归档状态的会话标识，客户端据此在列表/选择器中标记。",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "sessions": {
-          "description": "按创建顺序排列的会话列表。",
+          "description": "按创建顺序排列的未删除会话列表（包含已归档会话）。",
           "items": {
             "$ref": "#/$defs/Session"
           },
@@ -3499,6 +3607,92 @@
       },
       "required": [
         "tasks"
+      ],
+      "type": "object"
+    },
+    "TeamMemberDto": {
+      "description": "团队成员快照。",
+      "properties": {
+        "created_at_ms": {
+          "description": "加入时间，UTC Unix 毫秒。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name": {
+          "description": "团队内唯一名称。",
+          "type": "string"
+        },
+        "role": {
+          "description": "角色描述。",
+          "type": "string"
+        },
+        "session_id": {
+          "description": "成员会话标识。",
+          "type": "string"
+        },
+        "status": {
+          "description": "生命周期状态（`running` / `idle` / `failed` / `cancelled` / `stopped`）。",
+          "type": "string"
+        },
+        "team_id": {
+          "description": "所属团队（lead 会话标识）。",
+          "type": "string"
+        },
+        "updated_at_ms": {
+          "description": "最近状态更新时间，UTC Unix 毫秒。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "session_id",
+        "team_id",
+        "name",
+        "role",
+        "status",
+        "created_at_ms",
+        "updated_at_ms"
+      ],
+      "type": "object"
+    },
+    "TeamRosterParams": {
+      "description": "`team.roster` 请求参数。",
+      "properties": {
+        "session_id": {
+          "description": "目标顶层会话（lead 会话标识）。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id"
+      ],
+      "type": "object"
+    },
+    "TeamRosterResult": {
+      "description": "`team.roster` 返回结果。",
+      "properties": {
+        "lead_session_id": {
+          "description": "lead 会话标识。",
+          "type": "string"
+        },
+        "members": {
+          "description": "全部 teammate 成员快照。",
+          "items": {
+            "$ref": "#/$defs/TeamMemberDto"
+          },
+          "type": "array"
+        },
+        "name": {
+          "description": "团队名称（lead 会话标题）。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "lead_session_id",
+        "members"
       ],
       "type": "object"
     },
@@ -4275,6 +4469,14 @@
       "$ref": "#/$defs/Session",
       "description": "Core 持久化的会话状态。"
     },
+    "session_archive_params": {
+      "$ref": "#/$defs/SessionArchiveParams",
+      "description": "`session.archive` 请求参数。"
+    },
+    "session_archive_result": {
+      "$ref": "#/$defs/SessionArchiveResult",
+      "description": "`session.archive` 返回结果。"
+    },
     "session_compact_params": {
       "$ref": "#/$defs/SessionCompactParams",
       "description": "`session.compact` 请求参数。"
@@ -4286,6 +4488,14 @@
     "session_create_result": {
       "$ref": "#/$defs/SessionCreateResult",
       "description": "`session.create` 返回结果。"
+    },
+    "session_delete_params": {
+      "$ref": "#/$defs/SessionDeleteParams",
+      "description": "`session.delete` 请求参数。"
+    },
+    "session_delete_result": {
+      "$ref": "#/$defs/SessionDeleteResult",
+      "description": "`session.delete` 返回结果。"
     },
     "session_fork_params": {
       "$ref": "#/$defs/SessionForkParams",
@@ -4330,6 +4540,18 @@
     "task_list_result": {
       "$ref": "#/$defs/TaskListResult",
       "description": "`task.list` 返回结果。"
+    },
+    "team_member": {
+      "$ref": "#/$defs/TeamMemberDto",
+      "description": "团队成员快照。"
+    },
+    "team_roster_params": {
+      "$ref": "#/$defs/TeamRosterParams",
+      "description": "`team.roster` 请求参数。"
+    },
+    "team_roster_result": {
+      "$ref": "#/$defs/TeamRosterResult",
+      "description": "`team.roster` 返回结果。"
     },
     "todo_item": {
       "$ref": "#/$defs/TodoItem",
@@ -4408,6 +4630,10 @@
     "session_fork_params",
     "session_id_params",
     "session_list_result",
+    "session_archive_params",
+    "session_archive_result",
+    "session_delete_params",
+    "session_delete_result",
     "session_summary",
     "session_summary_result",
     "controller_claim_params",
@@ -4489,6 +4715,9 @@
     "runtime_cost_params",
     "model_cost_summary",
     "runtime_cost_result",
+    "team_roster_params",
+    "team_member",
+    "team_roster_result",
     "workspace_search_params",
     "workspace_file_match",
     "workspace_search_result",

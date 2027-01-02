@@ -21,6 +21,7 @@ mod session;
 mod session_summary;
 mod system;
 mod task;
+mod team;
 mod terminal;
 mod todo;
 mod tool;
@@ -90,7 +91,8 @@ pub use question::{
 pub use session::{
     ControllerClaimParams, ControllerClaimResult, ControllerMutationResult,
     ControllerReleaseParams, ControllerTransferParams, CreateSessionParams, Session,
-    SessionController, SessionCreateResult, SessionForkBoundary, SessionForkParams,
+    SessionArchiveParams, SessionArchiveResult, SessionController, SessionCreateResult,
+    SessionDeleteParams, SessionDeleteResult, SessionForkBoundary, SessionForkParams,
     SessionForkWorkspace, SessionIdParams, SessionListResult, SessionMessagesResult,
     SessionUpdateParams, SessionUpdateResult, WorktreeRef,
 };
@@ -100,6 +102,7 @@ pub use system::{
     ProjectListResult, RuntimeStatus,
 };
 pub use task::{TaskDeleteParams, TaskDeleteResult, TaskItemDto, TaskListParams, TaskListResult};
+pub use team::{TeamMemberDto, TeamRosterParams, TeamRosterResult};
 pub use terminal::{
     TerminalIdParams, TerminalKillResult, TerminalListParams, TerminalListResult,
     TerminalReadParams, TerminalReadResult, TerminalRemoveResult, TerminalResizeParams,

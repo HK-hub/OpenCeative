@@ -112,6 +112,9 @@ pub struct SessionUpdateParams {
     /// 为 true 时清空 Agent Profile（与 `agent_profile` 互斥）。
     #[serde(default)]
     pub clear_agent_profile: bool,
+    /// 可选的会话工作目录新值（必须是已存在目录，按规范路径保存）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cwd: Option<String>,
 }
 
 /// 更新会话元数据的结果。
@@ -207,8 +210,53 @@ pub struct SessionIdParams {
 /// 列出会话的结果。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SessionListResult {
-    /// 按创建顺序排列的会话列表。
+    /// 按创建顺序排列的未删除会话列表（包含已归档会话）。
     pub sessions: Vec<Session>,
+    /// 处于归档状态的会话标识，客户端据此在列表/选择器中标记。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub archived_session_ids: Vec<String>,
+}
+
+/// `session.archive` 请求参数（仅 controller 有效租约可调用）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SessionArchiveParams {
+    /// 目标会话标识。
+    pub session_id: String,
+    /// 调用方客户端标识。
+    pub client_id: String,
+    /// 调用方当前持有的 controller 租约 epoch。
+    pub lease_epoch: u64,
+    /// `true` 归档；`false` 取消归档。
+    pub archived: bool,
+}
+
+/// `session.archive` 返回结果。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SessionArchiveResult {
+    /// 更新后的会话。
+    pub session: Session,
+    /// 会话当前是否处于归档状态。
+    pub archived: bool,
+}
+
+/// `session.delete` 请求参数（仅 controller 有效租约可调用）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SessionDeleteParams {
+    /// 目标会话标识。
+    pub session_id: String,
+    /// 调用方客户端标识。
+    pub client_id: String,
+    /// 调用方当前持有的 controller 租约 epoch。
+    pub lease_epoch: u64,
+}
+
+/// `session.delete` 返回结果。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SessionDeleteResult {
+    /// 被标记删除的会话标识。
+    pub session_id: String,
+    /// 固定为 `true`：会话已从列表与读取视图隐藏（审计事件保留）。
+    pub deleted: bool,
 }
 
 /// 申请 active controller 租约的参数。

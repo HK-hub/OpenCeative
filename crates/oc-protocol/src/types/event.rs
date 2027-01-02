@@ -76,6 +76,10 @@ pub enum EventKind {
     CheckpointRestored,
     /// 会话检查点已删除。
     CheckpointDeleted,
+    /// 会话归档状态已变更。
+    SessionArchived,
+    /// 会话已软删除（审计事件保留）。
+    SessionDeleted,
 }
 
 /// 会话事件流中的只追加事件。

@@ -19,12 +19,14 @@ use crate::{
     ModeListResult, ModelCostSummaryDto, PluginDescriptor, Project, ProjectAddParams,
     ProjectListResult, PromptListResult, PromptPreviewParams, PromptPreviewResult,
     PromptTemplateDescriptor, RpcNotification, RpcRequest, RpcResponse, RuntimeCostParams,
-    RuntimeCostResult, Session, SessionCompactParams, SessionCompactResult, SessionCreateResult,
+    RuntimeCostResult, Session, SessionArchiveParams, SessionArchiveResult, SessionCompactParams,
+    SessionCompactResult, SessionCreateResult, SessionDeleteParams, SessionDeleteResult,
     SessionForkParams, SessionGoal, SessionIdParams, SessionListResult, SessionSummary,
     SessionSummaryResult, TaskDeleteParams, TaskDeleteResult, TaskItemDto, TaskListParams,
-    TaskListResult, TodoItem, TodoListResult, TodoStatus, ToolCall, ToolTicket, TurnCancelParams,
-    TurnCancelResult, TurnStartParams, TurnStartResult, TurnSubmitResult, WorkspaceFileMatch,
-    WorkspaceGitDiffParams, WorkspaceGitDiffResult, WorkspaceSearchParams, WorkspaceSearchResult,
+    TaskListResult, TeamMemberDto, TeamRosterParams, TeamRosterResult, TodoItem, TodoListResult,
+    TodoStatus, ToolCall, ToolTicket, TurnCancelParams, TurnCancelResult, TurnStartParams,
+    TurnStartResult, TurnSubmitResult, WorkspaceFileMatch, WorkspaceGitDiffParams,
+    WorkspaceGitDiffResult, WorkspaceSearchParams, WorkspaceSearchResult,
 };
 
 /// 包含全部公开协议 DTO 的聚合 Schema 根。
@@ -63,6 +65,14 @@ pub struct ProtocolSchema {
     pub session_id_params: SessionIdParams,
     /// `session.list` 返回结果。
     pub session_list_result: SessionListResult,
+    /// `session.archive` 请求参数。
+    pub session_archive_params: SessionArchiveParams,
+    /// `session.archive` 返回结果。
+    pub session_archive_result: SessionArchiveResult,
+    /// `session.delete` 请求参数。
+    pub session_delete_params: SessionDeleteParams,
+    /// `session.delete` 返回结果。
+    pub session_delete_result: SessionDeleteResult,
     /// 由会话事件投影得到的会话摘要。
     pub session_summary: SessionSummary,
     /// `session.summary` 返回结果。
@@ -225,6 +235,12 @@ pub struct ProtocolSchema {
     pub model_cost_summary: ModelCostSummaryDto,
     /// `runtime.cost` 返回结果。
     pub runtime_cost_result: RuntimeCostResult,
+    /// `team.roster` 请求参数。
+    pub team_roster_params: TeamRosterParams,
+    /// 团队成员快照。
+    pub team_member: TeamMemberDto,
+    /// `team.roster` 返回结果。
+    pub team_roster_result: TeamRosterResult,
     /// `workspace.search_files` 请求参数。
     pub workspace_search_params: WorkspaceSearchParams,
     /// 工作区文件匹配项。

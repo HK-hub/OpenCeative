@@ -13,6 +13,10 @@ pub const SESSION_CREATE: &str = "session.create";
 pub const SESSION_FORK: &str = "session.fork";
 /// 更新会话元数据（标题、工作模式、Agent Profile）。
 pub const SESSION_UPDATE: &str = "session.update";
+/// 归档或取消归档会话。
+pub const SESSION_ARCHIVE: &str = "session.archive";
+/// 软删除会话（保留审计事件，隐藏会话）。
+pub const SESSION_DELETE: &str = "session.delete";
 /// 读取会话活动时间线的持久化消息历史。
 pub const SESSION_MESSAGES: &str = "session.messages";
 /// 按标识读取会话。
@@ -173,3 +177,5 @@ pub const EVENT_TRIGGER_LIST: &str = "event_trigger.list";
 pub const EVENT_TRIGGER_CREATE: &str = "event_trigger.create";
 /// 删除会话事件触发规则。
 pub const EVENT_TRIGGER_DELETE: &str = "event_trigger.delete";
+/// 查询会话所属团队的成员快照（只读）。
+pub const TEAM_ROSTER: &str = "team.roster";
