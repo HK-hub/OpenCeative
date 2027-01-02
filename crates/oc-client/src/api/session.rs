@@ -5,7 +5,8 @@ use oc_protocol::{
     ProjectAddParams, ProjectListResult, Session, SessionArchiveParams, SessionArchiveResult,
     SessionCompactParams, SessionCompactResult, SessionCreateResult, SessionDeleteParams,
     SessionDeleteResult, SessionForkParams, SessionIdParams, SessionListResult,
-    SessionMessagesResult, SessionSummary, SessionSummaryResult, SessionUpdateParams,
+    SessionMessagesResult, SessionShellCancelParams, SessionShellCancelResult, SessionShellParams,
+    SessionShellResult, SessionSummary, SessionSummaryResult, SessionUpdateParams,
     SessionUpdateResult, methods,
 };
 
@@ -158,6 +159,46 @@ impl CoreClient {
                 client_id: self.client_id().to_owned(),
                 lease_epoch,
                 instructions,
+            },
+        )
+        .await
+    }
+
+    /// 执行一条用户显式 Shell 命令（需 controller 有效 epoch）。
+    pub async fn execute_shell(
+        &self,
+        session_id: &str,
+        lease_epoch: u64,
+        shell_id: &str,
+        command: &str,
+    ) -> Result<SessionShellResult, ClientError> {
+        self.call(
+            methods::SESSION_SHELL,
+            &SessionShellParams {
+                session_id: session_id.to_owned(),
+                client_id: self.client_id().to_owned(),
+                lease_epoch,
+                shell_id: shell_id.to_owned(),
+                command: command.to_owned(),
+            },
+        )
+        .await
+    }
+
+    /// 取消指定会话中运行中的用户 Shell 命令。
+    pub async fn cancel_shell(
+        &self,
+        session_id: &str,
+        lease_epoch: u64,
+        shell_id: &str,
+    ) -> Result<SessionShellCancelResult, ClientError> {
+        self.call(
+            methods::SESSION_SHELL_CANCEL,
+            &SessionShellCancelParams {
+                session_id: session_id.to_owned(),
+                client_id: self.client_id().to_owned(),
+                lease_epoch,
+                shell_id: shell_id.to_owned(),
             },
         )
         .await

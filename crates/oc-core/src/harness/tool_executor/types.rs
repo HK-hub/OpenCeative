@@ -30,6 +30,19 @@ pub enum ToolBinding {
     Unavailable,
 }
 
+/// 工具执行事件的写入策略。
+///
+/// 普通 Agent 工具调用由执行器记录 `ToolCallStarted`；用户显式发起的 Shell
+/// 由 `UserShell` 适配器在完成后统一记录 `ToolCallCompleted`，避免没有对应
+/// 完成事件的幽灵工具卡片与重复事件。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ToolEventPolicy {
+    /// 执行器在进入执行环境后写入 `ToolCallStarted`。
+    RecordStarted,
+    /// 调用方自行负责持久化工具生命周期事件。
+    CallerManaged,
+}
+
 /// 一次工具执行请求。
 #[derive(Debug, Clone)]
 pub struct ToolExecutionRequest {
@@ -69,6 +82,8 @@ pub struct ToolExecutionRequest {
     pub provider: Option<String>,
     /// 当前 Provider 协议标识（用于工具 Hook 作用域匹配）。
     pub protocol: Option<String>,
+    /// 工具生命周期事件写入策略。
+    pub event_policy: ToolEventPolicy,
 }
 
 /// 一次工具执行的完整记录。

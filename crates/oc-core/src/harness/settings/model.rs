@@ -25,6 +25,7 @@ use crate::harness::prompts::{
 };
 use crate::harness::question::QuestionSettings;
 use crate::harness::recovery::RecoverySettings;
+use crate::harness::shell::ShellSettings;
 use crate::harness::sidecar::SidecarSettings;
 use crate::harness::skills::SkillSettings;
 use crate::harness::subagent::SubagentSettings;
@@ -168,6 +169,8 @@ pub struct HarnessSettings {
     pub instructions: InstructionSettings,
     /// 会话待办清单限制。
     pub todo: TodoSettings,
+    /// 用户显式 Shell 模式配置。
+    pub shell: ShellSettings,
 }
 
 impl Default for HarnessSettings {
@@ -232,6 +235,7 @@ impl Default for HarnessSettings {
             inbox: InboxSettings::default(),
             instructions: InstructionSettings::default(),
             todo: TodoSettings::default(),
+            shell: ShellSettings::default(),
         }
     }
 }
@@ -322,6 +326,7 @@ impl HarnessSettings {
             .validate()
             .map_err(HarnessSettingsError::Instructions)?;
         self.todo.validate().map_err(HarnessSettingsError::Todo)?;
+        self.shell.validate().map_err(HarnessSettingsError::Shell)?;
         self.worktree
             .validate()
             .map_err(HarnessSettingsError::Worktree)?;

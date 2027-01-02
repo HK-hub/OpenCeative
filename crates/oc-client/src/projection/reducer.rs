@@ -155,12 +155,16 @@ impl SessionProjection {
                 let call_id = payload_str(&payload, "tool_call_id").unwrap_or_default();
                 let name = payload_str(&payload, "tool_name").unwrap_or_default();
                 let status = payload_str(&payload, "status").unwrap_or("ok");
+                let arguments = payload_str(&payload, "arguments")
+                    .unwrap_or_default()
+                    .to_owned();
+                let result = payload_str(&payload, "output").map(str::to_owned);
                 self.upsert_tool(
                     call_id,
                     name,
-                    String::new(),
+                    arguments,
                     ToolCallStatus::parse(status),
-                    None,
+                    result,
                 );
                 dirty.transcript = true;
             }

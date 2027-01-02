@@ -258,6 +258,15 @@ pub const KEY_MEMORY_AUTO_EXTRACT_MAX_ITEMS: &str = "memory.auto_extract.max_ite
 /// 配置键：是否启用 Outbox 后台 worker。
 pub const KEY_OUTBOX_ENABLED: &str = "outbox.enabled";
 
+/// 配置键：是否允许 TUI `!` 用户 Shell 模式。
+pub const KEY_SHELL_ENABLED: &str = "shell.enabled";
+
+/// 配置键：用户 Shell 单条命令允许的最大字符数。
+pub const KEY_SHELL_MAX_COMMAND_CHARS: &str = "shell.max_command_chars";
+
+/// 配置键：单个会话同时运行的 Shell 命令数量上限。
+pub const KEY_SHELL_MAX_CONCURRENT_PER_SESSION: &str = "shell.max_concurrent_per_session";
+
 /// 配置键：Outbox worker 轮询间隔（毫秒）。
 pub const KEY_OUTBOX_POLL_INTERVAL_MS: &str = "outbox.poll_interval_ms";
 

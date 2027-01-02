@@ -12,6 +12,7 @@ use super::keymap::Keymap;
 use super::panels::PanelsData;
 use super::permission_mode::PermissionMode;
 use super::settings::{LocalSettings, MAX_OPEN_TABS};
+use super::shell::PendingShell;
 use super::terminal::TerminalState;
 use super::vim::VimState;
 use crate::i18n::{Locale, LocalizedText};
@@ -192,6 +193,8 @@ pub struct AppState {
     pub additional_dirs: Vec<String>,
     /// 当前会话是否待合并启动参数中的附加目录（取得 controller 后写回 Core）。
     pub pending_cli_merge: bool,
+    /// 正在运行的用户 Shell（`!` 模式）。
+    pub active_shell: Option<PendingShell>,
     /// 打开的会话标签页（会话标识，按打开顺序）。
     pub tabs: Vec<String>,
     /// 草稿自动保存的 tick 计数器（节流）。
@@ -255,6 +258,7 @@ impl AppState {
             cli_add_dirs: Vec::new(),
             additional_dirs: Vec::new(),
             pending_cli_merge: false,
+            active_shell: None,
             tabs,
             draft_tick: 0,
         }

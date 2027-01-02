@@ -12,7 +12,7 @@ use crate::theme::Palette;
 
 use super::{
     backtrack, catalog, confirm, context, dialog, diff, health, hooks, panel, picker, question,
-    setting, statusline, terminal, timeline, usage,
+    setting, shell, statusline, terminal, timeline, usage,
 };
 
 /// 绘制当前浮层。
@@ -108,5 +108,6 @@ pub fn draw(frame: &mut Frame, state: &AppState, overlay: &Overlay, palette: Pal
             confirm::draw_delete_confirm(frame, state, dialog, palette)
         }
         Overlay::StopConfirm(confirm) => confirm::draw_stop_confirm(frame, state, confirm, palette),
+        Overlay::ShellOutput(view) => shell::draw_shell_output(frame, state, view, palette),
     }
 }

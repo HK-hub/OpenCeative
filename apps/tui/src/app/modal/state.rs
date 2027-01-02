@@ -15,6 +15,7 @@ use super::panel::SettingsTab;
 use super::prompt::PromptState;
 use super::question::QuestionForm;
 use super::search::SearchMatch;
+use crate::app::shell::ShellOutputView;
 use crate::app::status_line::StatusItem;
 
 /// 模态浮层。
@@ -189,4 +190,6 @@ pub enum Overlay {
     DeleteConfirm(DeleteConfirm),
     /// 终止本会话后台/终端任务确认（`/stop`）。
     StopConfirm(StopConfirm),
+    /// 用户 Shell 输出（`!` 模式）。
+    ShellOutput(ShellOutputView),
 }

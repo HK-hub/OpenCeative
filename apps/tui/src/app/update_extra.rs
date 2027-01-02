@@ -9,9 +9,10 @@ use super::event::AppEvent;
 use super::modal::{
     DiffView, HooksView, Overlay, PanelKind, PromptPurpose, PromptState, StopConfirm,
 };
+use super::shell::ShellOutputView;
 use super::state::AppState;
 use super::terminal::TerminalTab;
-use crate::i18n::Text;
+use crate::i18n::{LocalizedText, Text};
 
 /// 处理扩展事件；未识别的事件装箱返回给核心 reducer（避免大枚举按值返回）。
 pub fn handle(state: &mut AppState, event: AppEvent) -> Result<Vec<Effect>, Box<AppEvent>> {
@@ -281,6 +282,39 @@ pub fn handle(state: &mut AppState, event: AppEvent) -> Result<Vec<Effect>, Box<
         AppEvent::TerminalClosed(terminal_id) => {
             state.terminal.remove_tab(&terminal_id);
             state.set_notice(Text::NoticeTerminalClosed);
+            Vec::new()
+        }
+        AppEvent::ShellFinished(result) => {
+            let shell_id = result.shell_id.clone();
+            let command = state
+                .active_shell
+                .take()
+                .filter(|pending| pending.shell_id == shell_id)
+                .map(|pending| pending.command)
+                .unwrap_or_default();
+            state.overlay = Some(Overlay::ShellOutput(ShellOutputView::new(command, result)));
+            Vec::new()
+        }
+        AppEvent::ShellFailed { shell_id, message } => {
+            if state
+                .active_shell
+                .as_ref()
+                .is_some_and(|pending| pending.shell_id == shell_id)
+            {
+                state.active_shell = None;
+            }
+            state.set_notice(LocalizedText::failure(Text::CtxShellExecute, message));
+            Vec::new()
+        }
+        AppEvent::ShellCancelAck {
+            shell_id: _,
+            cancel_requested,
+        } => {
+            if cancel_requested {
+                state.set_notice(Text::NoticeShellCancelling);
+            } else {
+                state.set_notice(Text::NoticeShellNotRunning);
+            }
             Vec::new()
         }
         AppEvent::BackgroundOutputLoaded {

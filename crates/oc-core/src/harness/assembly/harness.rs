@@ -30,6 +30,7 @@ use crate::harness::session_runner::{DefaultSessionRunner, SessionRunner, Sessio
 use crate::harness::settings::{
     HarnessSettings, HarnessSettingsError, LiveSettings, SettingsProvider,
 };
+use crate::harness::shell::{DefaultUserShell, UserShell, UserShellDeps};
 use crate::harness::team::TeamManager;
 use crate::harness::telemetry::{OtelGuard, TelemetrySink, build_telemetry};
 use crate::harness::terminal_session::{
@@ -121,6 +122,8 @@ pub struct Harness {
     pub workspace_searcher: Arc<dyn WorkspaceFileSearcher>,
     /// 工作区 Git 差异查询端口（客户端 `/diff` 只读查询）。
     pub workspace_differ: Arc<dyn WorkspaceDiffer>,
+    /// 用户显式 Shell 执行端口（`!` 模式，复用统一工具执行管线）。
+    pub shell: Arc<dyn UserShell>,
     /// OpenTelemetry 关闭句柄；未启用 OTel 导出时为 `None`。
     pub telemetry_guard: Option<OtelGuard>,
 }
@@ -169,6 +172,12 @@ impl Harness {
     fn from_assembled(parts: HarnessAssembled) -> Self {
         let runtime = parts.loop_runtime;
         let settings_provider: Arc<dyn SettingsProvider> = parts.settings.clone();
+        let shell: Arc<dyn UserShell> = Arc::new(DefaultUserShell::new(UserShellDeps {
+            repositories: parts.repositories.clone(),
+            executor: Arc::clone(&parts.executor),
+            scope_resolver: Arc::clone(&runtime.scope_resolver),
+            settings: Arc::clone(&settings_provider),
+        }));
         let terminal_sessions: Arc<dyn TerminalSessionSupervisor> =
             Arc::new(InProcessTerminalSessionSupervisor::new(
                 settings_provider,
@@ -224,6 +233,7 @@ impl Harness {
             event_triggers,
             workspace_searcher: Arc::new(IgnoreWorkspaceFileSearcher),
             workspace_differ: Arc::new(GitCliWorkspaceDiffer::new()),
+            shell,
             telemetry_guard: parts.telemetry_guard,
         }
     }

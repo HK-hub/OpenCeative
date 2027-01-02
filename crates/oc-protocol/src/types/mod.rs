@@ -19,6 +19,7 @@ mod model;
 mod question;
 mod session;
 mod session_summary;
+mod shell;
 mod system;
 mod task;
 mod team;
@@ -98,6 +99,10 @@ pub use session::{
     SessionUpdateParams, SessionUpdateResult, WorktreeRef,
 };
 pub use session_summary::{SessionSummary, SessionSummaryResult};
+pub use shell::{
+    SessionShellCancelParams, SessionShellCancelResult, SessionShellParams, SessionShellResult,
+    SessionShellStatus,
+};
 pub use system::{
     ClientInfo, HealthResult, InitializeParams, InitializeResult, Project, ProjectAddParams,
     ProjectListResult, RuntimeStatus,

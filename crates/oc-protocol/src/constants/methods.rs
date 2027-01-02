@@ -59,6 +59,10 @@ pub const APPROVAL_LIST: &str = "approval.list";
 pub const PERMISSION_EXPLAIN: &str = "permission.explain";
 /// 手动压缩会话上下文。
 pub const SESSION_COMPACT: &str = "session.compact";
+/// 执行一条用户显式 Shell 命令（统一经策略、审批、执行环境与审计）。
+pub const SESSION_SHELL: &str = "session.shell";
+/// 取消指定会话中运行中的用户 Shell 命令。
+pub const SESSION_SHELL_CANCEL: &str = "session.shell.cancel";
 /// 列出配置定义。
 pub const CONFIG_LIST: &str = "config.list";
 /// 按作用域解析单个配置有效值。

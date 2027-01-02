@@ -14,7 +14,9 @@ use super::deps::ToolExecutorDeps;
 use super::execute::PreparedInvocation;
 use super::ports::ToolExecutor;
 use super::prepare::CallStage;
-use super::types::{ToolExecutionFuture, ToolExecutionRecord, ToolExecutionRequest};
+use super::types::{
+    ToolEventPolicy, ToolExecutionFuture, ToolExecutionRecord, ToolExecutionRequest,
+};
 
 /// 默认工具执行器。
 pub struct DefaultToolExecutor {
@@ -48,7 +50,7 @@ impl DefaultToolExecutor {
             prepared,
             approval_id,
             cancel,
-            emit_started_event: true,
+            emit_started_event: request.event_policy == ToolEventPolicy::RecordStarted,
         })
         .await
     }

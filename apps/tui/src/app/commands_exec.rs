@@ -3,6 +3,9 @@
 //! 该模块只做「命令 → 状态变更 + 副作用」的映射，所有用户可见文案
 //! 通过 [`Text`] 键延迟渲染，避免切换语言后残留旧文案。
 
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use oc_protocol::config_keys;
 use serde_json::json;
 
@@ -15,6 +18,10 @@ use crate::theme::ThemeMode;
 
 /// 新会话默认工作模式（必须与 Core 模式目录中的 ID 一致）。
 pub const DEFAULT_SESSION_MODE: &str = "code";
+/// 客户端 Shell 标识前缀。
+const SHELL_ID_PREFIX: &str = "sh";
+/// 进程内 Shell 序号，避免同一纳秒重复。
+static SHELL_SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
 /// 提交输入框内容：`/` 进入命令执行，其余按空闲提交 / 忙碌入队处理。
 pub fn submit_composer(state: &mut AppState) -> Vec<Effect> {
@@ -49,6 +56,9 @@ fn submit_composer_inner(state: &mut AppState) -> Vec<Effect> {
             content: text,
             attachments,
         })];
+    }
+    if let Some(command) = text.strip_prefix('!') {
+        return submit_shell_command(state, command);
     }
     if let Some(rest) = text.strip_prefix('/')
         && !rest.contains('\n')
@@ -85,6 +95,58 @@ fn submit_composer_inner(state: &mut AppState) -> Vec<Effect> {
             attachments,
         }]
     }
+}
+
+/// 提交用户 Shell 命令；空命令打开单行输入，运行中拒绝并发。
+pub(crate) fn submit_shell_command(state: &mut AppState, command: &str) -> Vec<Effect> {
+    let command = command.trim();
+    if command.is_empty() {
+        state.overlay = Some(Overlay::Prompt(super::modal::PromptState::new(
+            super::modal::PromptPurpose::ShellCommand,
+            Text::PromptShellCommand,
+            String::new(),
+        )));
+        return Vec::new();
+    }
+    if state.active_shell.is_some() {
+        state.composer.set_text(format!("!{command}"));
+        state.set_notice(Text::NoticeShellAlreadyRunning);
+        return Vec::new();
+    }
+    let Some(active) = state.active.as_ref() else {
+        state.composer.set_text(format!("!{command}"));
+        state.set_notice(Text::NoticeNoActiveSession);
+        return Vec::new();
+    };
+    let Some(lease_epoch) = active.lease_epoch() else {
+        state.composer.set_text(format!("!{command}"));
+        state.set_notice(Text::NoticeReadOnlySend);
+        return Vec::new();
+    };
+    let session_id = active.session.id.clone();
+    let shell_id = next_shell_id();
+    state.active_shell = Some(super::shell::PendingShell {
+        shell_id: shell_id.clone(),
+        command: command.to_owned(),
+    });
+    state.set_notice(Text::NoticeShellStarted);
+    vec![Effect::Extra(
+        super::effect_extra::EffectExt::ShellExecute {
+            session_id,
+            lease_epoch,
+            shell_id,
+            command: command.to_owned(),
+        },
+    )]
+}
+
+fn next_shell_id() -> String {
+    let sequence = SHELL_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or_default();
+    format!("{SHELL_ID_PREFIX}-{nanos:x}-{sequence:x}")
 }
 
 /// 执行一个 slash 命令。

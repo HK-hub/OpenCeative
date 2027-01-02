@@ -25,4 +25,6 @@ pub use executor::DefaultToolExecutor;
 pub use ports::{ToolExecutor, ToolResultPolicy};
 pub use result_policy::DefaultToolResultPolicy;
 pub use scheduling::{DefaultToolSchedulingPolicy, ToolSchedulingPolicy, plan_batches};
-pub use types::{ToolBinding, ToolExecutionFuture, ToolExecutionRecord, ToolExecutionRequest};
+pub use types::{
+    ToolBinding, ToolEventPolicy, ToolExecutionFuture, ToolExecutionRecord, ToolExecutionRequest,
+};

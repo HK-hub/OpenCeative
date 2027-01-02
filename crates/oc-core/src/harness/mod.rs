@@ -41,6 +41,7 @@ pub mod session_fork;
 pub mod session_runner;
 pub mod session_scope;
 pub mod settings;
+pub mod shell;
 pub mod sidecar;
 pub mod skills;
 pub mod subagent;
@@ -288,6 +289,12 @@ pub use session_scope::{
 pub use settings::{
     HarnessSettings, HarnessSettingsError, LiveSettings, SettingsOverrides, SettingsProvider,
     TransformedSettings,
+};
+pub use shell::{
+    DEFAULT_SHELL_MAX_COMMAND_CHARS, DEFAULT_SHELL_MAX_CONCURRENT_PER_SESSION, DefaultUserShell,
+    MAX_SHELL_MAX_COMMAND_CHARS, MAX_SHELL_MAX_CONCURRENT_PER_SESSION, ShellError, ShellFuture,
+    ShellSettings, ShellSettingsError, UserShell, UserShellDeps, UserShellRequest, UserShellResult,
+    UserShellStatus,
 };
 pub use skills::{
     FileSkillCatalog, SKILL_INDEX_HEADER, SkillCatalog, SkillDocument, SkillError,

@@ -29,6 +29,8 @@ pub enum PromptPurpose {
     ChangeCwd,
     /// 添加附加授权工作目录（`/add-dir <path>`）。
     AddDirectory,
+    /// 用户 Shell 命令（`!` 模式）。
+    ShellCommand,
 }
 
 /// 单行输入浮层状态。

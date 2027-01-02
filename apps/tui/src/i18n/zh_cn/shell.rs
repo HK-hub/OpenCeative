@@ -9,7 +9,7 @@ pub(super) fn translate(key: Text) -> Option<&'static str> {
         Text::Sessions => "会话",
         Text::NoSessions => "暂无会话",
         Text::ComposerPlaceholder => {
-            "输入消息，/ 命令，@ 文件，$ 技能（Enter 发送 · Ctrl+P 命令 · Ctrl+O 转录）"
+            "输入消息，/ 命令，@ 文件，$ 技能，! Shell（Enter 发送 · Ctrl+P 命令 · Ctrl+O 转录）"
         }
         Text::Connecting => "正在连接 Core…",
         Text::Connected => "已连接",
@@ -131,6 +131,18 @@ pub(super) fn translate(key: Text) -> Option<&'static str> {
         Text::PromptRename => "重命名会话",
         Text::PromptConfigValue => "编辑配置值（JSON）",
         Text::PromptKeyBinding => "设置按键绑定（如 ctrl+p）",
+        Text::PromptShellCommand => "执行用户 Shell 命令",
+        Text::ShellOutputTitle => "Shell 输出",
+        Text::ShellOutputHint => "Esc/q 关闭 · ↑↓/PgUp/PgDn 滚动 · c 复制输出",
+        Text::ShellStatusCompleted => "已完成",
+        Text::ShellStatusFailed => "失败",
+        Text::ShellStatusCancelled => "已取消",
+        Text::NoticeShellStarted => "正在执行 Shell 命令…（Esc 取消）",
+        Text::NoticeShellAlreadyRunning => "已有运行中的 Shell 命令，请先取消或等待完成",
+        Text::NoticeShellCancelling => "正在取消 Shell 命令…",
+        Text::NoticeShellNotRunning => "没有运行中的 Shell 命令",
+        Text::CtxShellExecute => "执行 Shell 命令",
+        Text::CtxShellCancel => "取消 Shell 命令",
         Text::StatusItemTeam => "团队",
         _ => return None,
     };

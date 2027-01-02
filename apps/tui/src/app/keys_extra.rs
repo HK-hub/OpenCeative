@@ -168,6 +168,7 @@ pub fn handle_overlay_extra(
             state, key, confirm,
         )),
         Overlay::Hooks(view) => Some(super::keys_hooks::handle_hooks(state, key, view)),
+        Overlay::ShellOutput(view) => Some(handle_shell_output(state, key, view)),
         Overlay::Health(_) | Overlay::Usage(_) | Overlay::Context(_) => {
             Some(handle_info_overlay(state, key))
         }
@@ -192,6 +193,32 @@ fn handle_info_overlay(state: &mut AppState, key: KeyEvent) -> Vec<Effect> {
     if matches!(key.code, KeyCode::Esc | KeyCode::Char('q') | KeyCode::Enter) {
         state.overlay = None;
     }
+    Vec::new()
+}
+
+fn handle_shell_output(
+    state: &mut AppState,
+    key: KeyEvent,
+    mut view: super::shell::ShellOutputView,
+) -> Vec<Effect> {
+    match key.code {
+        KeyCode::Esc | KeyCode::Char('q') => {
+            state.overlay = None;
+            return Vec::new();
+        }
+        KeyCode::Char('c') => {
+            state.set_notice(Text::NoticeCopied);
+            return vec![Effect::Extra(EffectExt::CopyText(view.output.clone()))];
+        }
+        KeyCode::Up | KeyCode::Char('k') => view.scroll = view.scroll.saturating_sub(1),
+        KeyCode::Down | KeyCode::Char('j') => view.scroll = view.scroll.saturating_add(1),
+        KeyCode::PageUp => view.scroll = view.scroll.saturating_sub(12),
+        KeyCode::PageDown => view.scroll = view.scroll.saturating_add(12),
+        KeyCode::Home => view.scroll = 0,
+        KeyCode::End => view.scroll = usize::MAX,
+        _ => {}
+    }
+    state.overlay = Some(Overlay::ShellOutput(view));
     Vec::new()
 }
 

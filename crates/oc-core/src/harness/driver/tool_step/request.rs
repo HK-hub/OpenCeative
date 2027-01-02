@@ -11,7 +11,7 @@ use crate::harness::model_policy::ModelExecutionPolicy;
 use crate::harness::policy::PolicyScope;
 use crate::harness::provider::ProviderToolCall;
 use crate::harness::settings::HarnessSettings;
-use crate::harness::tool_executor::{ToolBinding, ToolExecutionRequest};
+use crate::harness::tool_executor::{ToolBinding, ToolEventPolicy, ToolExecutionRequest};
 use crate::harness::tools::{StepToolCatalog, ToolActivation};
 
 use super::super::loop_runner::LoopState;
@@ -86,6 +86,7 @@ impl ToolRequestFactory {
             current_model_policy: Some(self.model_policy.clone()),
             provider: self.provider.clone(),
             protocol: self.protocol.clone(),
+            event_policy: ToolEventPolicy::RecordStarted,
         }
     }
 }

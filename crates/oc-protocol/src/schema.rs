@@ -21,7 +21,8 @@ use crate::{
     PromptTemplateDescriptor, RpcNotification, RpcRequest, RpcResponse, RuntimeCostParams,
     RuntimeCostResult, Session, SessionArchiveParams, SessionArchiveResult, SessionCompactParams,
     SessionCompactResult, SessionCreateResult, SessionDeleteParams, SessionDeleteResult,
-    SessionForkParams, SessionGoal, SessionIdParams, SessionListResult, SessionSummary,
+    SessionForkParams, SessionGoal, SessionIdParams, SessionListResult, SessionShellCancelParams,
+    SessionShellCancelResult, SessionShellParams, SessionShellResult, SessionSummary,
     SessionSummaryResult, TaskDeleteParams, TaskDeleteResult, TaskItemDto, TaskListParams,
     TaskListResult, TeamMemberDto, TeamRosterParams, TeamRosterResult, TodoItem, TodoListResult,
     TodoStatus, ToolCall, ToolTicket, TurnCancelParams, TurnCancelResult, TurnStartParams,
@@ -142,6 +143,14 @@ pub struct ProtocolSchema {
     pub session_compact_params: SessionCompactParams,
     /// `session.compact` 返回结果。
     pub session_compact_result: SessionCompactResult,
+    /// `session.shell` 请求参数。
+    pub session_shell_params: SessionShellParams,
+    /// `session.shell` 返回结果。
+    pub session_shell_result: SessionShellResult,
+    /// `session.shell.cancel` 请求参数。
+    pub session_shell_cancel_params: SessionShellCancelParams,
+    /// `session.shell.cancel` 返回结果。
+    pub session_shell_cancel_result: SessionShellCancelResult,
     /// Cron 调度快照。
     pub cron_schedule: CronScheduleDto,
     /// `cron.list` 请求参数。

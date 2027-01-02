@@ -9,7 +9,7 @@ pub(super) fn translate(key: Text) -> Option<&'static str> {
         Text::Sessions => "Sessions",
         Text::NoSessions => "No sessions",
         Text::ComposerPlaceholder => {
-            "Message, / commands, @ files, $ skills (Enter send · Ctrl+P commands · Ctrl+O transcript)"
+            "Message, / commands, @ files, $ skills, ! shell (Enter send · Ctrl+P commands · Ctrl+O transcript)"
         }
         Text::Connecting => "Connecting to Core…",
         Text::Connected => "Connected",
@@ -137,6 +137,18 @@ pub(super) fn translate(key: Text) -> Option<&'static str> {
         Text::PromptRename => "Rename session",
         Text::PromptConfigValue => "Edit config value (JSON)",
         Text::PromptKeyBinding => "Set key binding (e.g. ctrl+p)",
+        Text::PromptShellCommand => "Run a user shell command",
+        Text::ShellOutputTitle => "Shell output",
+        Text::ShellOutputHint => "Esc/q close · Up/Down/PgUp/PgDn scroll · c copy output",
+        Text::ShellStatusCompleted => "completed",
+        Text::ShellStatusFailed => "failed",
+        Text::ShellStatusCancelled => "cancelled",
+        Text::NoticeShellStarted => "running shell command… (Esc to cancel)",
+        Text::NoticeShellAlreadyRunning => "a shell command is already running; cancel or wait",
+        Text::NoticeShellCancelling => "cancelling shell command…",
+        Text::NoticeShellNotRunning => "no shell command is running",
+        Text::CtxShellExecute => "run shell command",
+        Text::CtxShellCancel => "cancel shell command",
         Text::StatusItemTeam => "team",
         _ => return None,
     };

@@ -3305,6 +3305,127 @@
       ],
       "type": "object"
     },
+    "SessionShellCancelParams": {
+      "description": "`session.shell.cancel` 请求参数。",
+      "properties": {
+        "client_id": {
+          "description": "调用方客户端标识。",
+          "type": "string"
+        },
+        "lease_epoch": {
+          "description": "调用方当前持有的 controller 租约 epoch。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "session_id": {
+          "description": "目标会话标识。",
+          "type": "string"
+        },
+        "shell_id": {
+          "description": "目标 Shell 标识。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "client_id",
+        "lease_epoch",
+        "shell_id"
+      ],
+      "type": "object"
+    },
+    "SessionShellCancelResult": {
+      "description": "`session.shell.cancel` 返回结果。",
+      "properties": {
+        "cancel_requested": {
+          "description": "是否找到运行中的 Shell 并发送取消信号。",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "cancel_requested"
+      ],
+      "type": "object"
+    },
+    "SessionShellParams": {
+      "description": "`session.shell` 请求参数。",
+      "properties": {
+        "client_id": {
+          "description": "调用方客户端标识。",
+          "type": "string"
+        },
+        "command": {
+          "description": "待执行命令字符串。",
+          "type": "string"
+        },
+        "lease_epoch": {
+          "description": "调用方当前持有的 controller 租约 epoch。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "session_id": {
+          "description": "目标会话标识。",
+          "type": "string"
+        },
+        "shell_id": {
+          "description": "客户端生成的稳定 Shell 标识，用于取消与事件关联。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "client_id",
+        "lease_epoch",
+        "shell_id",
+        "command"
+      ],
+      "type": "object"
+    },
+    "SessionShellResult": {
+      "description": "`session.shell` 返回结果。",
+      "properties": {
+        "output": {
+          "description": "经工具结果治理后的输出文本。",
+          "type": "string"
+        },
+        "shell_id": {
+          "description": "Shell 标识。",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/SessionShellStatus",
+          "description": "最终状态。"
+        }
+      },
+      "required": [
+        "shell_id",
+        "status",
+        "output"
+      ],
+      "type": "object"
+    },
+    "SessionShellStatus": {
+      "description": "用户 Shell 最终状态。",
+      "oneOf": [
+        {
+          "const": "completed",
+          "description": "命令成功完成。",
+          "type": "string"
+        },
+        {
+          "const": "failed",
+          "description": "命令失败、被策略拒绝或执行环境失败。",
+          "type": "string"
+        },
+        {
+          "const": "cancelled",
+          "description": "命令被用户取消。",
+          "type": "string"
+        }
+      ]
+    },
     "SessionSummary": {
       "description": "由会话事件日志投影得到的会话摘要读模型。\n\n所有计数字段均由 `EventKind` 事件确定性折叠得到，\n可通过事件日志完整重建；`last_event_seq` 是投影对应的最后事件水位。",
       "properties": {
@@ -4617,6 +4738,22 @@
       "$ref": "#/$defs/SessionListResult",
       "description": "`session.list` 返回结果。"
     },
+    "session_shell_cancel_params": {
+      "$ref": "#/$defs/SessionShellCancelParams",
+      "description": "`session.shell.cancel` 请求参数。"
+    },
+    "session_shell_cancel_result": {
+      "$ref": "#/$defs/SessionShellCancelResult",
+      "description": "`session.shell.cancel` 返回结果。"
+    },
+    "session_shell_params": {
+      "$ref": "#/$defs/SessionShellParams",
+      "description": "`session.shell` 请求参数。"
+    },
+    "session_shell_result": {
+      "$ref": "#/$defs/SessionShellResult",
+      "description": "`session.shell` 返回结果。"
+    },
     "session_summary": {
       "$ref": "#/$defs/SessionSummary",
       "description": "由会话事件投影得到的会话摘要。"
@@ -4780,6 +4917,10 @@
     "approval_respond_result",
     "session_compact_params",
     "session_compact_result",
+    "session_shell_params",
+    "session_shell_result",
+    "session_shell_cancel_params",
+    "session_shell_cancel_result",
     "cron_schedule",
     "cron_list_params",
     "cron_list_result",

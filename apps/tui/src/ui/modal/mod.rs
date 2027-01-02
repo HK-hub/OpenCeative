@@ -17,6 +17,7 @@ mod picker;
 mod popup;
 mod question;
 mod setting;
+mod shell;
 mod statusline;
 mod terminal;
 mod timeline;

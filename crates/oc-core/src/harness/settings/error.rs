@@ -158,4 +158,7 @@ pub enum HarnessSettingsError {
     /// Worktree 配置无效。
     #[error("Worktree 配置无效：{0}")]
     Worktree(String),
+    /// 用户 Shell 配置无效。
+    #[error("Shell 配置无效：{0}")]
+    Shell(#[from] crate::harness::shell::ShellSettingsError),
 }

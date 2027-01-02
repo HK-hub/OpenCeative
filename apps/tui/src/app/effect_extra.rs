@@ -383,6 +383,26 @@ pub enum EffectExt {
         /// 行数。
         rows: u16,
     },
+    /// 执行用户显式 Shell 命令（`!` 模式）。
+    ShellExecute {
+        /// 目标会话。
+        session_id: String,
+        /// 当前 controller epoch。
+        lease_epoch: u64,
+        /// 客户端生成的 Shell 标识。
+        shell_id: String,
+        /// 待执行命令。
+        command: String,
+    },
+    /// 取消运行中的用户 Shell。
+    ShellCancel {
+        /// 目标会话。
+        session_id: String,
+        /// 当前 controller epoch。
+        lease_epoch: u64,
+        /// 目标 Shell 标识。
+        shell_id: String,
+    },
     /// 读取本地文件并作为附件加入输入框。
     AttachFile {
         /// 文件路径。

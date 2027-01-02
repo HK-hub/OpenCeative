@@ -71,6 +71,9 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> Vec<Effect> {
                 state.composer.completion = None;
                 return Vec::new();
             }
+            if let Some(effects) = super::shell::cancel_active_shell(state) {
+                return effects;
+            }
             cancel_active_turn(state)
         }
         KeyCode::Char(character) if key.modifiers == KeyModifiers::NONE => {
@@ -144,6 +147,9 @@ fn handle_control_key(state: &mut AppState, code: KeyCode) -> Option<Vec<Effect>
                         Box::new(state.settings.clone()),
                     )));
                 }
+                return Some(effects);
+            }
+            if let Some(effects) = super::shell::cancel_active_shell(state) {
                 return Some(effects);
             }
             if state.active.as_ref().is_some_and(|active| active.is_busy()) {

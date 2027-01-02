@@ -15,6 +15,8 @@ pub const TOOL_APPROVAL: &str = "tool.approval";
 pub const TOOL_QUESTION: &str = "tool.question";
 /// Core 支持将长会话压缩为追加式摘要事件。
 pub const CONTEXT_COMPACTION: &str = "context.compaction";
+/// 客户端可执行并取消用户显式 Shell 命令。
+pub const SESSION_SHELL: &str = "session.shell";
 /// 客户端可读写数据库配置中心。
 pub const CONFIG_MANAGE: &str = "config.manage";
 /// 客户端可查询持久化模型调用账单。

@@ -27,7 +27,8 @@ use crate::config_system::{
     KEY_RECOVERY_ENABLED, KEY_RECOVERY_ESCALATED_MAX_OUTPUT_TOKENS, KEY_RECOVERY_FALLBACK_MODELS,
     KEY_RECOVERY_MAX_OUTPUT_CONTINUATIONS, KEY_RECOVERY_MAX_STREAM_RETRIES,
     KEY_RECOVERY_OVERLOAD_FALLBACK_THRESHOLD, KEY_RECOVERY_RETRY_BASE_DELAY_MS,
-    KEY_RECOVERY_RETRY_MAX_DELAY_MS, KEY_RECOVERY_TOOL_FAILURE_THRESHOLD,
+    KEY_RECOVERY_RETRY_MAX_DELAY_MS, KEY_RECOVERY_TOOL_FAILURE_THRESHOLD, KEY_SHELL_ENABLED,
+    KEY_SHELL_MAX_COMMAND_CHARS, KEY_SHELL_MAX_CONCURRENT_PER_SESSION,
     KEY_SIDECAR_HANDSHAKE_TIMEOUT_MS, KEY_SIDECAR_MAX_RESTARTS, KEY_SIDECAR_REQUEST_TIMEOUT_MS,
     KEY_SIDECAR_RESTART_BACKOFF_MS, KEY_TEAM_AUTO_CLAIM_TASKS, KEY_TEAM_ENABLED,
     KEY_TEAM_IDLE_POLL_MS, KEY_TEAM_MAX_MEMBERS, KEY_TEAM_MAX_MESSAGE_CHARS,
@@ -44,6 +45,7 @@ use crate::harness::outbox::OutboxSettings;
 use crate::harness::policy::{PermissionMode, PermissionRuleConfig, PermissionSettings};
 use crate::harness::recovery::RecoverySettings;
 use crate::harness::settings::HarnessSettings;
+use crate::harness::shell::ShellSettings;
 use crate::harness::sidecar::SidecarSettings;
 use crate::harness::team::TeamSettings;
 use crate::harness::worktree::WorktreeSettings;
@@ -172,10 +174,29 @@ async fn apply_feature_settings(
     settings.todo = resolve_todo_settings(resolver, scope).await?;
     settings.tool_search = resolve_tool_search_settings(resolver, scope).await?;
     settings.goal = resolve_goal_settings(resolver, scope).await?;
+    settings.shell = resolve_shell_settings(resolver, scope).await?;
     settings.lease = resolve_lease_settings(resolver, scope).await?;
     settings.checkpoint = resolve_checkpoint_settings(resolver, scope).await?;
     settings.inbox = resolve_inbox_settings(resolver, scope).await?;
     Ok(())
+}
+
+async fn resolve_shell_settings(
+    resolver: &dyn ConfigResolver,
+    scope: &EffectiveScope,
+) -> Result<ShellSettings, RuntimeConfigError> {
+    let settings = ShellSettings {
+        enabled: bool_value(resolver, KEY_SHELL_ENABLED, scope).await?,
+        max_command_chars: usize_value(resolver, KEY_SHELL_MAX_COMMAND_CHARS, scope).await?,
+        max_concurrent_per_session: u32::try_from(
+            u64_value(resolver, KEY_SHELL_MAX_CONCURRENT_PER_SESSION, scope).await?,
+        )
+        .map_err(|_| invalid_value(KEY_SHELL_MAX_CONCURRENT_PER_SESSION, "超出 u32 可表示范围"))?,
+    };
+    settings
+        .validate()
+        .map_err(|error| invalid_value(KEY_SHELL_MAX_COMMAND_CHARS, error.to_string()))?;
+    Ok(settings)
 }
 
 async fn resolve_goal_settings(

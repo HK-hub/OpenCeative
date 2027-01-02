@@ -229,6 +229,22 @@ pub enum AppEvent {
     TerminalResized(TerminalSessionDto),
     /// 终端已终止或移除。
     TerminalClosed(String),
+    /// 用户 Shell 命令已结束。
+    ShellFinished(oc_protocol::SessionShellResult),
+    /// 用户 Shell RPC 失败。
+    ShellFailed {
+        /// Shell 标识。
+        shell_id: String,
+        /// 错误信息。
+        message: String,
+    },
+    /// 用户 Shell 取消请求已处理。
+    ShellCancelAck {
+        /// Shell 标识。
+        shell_id: String,
+        /// 是否找到运行中的 Shell 并发送取消信号。
+        cancel_requested: bool,
+    },
     /// 后台任务输出已读取。
     BackgroundOutputLoaded {
         /// 任务标识。
