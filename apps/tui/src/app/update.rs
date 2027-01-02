@@ -251,6 +251,15 @@ fn update_core(state: &mut AppState, event: AppEvent) -> Vec<Effect> {
                     })
                     .unwrap_or_default();
             }
+            if key.starts_with("hooks.") {
+                let session_id = state
+                    .active
+                    .as_ref()
+                    .map(|active| active.session.id.clone());
+                return vec![Effect::Extra(super::effect_extra::EffectExt::LoadHooks {
+                    session_id,
+                })];
+            }
             Vec::new()
         }
         AppEvent::ControllerChecked { session_id, result } => {

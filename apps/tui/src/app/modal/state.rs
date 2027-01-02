@@ -8,7 +8,7 @@ use oc_protocol::{ApprovalRequest, CheckpointPreview, SessionController};
 use super::confirm::DeleteConfirm;
 use super::context::ContextView;
 use super::diff::DiffView;
-use super::hooks::HookEntry;
+use super::hooks::HooksView;
 use super::panel::CatalogKind;
 use super::panel::PanelKind;
 use super::panel::SettingsTab;
@@ -164,8 +164,8 @@ pub enum Overlay {
     Usage(oc_protocol::RuntimeCostResult),
     /// 上下文统计（`/context`）。
     Context(ContextView),
-    /// Hook 配置只读列表（`/hooks`）。
-    Hooks(Vec<HookEntry>),
+    /// Hook 配置列表（`/hooks`）。
+    Hooks(HooksView),
     /// 转录时间线（`/timeline`）。
     Timeline {
         /// 选中的转录条目下标。

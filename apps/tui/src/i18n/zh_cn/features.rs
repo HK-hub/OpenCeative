@@ -229,7 +229,9 @@ pub(super) fn translate(key: Text) -> Option<&'static str> {
             "回合 {0}/{1}/{2}/{3} · 工具 {4}/{5}/{6} · 压缩 {7} · 恢复 {8} · 子代理 {9}/{10}"
         }
         Text::HooksTitle => "Hook 配置",
+        Text::HooksHint => "↑↓ 选择 · Enter 编辑 · Esc 关闭",
         Text::CtxLoadInfo => "加载信息",
+        Text::CtxOpenEditor => "打开外部编辑器",
         Text::PromptCwd => "提示：切换工作目录",
         Text::NoticeSessionArchived => "提示：会话已归档",
         Text::NoticeSessionUnarchived => "提示：会话已取消归档",

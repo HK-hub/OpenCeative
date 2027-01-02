@@ -43,6 +43,7 @@ pub fn handle_action(state: &mut AppState, action: KeyAction) -> Vec<Effect> {
         KeyAction::Settings => open_settings(state),
         KeyAction::ThemePicker => open_theme_picker(state),
         KeyAction::Checkpoints => open_checkpoints(state),
+        KeyAction::Editor => super::editor::open_editor(state),
     }
 }
 
@@ -160,7 +161,8 @@ pub fn handle_overlay_extra(
         Overlay::DeleteConfirm(confirm) => Some(super::keys_confirm::handle_delete_confirm(
             state, key, confirm,
         )),
-        Overlay::Health(_) | Overlay::Usage(_) | Overlay::Context(_) | Overlay::Hooks(_) => {
+        Overlay::Hooks(view) => Some(super::keys_hooks::handle_hooks(state, key, view)),
+        Overlay::Health(_) | Overlay::Usage(_) | Overlay::Context(_) => {
             Some(handle_info_overlay(state, key))
         }
         Overlay::Help

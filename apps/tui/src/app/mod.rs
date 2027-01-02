@@ -11,6 +11,7 @@ pub mod commands_ops;
 pub mod commands_prompt;
 pub mod composer;
 pub mod composer_edit;
+pub mod editor;
 pub mod effect;
 pub mod effect_extra;
 pub mod event;
@@ -23,6 +24,7 @@ pub mod keys_confirm;
 pub mod keys_diff;
 pub mod keys_extra;
 pub mod keys_forms;
+pub mod keys_hooks;
 pub mod keys_overlay;
 pub mod keys_panels;
 pub mod keys_question;
@@ -243,6 +245,19 @@ async fn run_loop(
                         }
                         refresh_ticker = true;
                     }
+                    Effect::Extra(EffectExt::OpenEditor { initial }) => {
+                        match run_editor(terminal, &initial).await {
+                            Ok(text) => {
+                                state.composer.set_text(text.trim_end().to_owned());
+                            }
+                            Err(error) => {
+                                state.set_notice(crate::i18n::LocalizedText::failure(
+                                    crate::i18n::Text::CtxOpenEditor,
+                                    error,
+                                ));
+                            }
+                        }
+                    }
                     other => runtime.spawn(other, tx.clone()),
                 }
             }
@@ -304,4 +319,21 @@ fn restore_terminal() -> io::Result<()> {
     let mut stdout = io::stdout();
     execute!(stdout, LeaveAlternateScreen, DisableBracketedPaste)?;
     Ok(())
+}
+
+/// 挂起 TUI 终端，运行外部编辑器，再恢复原始屏幕与 raw 模式。
+async fn run_editor(
+    terminal: &mut Terminal<CrosstermBackend<Stdout>>,
+    initial: &str,
+) -> Result<String, String> {
+    let _ = restore_terminal();
+    let input = initial.to_owned();
+    let outcome = tokio::task::spawn_blocking(move || editor::edit_in_editor(&input)).await;
+    let _ = enable_raw_mode();
+    let _ = execute!(io::stdout(), EnterAlternateScreen, EnableBracketedPaste);
+    let _ = terminal.clear();
+    match outcome {
+        Ok(result) => result,
+        Err(error) => Err(error.to_string()),
+    }
 }

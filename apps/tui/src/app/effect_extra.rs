@@ -219,6 +219,11 @@ pub enum EffectExt {
         /// 目标会话。
         session_id: String,
     },
+    /// 用外部编辑器编辑当前输入草稿（主循环挂起/恢复终端）。
+    OpenEditor {
+        /// 编辑器初始文本。
+        initial: String,
+    },
     /// 设置会话目标。
     GoalSet {
         /// 目标会话。

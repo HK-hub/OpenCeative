@@ -237,7 +237,9 @@ pub(super) fn translate(key: Text) -> Option<&'static str> {
             "Turns {0}/{1}/{2}/{3} · Tools {4}/{5}/{6} · Compactions {7} · Recovery {8} · Subagents {9}/{10}"
         }
         Text::HooksTitle => "Hook configuration",
+        Text::HooksHint => "Up/Down select · Enter edit · Esc close",
         Text::CtxLoadInfo => "load info",
+        Text::CtxOpenEditor => "open external editor",
         Text::PromptCwd => "Change working directory",
         Text::NoticeSessionArchived => "Session archived",
         Text::NoticeSessionUnarchived => "Session unarchived",

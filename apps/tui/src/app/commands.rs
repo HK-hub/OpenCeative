@@ -291,6 +291,11 @@ pub const COMMANDS: &[CommandSpec] = &[
         en: "Change session working directory",
     },
     CommandSpec {
+        name: "pwd",
+        zh: "显示当前会话工作目录",
+        en: "Show current session working directory",
+    },
+    CommandSpec {
         name: "stash",
         zh: "暂存当前输入草稿（/stash pop 恢复）",
         en: "Stash composer draft (/stash pop to restore)",
@@ -310,6 +315,11 @@ pub const COMMANDS: &[CommandSpec] = &[
         zh: "归档或取消归档会话",
         en: "Archive or unarchive session",
     },
+    CommandSpec {
+        name: "editor",
+        zh: "在外部编辑器中编辑当前输入",
+        en: "Edit current input in external editor",
+    },
 ];
 
 /// 命令别名表（对齐 OpenCode/Codex 常见别名）。
@@ -323,7 +333,6 @@ pub const COMMAND_ALIASES: &[(&str, &str)] = &[
     ("stats", "usage"),
     ("agents", "subagents"),
     ("teammates", "team"),
-    ("pwd", "status"),
 ];
 
 /// 把别名解析为规范命令名；未命中时原样返回。

@@ -28,11 +28,13 @@ pub enum KeyAction {
     ThemePicker,
     /// 打开检查点（rewind）面板。
     Checkpoints,
+    /// 在外部编辑器中编辑当前输入。
+    Editor,
 }
 
 impl KeyAction {
     /// 全部可覆盖动作（顺序稳定）。
-    pub const ALL: [KeyAction; 9] = [
+    pub const ALL: [KeyAction; 10] = [
         Self::Palette,
         Self::Transcript,
         Self::ToggleSidebar,
@@ -42,6 +44,7 @@ impl KeyAction {
         Self::Settings,
         Self::ThemePicker,
         Self::Checkpoints,
+        Self::Editor,
     ];
 
     /// 设置文件中的动作名。
@@ -56,6 +59,7 @@ impl KeyAction {
             Self::Settings => "settings",
             Self::ThemePicker => "theme",
             Self::Checkpoints => "checkpoints",
+            Self::Editor => "editor",
         }
     }
 
@@ -77,6 +81,7 @@ pub const fn default_binding(action: KeyAction) -> &'static str {
         KeyAction::Settings => "f2",
         KeyAction::ThemePicker => "ctrl+t",
         KeyAction::Checkpoints => "ctrl+r",
+        KeyAction::Editor => "alt+e",
     }
 }
 

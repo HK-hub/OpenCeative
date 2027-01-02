@@ -21,8 +21,30 @@ pub fn execute(state: &mut AppState, name: &str, args: &str) -> Option<Vec<Effec
         "effort" => Some(effort_command(state, args.trim())),
         "stash" if args.trim() == STASH_POP => Some(pop_stash(state)),
         "delete" | "archive" => Some(confirm_lifecycle(state, name, args.trim())),
+        "editor" => Some(super::editor::open_editor(state)),
+        "pwd" => Some(pwd_command(state)),
         _ => None,
     }
+}
+
+/// `/pwd`：显示当前会话工作目录。
+fn pwd_command(state: &mut AppState) -> Vec<Effect> {
+    let Some(cwd) = state
+        .active
+        .as_ref()
+        .map(|active| active.session.cwd.clone())
+    else {
+        state.set_notice(Text::NoticeNoActiveSession);
+        return Vec::new();
+    };
+    state.set_notice(crate::i18n::LocalizedText::with_args(
+        Text::StatusPart,
+        vec![
+            crate::i18n::Arg::key(Text::LabelWorkspace),
+            crate::i18n::Arg::literal(cwd),
+        ],
+    ));
+    Vec::new()
 }
 
 /// `/delete [session_id]` 与 `/archive [session_id]`：确认或提交归档/取消归档。

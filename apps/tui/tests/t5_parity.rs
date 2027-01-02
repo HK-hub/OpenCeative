@@ -8,6 +8,7 @@ use oc_protocol::{
     HealthResult, ModelCapabilitiesDto, ModelCostSummaryDto, ModelDescriptorDto, RuntimeCostResult,
     RuntimeStatus, Session, SessionSummary, WorkspaceGitDiffResult,
 };
+use oc_tui::app::editor::split_command;
 use oc_tui::app::effect::Effect;
 use oc_tui::app::effect_extra::EffectExt;
 use oc_tui::app::event::AppEvent;
@@ -335,6 +336,32 @@ fn hooks_command_loads_hook_entries_and_closes_with_esc() {
     );
     assert!(matches!(state.overlay, Some(Overlay::Hooks(_))));
     render(&state);
+    update(&mut state, key(KeyCode::Enter));
+    assert!(matches!(state.overlay, Some(Overlay::Prompt(_))));
+    let effects = update(&mut state, key(KeyCode::Enter));
+    assert!(matches!(
+        effects.as_slice(),
+        [Effect::Extra(EffectExt::SaveUserConfig { key, .. })] if key == "hooks.enabled"
+    ));
+    let effects = update(
+        &mut state,
+        AppEvent::ConfigApplied {
+            key: "hooks.enabled".to_owned(),
+            value: serde_json::json!(false),
+        },
+    );
+    assert!(matches!(
+        effects.as_slice(),
+        [Effect::Extra(EffectExt::LoadHooks { .. })]
+    ));
+
+    state.overlay = Some(Overlay::Hooks(oc_tui::app::modal::HooksView::new(vec![
+        HookEntry {
+            key: "hooks.enabled".to_owned(),
+            value: "true".to_owned(),
+            description: "Hook 总开关".to_owned(),
+        },
+    ])));
     update(&mut state, key(KeyCode::Esc));
     assert!(state.overlay.is_none());
 }
@@ -391,4 +418,28 @@ fn command_aliases_resolve_to_canonical_commands() {
 
     typed(&mut state, "/exit");
     assert!(state.should_quit);
+}
+
+#[test]
+fn editor_command_emits_editor_effect_and_splits_quoted_argv() {
+    let mut state = fixture();
+    let effects = typed(&mut state, "/editor");
+    assert!(matches!(
+        effects.as_slice(),
+        [Effect::Extra(EffectExt::OpenEditor { initial })] if initial.is_empty()
+    ));
+    state.composer.set_text("草稿内容");
+    let effects = update(
+        &mut state,
+        AppEvent::Key(KeyEvent::new(KeyCode::Char('e'), KeyModifiers::ALT)),
+    );
+    assert!(matches!(
+        effects.as_slice(),
+        [Effect::Extra(EffectExt::OpenEditor { initial })] if initial == "草稿内容"
+    ));
+    assert_eq!(
+        split_command("code --wait \"my note.md\" 'x y'"),
+        vec!["code", "--wait", "my note.md", "x y"]
+    );
+    assert!(split_command("   ").is_empty());
 }

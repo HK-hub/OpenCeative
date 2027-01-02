@@ -19,7 +19,7 @@ use crate::theme::ThemeMode;
 
 pub use super::composer::{CompletionItem, CompletionKind, CompletionState, ComposerState};
 pub use super::modal::{
-    CatalogKind, ContextView, DeleteConfirm, DiffView, HookEntry, Overlay, PanelKind,
+    CatalogKind, ContextView, DeleteConfirm, DiffView, HookEntry, HooksView, Overlay, PanelKind,
     PromptPurpose, PromptState, QuestionFocus, QuestionForm, SearchMatch, SettingsTab,
 };
 

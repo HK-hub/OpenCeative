@@ -6,7 +6,7 @@ use base64::engine::general_purpose::STANDARD;
 use super::effect::Effect;
 use super::effect_extra::EffectExt;
 use super::event::AppEvent;
-use super::modal::{DiffView, Overlay, PanelKind, PromptPurpose, PromptState};
+use super::modal::{DiffView, HooksView, Overlay, PanelKind, PromptPurpose, PromptState};
 use super::state::AppState;
 use super::terminal::TerminalTab;
 use crate::i18n::Text;
@@ -127,7 +127,7 @@ pub fn handle(state: &mut AppState, event: AppEvent) -> Result<Vec<Effect>, Box<
             Vec::new()
         }
         AppEvent::HooksLoaded(entries) => {
-            state.overlay = Some(Overlay::Hooks(entries));
+            state.overlay = Some(Overlay::Hooks(HooksView::new(entries)));
             Vec::new()
         }
         AppEvent::TeamLoaded(members) => {
