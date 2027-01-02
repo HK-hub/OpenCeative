@@ -3,7 +3,6 @@
 mod common;
 
 use std::fs;
-use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -24,6 +23,10 @@ use oc_protocol::{ApprovalDecision, MessageRole, TurnResultStatus, tools};
 use serde_json::json;
 
 const MARKER_CONTENT: &str = "config-changed";
+/// 通过 Hook 命令 `env` 注入给子进程的标记路径变量名。
+const MARKER_ENV: &str = "OC_TEST_CONFIG_CHANGE_MARKER";
+/// 由 Hook 子进程精确调用的辅助测试名。
+const MARKER_WRITER_TEST: &str = "config_change_marker_writer";
 const WAIT_ATTEMPTS: usize = 400;
 const WAIT_INTERVAL: Duration = Duration::from_millis(10);
 
@@ -51,28 +54,25 @@ fn captured_events(captured: &Arc<Mutex<Vec<HookContext>>>) -> Vec<HookEvent> {
         .collect()
 }
 
-fn write_marker_command(path: &Path) -> Vec<String> {
-    let path = path.to_string_lossy();
-    #[cfg(windows)]
-    {
-        let escaped = path.replace('\'', "''");
-        vec![
-            "powershell".to_owned(),
-            "-NoProfile".to_owned(),
-            "-NonInteractive".to_owned(),
-            "-Command".to_owned(),
-            format!("Set-Content -LiteralPath '{escaped}' -Value '{MARKER_CONTENT}'"),
-        ]
-    }
-    #[cfg(not(windows))]
-    {
-        let escaped = path.replace('\'', "'\\''");
-        vec![
-            "sh".to_owned(),
-            "-c".to_owned(),
-            format!("printf '%s' '{MARKER_CONTENT}' > '{escaped}'"),
-        ]
-    }
+/// 由 Hook 子进程以 `--exact config_change_marker_writer --ignored` 调用：
+/// 把标记写入环境变量指定的路径。普通测试运行不会执行（`#[ignore]`），
+/// 从而避免依赖 PowerShell/sh 等外部 shell 在 CI 上的启动耗时与转义差异。
+#[test]
+#[ignore = "仅供 ConfigChange Hook 子进程调用"]
+fn config_change_marker_writer() {
+    let path = std::env::var(MARKER_ENV).expect("缺少标记路径环境变量");
+    fs::write(path, MARKER_CONTENT).expect("写入 ConfigChange 标记");
+}
+
+/// 构造 Hook 命令：直接执行当前测试二进制并精确运行辅助测试，避免外部 shell。
+fn marker_hook_command() -> Vec<String> {
+    let exe = std::env::current_exe().expect("定位当前测试二进制");
+    vec![
+        exe.to_string_lossy().into_owned(),
+        "--exact".to_owned(),
+        MARKER_WRITER_TEST.to_owned(),
+        "--ignored".to_owned(),
+    ]
 }
 
 fn echo_command() -> (String, Vec<String>) {
@@ -301,8 +301,11 @@ async fn reload_emits_config_change_command_hook() {
                 "id": "config-change-marker",
                 "enabled": true,
                 "events": ["ConfigChange"],
-                "command": write_marker_command(&marker),
-                "timeout_ms": 5_000
+                "command": marker_hook_command(),
+                "env": {
+                    (MARKER_ENV): marker.to_string_lossy().into_owned()
+                },
+                "timeout_ms": 15_000
             }]),
             expected_version: None,
             actor: "test".to_owned(),

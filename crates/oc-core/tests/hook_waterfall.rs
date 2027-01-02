@@ -4,6 +4,7 @@ mod common;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::{fs, path::Path};
 
 use common::harness_support::final_response;
 use common::{setup_session, temp_root};
@@ -304,24 +305,16 @@ async fn request_finish_updates_output_and_block_stops_turn() {
     );
 }
 
-fn json_command(payload: &str) -> Vec<String> {
+fn json_command(path: &Path, payload: &str) -> Vec<String> {
+    fs::write(path, payload).expect("写入 Hook 输出文件");
+    let path = path.to_string_lossy().into_owned();
     #[cfg(windows)]
     {
-        vec![
-            "powershell".to_owned(),
-            "-NoProfile".to_owned(),
-            "-NonInteractive".to_owned(),
-            "-Command".to_owned(),
-            format!("Write-Output '{}'", payload.replace('\'', "''")),
-        ]
+        vec!["cmd".to_owned(), "/C".to_owned(), "type".to_owned(), path]
     }
     #[cfg(not(windows))]
     {
-        vec![
-            "sh".to_owned(),
-            "-c".to_owned(),
-            format!("printf '%s' '{}'", payload.replace('\'', "'\\''")),
-        ]
+        vec!["/bin/cat".to_owned(), path]
     }
 }
 
@@ -340,7 +333,10 @@ async fn command_hook_retry_decision_is_bounded() {
                 id: "retry-finish".to_owned(),
                 enabled: true,
                 events: vec![HookEvent::RequestFinish.as_str().to_owned()],
-                command: json_command(r#"{"decision":"retry","reason":"命令Hook重试"}"#),
+                command: json_command(
+                    &root.join("hook-output.json"),
+                    r#"{"decision":"retry","reason":"命令Hook重试"}"#,
+                ),
                 ..HookCommandConfig::default()
             }],
             request_finish_max_retries: 1,

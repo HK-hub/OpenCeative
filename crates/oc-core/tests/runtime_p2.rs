@@ -3,6 +3,7 @@
 mod common;
 
 use std::sync::Arc;
+use std::{fs, path::Path};
 
 use common::harness_support::{final_response, tool_response};
 use common::{setup_session, temp_root};
@@ -12,24 +13,16 @@ use oc_core::harness::{
 };
 use oc_protocol::{ApprovalDecision, TransientEvent, TurnResultStatus, tools};
 
-fn print_json_command(payload: &str) -> Vec<String> {
+fn print_json_command(path: &Path, payload: &str) -> Vec<String> {
+    fs::write(path, payload).expect("写入 Hook 输出文件");
+    let path = path.to_string_lossy().into_owned();
     #[cfg(windows)]
     {
-        vec![
-            "powershell".to_owned(),
-            "-NoProfile".to_owned(),
-            "-NonInteractive".to_owned(),
-            "-Command".to_owned(),
-            format!("Write-Output '{}'", payload.replace('\'', "''")),
-        ]
+        vec!["cmd".to_owned(), "/C".to_owned(), "type".to_owned(), path]
     }
     #[cfg(not(windows))]
     {
-        vec![
-            "sh".to_owned(),
-            "-c".to_owned(),
-            format!("printf '%s' '{}'", payload.replace('\'', "'\\''")),
-        ]
+        vec!["/bin/cat".to_owned(), path]
     }
 }
 
@@ -83,7 +76,10 @@ async fn command_hook_blocks_matching_tool_before_side_effect() {
                 enabled: true,
                 events: vec!["PreToolUse".to_owned()],
                 matcher: Some("write_file".to_owned()),
-                command: print_json_command(r#"{"decision":"block","reason":"禁止写入"}"#),
+                command: print_json_command(
+                    &root.join("hook-output.json"),
+                    r#"{"decision":"block","reason":"禁止写入"}"#,
+                ),
                 timeout_ms: 5_000,
                 ..HookCommandConfig::default()
             }],
@@ -128,7 +124,10 @@ async fn command_hook_injects_context_on_user_prompt() {
                 id: "inject".to_owned(),
                 enabled: true,
                 events: vec!["UserPromptSubmit".to_owned()],
-                command: print_json_command(r#"{"additionalContext":"命令Hook注入内容"}"#),
+                command: print_json_command(
+                    &root.join("hook-output.json"),
+                    r#"{"additionalContext":"命令Hook注入内容"}"#,
+                ),
                 ..HookCommandConfig::default()
             }],
             ..HooksSettings::default()
