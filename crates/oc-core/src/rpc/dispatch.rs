@@ -120,6 +120,8 @@ impl CoreService {
             methods::SESSION_CREATE => self.handle_session_create(id, params).await,
             methods::SESSION_FORK => self.handle_session_fork(id, params).await,
             methods::SESSION_UPDATE => self.handle_session_update(id, params).await,
+            methods::SESSION_ARCHIVE => self.handle_session_archive(id, params).await,
+            methods::SESSION_DELETE => self.handle_session_delete(id, params).await,
             methods::SESSION_MESSAGES => self.handle_session_messages(id, params).await,
             methods::SESSION_GET => self.handle_session_get(id, params).await,
             methods::SESSION_LIST => self.handle_session_list(id).await,
@@ -299,6 +301,7 @@ impl CoreService {
         match method {
             methods::WORKSPACE_SEARCH_FILES => self.handle_workspace_search_files(id, params).await,
             methods::WORKSPACE_GIT_DIFF => self.handle_workspace_git_diff(id, params).await,
+            methods::TEAM_ROSTER => self.handle_team_roster(id, params).await,
             _ => method_not_found(id),
         }
     }

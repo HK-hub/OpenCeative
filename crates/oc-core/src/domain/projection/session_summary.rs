@@ -125,7 +125,9 @@ fn apply_kind(summary: &mut SessionSummary, event: &Event) {
         | EventKind::InboxResumed
         | EventKind::CheckpointCreated
         | EventKind::CheckpointRestored
-        | EventKind::CheckpointDeleted => {}
+        | EventKind::CheckpointDeleted
+        | EventKind::SessionArchived
+        | EventKind::SessionDeleted => {}
     }
 }
 

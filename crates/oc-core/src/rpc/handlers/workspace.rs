@@ -4,8 +4,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use oc_protocol::{
-    JsonRpcErrorCode, RequestId, RpcResponse, WorkspaceGitDiffParams, WorkspaceGitDiffResult,
-    WorkspaceSearchParams, WorkspaceSearchResult,
+    JsonRpcErrorCode, RequestId, RpcResponse, TeamRosterParams, TeamRosterResult,
+    WorkspaceGitDiffParams, WorkspaceGitDiffResult, WorkspaceSearchParams, WorkspaceSearchResult,
 };
 use serde_json::Value;
 
@@ -147,6 +147,43 @@ impl CoreService {
                     JsonRpcErrorCode::INTERNAL_ERROR,
                     error_message::INTERNAL_ERROR,
                 )
+            }
+        }
+    }
+
+    pub(in crate::rpc) async fn handle_team_roster(
+        &self,
+        id: RequestId,
+        params: Option<Value>,
+    ) -> RpcResponse {
+        let params: TeamRosterParams = match parse_params(id.clone(), params) {
+            Ok(params) => params,
+            Err(response) => return *response,
+        };
+        match self.harness.team.roster(&params.session_id).await {
+            Ok(roster) => rpc_success(
+                id,
+                &TeamRosterResult {
+                    name: roster.team.name,
+                    lead_session_id: roster.team.lead_session_id,
+                    members: roster
+                        .members
+                        .into_iter()
+                        .map(|member| oc_protocol::TeamMemberDto {
+                            session_id: member.session_id,
+                            team_id: member.team_id,
+                            name: member.name,
+                            role: member.role,
+                            status: member.status.as_str().to_owned(),
+                            created_at_ms: member.created_at_ms,
+                            updated_at_ms: member.updated_at_ms,
+                        })
+                        .collect(),
+                },
+            ),
+            Err(error) => {
+                tracing::warn!(error = %error, "团队花名册查询失败");
+                rpc_error(id, JsonRpcErrorCode::NOT_FOUND, error.to_string())
             }
         }
     }

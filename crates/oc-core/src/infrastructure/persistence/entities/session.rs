@@ -19,6 +19,8 @@ pub struct Model {
     pub forked_from_session_id: Option<String>,
     pub forked_from_message_id: Option<String>,
     pub forked_at_ms: Option<i64>,
+    pub archived: bool,
+    pub deleted: bool,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
 }

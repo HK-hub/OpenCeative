@@ -26,7 +26,7 @@ use crate::error::ClientError;
 const INITIAL_REQUEST_ID: i64 = 1;
 const OUTBOUND_QUEUE_CAPACITY: usize = 64;
 const NOTIFICATION_CHANNEL_CAPACITY: usize = 256;
-const CLIENT_CAPABILITIES: [&str; 15] = [
+const CLIENT_CAPABILITIES: [&str; 16] = [
     capabilities::EVENTS_CURSOR,
     capabilities::CONTROLLER_LEASE,
     capabilities::PROJECT_MANAGE,
@@ -42,6 +42,7 @@ const CLIENT_CAPABILITIES: [&str; 15] = [
     capabilities::WORKSPACE_GIT_DIFF,
     capabilities::TERMINAL_SESSIONS,
     capabilities::EVENT_TRIGGER_MANAGE,
+    capabilities::TEAM_ROSTER,
 ];
 
 type PendingRequest = oneshot::Sender<Result<Value, RpcError>>;

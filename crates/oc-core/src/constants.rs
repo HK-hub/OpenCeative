@@ -15,7 +15,7 @@ pub const MAX_EVENT_PAGE_LIMIT: u32 = 1_000;
 pub const OS_SANDBOX_AVAILABLE: bool = false;
 
 /// Core 在握手阶段声明支持的能力列表。
-pub const SUPPORTED_CAPABILITIES: [&str; 15] = [
+pub const SUPPORTED_CAPABILITIES: [&str; 16] = [
     capabilities::EVENTS_CURSOR,
     capabilities::CONTROLLER_LEASE,
     capabilities::PROJECT_MANAGE,
@@ -31,6 +31,7 @@ pub const SUPPORTED_CAPABILITIES: [&str; 15] = [
     capabilities::WORKSPACE_GIT_DIFF,
     capabilities::TERMINAL_SESSIONS,
     capabilities::EVENT_TRIGGER_MANAGE,
+    capabilities::TEAM_ROSTER,
 ];
 
 pub(crate) mod event_kind {
@@ -68,6 +69,8 @@ pub(crate) mod event_kind {
     pub(crate) const CHECKPOINT_CREATED: &str = "checkpoint_created";
     pub(crate) const CHECKPOINT_RESTORED: &str = "checkpoint_restored";
     pub(crate) const CHECKPOINT_DELETED: &str = "checkpoint_deleted";
+    pub(crate) const SESSION_ARCHIVED: &str = "session_archived";
+    pub(crate) const SESSION_DELETED: &str = "session_deleted";
 }
 
 pub(crate) mod goal_action {
@@ -80,6 +83,8 @@ pub(crate) mod goal_action {
 pub(crate) mod event_payload {
     pub(crate) const TITLE: &str = "title";
     pub(crate) const CWD: &str = "cwd";
+    pub(crate) const ARCHIVED: &str = "archived";
+    pub(crate) const DELETED: &str = "deleted";
     pub(crate) const CLIENT_ID: &str = "client_id";
     pub(crate) const LEASE_EPOCH: &str = "lease_epoch";
     pub(crate) const FROM_CLIENT_ID: &str = "from_client_id";

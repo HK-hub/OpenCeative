@@ -97,6 +97,16 @@ fn sessions_table() -> sea_orm::sea_query::TableCreateStatement {
             .big_integer()
             .null()
             .to_owned(),
+        ColumnDef::new(entities::session::Column::Archived)
+            .boolean()
+            .not_null()
+            .default(false)
+            .to_owned(),
+        ColumnDef::new(entities::session::Column::Deleted)
+            .boolean()
+            .not_null()
+            .default(false)
+            .to_owned(),
         i64_required(entities::session::Column::CreatedAtMs),
         i64_required(entities::session::Column::UpdatedAtMs),
     ] {

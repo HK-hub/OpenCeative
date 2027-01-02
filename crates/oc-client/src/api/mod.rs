@@ -16,5 +16,6 @@ mod inbox;
 mod interaction;
 mod panel;
 mod session;
+mod team;
 mod terminal;
 mod workspace;

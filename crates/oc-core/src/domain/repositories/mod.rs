@@ -99,8 +99,9 @@ pub trait SessionRepository: Send + Sync {
     /// 按已确认计划在单一事务内创建分叉会话、消息、待办、worktree 与基线检查点。
     fn fork_session(&self, plan: ForkSessionPlan) -> RepoFuture<'_, Result<Session, StoreError>>;
     /// 按标识读取会话。
+    /// 已软删除会话返回 `None`。
     fn get_session(&self, session_id: &str) -> RepoFuture<'_, Result<Option<Session>, StoreError>>;
-    /// 列出全部会话。
+    /// 列出全部未删除会话（包含已归档会话）。
     fn list_sessions(&self) -> RepoFuture<'_, Result<Vec<Session>, StoreError>>;
     /// 统计会话数量。
     fn session_count(&self) -> RepoFuture<'_, Result<u64, StoreError>>;
@@ -110,6 +111,16 @@ pub trait SessionRepository: Send + Sync {
         session_id: &str,
         update: SessionUpdate,
     ) -> RepoFuture<'_, Result<Session, StoreError>>;
+    /// 归档或取消归档会话；同一事务追加 `SessionArchived` 事件。
+    fn archive_session(
+        &self,
+        session_id: &str,
+        archived: bool,
+    ) -> RepoFuture<'_, Result<Session, StoreError>>;
+    /// 软删除会话（隐藏会话但保留审计事件）；同一事务追加 `SessionDeleted` 事件。
+    fn delete_session(&self, session_id: &str) -> RepoFuture<'_, Result<(), StoreError>>;
+    /// 返回归档会话标识列表；已软删除会话不计入。
+    fn archived_session_ids(&self) -> RepoFuture<'_, Result<Vec<String>, StoreError>>;
 }
 
 /// 会话元数据更新请求（仅包含需要变更的字段）。
@@ -123,6 +134,8 @@ pub struct SessionUpdate {
     pub agent_profile: Option<String>,
     /// 是否清空 Agent Profile。
     pub clear_agent_profile: bool,
+    /// 新工作目录。
+    pub cwd: Option<String>,
 }
 
 impl SessionUpdate {
@@ -132,6 +145,7 @@ impl SessionUpdate {
             && self.mode.is_none()
             && self.agent_profile.is_none()
             && !self.clear_agent_profile
+            && self.cwd.is_none()
     }
 }
 

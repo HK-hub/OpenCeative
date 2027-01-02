@@ -68,6 +68,8 @@ async fn insert_forked_session<C: ConnectionTrait>(
         forked_from_session_id: ActiveValue::Set(Some(plan.source_session_id.clone())),
         forked_from_message_id: ActiveValue::Set(plan.boundary_head_source_message_id.clone()),
         forked_at_ms: ActiveValue::Set(Some(mappers::to_i64(plan.forked_at_ms))),
+        archived: ActiveValue::Set(false),
+        deleted: ActiveValue::Set(false),
         created_at_ms: ActiveValue::Set(mappers::to_i64(plan.forked_at_ms)),
         updated_at_ms: ActiveValue::Set(mappers::to_i64(plan.forked_at_ms)),
     }

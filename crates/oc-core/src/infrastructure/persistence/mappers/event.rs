@@ -44,6 +44,8 @@ pub(crate) fn event_kind_to_str(kind: EventKind) -> &'static str {
         EventKind::CheckpointCreated => event_kind::CHECKPOINT_CREATED,
         EventKind::CheckpointRestored => event_kind::CHECKPOINT_RESTORED,
         EventKind::CheckpointDeleted => event_kind::CHECKPOINT_DELETED,
+        EventKind::SessionArchived => event_kind::SESSION_ARCHIVED,
+        EventKind::SessionDeleted => event_kind::SESSION_DELETED,
     }
 }
 
@@ -83,6 +85,8 @@ pub(crate) fn parse_event_kind(value: &str) -> Option<EventKind> {
         event_kind::CHECKPOINT_CREATED => Some(EventKind::CheckpointCreated),
         event_kind::CHECKPOINT_RESTORED => Some(EventKind::CheckpointRestored),
         event_kind::CHECKPOINT_DELETED => Some(EventKind::CheckpointDeleted),
+        event_kind::SESSION_ARCHIVED => Some(EventKind::SessionArchived),
+        event_kind::SESSION_DELETED => Some(EventKind::SessionDeleted),
         _ => None,
     }
 }

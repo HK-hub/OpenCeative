@@ -2,8 +2,9 @@
 
 use oc_protocol::{
     CreateSessionParams, HealthResult, ListEventsParams, ListEventsResult, MessageNode, Project,
-    ProjectAddParams, ProjectListResult, Session, SessionCompactParams, SessionCompactResult,
-    SessionCreateResult, SessionForkParams, SessionIdParams, SessionListResult,
+    ProjectAddParams, ProjectListResult, Session, SessionArchiveParams, SessionArchiveResult,
+    SessionCompactParams, SessionCompactResult, SessionCreateResult, SessionDeleteParams,
+    SessionDeleteResult, SessionForkParams, SessionIdParams, SessionListResult,
     SessionMessagesResult, SessionSummary, SessionSummaryResult, SessionUpdateParams,
     SessionUpdateResult, methods,
 };
@@ -62,6 +63,12 @@ impl CoreClient {
         Ok(result.sessions)
     }
 
+    /// 返回处于归档状态的会话标识列表（未删除）。
+    pub async fn list_archived_session_ids(&self) -> Result<Vec<String>, ClientError> {
+        let result: SessionListResult = self.call(methods::SESSION_LIST, &()).await?;
+        Ok(result.archived_session_ids)
+    }
+
     /// 分叉会话。
     pub async fn fork_session(&self, params: SessionForkParams) -> Result<Session, ClientError> {
         let result: SessionCreateResult = self.call(methods::SESSION_FORK, &params).await?;
@@ -75,6 +82,22 @@ impl CoreClient {
     ) -> Result<Session, ClientError> {
         let result: SessionUpdateResult = self.call(methods::SESSION_UPDATE, &params).await?;
         Ok(result.session)
+    }
+
+    /// 归档或取消归档会话（需 controller 有效 epoch）。
+    pub async fn archive_session(
+        &self,
+        params: SessionArchiveParams,
+    ) -> Result<SessionArchiveResult, ClientError> {
+        self.call(methods::SESSION_ARCHIVE, &params).await
+    }
+
+    /// 软删除会话（需 controller 有效 epoch）；保留审计事件。
+    pub async fn delete_session(
+        &self,
+        params: SessionDeleteParams,
+    ) -> Result<SessionDeleteResult, ClientError> {
+        self.call(methods::SESSION_DELETE, &params).await
     }
 
     /// 读取会话活动时间线的持久化消息历史。

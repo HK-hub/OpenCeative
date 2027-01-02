@@ -20,6 +20,7 @@ mod project;
 mod prompt;
 mod question;
 mod session;
+mod session_lifecycle;
 mod skills;
 mod system;
 mod tasks;

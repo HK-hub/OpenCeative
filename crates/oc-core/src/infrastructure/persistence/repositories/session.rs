@@ -4,7 +4,8 @@ use std::collections::HashMap;
 
 use oc_protocol::{CreateSessionParams, EventKind, Session, SessionController, WorktreeRef, modes};
 use sea_orm::{
-    ActiveModelTrait, ActiveValue, EntityTrait, PaginatorTrait, QueryOrder, TransactionTrait,
+    ActiveModelTrait, ActiveValue, ColumnTrait, EntityTrait, ExprTrait, PaginatorTrait,
+    QueryFilter, QueryOrder, TransactionTrait,
 };
 use serde_json::json;
 
@@ -54,6 +55,7 @@ impl SessionRepository for SqliteSessionRepository {
         Box::pin(async move {
             let tx = db.begin().await?;
             let parent = entities::session::Entity::find_by_id(&parent_session_id)
+                .filter(entities::session::Column::Deleted.eq(false))
                 .one(&tx)
                 .await?
                 .ok_or_else(|| StoreError::SessionNotFound(parent_session_id.clone()))?;
@@ -78,6 +80,7 @@ impl SessionRepository for SqliteSessionRepository {
         let session_id = session_id.to_owned();
         Box::pin(async move {
             let Some(session) = entities::session::Entity::find_by_id(&session_id)
+                .filter(entities::session::Column::Deleted.eq(false))
                 .one(&db)
                 .await?
             else {
@@ -94,6 +97,7 @@ impl SessionRepository for SqliteSessionRepository {
         let db = self.db.clone();
         Box::pin(async move {
             let sessions = entities::session::Entity::find()
+                .filter(entities::session::Column::Deleted.eq(false))
                 .order_by_asc(entities::session::Column::CreatedAtMs)
                 .order_by_asc(entities::session::Column::Id)
                 .all(&db)
@@ -116,7 +120,12 @@ impl SessionRepository for SqliteSessionRepository {
 
     fn session_count(&self) -> RepoFuture<'_, Result<u64, StoreError>> {
         let db = self.db.clone();
-        Box::pin(async move { Ok(entities::session::Entity::find().count(&db).await?) })
+        Box::pin(async move {
+            Ok(entities::session::Entity::find()
+                .filter(entities::session::Column::Deleted.eq(false))
+                .count(&db)
+                .await?)
+        })
     }
 
     fn update_session(
@@ -129,6 +138,7 @@ impl SessionRepository for SqliteSessionRepository {
         Box::pin(async move {
             let tx = db.begin().await?;
             let model = entities::session::Entity::find_by_id(&session_id)
+                .filter(entities::session::Column::Deleted.eq(false))
                 .one(&tx)
                 .await?
                 .ok_or_else(|| StoreError::SessionNotFound(session_id.clone()))?;
@@ -138,6 +148,10 @@ impl SessionRepository for SqliteSessionRepository {
             let now = now_ms();
             let mut active: entities::session::ActiveModel = model.into();
             let mut changed = false;
+            if let Some(cwd) = update.cwd {
+                active.cwd = ActiveValue::Set(cwd);
+                changed = true;
+            }
             if let Some(title) = update.title {
                 active.title = ActiveValue::Set(title);
                 changed = true;
@@ -161,6 +175,7 @@ impl SessionRepository for SqliteSessionRepository {
             if !changed {
                 let session = mappers::session_to_domain(
                     entities::session::Entity::find_by_id(&session_id)
+                        .filter(entities::session::Column::Deleted.eq(false))
                         .one(&tx)
                         .await?
                         .ok_or_else(|| StoreError::SessionNotFound(session_id.clone()))?,
@@ -181,6 +196,90 @@ impl SessionRepository for SqliteSessionRepository {
                 .await?;
             tx.commit().await?;
             Ok(session)
+        })
+    }
+
+    fn archive_session(
+        &self,
+        session_id: &str,
+        archived: bool,
+    ) -> RepoFuture<'_, Result<Session, StoreError>> {
+        let db = self.db.clone();
+        let session_id = session_id.to_owned();
+        Box::pin(async move {
+            let tx = db.begin().await?;
+            let model = entities::session::Entity::find_by_id(&session_id)
+                .filter(entities::session::Column::Deleted.eq(false))
+                .one(&tx)
+                .await?
+                .ok_or_else(|| StoreError::SessionNotFound(session_id.clone()))?;
+            let worktree = entities::worktree::Entity::find_by_id(&session_id)
+                .one(&tx)
+                .await?;
+            let now = now_ms();
+            let mut active: entities::session::ActiveModel = model.into();
+            active.archived = ActiveValue::Set(archived);
+            active.updated_at_ms = ActiveValue::Set(mappers::to_i64(now));
+            let updated = active.update(&tx).await?;
+            let session = mappers::session_to_domain(updated, worktree);
+            append_event_in_connection(
+                &tx,
+                &session_id,
+                EventKind::SessionArchived,
+                json!({ event_payload::ARCHIVED: archived }),
+                now,
+            )
+            .await?;
+            tx.commit().await?;
+            Ok(session)
+        })
+    }
+
+    fn delete_session(&self, session_id: &str) -> RepoFuture<'_, Result<(), StoreError>> {
+        let db = self.db.clone();
+        let session_id = session_id.to_owned();
+        Box::pin(async move {
+            let tx = db.begin().await?;
+            let model = entities::session::Entity::find_by_id(&session_id)
+                .filter(entities::session::Column::Deleted.eq(false))
+                .one(&tx)
+                .await?
+                .ok_or_else(|| StoreError::SessionNotFound(session_id.clone()))?;
+            let now = now_ms();
+            let mut active: entities::session::ActiveModel = model.into();
+            active.deleted = ActiveValue::Set(true);
+            active.updated_at_ms = ActiveValue::Set(mappers::to_i64(now));
+            active.update(&tx).await?;
+            append_event_in_connection(
+                &tx,
+                &session_id,
+                EventKind::SessionDeleted,
+                json!({ event_payload::DELETED: true }),
+                now,
+            )
+            .await?;
+            tx.commit().await?;
+            Ok(())
+        })
+    }
+
+    fn archived_session_ids(&self) -> RepoFuture<'_, Result<Vec<String>, StoreError>> {
+        let db = self.db.clone();
+        Box::pin(async move {
+            let ids = entities::session::Entity::find()
+                .filter(
+                    entities::session::Column::Deleted
+                        .eq(false)
+                        .and(entities::session::Column::Archived.eq(true)),
+                )
+                .order_by_asc(entities::session::Column::CreatedAtMs)
+                .order_by_asc(entities::session::Column::Id)
+                .all(&db)
+                .await?
+                .into_iter()
+                .map(|model| model.id)
+                .collect();
+            Ok(ids)
         })
     }
 }
@@ -263,6 +362,8 @@ async fn insert_session_row(
         forked_from_session_id: ActiveValue::Set(None),
         forked_from_message_id: ActiveValue::Set(None),
         forked_at_ms: ActiveValue::Set(None),
+        archived: ActiveValue::Set(false),
+        deleted: ActiveValue::Set(false),
         created_at_ms: ActiveValue::Set(mappers::to_i64(now)),
         updated_at_ms: ActiveValue::Set(mappers::to_i64(now)),
     }
@@ -348,6 +449,8 @@ fn new_subagent_model(
         forked_from_session_id: ActiveValue::Set(None),
         forked_from_message_id: ActiveValue::Set(None),
         forked_at_ms: ActiveValue::Set(None),
+        archived: ActiveValue::Set(false),
+        deleted: ActiveValue::Set(false),
         created_at_ms: ActiveValue::Set(mappers::to_i64(fields.now_ms)),
         updated_at_ms: ActiveValue::Set(mappers::to_i64(fields.now_ms)),
     }
