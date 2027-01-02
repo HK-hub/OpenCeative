@@ -1,6 +1,6 @@
 # ADR-0062：TUI T8 多仓库 Diff、Shell 模式、/btw、图像预览与内联 Scrollback
 
-- 状态：已接受（T8 实施中）
+- 状态：已接受（T8 已实施）
 - 日期：2027-01-03
 - 关联调研：`docs/research/20270103-tui-t8-residual-parity-research.md`
 - 关联设计：`docs/design/48-TUI客户端架构与实施计划.md`

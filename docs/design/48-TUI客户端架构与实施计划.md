@@ -333,3 +333,13 @@ crates/oc-client/src/
 - T7.4：会话标签（持久化 `open_tabs`、标签栏、`Ctrl+PageUp/PageDown`、`Alt+1..9`、`/tab`）、按会话自动草稿恢复（tick 节流、提交/清空删除）、`Ctrl+R` 历史搜索（检查点改绑 `Alt+R`）、命令分类与 MRU、`@` 文件 frecency、`/keymap` `/raw` `/ps` `/stop`（确认后终止本会话后台/终端任务）。
 - 测试：`crates/oc-core/tests/{session_additional_dirs,workspace_additional_dirs,worktree_rpc,workspace_git_diff}.rs`、`crates/oc-core/src/testing/workspace_roots.rs`、`apps/tui/tests/{t7_diff,t7_worktree,t7_roots,t7_productivity,t7_tabs}.rs` 与全量 `cargo xtask check`。
 - 后续单列：终端图像缩略图（Sixel/Kitty/iTerm2/Unicode 探测与截图测试）、`!` shell 模式与 `/btw` 侧线程（需协议与审计设计）、内联 scrollback 与多仓库 diff tabs。
+
+## 15. T8 剩余差距对齐（2027-01-03）
+
+- 目标：按 `docs/research/20270103-tui-t8-residual-parity-research.md` 完成 T7 后续单列的五项能力，保持协议/Core/Client/TUI 全链路与安全边界。决策见 ADR-0062。
+- T8.1 多仓库 Diff：`workspace.git_diff` 返回 `repositories[]` 与 `skipped[]`；Core 汇总主 cwd 与 `additional_dirs` 授权仓库并去重/并发查询；TUI `/diff` 支持 `[`/`]` 仓库切换、分面切换、文件跳转与跳过提示。
+- T8.2 `!` Shell：新增 `session.shell` / `session.shell.cancel`、Harness `UserShell` 端口与配置 `shell.*`；Core 通过统一 `ToolExecutor` 执行 `run_command`，复用策略/审批/执行环境/结果治理，持久化 `ToolCallCompleted`；TUI 支持 `!cmd`、运行中拒绝并发、Esc 取消、输出浮层与复制。
+- T8.3 `/btw` 侧问：新增 `session.btw`、`SideQuestionService` 与配置 `side_question.*`；复用上下文与压缩摘要、隐藏工具、不写消息/事件，记录 `side_question` 账单；TUI 独立回答浮层支持滚动、复制与关闭。
+- T8.4 图片预览：引入 `ratatui-image 12.0.0` + `image 0.25.10`；启动时探测终端图形能力失败回退 halfblocks；`/preview [N]` 支持多图循环切换、大小/格式/内存限额与 EXIF 方向修正。
+- T8.5 内联 scrollback：新增 `--inline`，使用 ratatui `Viewport::Inline` 与 `insert_before` 将稳定转录前缀写入终端原生历史，viewport 保留未提交项与流式输出；内联模式恢复终端时不发送 `LeaveAlternateScreen`。
+- 测试：`crates/oc-core/tests/{workspace_git_diff,session_shell,session_btw}.rs`、`apps/tui/tests/{t7_diff,t8_shell,t8_btw,t8_image,t8_inline}.rs` 与全量 `cargo xtask check`。

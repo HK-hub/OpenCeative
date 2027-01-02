@@ -274,3 +274,12 @@
 | 能力 | 参考 Agent / 外部框架证据 | 复用组件/模式 | 本项目实现 | 不采用项 |
 |---|---|---|---|---|
 | 图片预览与协议降级 | Codex `tui/src/{image_decode,transcript_image}.rs`（32 MiB 分配上限、768 预览边、EXIF 方向、Sixel/Kitty/iTerm2 分流）；OpenCode `dialog-image-preview.tsx`（多图切换、失败提示）；Claude Code CHANGELOG（iTerm2/kitty/Ghostty 缩略图）；ratatui-image 12.0.0 官方文档 | `ratatui-image =12.0.0`（MIT，关闭默认 `chafa-dyn`，仅启用 `crossterm`）；`image =0.25.10`（MIT/Apache-2.0，启用 png/jpeg/gif/webp/bmp，`Limits` 限额解码）；`Picker::from_query_stdio` 失败回落 halfblocks | `apps/tui/src/app/image_preview.rs`（附件收集、base64/格式/内存/维度校验、协议构建、多图循环切换）、`limits.rs` 共享上限、`ui/modal/image.rs`（`Image + Protocol` 绘制）、`/preview [N]`、`Overlay::ImagePreview`、`AppEvent`/键位接线 | 不自写 Sixel/Kitty/iTerm2 编码器；不在 TUI 绕过 Core 读取新文件；不解析 SVG（明确提示不支持）；不把原图/解码像素写入日志 |
+
+## 26. TUI T8 多仓库 Diff、Shell、BTW 与内联 Scrollback（2027-01-03，已实施）
+
+| 能力 | 参考 Agent / 外部框架证据 | 复用组件/模式 | 本项目实现 | 不采用项 |
+|---|---|---|---|---|
+| 多仓库 Diff tabs | Claude Code CHANGELOG（`/add-dir` 仓库 tabs）；Codex `get_git_diff.rs`（安全参数、staged/unstaged/untracked 分离）；OpenCode diff viewer | 既有 `WorkspaceDiffer` 端口与安全 Git 参数；`futures-util::StreamExt::buffered` 有界并发；现有协议 DTO | `WorkspaceGitDiffResult { repositories, skipped }`；Core 聚合 `cwd + additional_dirs`；TUI `DiffView` 仓库下标、`[`/`]`、跳过提示；`tests/workspace_git_diff.rs`、`t7_diff.rs` | 不在 TUI 直接执行 git；不保留旧单仓库字段兼容 |
+| `!` 用户 Shell | OpenCode `session.shell`（阻塞 RPC + started/ended + cancel）；Codex `ExecCommandSource::UserShell`；Claude Code `!` shell；AgentScope `_tool_dispatch` / `_bash` 统一授权与执行边界 | 现有 `ToolExecutor` 策略/审批/执行环境/结果治理；`ToolEventPolicy::CallerManaged`；`tokio::watch` 取消；append-only `ToolCallCompleted` | `harness/shell/`（`UserShell` 端口 + `DefaultUserShell`）、`session.shell*` RPC、配置 `shell.*`、TUI `!cmd`/取消/输出浮层、`tests/session_shell.rs`、`t8_shell.rs` | 不直启进程；不绕过审批/审计；不写入模型消息；不保留双构造路径 |
+| `/btw` 侧问 | OpenCode `session.generate`（无工具、不写历史、计费）；Claude Code/OpenClaude `/btw` 独立面板；rig `agent.prompt()` 一次性调用；LangGraph HITL/durable 边界 | 现有 `ContextAssembler`/压缩摘要/`ChatProvider::complete`/`CostRecorder`；`ModelCallKind::SideQuestion`；配置 `side_question.*` | `harness/side_question/`、`session.btw` RPC、TUI `/btw` 浮层、`tests/session_btw.rs`、`t8_btw.rs` | 不把侧问当普通 turn；不写消息/事件；不自动切换 fallback 模型 |
+| 内联 scrollback | Codex `insert_history.rs` 的原生 scrollback 与稳定行提交；ratatui 0.30.2 `Viewport::Inline`/`Terminal::insert_before` | ratatui 内置 Inline 视口与 `insert_before`；现有 `ui::chat` 渲染；`TranscriptItem` 稳定性判定 | `app/inline.rs`（稳定前缀提交、200 行分块、运行中工具阻塞）、`--inline` 启动参数、内联终端恢复路径、`t8_inline.rs` | 不自研终端 scrollback/滚动区域引擎；不提前提交运行中工具与流式文本；不引入新依赖 |
