@@ -21,6 +21,7 @@ pub mod event;
 pub mod frecency;
 pub mod fuzzy;
 pub mod image_preview;
+pub mod inline;
 pub mod keymap;
 pub mod keys;
 pub mod keys_backtrack;
@@ -81,8 +82,8 @@ use crossterm::terminal::{
 };
 use futures_util::StreamExt;
 use oc_client::{CoreClient, CoreLaunchOptions};
-use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
+use ratatui::{Terminal, TerminalOptions, Viewport};
 use ratatui_image::picker::Picker;
 use tokio::sync::mpsc;
 
@@ -155,21 +156,39 @@ pub async fn run(args: CliArgs) -> Result<(), Box<dyn std::error::Error>> {
     let (locale, theme, settings) = resolve_settings(&args);
     let client_id = resolve_client_id(args.client_id.clone());
     let cli_add_dirs = resolve_cli_add_dirs(&args.additional_dirs)?;
+    let inline = args.inline;
     let mut state = AppState::with_settings(locale, theme, client_id.clone(), settings);
     state.cli_add_dirs = cli_add_dirs.clone();
     state.additional_dirs = cli_add_dirs;
+    state.inline_mode = inline;
 
     enable_raw_mode()?;
     let mut stdout = io::stdout();
-    execute!(stdout, EnterAlternateScreen, EnableBracketedPaste)?;
+    if inline {
+        execute!(stdout, EnableBracketedPaste)?;
+    } else {
+        execute!(stdout, EnterAlternateScreen, EnableBracketedPaste)?;
+    }
     let previous_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        let _ = restore_terminal();
+        let _ = restore_terminal(inline);
         previous_hook(info);
     }));
     let backend = CrosstermBackend::new(stdout);
-    let mut terminal = Terminal::new(backend)?;
-    terminal.clear()?;
+    let mut terminal = if inline {
+        let (_, rows) = crossterm::terminal::size().unwrap_or((80, 24));
+        Terminal::with_options(
+            backend,
+            TerminalOptions {
+                viewport: Viewport::Inline(inline::viewport_height(rows)),
+            },
+        )?
+    } else {
+        Terminal::new(backend)?
+    };
+    if !inline {
+        terminal.clear()?;
+    }
     state.picker = Picker::from_query_stdio().unwrap_or_else(|_| Picker::halfblocks());
 
     let (tx, mut rx) = mpsc::unbounded_channel::<AppEvent>();
@@ -208,7 +227,7 @@ pub async fn run(args: CliArgs) -> Result<(), Box<dyn std::error::Error>> {
     .await;
 
     cleanup_client(&state, &runtime).await;
-    let _ = restore_terminal();
+    let _ = restore_terminal(inline);
     run_result
 }
 
@@ -227,6 +246,8 @@ async fn run_loop(
     ));
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
+        let width = terminal.size()?.width;
+        inline::flush_inline_history(terminal, state, width)?;
         let title = window_title(state);
         if title != last_title {
             emit_terminal_sequence(terminal, &osc::set_title(&title));
@@ -286,7 +307,7 @@ async fn run_loop(
                         refresh_ticker = true;
                     }
                     Effect::Extra(EffectExt::OpenEditor { initial }) => {
-                        match run_editor(terminal, &initial).await {
+                        match run_editor(terminal, &initial, state.inline_mode).await {
                             Ok(text) => {
                                 state.composer.set_text(text.trim_end().to_owned());
                             }
@@ -354,10 +375,16 @@ async fn cleanup_client(state: &AppState, runtime: &Runtime) {
     let _ = client.shutdown().await;
 }
 
-fn restore_terminal() -> io::Result<()> {
+fn restore_terminal(inline: bool) -> io::Result<()> {
     disable_raw_mode()?;
     let mut stdout = io::stdout();
-    execute!(stdout, LeaveAlternateScreen, DisableBracketedPaste)?;
+    if inline {
+        execute!(stdout, DisableBracketedPaste)?;
+        stdout.write_all(b"\r\n")?;
+        stdout.flush()?;
+    } else {
+        execute!(stdout, LeaveAlternateScreen, DisableBracketedPaste)?;
+    }
     Ok(())
 }
 
@@ -365,13 +392,18 @@ fn restore_terminal() -> io::Result<()> {
 async fn run_editor(
     terminal: &mut Terminal<CrosstermBackend<Stdout>>,
     initial: &str,
+    inline: bool,
 ) -> Result<String, String> {
-    let _ = restore_terminal();
+    let _ = restore_terminal(inline);
     let input = initial.to_owned();
     let outcome = tokio::task::spawn_blocking(move || editor::edit_in_editor(&input)).await;
     let _ = enable_raw_mode();
-    let _ = execute!(io::stdout(), EnterAlternateScreen, EnableBracketedPaste);
-    let _ = terminal.clear();
+    if inline {
+        let _ = execute!(io::stdout(), EnableBracketedPaste);
+    } else {
+        let _ = execute!(io::stdout(), EnterAlternateScreen, EnableBracketedPaste);
+        let _ = terminal.clear();
+    }
     match outcome {
         Ok(result) => result,
         Err(error) => Err(error.to_string()),

@@ -29,6 +29,39 @@ pub fn transcript_lines(state: &AppState, width: usize) -> Vec<Line<'static>> {
 
 /// 构建转录布局（含条目行偏移，用于搜索跳转）。
 pub fn transcript_layout(state: &AppState, width: usize) -> TranscriptLayout {
+    let start_item = if state.inline_mode && !state.clear_transcript {
+        let total = state
+            .active
+            .as_ref()
+            .map_or(0, |active| active.projection.transcript.len());
+        state.inline_committed_items.min(total)
+    } else {
+        0
+    };
+    transcript_layout_from(state, width, start_item)
+}
+
+/// 渲染单个转录条目（用于内联 scrollback 提交）。
+pub fn transcript_item_lines(
+    state: &AppState,
+    item: &TranscriptItem,
+    width: usize,
+) -> Vec<Line<'static>> {
+    let width = width.max(10);
+    let palette = Palette::for_mode(state.theme);
+    let dark = !matches!(state.theme, ThemeMode::Light);
+    let mut lines = Vec::new();
+    push_item(&mut lines, state, item, width, palette, dark);
+    lines.push(Line::default());
+    lines
+}
+
+/// 构建从指定条目下标开始的转录布局。
+pub fn transcript_layout_from(
+    state: &AppState,
+    width: usize,
+    start_item: usize,
+) -> TranscriptLayout {
     let width = width.max(10);
     let palette = Palette::for_mode(state.theme);
     let dark = !matches!(state.theme, ThemeMode::Light);
@@ -39,7 +72,9 @@ pub fn transcript_layout(state: &AppState, width: usize) -> TranscriptLayout {
         };
     };
     let mut lines = Vec::new();
-    let mut item_offsets = Vec::new();
+    let transcript = &active.projection.transcript;
+    let start_item = start_item.min(transcript.len());
+    let mut item_offsets = vec![0; start_item];
     if state.clear_transcript {
         lines.push(notice_line(
             text(state.locale, Text::EmptyTranscript),
@@ -50,60 +85,9 @@ pub fn transcript_layout(state: &AppState, width: usize) -> TranscriptLayout {
             item_offsets,
         };
     }
-    for item in &active.projection.transcript {
+    for item in transcript.iter().skip(start_item) {
         item_offsets.push(lines.len());
-        match item {
-            TranscriptItem::User {
-                content,
-                attachments,
-                ..
-            } => {
-                push_prefixed(&mut lines, "› ", content, palette.user, width);
-                if let Some(note) = attachment_summary(attachments, state.locale) {
-                    lines.push(Line::from(Span::styled(
-                        format!("  {note}"),
-                        Style::default().fg(palette.muted),
-                    )));
-                }
-            }
-            TranscriptItem::Assistant { content, .. } => {
-                push_markdown(&mut lines, content, width, palette, dark);
-            }
-            TranscriptItem::Tool {
-                name,
-                arguments,
-                result,
-                status,
-                ..
-            } => {
-                let label = format!("⚙ {name} [{}]", status_label(*status, state.locale));
-                lines.push(Line::from(Span::styled(
-                    label,
-                    Style::default()
-                        .fg(palette.tool)
-                        .add_modifier(Modifier::BOLD),
-                )));
-                if !arguments.trim().is_empty() {
-                    push_indented(&mut lines, arguments, palette.muted, width, 4);
-                }
-                if let Some(result) = result {
-                    if looks_like_diff(result) {
-                        push_diff_lines(&mut lines, result, width, palette, 4);
-                    } else {
-                        push_indented(&mut lines, result, palette.muted, width, 4);
-                    }
-                }
-            }
-            TranscriptItem::Notice { text: value } => {
-                lines.push(notice_line(value, palette));
-            }
-            TranscriptItem::Error { text: value } => {
-                lines.push(Line::from(Span::styled(
-                    format!("✗ {value}"),
-                    Style::default().fg(palette.error),
-                )));
-            }
-        }
+        push_item(&mut lines, state, item, width, palette, dark);
         lines.push(Line::default());
     }
     let streaming = &active.projection.streaming;
@@ -135,7 +119,7 @@ pub fn transcript_layout(state: &AppState, width: usize) -> TranscriptLayout {
             Style::default().fg(palette.muted),
         )));
     }
-    if lines.is_empty() {
+    if lines.is_empty() && !(state.inline_mode && start_item > 0) {
         lines.push(notice_line(
             text(state.locale, Text::EmptyTranscript),
             palette,
@@ -144,6 +128,68 @@ pub fn transcript_layout(state: &AppState, width: usize) -> TranscriptLayout {
     TranscriptLayout {
         lines,
         item_offsets,
+    }
+}
+
+fn push_item(
+    lines: &mut Vec<Line<'static>>,
+    state: &AppState,
+    item: &TranscriptItem,
+    width: usize,
+    palette: Palette,
+    dark: bool,
+) {
+    match item {
+        TranscriptItem::User {
+            content,
+            attachments,
+            ..
+        } => {
+            push_prefixed(lines, "› ", content, palette.user, width);
+            if let Some(note) = attachment_summary(attachments, state.locale) {
+                lines.push(Line::from(Span::styled(
+                    format!("  {note}"),
+                    Style::default().fg(palette.muted),
+                )));
+            }
+        }
+        TranscriptItem::Assistant { content, .. } => {
+            push_markdown(lines, content, width, palette, dark);
+        }
+        TranscriptItem::Tool {
+            name,
+            arguments,
+            result,
+            status,
+            ..
+        } => {
+            let label = format!("⚙ {name} [{}]", status_label(*status, state.locale));
+            lines.push(Line::from(Span::styled(
+                label,
+                Style::default()
+                    .fg(palette.tool)
+                    .add_modifier(Modifier::BOLD),
+            )));
+            if !arguments.trim().is_empty() {
+                push_indented(lines, arguments, palette.muted, width, 4);
+            }
+            if let Some(result) = result {
+                if looks_like_diff(result) {
+                    push_diff_lines(lines, result, width, palette, 4);
+                } else {
+                    push_indented(lines, result, palette.muted, width, 4);
+                }
+            }
+        }
+        TranscriptItem::Notice { text: value } => {
+            lines.push(notice_line(value, palette));
+        }
+        TranscriptItem::Error { text: value } => {
+            lines.push(Line::from(Span::styled(
+                format!("✗ {value}"),
+                Style::default().fg(palette.error),
+            )));
+        }
     }
 }
 

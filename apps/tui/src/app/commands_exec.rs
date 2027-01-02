@@ -236,7 +236,15 @@ fn execute_command_inner(state: &mut AppState, name: &str, args: &str) -> Vec<Ef
             Vec::new()
         }
         "clear" => {
-            state.clear_transcript = true;
+            if state.inline_mode {
+                state.inline_committed_items = state
+                    .active
+                    .as_ref()
+                    .map_or(0, |active| active.projection.transcript.len());
+                state.clear_transcript = false;
+            } else {
+                state.clear_transcript = true;
+            }
             state.transcript_scroll = 0;
             Vec::new()
         }

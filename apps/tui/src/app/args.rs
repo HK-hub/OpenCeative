@@ -45,4 +45,7 @@ pub struct CliArgs {
     /// 附加授权工作目录（可重复，规范化后合并到会话）。
     #[arg(long = "add-dir", value_name = "PATH")]
     pub additional_dirs: Vec<PathBuf>,
+    /// 使用内联视口，把已定稿转录写入终端原生 scrollback（不进入 alternate screen）。
+    #[arg(long)]
+    pub inline: bool,
 }

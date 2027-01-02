@@ -111,6 +111,7 @@ fn handle_session_loaded(state: &mut AppState, event: AppEvent) -> Vec<Effect> {
         .iter()
         .any(|dir| !state.additional_dirs.contains(dir));
     state.active = Some(active);
+    state.inline_committed_items = 0;
     let tabs_changed = state.ensure_tab(&session_id);
     super::drafts::load_for_session(state, &session_id);
     state.overlay = None;

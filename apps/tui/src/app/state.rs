@@ -201,6 +201,10 @@ pub struct AppState {
     pub picker: Picker,
     /// 当前打开的图片预览状态。
     pub image_preview: Option<ImagePreviewState>,
+    /// 是否使用内联 scrollback 视口。
+    pub inline_mode: bool,
+    /// 已写入终端 scrollback 的转录条目数。
+    pub inline_committed_items: usize,
     /// 打开的会话标签页（会话标识，按打开顺序）。
     pub tabs: Vec<String>,
     /// 草稿自动保存的 tick 计数器（节流）。
@@ -267,6 +271,8 @@ impl AppState {
             active_shell: None,
             picker: Picker::halfblocks(),
             image_preview: None,
+            inline_mode: false,
+            inline_committed_items: 0,
             tabs,
             draft_tick: 0,
         }
