@@ -1,6 +1,9 @@
-//! 工作区只读查询（文件搜索）的类型化方法。
+//! 工作区只读查询（文件搜索与 Git 差异）的类型化方法。
 
-use oc_protocol::{WorkspaceFileMatch, WorkspaceSearchParams, WorkspaceSearchResult, methods};
+use oc_protocol::{
+    WorkspaceFileMatch, WorkspaceGitDiffParams, WorkspaceGitDiffResult, WorkspaceSearchParams,
+    WorkspaceSearchResult, methods,
+};
 
 use crate::client::CoreClient;
 use crate::error::ClientError;
@@ -24,5 +27,23 @@ impl CoreClient {
             )
             .await?;
         Ok(result.files)
+    }
+
+    /// 查询会话工作区相对 `HEAD` 的只读统一 diff 与未跟踪文件列表。
+    ///
+    /// `path` 为可选的相对路径过滤；服务端会校验越界与截断上限。
+    pub async fn git_diff(
+        &self,
+        session_id: &str,
+        path: Option<&str>,
+    ) -> Result<WorkspaceGitDiffResult, ClientError> {
+        self.call(
+            methods::WORKSPACE_GIT_DIFF,
+            &WorkspaceGitDiffParams {
+                session_id: session_id.to_owned(),
+                path: path.map(str::to_owned),
+            },
+        )
+        .await
     }
 }
