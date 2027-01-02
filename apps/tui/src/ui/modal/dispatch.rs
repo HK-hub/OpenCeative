@@ -10,7 +10,10 @@ use ratatui::Frame;
 use crate::app::state::{AppState, Overlay};
 use crate::theme::Palette;
 
-use super::{backtrack, catalog, dialog, panel, picker, question, setting, statusline, terminal};
+use super::{
+    backtrack, catalog, context, dialog, diff, health, hooks, panel, picker, question, setting,
+    statusline, terminal, usage,
+};
 
 /// 绘制当前浮层。
 pub fn draw(frame: &mut Frame, state: &AppState, overlay: &Overlay, palette: Palette) {
@@ -87,5 +90,10 @@ pub fn draw(frame: &mut Frame, state: &AppState, overlay: &Overlay, palette: Pal
         Overlay::Catalog { kind, selected } => {
             catalog::draw_catalog(frame, state, *kind, *selected, palette);
         }
+        Overlay::Diff(view) => diff::draw_diff(frame, state, view, palette),
+        Overlay::Health(result) => health::draw_health(frame, state, result, palette),
+        Overlay::Usage(result) => usage::draw_usage(frame, state, result, palette),
+        Overlay::Context(view) => context::draw_context(frame, state, view, palette),
+        Overlay::Hooks(entries) => hooks::draw_hooks(frame, state, entries, palette),
     }
 }

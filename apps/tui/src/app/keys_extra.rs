@@ -153,6 +153,10 @@ pub fn handle_overlay_extra(
         Overlay::Catalog { kind, selected } => Some(super::keys_catalog::handle_catalog(
             state, key, kind, selected,
         )),
+        Overlay::Diff(view) => Some(super::keys_diff::handle_diff(state, key, view)),
+        Overlay::Health(_) | Overlay::Usage(_) | Overlay::Context(_) | Overlay::Hooks(_) => {
+            Some(handle_info_overlay(state, key))
+        }
         Overlay::Help
         | Overlay::CommandPalette { .. }
         | Overlay::SessionPicker { .. }
@@ -164,6 +168,14 @@ pub fn handle_overlay_extra(
         | Overlay::Conflict { .. }
         | Overlay::Transcript { .. } => None,
     }
+}
+
+/// 只读信息浮层（诊断/用量/上下文/Hooks）只响应关闭键（Esc / q / Enter）。
+fn handle_info_overlay(state: &mut AppState, key: KeyEvent) -> Vec<Effect> {
+    if matches!(key.code, KeyCode::Esc | KeyCode::Char('q') | KeyCode::Enter) {
+        state.overlay = None;
+    }
+    Vec::new()
 }
 
 fn handle_inbox(state: &mut AppState, key: KeyEvent, mut selected: usize) -> Vec<Effect> {

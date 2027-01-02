@@ -2,12 +2,18 @@
 //!
 //! 与 `ui::modal` 对应：本模块只描述状态与不变量，渲染在 UI 层完成。
 
+mod context;
+mod diff;
+mod hooks;
 mod panel;
 mod prompt;
 mod question;
 mod search;
 mod state;
 
+pub use context::ContextView;
+pub use diff::DiffView;
+pub use hooks::HookEntry;
 pub use panel::{CatalogKind, PanelKind, SettingsTab};
 pub use prompt::{PromptPurpose, PromptState};
 pub use question::{QuestionFocus, QuestionForm};

@@ -5,8 +5,12 @@
 
 mod backtrack;
 mod catalog;
+mod context;
 mod dialog;
+mod diff;
 mod dispatch;
+mod health;
+mod hooks;
 mod panel;
 mod picker;
 mod popup;
@@ -14,5 +18,6 @@ mod question;
 mod setting;
 mod statusline;
 mod terminal;
+mod usage;
 
 pub use dispatch::draw;

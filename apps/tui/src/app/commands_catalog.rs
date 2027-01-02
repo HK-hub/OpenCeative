@@ -1,4 +1,4 @@
-//! T4 slash 命令：回溯、重命名、导出、目录浏览与未实现能力的显式提示。
+//! T4 slash 命令：回溯、重命名、导出、工作区差异与目录浏览。
 
 use oc_client::TranscriptItem;
 
@@ -16,17 +16,14 @@ pub fn execute(state: &mut AppState, name: &str, args: &str) -> Option<Vec<Effec
         "backtrack" => open_backtrack(state),
         "rename" => open_rename(state),
         "export" => export_command(state, args),
-        "diff" => {
-            state.set_notice(Text::NoticeDiffUnsupported);
-            Vec::new()
-        }
+        "diff" => load_git_diff(state, args),
         "prompts" => open_catalog(state, CatalogKind::Prompts),
         "skills" => open_catalog(state, CatalogKind::Skills),
         "memory" => open_catalog(state, CatalogKind::Memory),
         "triggers" => open_catalog(state, CatalogKind::Triggers),
         "mcp" => open_catalog(state, CatalogKind::Mcp),
         "tools" => open_catalog(state, CatalogKind::Tools),
-        _ => return None,
+        other => return super::commands_ops::execute(state, other, args),
     };
     Some(effects)
 }
@@ -38,6 +35,18 @@ fn open_backtrack(state: &mut AppState) -> Vec<Effect> {
     }
     state.overlay = Some(Overlay::Backtrack { selected: 0 });
     Vec::new()
+}
+
+fn load_git_diff(state: &mut AppState, args: &str) -> Vec<Effect> {
+    let Some(active) = state.active.as_ref() else {
+        state.set_notice(Text::NoticeNoActiveSession);
+        return Vec::new();
+    };
+    let path = (!args.is_empty()).then(|| args.to_owned());
+    vec![Effect::Extra(EffectExt::LoadGitDiff {
+        session_id: active.session.id.clone(),
+        path,
+    })]
 }
 
 fn open_rename(state: &mut AppState) -> Vec<Effect> {

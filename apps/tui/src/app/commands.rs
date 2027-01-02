@@ -202,8 +202,8 @@ pub const COMMANDS: &[CommandSpec] = &[
     },
     CommandSpec {
         name: "diff",
-        zh: "查看工作区改动（服务端能力）",
-        en: "Show workspace diff (server capability)",
+        zh: "查看工作区 Git 差异（可选路径）",
+        en: "Show workspace Git diff (optional path)",
     },
     CommandSpec {
         name: "prompts",
@@ -234,6 +234,46 @@ pub const COMMANDS: &[CommandSpec] = &[
         name: "tools",
         zh: "浏览当前模式工具与权限",
         en: "Browse mode tools and permissions",
+    },
+    CommandSpec {
+        name: "doctor",
+        zh: "运行诊断（连接与 Core 健康）",
+        en: "Runtime diagnostics (connection and Core health)",
+    },
+    CommandSpec {
+        name: "usage",
+        zh: "查看 token 用量与成本",
+        en: "Show token usage and cost",
+    },
+    CommandSpec {
+        name: "cost",
+        zh: "查看持久化账单明细",
+        en: "Show persisted billing details",
+    },
+    CommandSpec {
+        name: "context",
+        zh: "查看上下文窗口与统计",
+        en: "Show context window and session stats",
+    },
+    CommandSpec {
+        name: "plan",
+        zh: "切换到计划模式（/plan off 退出）",
+        en: "Switch to plan mode (/plan off to exit)",
+    },
+    CommandSpec {
+        name: "init",
+        zh: "让 Agent 生成/更新 AGENTS.md",
+        en: "Ask the agent to create or update AGENTS.md",
+    },
+    CommandSpec {
+        name: "review",
+        zh: "让 Agent 审查当前改动（可附指令）",
+        en: "Ask the agent to review changes (optional instructions)",
+    },
+    CommandSpec {
+        name: "hooks",
+        zh: "查看 Hook 配置与生效值",
+        en: "Show hook configuration and effective values",
     },
 ];
 

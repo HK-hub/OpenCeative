@@ -227,9 +227,12 @@ fn copy_all_and_diff_commands() {
         [Effect::Extra(EffectExt::CopyText(text))] if text.contains("第一条用户消息")
     ));
 
-    let effects = typed(&mut state, "/diff");
-    assert!(effects.is_empty());
-    assert!(state.notice.is_some());
+    let effects = typed(&mut state, "/diff src/main.rs");
+    assert!(matches!(
+        effects.as_slice(),
+        [Effect::Extra(EffectExt::LoadGitDiff { session_id, path: Some(path) })]
+            if session_id == SESSION_ID && path == "src/main.rs"
+    ));
 }
 
 #[test]

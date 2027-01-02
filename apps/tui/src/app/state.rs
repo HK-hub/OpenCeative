@@ -19,8 +19,8 @@ use crate::theme::ThemeMode;
 
 pub use super::composer::{CompletionItem, CompletionKind, CompletionState, ComposerState};
 pub use super::modal::{
-    CatalogKind, Overlay, PanelKind, PromptPurpose, PromptState, QuestionFocus, QuestionForm,
-    SearchMatch, SettingsTab,
+    CatalogKind, ContextView, DiffView, HookEntry, Overlay, PanelKind, PromptPurpose, PromptState,
+    QuestionFocus, QuestionForm, SearchMatch, SettingsTab,
 };
 
 /// 当前连接状态。

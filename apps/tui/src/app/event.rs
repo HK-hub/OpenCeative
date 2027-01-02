@@ -4,12 +4,13 @@ use oc_client::{ClientEvent, ControllerStatus};
 use oc_protocol::{
     AgentProfileDescriptor, ApprovalRequest, BackgroundTaskDto, CheckpointPreview,
     CheckpointRestoreResult, CheckpointSummary, ConfigDefinitionDto, CronScheduleDto,
-    EventTriggerDto, InboxItem, InboxPause, MemoryEntryDto, MessageAttachment, ModeCapabilityPack,
-    ModelDescriptorDto, PendingQuestion, Project, RuntimeCostResult, Session, SessionGoal,
-    SkillDescriptor, TaskItemDto, TerminalSessionDto, TodoItem, WorkspaceFileMatch,
+    EventTriggerDto, HealthResult, InboxItem, InboxPause, MemoryEntryDto, MessageAttachment,
+    ModeCapabilityPack, ModelDescriptorDto, PendingQuestion, Project, RuntimeCostResult, Session,
+    SessionGoal, SkillDescriptor, TaskItemDto, TerminalSessionDto, TodoItem, WorkspaceFileMatch,
 };
 
 pub use super::effect::Effect;
+use super::modal::{ContextView, HookEntry};
 
 /// 应用层输入事件。
 pub enum AppEvent {
@@ -149,6 +150,16 @@ pub enum AppEvent {
         /// 解释文本。
         explain: String,
     },
+    /// 工作区 Git 差异已加载（`/diff`）。
+    GitDiffLoaded(oc_protocol::WorkspaceGitDiffResult),
+    /// 运行健康状态已加载（`/doctor`）。
+    HealthLoaded(HealthResult),
+    /// 用量与账单已加载（`/usage`、`/cost`）。
+    UsageLoaded(RuntimeCostResult),
+    /// 上下文统计已加载（`/context`）。
+    ContextLoaded(ContextView),
+    /// Hook 配置已加载（`/hooks`）。
+    HooksLoaded(Vec<HookEntry>),
     /// 回溯分叉完成（可选在打开新会话后继续回退文件）。
     BacktrackForked {
         /// 新会话。

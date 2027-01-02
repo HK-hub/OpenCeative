@@ -5,6 +5,9 @@
 
 use oc_protocol::{ApprovalRequest, CheckpointPreview, SessionController};
 
+use super::context::ContextView;
+use super::diff::DiffView;
+use super::hooks::HookEntry;
 use super::panel::CatalogKind;
 use super::panel::PanelKind;
 use super::panel::SettingsTab;
@@ -152,4 +155,14 @@ pub enum Overlay {
         /// 选中下标。
         selected: usize,
     },
+    /// 工作区差异查看器（`/diff`）。
+    Diff(DiffView),
+    /// 运行诊断（`/doctor`）。
+    Health(oc_protocol::HealthResult),
+    /// 用量与账单（`/usage`、`/cost`）。
+    Usage(oc_protocol::RuntimeCostResult),
+    /// 上下文统计（`/context`）。
+    Context(ContextView),
+    /// Hook 配置只读列表（`/hooks`）。
+    Hooks(Vec<HookEntry>),
 }

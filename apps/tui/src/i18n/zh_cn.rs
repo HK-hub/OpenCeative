@@ -306,10 +306,11 @@ pub(super) fn translate(key: Text) -> &'static str {
         Text::NoticeSessionRenamed => "会话已重命名",
         Text::PromptExportPath => "导出路径（留空复制到剪贴板）",
         Text::NoticeExported => "已导出转录",
-        Text::NoticeDiffUnsupported => {
-            "工作区 diff 需 Core 提供变更快照能力，当前版本未实现（可用 /rewind 查看检查点）"
-        }
         Text::CtxExport => "导出转录",
+        Text::DiffTitle => "工作区差异",
+        Text::DiffEmpty => "没有未提交改动",
+        Text::DiffTruncated => "差异输出过大，已截断（可用 /diff <路径> 缩小范围）",
+        Text::DiffUntrackedTitle => "未跟踪文件",
         Text::CatalogTitlePrompts => "提示词模板",
         Text::CatalogTitleSkills => "技能",
         Text::CatalogTitleMemory => "长期记忆",
@@ -365,5 +366,22 @@ pub(super) fn translate(key: Text) -> &'static str {
         Text::FooterHistory => "历史",
         Text::FooterUndo => "撤销",
         Text::FooterYank => "粘贴",
+        Text::DoctorTitle => "运行诊断",
+        Text::LabelCoreStatus => "Core 状态",
+        Text::LabelDatabase => "数据库",
+        Text::LabelSandbox => "沙箱",
+        Text::LabelExecutionEnv => "执行环境",
+        Text::UsageTitle => "用量与账单",
+        Text::LabelRequests => "请求数",
+        Text::LabelInputTokens => "输入 token",
+        Text::LabelOutputTokens => "输出 token",
+        Text::LabelCacheTokens => "缓存 token（读/写）",
+        Text::ContextTitle => "上下文与统计",
+        Text::LabelContextWindow => "上下文窗口（模型/配置）",
+        Text::ContextStatsLine => {
+            "回合 {0}/{1}/{2}/{3} · 工具 {4}/{5}/{6} · 压缩 {7} · 恢复 {8} · 子代理 {9}/{10}"
+        }
+        Text::HooksTitle => "Hook 配置",
+        Text::CtxLoadInfo => "加载信息",
     }
 }

@@ -190,6 +190,30 @@ pub enum EffectExt {
         /// Markdown 正文。
         content: String,
     },
+    /// 查询会话工作区的只读 Git 差异（`/diff`）。
+    LoadGitDiff {
+        /// 目标会话。
+        session_id: String,
+        /// 可选相对路径过滤。
+        path: Option<String>,
+    },
+    /// 查询 Core 运行健康状态（`/doctor`）。
+    LoadHealth,
+    /// 查询持久化用量/账单汇总（`/usage`、`/cost`）。
+    LoadUsage {
+        /// 限定会话；`None` 表示全局汇总。
+        session_id: Option<String>,
+    },
+    /// 查询会话上下文与统计（`/context`）。
+    LoadContext {
+        /// 目标会话。
+        session_id: String,
+    },
+    /// 查询 hooks 配置定义与生效值（`/hooks`）。
+    LoadHooks {
+        /// 目标会话；用于解析会话作用域覆盖。
+        session_id: Option<String>,
+    },
     /// 设置会话目标。
     GoalSet {
         /// 目标会话。

@@ -6,7 +6,7 @@ use base64::engine::general_purpose::STANDARD;
 use super::effect::Effect;
 use super::effect_extra::EffectExt;
 use super::event::AppEvent;
-use super::modal::{Overlay, PromptPurpose, PromptState};
+use super::modal::{DiffView, Overlay, PromptPurpose, PromptState};
 use super::state::AppState;
 use super::terminal::TerminalTab;
 use crate::i18n::Text;
@@ -103,6 +103,31 @@ pub fn handle(state: &mut AppState, event: AppEvent) -> Result<Vec<Effect>, Box<
                 lines,
                 scroll: 0,
             });
+            Vec::new()
+        }
+        AppEvent::GitDiffLoaded(result) => {
+            state.overlay = Some(Overlay::Diff(DiffView::new(
+                result.root,
+                result.diff,
+                result.untracked,
+                result.truncated,
+            )));
+            Vec::new()
+        }
+        AppEvent::HealthLoaded(health) => {
+            state.overlay = Some(Overlay::Health(health));
+            Vec::new()
+        }
+        AppEvent::UsageLoaded(usage) => {
+            state.overlay = Some(Overlay::Usage(usage));
+            Vec::new()
+        }
+        AppEvent::ContextLoaded(view) => {
+            state.overlay = Some(Overlay::Context(view));
+            Vec::new()
+        }
+        AppEvent::HooksLoaded(entries) => {
+            state.overlay = Some(Overlay::Hooks(entries));
             Vec::new()
         }
         AppEvent::ApprovalExplained {

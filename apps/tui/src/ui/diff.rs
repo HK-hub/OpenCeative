@@ -51,7 +51,7 @@ pub fn push_diff_lines(
     }
 }
 
-fn line_style(line: &str, palette: Palette) -> Style {
+pub(crate) fn line_style(line: &str, palette: Palette) -> Style {
     if line.starts_with("+++") || line.starts_with("---") || line.starts_with("diff --git") {
         return Style::default()
             .fg(palette.muted)

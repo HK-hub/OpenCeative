@@ -314,10 +314,11 @@ pub(super) fn translate(key: Text) -> &'static str {
         Text::NoticeSessionRenamed => "Session renamed",
         Text::PromptExportPath => "Export path (empty = clipboard)",
         Text::NoticeExported => "Transcript exported",
-        Text::NoticeDiffUnsupported => {
-            "Workspace diff needs a Core change-snapshot capability and is not implemented yet (use /rewind for checkpoints)"
-        }
         Text::CtxExport => "export transcript",
+        Text::DiffTitle => "Workspace diff",
+        Text::DiffEmpty => "No uncommitted changes",
+        Text::DiffTruncated => "Diff output truncated (use /diff <path> to narrow)",
+        Text::DiffUntrackedTitle => "Untracked files",
         Text::CatalogTitlePrompts => "Prompt templates",
         Text::CatalogTitleSkills => "Skills",
         Text::CatalogTitleMemory => "Memory",
@@ -379,5 +380,22 @@ pub(super) fn translate(key: Text) -> &'static str {
         Text::FooterHistory => "history",
         Text::FooterUndo => "undo",
         Text::FooterYank => "yank",
+        Text::DoctorTitle => "Diagnostics",
+        Text::LabelCoreStatus => "Core status",
+        Text::LabelDatabase => "Database",
+        Text::LabelSandbox => "Sandbox",
+        Text::LabelExecutionEnv => "Execution env",
+        Text::UsageTitle => "Usage & cost",
+        Text::LabelRequests => "Requests",
+        Text::LabelInputTokens => "Input tokens",
+        Text::LabelOutputTokens => "Output tokens",
+        Text::LabelCacheTokens => "Cache tokens (read/write)",
+        Text::ContextTitle => "Context & stats",
+        Text::LabelContextWindow => "Context window (model/configured)",
+        Text::ContextStatsLine => {
+            "Turns {0}/{1}/{2}/{3} · Tools {4}/{5}/{6} · Compactions {7} · Recovery {8} · Subagents {9}/{10}"
+        }
+        Text::HooksTitle => "Hook configuration",
+        Text::CtxLoadInfo => "load info",
     }
 }

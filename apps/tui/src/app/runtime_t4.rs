@@ -1,16 +1,17 @@
-//! T4 副作用执行器：目录浏览、权限解释、消息级回溯分叉与转录导出。
+//! T4/T5 副作用执行器：目录浏览、权限解释、回溯分叉、导出、差异与运行诊断。
 //!
 //! 与 `runtime_extra` 分离的原因：这些副作用都是「一次性拉取 + 只读展示」或
 //! 「本地文件写入」，与 Inbox/终端等有状态副作用的生命周期不同。
 
 use oc_client::CoreClient;
 use oc_protocol::{
-    PromptPreviewParams, SessionForkBoundary, SessionForkParams, SessionForkWorkspace,
+    PromptPreviewParams, SessionForkBoundary, SessionForkParams, SessionForkWorkspace, config_keys,
 };
 use tokio::sync::mpsc;
 
 use super::effect_extra::EffectExt;
 use super::event::AppEvent;
+use super::modal::{ContextView, HookEntry};
 use super::runtime_ops::fail;
 use crate::i18n::{LocalizedText, Text};
 
@@ -205,8 +206,101 @@ pub async fn try_execute(
             }
             Ok(())
         }
+        EffectExt::LoadGitDiff { session_id, path } => {
+            match client.git_diff(&session_id, path.as_deref()).await {
+                Ok(result) => {
+                    let _ = tx.send(AppEvent::GitDiffLoaded(result));
+                }
+                Err(error) => fail(&tx, Text::CtxLoadInfo, error),
+            }
+            Ok(())
+        }
+        EffectExt::LoadHealth => {
+            match client.health().await {
+                Ok(health) => {
+                    let _ = tx.send(AppEvent::HealthLoaded(health));
+                }
+                Err(error) => fail(&tx, Text::CtxLoadInfo, error),
+            }
+            Ok(())
+        }
+        EffectExt::LoadUsage { session_id } => {
+            match client.runtime_cost(session_id.as_deref()).await {
+                Ok(usage) => {
+                    let _ = tx.send(AppEvent::UsageLoaded(usage));
+                }
+                Err(error) => fail(&tx, Text::CtxLoadInfo, error),
+            }
+            Ok(())
+        }
+        EffectExt::LoadContext { session_id } => {
+            match load_context(&client, &session_id, &tx).await {
+                Ok(()) => {}
+                Err(error) => fail(&tx, Text::CtxLoadInfo, error),
+            }
+            Ok(())
+        }
+        EffectExt::LoadHooks { session_id } => {
+            match load_hooks(&client, session_id.as_deref()).await {
+                Ok(entries) => {
+                    let _ = tx.send(AppEvent::HooksLoaded(entries));
+                }
+                Err(error) => fail(&tx, Text::CtxLoadInfo, error),
+            }
+            Ok(())
+        }
         other => Err(other),
     }
+}
+
+/// 读取 `hooks.*` 配置定义并逐项解析生效值（会话作用域优先）。
+async fn load_hooks(
+    client: &CoreClient,
+    session_id: Option<&str>,
+) -> Result<Vec<HookEntry>, oc_client::ClientError> {
+    let definitions = client.list_config(Some("hooks")).await?;
+    let mut entries = Vec::with_capacity(definitions.len());
+    for definition in definitions {
+        let value = match client.get_config(&definition.config_key, session_id).await {
+            Ok(resolved) => value_text(&resolved.value),
+            Err(_) => value_text(&definition.default_value),
+        };
+        entries.push(HookEntry {
+            key: definition.config_key,
+            value,
+            description: definition.description,
+        });
+    }
+    Ok(entries)
+}
+
+/// 配置值的可读文本：字符串取原文，其余序列化为紧凑 JSON。
+fn value_text(value: &serde_json::Value) -> String {
+    match value {
+        serde_json::Value::String(text) => text.clone(),
+        other => other.to_string(),
+    }
+}
+
+/// 加载 `/context` 所需数据：会话摘要必选，配置窗口读取失败时降级为 `None`。
+async fn load_context(
+    client: &CoreClient,
+    session_id: &str,
+    tx: &mpsc::UnboundedSender<AppEvent>,
+) -> Result<(), oc_client::ClientError> {
+    let summary = client.session_summary(session_id).await?;
+    let configured_window = match client
+        .get_config(config_keys::CONTEXT_WINDOW_TOKENS, Some(session_id))
+        .await
+    {
+        Ok(resolved) => resolved.value.as_u64(),
+        Err(_) => None,
+    };
+    let _ = tx.send(AppEvent::ContextLoaded(ContextView {
+        summary,
+        configured_window,
+    }));
+    Ok(())
 }
 
 /// 把权限解释结果渲染为可读行。
