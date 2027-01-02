@@ -60,6 +60,12 @@ fn otel_headers_validate_and_resolve_credential_references() {
     let root = temp_root("oc-otel-header-cred");
     let secret_path = root.join("secret.txt");
     std::fs::write(&secret_path, "token-123").expect("写凭据文件");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&secret_path, std::fs::Permissions::from_mode(0o600))
+            .expect("设置 0600 权限");
+    }
     let mut headers = BTreeMap::new();
     headers.insert("X-Tenant".to_owned(), "demo".to_owned());
     headers.insert(
