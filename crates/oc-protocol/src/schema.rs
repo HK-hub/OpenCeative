@@ -23,7 +23,8 @@ use crate::{
     SessionForkParams, SessionGoal, SessionIdParams, SessionListResult, SessionSummary,
     SessionSummaryResult, TaskDeleteParams, TaskDeleteResult, TaskItemDto, TaskListParams,
     TaskListResult, TodoItem, TodoListResult, TodoStatus, ToolCall, ToolTicket, TurnCancelParams,
-    TurnCancelResult, TurnStartParams, TurnStartResult, TurnSubmitResult,
+    TurnCancelResult, TurnStartParams, TurnStartResult, TurnSubmitResult, WorkspaceFileMatch,
+    WorkspaceGitDiffParams, WorkspaceGitDiffResult, WorkspaceSearchParams, WorkspaceSearchResult,
 };
 
 /// 包含全部公开协议 DTO 的聚合 Schema 根。
@@ -224,6 +225,16 @@ pub struct ProtocolSchema {
     pub model_cost_summary: ModelCostSummaryDto,
     /// `runtime.cost` 返回结果。
     pub runtime_cost_result: RuntimeCostResult,
+    /// `workspace.search_files` 请求参数。
+    pub workspace_search_params: WorkspaceSearchParams,
+    /// 工作区文件匹配项。
+    pub workspace_file_match: WorkspaceFileMatch,
+    /// `workspace.search_files` 返回结果。
+    pub workspace_search_result: WorkspaceSearchResult,
+    /// `workspace.git_diff` 请求参数。
+    pub workspace_git_diff_params: WorkspaceGitDiffParams,
+    /// `workspace.git_diff` 返回结果。
+    pub workspace_git_diff_result: WorkspaceGitDiffResult,
 }
 
 /// 生成聚合后的协议 JSON Schema。

@@ -116,4 +116,7 @@ pub use turn::{
     TurnCancelParams, TurnCancelResult, TurnResultStatus, TurnStartParams, TurnStartResult,
     TurnSubmitResult,
 };
-pub use workspace::{WorkspaceFileMatch, WorkspaceSearchParams, WorkspaceSearchResult};
+pub use workspace::{
+    WorkspaceFileMatch, WorkspaceGitDiffParams, WorkspaceGitDiffResult, WorkspaceSearchParams,
+    WorkspaceSearchResult,
+};

@@ -1,4 +1,4 @@
-//! 工作区只读查询 RPC DTO（文件搜索等客户端补全能力）。
+//! 工作区只读查询 RPC DTO（文件搜索、Git 差异查看等客户端能力）。
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -31,4 +31,31 @@ pub struct WorkspaceFileMatch {
 pub struct WorkspaceSearchResult {
     /// 按得分降序、路径升序排列的匹配文件。
     pub files: Vec<WorkspaceFileMatch>,
+}
+
+/// `workspace.git_diff` 请求参数。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WorkspaceGitDiffParams {
+    /// 目标会话标识（使用其会话工作目录，含 worktree 覆盖）。
+    pub session_id: String,
+    /// 可选的路径过滤（相对会话工作目录的路径，不允许绝对路径或 `..` 逃逸）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+}
+
+/// 工作区 Git 差异查询结果。
+///
+/// 只读快照：`diff` 为相对 `HEAD` 的统一 diff 文本（同时覆盖已暂存与未暂存改动）；
+/// 仓库尚无提交时以空树为基线。`untracked` 为未跟踪文件（相对仓库根，`/` 分隔）。
+/// 所有输出在服务端截断到上限，`truncated` 明确标记是否发生截断，客户端不得假设完整。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WorkspaceGitDiffResult {
+    /// 仓库根目录绝对路径（`git rev-parse --show-toplevel` 的结果）。
+    pub root: String,
+    /// 统一 diff 文本；无改动时为空字符串。
+    pub diff: String,
+    /// 未跟踪文件列表（相对仓库根，`/` 分隔，按路径升序）。
+    pub untracked: Vec<String>,
+    /// `diff` 是否因超过服务端字节上限被截断。
+    pub truncated: bool,
 }

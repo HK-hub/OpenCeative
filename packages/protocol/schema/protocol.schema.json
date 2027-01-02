@@ -3841,6 +3841,125 @@
       ],
       "type": "object"
     },
+    "WorkspaceFileMatch": {
+      "description": "单个工作区文件匹配项。",
+      "properties": {
+        "name": {
+          "description": "文件名。",
+          "type": "string"
+        },
+        "path": {
+          "description": "相对会话工作目录的路径（始终使用 `/` 分隔）。",
+          "type": "string"
+        },
+        "score": {
+          "description": "匹配得分（越大越优先）。",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "name",
+        "score"
+      ],
+      "type": "object"
+    },
+    "WorkspaceGitDiffParams": {
+      "description": "`workspace.git_diff` 请求参数。",
+      "properties": {
+        "path": {
+          "description": "可选的路径过滤（相对会话工作目录的路径，不允许绝对路径或 `..` 逃逸）。",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "session_id": {
+          "description": "目标会话标识（使用其会话工作目录，含 worktree 覆盖）。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id"
+      ],
+      "type": "object"
+    },
+    "WorkspaceGitDiffResult": {
+      "description": "工作区 Git 差异查询结果。\n\n只读快照：`diff` 为相对 `HEAD` 的统一 diff 文本（同时覆盖已暂存与未暂存改动）；\n仓库尚无提交时以空树为基线。`untracked` 为未跟踪文件（相对仓库根，`/` 分隔）。\n所有输出在服务端截断到上限，`truncated` 明确标记是否发生截断，客户端不得假设完整。",
+      "properties": {
+        "diff": {
+          "description": "统一 diff 文本；无改动时为空字符串。",
+          "type": "string"
+        },
+        "root": {
+          "description": "仓库根目录绝对路径（`git rev-parse --show-toplevel` 的结果）。",
+          "type": "string"
+        },
+        "truncated": {
+          "description": "`diff` 是否因超过服务端字节上限被截断。",
+          "type": "boolean"
+        },
+        "untracked": {
+          "description": "未跟踪文件列表（相对仓库根，`/` 分隔，按路径升序）。",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "root",
+        "diff",
+        "untracked",
+        "truncated"
+      ],
+      "type": "object"
+    },
+    "WorkspaceSearchParams": {
+      "description": "工作区文件搜索参数。",
+      "properties": {
+        "limit": {
+          "description": "最大返回条数；省略时使用默认值，超过上限按上限截断。",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "query": {
+          "description": "查询字符串（为空时返回按路径排序的文件列表）。",
+          "type": "string"
+        },
+        "session_id": {
+          "description": "目标会话标识（使用其会话工作目录，含 worktree 覆盖）。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "query"
+      ],
+      "type": "object"
+    },
+    "WorkspaceSearchResult": {
+      "description": "工作区文件搜索结果。",
+      "properties": {
+        "files": {
+          "description": "按得分降序、路径升序排列的匹配文件。",
+          "items": {
+            "$ref": "#/$defs/WorkspaceFileMatch"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "files"
+      ],
+      "type": "object"
+    },
     "WorktreeRef": {
       "description": "创建会话时可选绑定的 Git worktree 信息。",
       "properties": {
@@ -4251,6 +4370,26 @@
     "turn_submit_result": {
       "$ref": "#/$defs/TurnSubmitResult",
       "description": "`turn.submit` 返回的异步句柄。"
+    },
+    "workspace_file_match": {
+      "$ref": "#/$defs/WorkspaceFileMatch",
+      "description": "工作区文件匹配项。"
+    },
+    "workspace_git_diff_params": {
+      "$ref": "#/$defs/WorkspaceGitDiffParams",
+      "description": "`workspace.git_diff` 请求参数。"
+    },
+    "workspace_git_diff_result": {
+      "$ref": "#/$defs/WorkspaceGitDiffResult",
+      "description": "`workspace.git_diff` 返回结果。"
+    },
+    "workspace_search_params": {
+      "$ref": "#/$defs/WorkspaceSearchParams",
+      "description": "`workspace.search_files` 请求参数。"
+    },
+    "workspace_search_result": {
+      "$ref": "#/$defs/WorkspaceSearchResult",
+      "description": "`workspace.search_files` 返回结果。"
     }
   },
   "required": [
@@ -4349,7 +4488,12 @@
     "config_history_result",
     "runtime_cost_params",
     "model_cost_summary",
-    "runtime_cost_result"
+    "runtime_cost_result",
+    "workspace_search_params",
+    "workspace_file_match",
+    "workspace_search_result",
+    "workspace_git_diff_params",
+    "workspace_git_diff_result"
   ],
   "title": "ProtocolSchema",
   "type": "object"
