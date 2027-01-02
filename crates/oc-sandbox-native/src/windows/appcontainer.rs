@@ -19,6 +19,8 @@ use windows_sys::Win32::System::Threading::{
     STARTUPINFOEXW, UpdateProcThreadAttribute, WaitForSingleObject,
 };
 
+use super::profile_lock::ProfileInitLock;
+
 /// 固定的 AppContainer 配置文件名称；同机所有沙箱进程共享该容器。
 pub const PROFILE_NAME: &str = "OpenCreative.Sandbox.v1";
 const INFINITE: u32 = 0xFFFF_FFFF;
@@ -71,11 +73,12 @@ impl Drop for ProfileSid {
 
 /// 确保配置文件存在并返回持有 SID 的守卫。
 pub fn ensure_profile() -> Result<ProfileSid, AppContainerError> {
+    let _lock = ProfileInitLock::acquire().map_err(AppContainerError::Profile)?;
     let name = wide(PROFILE_NAME);
     let description = wide("OpenCreative sandbox profile");
     let mut sid: PSID = std::ptr::null_mut();
     // 先创建配置文件：`DeriveAppContainerSidFromAppContainerName` 只按名字计算 SID，
-    // 不保证配置文件目录存在；缺目录时 CreateProcess 会返回 ERROR_FILE_NOT_FOUND。
+    // 不保证配置文件存在；缺 profile 时 CreateProcess 会返回 ERROR_FILE_NOT_FOUND。
     // SAFETY: 名称与输出指针有效；空 capabilities 表示不授予额外能力。
     let hr = unsafe {
         CreateAppContainerProfile(
@@ -87,19 +90,20 @@ pub fn ensure_profile() -> Result<ProfileSid, AppContainerError> {
             &mut sid,
         )
     };
-    if hr < 0 {
-        // 创建失败时（含并发进程刚刚创建导致的非 ALREADY_EXISTS 错误）统一尝试派生：
-        // 派生成功即说明配置文件可用，避免多个沙箱进程同时首启时的竞态失败。
+    if hr == PROFILE_ALREADY_EXISTS {
+        // 跨进程锁保证此时 profile 已完成创建；仅该分支允许派生既有 profile 的 SID。
         // SAFETY: 名称与输出指针有效。
         let derived = unsafe { DeriveAppContainerSidFromAppContainerName(name.as_ptr(), &mut sid) };
         if derived < 0 || sid.is_null() {
-            let reason = if hr == PROFILE_ALREADY_EXISTS {
-                format!("派生 SID 失败：HRESULT {derived:#x}")
-            } else {
-                format!("创建失败 HRESULT {hr:#x}，派生失败 HRESULT {derived:#x}")
-            };
-            return Err(AppContainerError::Profile(reason));
+            return Err(AppContainerError::Profile(format!(
+                "派生 SID 失败：HRESULT {derived:#x}"
+            )));
         }
+    } else if hr < 0 {
+        // 其他失败不得用“派生成功”掩盖 profile 未创建的事实，必须 fail closed。
+        return Err(AppContainerError::Profile(format!(
+            "创建 profile 失败：HRESULT {hr:#x}"
+        )));
     }
     if sid.is_null() {
         return Err(AppContainerError::Profile("SID 为空".to_owned()));
