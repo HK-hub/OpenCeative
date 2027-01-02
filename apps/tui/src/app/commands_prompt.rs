@@ -47,7 +47,6 @@ pub fn submit_prompt(state: &mut AppState, prompt: PromptState) -> Vec<Effect> {
             vec![super::update_extra::spawn_terminal_effect(state, command)]
         }
         PromptPurpose::ChangeCwd => change_cwd(state, &value),
-        PromptPurpose::StashName => stash_draft(state, &value),
     }
 }
 
@@ -95,25 +94,6 @@ pub(super) fn change_cwd(state: &mut AppState, raw: &str) -> Vec<Effect> {
         clear_agent_profile: false,
         cwd: Some(cwd),
     }]
-}
-
-/// 提交 `/stash` 草稿暂存。
-pub(super) fn stash_draft(state: &mut AppState, name: &str) -> Vec<Effect> {
-    let name = name.trim();
-    if name.is_empty() {
-        state.set_notice(Text::NoticeInvalidValue);
-        return Vec::new();
-    }
-    let prompt = state.composer.take();
-    if prompt.is_empty() {
-        state.set_notice(Text::NoticeStashEmpty);
-        return Vec::new();
-    }
-    state.settings.stashes.insert(name.to_owned(), prompt);
-    state.set_notice(Text::NoticeStashSaved);
-    vec![Effect::Extra(EffectExt::SaveSettings(Box::new(
-        state.settings.clone(),
-    )))]
 }
 
 fn save_rules(state: &mut AppState, key: &str, raw: &str) -> Vec<Effect> {

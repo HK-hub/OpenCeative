@@ -4,7 +4,7 @@ use serde_json::json;
 
 use super::effect::Effect;
 use super::effect_extra::EffectExt;
-use super::modal::{DeleteConfirm, Overlay, PromptState};
+use super::modal::{DeleteConfirm, Overlay};
 use super::state::AppState;
 use crate::i18n::Text;
 
@@ -19,7 +19,7 @@ const EFFORT_CLEAR: &str = "clear";
 pub fn execute(state: &mut AppState, name: &str, args: &str) -> Option<Vec<Effect>> {
     match name {
         "effort" => Some(effort_command(state, args.trim())),
-        "stash" if args.trim() == STASH_POP => Some(pop_stash(state)),
+        "stash" => Some(stash_command(state, args.trim())),
         "delete" | "archive" => Some(confirm_lifecycle(state, name, args.trim())),
         "editor" => Some(super::editor::open_editor(state)),
         "pwd" => Some(pwd_command(state)),
@@ -90,9 +90,7 @@ fn effort_command(state: &mut AppState, args: &str) -> Vec<Effect> {
         state.set_notice(Text::NoticeNoActiveSession);
         return Vec::new();
     };
-    if args.eq_ignore_ascii_case(EFFORT_CLEAR)
-        || state.settings.reasoning_effort.is_none() && args.is_empty()
-    {
+    if args.eq_ignore_ascii_case(EFFORT_CLEAR) {
         state.settings.reasoning_effort = None;
         state.set_notice(Text::NoticeReasoningEffortCleared);
         return vec![
@@ -104,13 +102,18 @@ fn effort_command(state: &mut AppState, args: &str) -> Vec<Effect> {
         ];
     }
     if args.is_empty() {
-        state.overlay = Some(Overlay::Prompt(PromptState::new(
-            super::modal::PromptPurpose::EditConfigValue {
-                key: state.settings.reasoning_effort_key.clone(),
-            },
-            Text::PromptReasoningEffort,
-            state.settings.reasoning_effort.clone().unwrap_or_default(),
-        )));
+        let current = state
+            .settings
+            .reasoning_effort
+            .clone()
+            .unwrap_or_else(|| "-".to_owned());
+        state.set_notice(crate::i18n::LocalizedText::with_args(
+            Text::StatusPart,
+            vec![
+                crate::i18n::Arg::key(Text::LabelEffort),
+                crate::i18n::Arg::literal(current),
+            ],
+        ));
         return Vec::new();
     }
     let Some(effort) = REASONING_EFFORTS
@@ -132,19 +135,59 @@ fn effort_command(state: &mut AppState, args: &str) -> Vec<Effect> {
     ]
 }
 
+/// `/stash [name|pop]`：`pop`（或无参）恢复最近草稿，`name` 恢复指定草稿。
+fn stash_command(state: &mut AppState, args: &str) -> Vec<Effect> {
+    if args.is_empty() || args.eq_ignore_ascii_case(STASH_POP) {
+        return pop_stash(state);
+    }
+    restore_named_stash(state, args)
+}
+
+/// 保存当前输入为自动命名草稿（`Alt+S`）；输入为空时恢复最近草稿。
+pub fn save_or_pop_stash(state: &mut AppState) -> Vec<Effect> {
+    let draft = state.composer.text.trim().to_owned();
+    if draft.is_empty() {
+        return pop_stash(state);
+    }
+    let name = next_stash_name(state);
+    let draft = state.composer.take();
+    state.settings.stashes.insert(name, draft);
+    state.set_notice(Text::NoticeStashSaved);
+    vec![Effect::Extra(EffectExt::SaveSettings(Box::new(
+        state.settings.clone(),
+    )))]
+}
+
+/// 生成不冲突的自动草稿名（`stash-1`、`stash-2` …）。
+fn next_stash_name(state: &AppState) -> String {
+    let mut index = state.settings.stashes.len() + 1;
+    loop {
+        let name = format!("stash-{index}");
+        if !state.settings.stashes.contains_key(&name) {
+            return name;
+        }
+        index += 1;
+    }
+}
+
 /// 恢复最近一个暂存草稿（按名称排序取最大键，保证确定性）。
 fn pop_stash(state: &mut AppState) -> Vec<Effect> {
     let Some(name) = state.settings.stashes.keys().next_back().cloned() else {
         state.set_notice(Text::NoticeStashEmpty);
         return Vec::new();
     };
-    if let Some(draft) = state.settings.stashes.remove(&name) {
-        state.composer.set_text(draft);
-        state.set_notice(Text::NoticeStashRestored);
-        return vec![Effect::Extra(EffectExt::SaveSettings(Box::new(
-            state.settings.clone(),
-        )))];
-    }
-    state.set_notice(Text::NoticeStashEmpty);
-    Vec::new()
+    restore_named_stash(state, &name)
+}
+
+/// 恢复指定名称的暂存草稿。
+fn restore_named_stash(state: &mut AppState, name: &str) -> Vec<Effect> {
+    let Some(draft) = state.settings.stashes.remove(name) else {
+        state.set_notice(Text::NoticeStashEmpty);
+        return Vec::new();
+    };
+    state.composer.set_text(draft);
+    state.set_notice(Text::NoticeStashRestored);
+    vec![Effect::Extra(EffectExt::SaveSettings(Box::new(
+        state.settings.clone(),
+    )))]
 }

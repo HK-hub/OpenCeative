@@ -43,7 +43,6 @@ pub fn execute(state: &mut AppState, name: &str, args: &str) -> Option<Vec<Effec
         "attach" => attach_command(state, args),
         "vim" => toggle_vim(state),
         "cd" => cd_command(state, args),
-        "stash" => stash_command(state, args),
         "statusline" => open_statusline(state),
         other => {
             if let Some(effects) = super::commands_extras::execute(state, other, args) {
@@ -84,19 +83,6 @@ fn cd_command(state: &mut AppState, args: &str) -> Vec<Effect> {
         return Vec::new();
     }
     super::commands_prompt::change_cwd(state, args)
-}
-
-/// `/stash [name]`：暂存当前输入草稿；省略名称时打开单行输入。
-fn stash_command(state: &mut AppState, args: &str) -> Vec<Effect> {
-    if args.is_empty() {
-        state.overlay = Some(Overlay::Prompt(PromptState::new(
-            PromptPurpose::StashName,
-            Text::PromptStashName,
-            String::new(),
-        )));
-        return Vec::new();
-    }
-    super::commands_prompt::stash_draft(state, args)
 }
 
 fn open_session_picker(state: &mut AppState) -> Vec<Effect> {

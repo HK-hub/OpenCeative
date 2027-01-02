@@ -55,6 +55,7 @@ pub(super) fn translate(key: Text) -> Option<&'static str> {
         Text::LabelAgent => "agent",
         Text::LabelPermission => "permission",
         Text::LabelWorkspace => "workspace",
+        Text::LabelEffort => "reasoning effort",
         Text::CostSummary => "requests {0} · in {1} · out {2} · cost {3} USD",
         Text::NoBilling => "no billing data",
         Text::StatusPart => "{0} {1}",

@@ -44,6 +44,7 @@ pub fn handle_action(state: &mut AppState, action: KeyAction) -> Vec<Effect> {
         KeyAction::ThemePicker => open_theme_picker(state),
         KeyAction::Checkpoints => open_checkpoints(state),
         KeyAction::Editor => super::editor::open_editor(state),
+        KeyAction::Stash => super::commands_extras::save_or_pop_stash(state),
     }
 }
 

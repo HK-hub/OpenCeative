@@ -30,11 +30,13 @@ pub enum KeyAction {
     Checkpoints,
     /// 在外部编辑器中编辑当前输入。
     Editor,
+    /// 暂存当前输入草稿（输入为空时恢复最近草稿）。
+    Stash,
 }
 
 impl KeyAction {
     /// 全部可覆盖动作（顺序稳定）。
-    pub const ALL: [KeyAction; 10] = [
+    pub const ALL: [KeyAction; 11] = [
         Self::Palette,
         Self::Transcript,
         Self::ToggleSidebar,
@@ -45,6 +47,7 @@ impl KeyAction {
         Self::ThemePicker,
         Self::Checkpoints,
         Self::Editor,
+        Self::Stash,
     ];
 
     /// 设置文件中的动作名。
@@ -60,6 +63,7 @@ impl KeyAction {
             Self::ThemePicker => "theme",
             Self::Checkpoints => "checkpoints",
             Self::Editor => "editor",
+            Self::Stash => "stash",
         }
     }
 
@@ -82,6 +86,7 @@ pub const fn default_binding(action: KeyAction) -> &'static str {
         KeyAction::ThemePicker => "ctrl+t",
         KeyAction::Checkpoints => "ctrl+r",
         KeyAction::Editor => "alt+e",
+        KeyAction::Stash => "alt+s",
     }
 }
 
