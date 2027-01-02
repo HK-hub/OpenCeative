@@ -254,3 +254,5 @@
 | `/init` `/review` | Codex `/init` `/review`；Claude Code `/init` `/review` | 复用 turn 提交/入队链路与 i18n 指令文本 | `app/commands_ops.rs::agent_prompt_command`（空闲 `SubmitTurn`、忙碌 `EnqueueInbox`、只读拒绝） | 不直接写 `AGENTS.md`；不绕过 Agent 审批与审计 |
 | Hook 配置查看 `/hooks` | Codex `/hooks`；Claude Code `/hooks`；配置中心 `hooks.*` 种子 | 复用 `config.list(category)` + `config.get`（会话作用域） | `EffectExt::LoadHooks` → `Overlay::Hooks` + `ui/modal/hooks.rs`（读失败回落定义默认值） | 不做 Hook 编辑/开关（需写配置与校验，后续批次） |
 | 协议 Schema 覆盖 | 项目规则：`oc-protocol` 为唯一事实源，schema 由 `cargo xtask schema` 生成 | `ProtocolSchema` 聚合根补入工作区查询 DTO | `crates/oc-protocol/src/schema.rs` + `packages/protocol/schema/protocol.schema.json` 重新生成 | 不手改生成物 |
+| 时间线 `/timeline` | OpenCode `/timeline`；Codex `history_search`/transcript 视图 | 复用既有转录条目、`transcript_jump` 跳转机制与 `Reader*` 角色标签（零新增 i18n 键） | `app/keys_timeline.rs` + `Overlay::Timeline` + `ui/modal/timeline.rs` | 不做会话标签页/多模型并行时间线 |
+| 命令别名 | OpenCode `sessions (resume/continue)` 等别名；Codex `exit/quit` 等 | 静态别名表 + 执行前归一化 | `app/commands.rs::COMMAND_ALIASES`/`canonical()`；`execute_command`/`find` 复用；面板与帮助只列规范名 | 不做运行时用户自定义别名（后续可入本地 settings） |

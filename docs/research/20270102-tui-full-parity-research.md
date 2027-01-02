@@ -215,7 +215,8 @@
   - TUI 命令：`/diff [path]`、`/doctor`、`/usage`、`/cost`、`/context`、`/plan [off|default]`、`/init`、`/review [补充指令]`、`/hooks`；浮层 `Overlay::Diff/Health/Usage/Context/Hooks` 与渲染 `ui/modal/{diff,health,usage,context,hooks}.rs`。
 - 与 §9 清单的偏差：
   - `/hooks` 从 P1 提前到本轮：配置中心已种子化 `hooks.*`，通过 `config.list(category="hooks")` + `config.get` 可真实读取，不需要新协议。
+  - `/timeline` 与命令别名也在本轮补齐：时间线复用既有 `Reader*` 角色标签与 `transcript_jump` 机制（零新增 i18n 键）；别名表覆盖 `continue/checkpoints/exit/themes/models/mcps/stats/agents`。
   - `/context` 未展示“当前 token 占用/百分比”：`oc-protocol` 尚无实时 usage 字段；按“不伪造”只展示 `session.summary` 计数、模型声明窗口与配置窗口，精确占用需后续在事件中增加 usage 字段。
   - `/diff` 不支持多仓库 tab（Claude Code 特性）与已暂存/未暂存拆分；只返回相对 `HEAD` 的统一 diff + untracked 列表，后续如需拆分需扩展 DTO。
-  - 继续未实现并登记：`/timeline`、`/undo` 别名、`/editor`、草稿 stash、`session.delete`/`session.archive`、`/cd`、Team 面板、reasoning effort/变体、`/hooks` 写管理。
-- 测试：`crates/oc-core/tests/workspace_git_diff.rs`（2 个非忽略 + 1 个 `#[ignore]` 真实 git 用例，已本地跑通）、`apps/tui/tests/t5_parity.rs`（8 项）。
+  - 继续未实现并登记：`/undo`（`/rewind` 已覆盖语义）、`/editor`、草稿 stash、`session.delete`/`session.archive`、`/cd`、Team 面板、reasoning effort/变体、`/hooks` 写管理、图片缩略图与内联历史渲染。
+- 测试：`crates/oc-core/tests/workspace_git_diff.rs`（2 个非忽略 + 1 个 `#[ignore]` 真实 git 用例，已本地跑通）、`apps/tui/tests/t5_parity.rs`（10 项）。

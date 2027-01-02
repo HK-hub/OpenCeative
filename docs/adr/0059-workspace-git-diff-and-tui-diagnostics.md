@@ -38,6 +38,8 @@
 8. **`/hooks`**：`config.list(category="hooks")` 逐项 `config.get` 解析生效值（读取失败回落定义默认值）→ `Overlay::Hooks` 只读列表。
 9. **i18n**：新增诊断/用量/上下文/Hook 相关键全部进入 `text_table.rs` + `zh_cn.rs` + `en_us.rs` 三表；删除不再使用的 `NoticeDiffUnsupported`。
 10. **协议 Schema**：`ProtocolSchema` 补入 `workspace.search_files` 与 `workspace.git_diff` DTO（此前 schema 未收录工作区查询 DTO），重新生成 `packages/protocol/schema/protocol.schema.json`。
+11. **`/timeline`（OpenCode 对标）**：新增 `Overlay::Timeline { selected }` 与 `ui/modal/timeline.rs`，按转录条目列出角色与摘要（复用既有 `Reader*` 角色标签与 `TranscriptTitle`/`SearchHint`/`ReaderEmpty`），`j/k` 或方向键移动、Enter 以条目下标设置 `transcript_jump` 跳转、Esc/q 关闭；不新增 i18n 键。
+12. **命令别名（对齐 OpenCode/Codex 常见别名）**：`app/commands.rs` 增加 `COMMAND_ALIASES` 与 `canonical()`：`continue→resume`、`checkpoints→rewind`、`exit→quit`、`themes→theme`、`models→model`、`mcps→mcp`、`stats→usage`、`agents→subagents`；`execute_command` 与 `find` 先归一化，命令面板与帮助仍只列规范名。
 
 ## 备选方案
 
@@ -51,4 +53,4 @@
 
 - 正面：`/diff` 具备真实数据源与安全基线；7 类命令（`/doctor` `/usage` `/cost` `/context` `/plan` `/init` `/review` `/hooks`）接入真实 RPC/Agent 链路；协议 schema 覆盖工作区查询 DTO。
 - 约束：`diff` 只反映相对 `HEAD` 的已跟踪文件变化与未跟踪列表，不包含已暂存与未暂存之间的差异拆分；超 512 KiB 截断；`untracked` 不含忽略文件。
-- 测试：`oc-core/tests/workspace_git_diff.rs`（参数校验、非 Git 目录、真实仓库含 path 过滤的 ignored 用例）；`apps/tui/tests/t5_parity.rs`（8 项）；既有 TUI 测试全绿。
+- 测试：`oc-core/tests/workspace_git_diff.rs`（参数校验、非 Git 目录、真实仓库含 path 过滤的 ignored 用例）；`apps/tui/tests/t5_parity.rs`（10 项，含时间线与别名）；既有 TUI 测试全绿。
