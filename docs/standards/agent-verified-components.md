@@ -268,3 +268,9 @@
 | 草稿暂存 | OpenCode prompt stash；Claude Code 输入历史 | 本地 `settings.json` `stashes`（BTreeMap） | `KeyAction::Stash`（`alt+s`）保存/恢复；`/stash [pop|name]` 恢复；不保存附件与凭据 | 不做跨设备同步；不做草稿列表 UI（当前仅最近/命名恢复） |
 | Hooks 编辑 | Codex `/hooks`；Claude Code `/hooks`；配置中心 `hooks.*` | 复用配置写入 `config.set`（用户作用域）+ `ConfigApplied` 事件 | `app/keys_hooks.rs`（选择/Enter 编辑）、`Overlay::Prompt(EditConfigValue)`、`update.rs` 检测 `hooks.*` 重新加载 | 不做 hooks 命令式 GUI 表单（值仍为 JSON 文本） |
 | 翻译表拆分 | 项目 400 行规则；Rust 模块组织惯例 | 按领域拆分 `zh_cn/{shell,features}.rs` 与 `en_us/{shell,features}.rs`；`Text::ALL` 覆盖测试 | `i18n/text_table.rs` 生成 `Text::ALL`；`tests/i18n.rs` 遍历断言双语非空；删除 28 个未引用键 | 不引入外部 i18n 框架（编译期键表 + 宏分发足够） |
+
+## 25. TUI T8 终端图像预览（2027-01-03，已实施）
+
+| 能力 | 参考 Agent / 外部框架证据 | 复用组件/模式 | 本项目实现 | 不采用项 |
+|---|---|---|---|---|
+| 图片预览与协议降级 | Codex `tui/src/{image_decode,transcript_image}.rs`（32 MiB 分配上限、768 预览边、EXIF 方向、Sixel/Kitty/iTerm2 分流）；OpenCode `dialog-image-preview.tsx`（多图切换、失败提示）；Claude Code CHANGELOG（iTerm2/kitty/Ghostty 缩略图）；ratatui-image 12.0.0 官方文档 | `ratatui-image =12.0.0`（MIT，关闭默认 `chafa-dyn`，仅启用 `crossterm`）；`image =0.25.10`（MIT/Apache-2.0，启用 png/jpeg/gif/webp/bmp，`Limits` 限额解码）；`Picker::from_query_stdio` 失败回落 halfblocks | `apps/tui/src/app/image_preview.rs`（附件收集、base64/格式/内存/维度校验、协议构建、多图循环切换）、`limits.rs` 共享上限、`ui/modal/image.rs`（`Image + Protocol` 绘制）、`/preview [N]`、`Overlay::ImagePreview`、`AppEvent`/键位接线 | 不自写 Sixel/Kitty/iTerm2 编码器；不在 TUI 绕过 Core 读取新文件；不解析 SVG（明确提示不支持）；不把原图/解码像素写入日志 |

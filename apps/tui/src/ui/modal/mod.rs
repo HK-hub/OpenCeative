@@ -12,6 +12,7 @@ mod diff;
 mod dispatch;
 mod health;
 mod hooks;
+mod image;
 mod panel;
 mod picker;
 mod popup;

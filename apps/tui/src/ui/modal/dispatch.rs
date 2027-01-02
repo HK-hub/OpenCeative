@@ -11,8 +11,8 @@ use crate::app::state::{AppState, Overlay};
 use crate::theme::Palette;
 
 use super::{
-    backtrack, catalog, confirm, context, dialog, diff, health, hooks, panel, picker, question,
-    setting, shell, side_question, statusline, terminal, timeline, usage,
+    backtrack, catalog, confirm, context, dialog, diff, health, hooks, image, panel, picker,
+    question, setting, shell, side_question, statusline, terminal, timeline, usage,
 };
 
 /// 绘制当前浮层。
@@ -111,6 +111,11 @@ pub fn draw(frame: &mut Frame, state: &AppState, overlay: &Overlay, palette: Pal
         Overlay::ShellOutput(view) => shell::draw_shell_output(frame, state, view, palette),
         Overlay::SideQuestion(view) => {
             side_question::draw_side_question(frame, state, view, palette)
+        }
+        Overlay::ImagePreview => {
+            if let Some(preview) = state.image_preview.as_ref() {
+                image::draw_image_preview(frame, state, preview, palette);
+            }
         }
     }
 }

@@ -18,6 +18,7 @@ pub fn execute(state: &mut AppState, name: &str, args: &str) -> Option<Vec<Effec
         "rename" => open_rename(state),
         "export" => export_command(state, args),
         "diff" => load_git_diff(state, args),
+        "preview" => preview_command(state, args),
         "worktrees" => super::keys_extra::open_panel(state, PanelKind::Worktrees),
         "add-dir" => add_dir_command(state, args),
         "dirs" => show_dirs(state),
@@ -30,6 +31,40 @@ pub fn execute(state: &mut AppState, name: &str, args: &str) -> Option<Vec<Effec
         other => return super::commands_ops::execute(state, other, args),
     };
     Some(effects)
+}
+
+/// `/preview [N]`：打开当前输入或历史中的图片预览。
+fn preview_command(state: &mut AppState, args: &str) -> Vec<Effect> {
+    let args = args.trim();
+    let requested = if args.is_empty() {
+        None
+    } else {
+        match args.parse::<usize>() {
+            Ok(index) if index > 0 => Some(index),
+            _ => {
+                state.set_notice(Text::NoticeInvalidValue);
+                return Vec::new();
+            }
+        }
+    };
+    match super::image_preview::open_preview(state, requested) {
+        Ok(()) => Vec::new(),
+        Err(super::image_preview::ImagePreviewError::NoImages) => {
+            state.set_notice(Text::NoticeNoImagePreview);
+            Vec::new()
+        }
+        Err(super::image_preview::ImagePreviewError::InvalidIndex) => {
+            state.set_notice(Text::NoticeInvalidValue);
+            Vec::new()
+        }
+        Err(error) => {
+            state.set_notice(crate::i18n::LocalizedText::failure(
+                Text::CtxPreviewImage,
+                error.to_string(),
+            ));
+            Vec::new()
+        }
+    }
 }
 
 /// `/add-dir <path>`：添加一个附加授权工作目录并写回当前会话。

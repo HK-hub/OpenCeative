@@ -153,6 +153,10 @@ pub(super) fn translate(key: Text) -> Option<&'static str> {
         Text::SideQuestionTitle => "/btw side question",
         Text::SideQuestionLoading => "Generating side answer…",
         Text::SideQuestionHint => "Esc/q close · Up/Down/PgUp/PgDn scroll · c copy answer",
+        Text::NoticeNoImagePreview => "no image attachment to preview",
+        Text::CtxPreviewImage => "preview image",
+        Text::ImagePreviewTitle => "Image preview",
+        Text::ImagePreviewHint => "Esc/q close · Left/Right switch image",
         Text::StatusItemTeam => "team",
         _ => return None,
     };

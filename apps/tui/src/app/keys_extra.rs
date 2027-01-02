@@ -170,6 +170,7 @@ pub fn handle_overlay_extra(
         Overlay::Hooks(view) => Some(super::keys_hooks::handle_hooks(state, key, view)),
         Overlay::ShellOutput(view) => Some(handle_shell_output(state, key, view)),
         Overlay::SideQuestion(view) => Some(handle_side_question(state, key, view)),
+        Overlay::ImagePreview => Some(handle_image_preview(state, key)),
         Overlay::Health(_) | Overlay::Usage(_) | Overlay::Context(_) => {
             Some(handle_info_overlay(state, key))
         }
@@ -248,6 +249,36 @@ fn handle_side_question(
         _ => {}
     }
     state.overlay = Some(Overlay::SideQuestion(view));
+    Vec::new()
+}
+
+fn handle_image_preview(state: &mut AppState, key: KeyEvent) -> Vec<Effect> {
+    match key.code {
+        KeyCode::Esc | KeyCode::Char('q') => {
+            super::image_preview::close_preview(state);
+            return Vec::new();
+        }
+        KeyCode::Left | KeyCode::Char('h') => {
+            if let Err(error) = super::image_preview::navigate_preview(state, -1) {
+                state.set_notice(crate::i18n::LocalizedText::failure(
+                    Text::CtxPreviewImage,
+                    error.to_string(),
+                ));
+            }
+        }
+        KeyCode::Right | KeyCode::Char('l') => {
+            if let Err(error) = super::image_preview::navigate_preview(state, 1) {
+                state.set_notice(crate::i18n::LocalizedText::failure(
+                    Text::CtxPreviewImage,
+                    error.to_string(),
+                ));
+            }
+        }
+        _ => {}
+    }
+    if state.image_preview.is_some() {
+        state.overlay = Some(Overlay::ImagePreview);
+    }
     Vec::new()
 }
 

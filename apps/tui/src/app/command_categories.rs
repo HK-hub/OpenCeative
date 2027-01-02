@@ -60,7 +60,7 @@ impl CommandSpec {
                 CommandCategory::Conversation
             }
             "diff" | "worktrees" | "cd" | "pwd" | "add-dir" | "dirs" | "terminal" | "attach"
-            | "rules" | "ps" | "stop" => CommandCategory::Workspace,
+            | "preview" | "rules" | "ps" | "stop" => CommandCategory::Workspace,
             "model" | "mode" | "agent" | "permissions" | "compact" | "goal" | "plan" | "team"
             | "subagents" | "effort" | "todo" | "tasks" | "bg" | "cron" | "init" | "review" => {
                 CommandCategory::Agent

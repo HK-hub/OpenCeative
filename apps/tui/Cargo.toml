@@ -26,9 +26,12 @@ oc-client = { path = "../../crates/oc-client" }
 oc-protocol = { path = "../../crates/oc-protocol" }
 pulldown-cmark.workspace = true
 ratatui.workspace = true
+ratatui-image.workspace = true
+image.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 syntect.workspace = true
+thiserror.workspace = true
 tokio.workspace = true
 unicode-segmentation.workspace = true
 unicode-width.workspace = true

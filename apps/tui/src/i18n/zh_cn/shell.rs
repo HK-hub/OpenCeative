@@ -147,6 +147,10 @@ pub(super) fn translate(key: Text) -> Option<&'static str> {
         Text::SideQuestionTitle => "/btw 侧问",
         Text::SideQuestionLoading => "正在生成侧问回答…",
         Text::SideQuestionHint => "Esc/q 关闭 · ↑↓/PgUp/PgDn 滚动 · c 复制回答",
+        Text::NoticeNoImagePreview => "当前没有可预览的图片附件",
+        Text::CtxPreviewImage => "预览图片",
+        Text::ImagePreviewTitle => "图片预览",
+        Text::ImagePreviewHint => "Esc/q 关闭 · ←/→ 切换图片",
         Text::StatusItemTeam => "团队",
         _ => return None,
     };

@@ -10,11 +10,9 @@ use tokio::sync::mpsc;
 
 use super::effect_extra::EffectExt;
 use super::event::AppEvent;
+use super::limits::MAX_ATTACHMENT_BYTES;
 use super::runtime_ops::fail;
 use crate::i18n::Text;
-
-/// 单附件大小上限（8 MiB，避免把过大文件经 IPC 传入）。
-const MAX_ATTACHMENT_BYTES: u64 = 8 * 1024 * 1024;
 
 /// 尝试执行终端/附件类副作用；未命中返回原副作用。
 pub(super) async fn try_execute(

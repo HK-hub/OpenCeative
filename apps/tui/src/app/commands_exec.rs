@@ -57,6 +57,9 @@ fn submit_composer_inner(state: &mut AppState) -> Vec<Effect> {
             attachments,
         })];
     }
+    if text.starts_with('/') || text.starts_with('!') {
+        state.composer.attachments = attachments.clone();
+    }
     if let Some(command) = text.strip_prefix('!') {
         return submit_shell_command(state, command);
     }

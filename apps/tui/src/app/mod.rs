@@ -20,6 +20,7 @@ pub mod effect_extra;
 pub mod event;
 pub mod frecency;
 pub mod fuzzy;
+pub mod image_preview;
 pub mod keymap;
 pub mod keys;
 pub mod keys_backtrack;
@@ -39,6 +40,7 @@ pub mod keys_statusline;
 pub mod keys_theme;
 pub mod keys_timeline;
 pub mod kill_ring;
+pub mod limits;
 pub mod modal;
 pub mod osc;
 pub mod panels;
@@ -81,6 +83,7 @@ use futures_util::StreamExt;
 use oc_client::{CoreClient, CoreLaunchOptions};
 use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
+use ratatui_image::picker::Picker;
 use tokio::sync::mpsc;
 
 use self::effect::Effect;
@@ -167,6 +170,7 @@ pub async fn run(args: CliArgs) -> Result<(), Box<dyn std::error::Error>> {
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
     terminal.clear()?;
+    state.picker = Picker::from_query_stdio().unwrap_or_else(|_| Picker::halfblocks());
 
     let (tx, mut rx) = mpsc::unbounded_channel::<AppEvent>();
     let mut runtime = Runtime::new();

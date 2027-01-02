@@ -196,6 +196,11 @@ pub const COMMANDS: &[CommandSpec] = &[
         en: "Attach a local file to next message",
     },
     CommandSpec {
+        name: "preview",
+        zh: "预览图片附件（可选序号）",
+        en: "Preview image attachment (optional index)",
+    },
+    CommandSpec {
         name: "vim",
         zh: "切换 vim 输入模式",
         en: "Toggle vim input mode",

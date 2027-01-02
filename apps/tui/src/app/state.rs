@@ -6,8 +6,10 @@ use oc_protocol::{
     ModeCapabilityPack, ModelDescriptorDto, Project, RuntimeCostResult, Session, SkillDescriptor,
     WorkspaceFileMatch,
 };
+use ratatui_image::picker::Picker;
 
 use super::catalog::CatalogData;
+use super::image_preview::ImagePreviewState;
 use super::keymap::Keymap;
 use super::panels::PanelsData;
 use super::permission_mode::PermissionMode;
@@ -195,6 +197,10 @@ pub struct AppState {
     pub pending_cli_merge: bool,
     /// 正在运行的用户 Shell（`!` 模式）。
     pub active_shell: Option<PendingShell>,
+    /// 终端图形能力与单元格尺寸探测结果。
+    pub picker: Picker,
+    /// 当前打开的图片预览状态。
+    pub image_preview: Option<ImagePreviewState>,
     /// 打开的会话标签页（会话标识，按打开顺序）。
     pub tabs: Vec<String>,
     /// 草稿自动保存的 tick 计数器（节流）。
@@ -259,6 +265,8 @@ impl AppState {
             additional_dirs: Vec::new(),
             pending_cli_merge: false,
             active_shell: None,
+            picker: Picker::halfblocks(),
+            image_preview: None,
             tabs,
             draft_tick: 0,
         }

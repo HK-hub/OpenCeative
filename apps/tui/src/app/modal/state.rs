@@ -195,4 +195,6 @@ pub enum Overlay {
     ShellOutput(ShellOutputView),
     /// `/btw` 侧问回答浮层。
     SideQuestion(SideQuestionView),
+    /// 终端图片预览。
+    ImagePreview,
 }
