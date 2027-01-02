@@ -63,8 +63,9 @@ pub use types::{
     TerminalWriteResult, TodoItem, TodoListResult, TodoStatus, ToolCall, ToolCallSpec, ToolStatus,
     ToolTicket, TransientEvent, TransientEventNotification, TurnCancelParams, TurnCancelResult,
     TurnResultStatus, TurnStartParams, TurnStartResult, TurnSubmitResult, WorkspaceFileMatch,
-    WorkspaceGitDiffParams, WorkspaceGitDiffResult, WorkspaceSearchParams, WorkspaceSearchResult,
-    WorktreeDto, WorktreeListParams, WorktreeListResult, WorktreeRef,
+    WorkspaceGitDiffParams, WorkspaceGitDiffResult, WorkspaceRepositoryDiff,
+    WorkspaceRepositoryDiffSkip, WorkspaceSearchParams, WorkspaceSearchResult, WorktreeDto,
+    WorktreeListParams, WorktreeListResult, WorktreeRef,
 };
 
 /// 在 `initialize` 握手阶段协商的协议版本标识。
@@ -82,4 +83,4 @@ pub const MAX_IPC_FRAME_BYTES: usize = 4 * 1024 * 1024;
 
 /// 会话工作模式稳定标识与校验。
 pub mod constants;
-pub use constants::{capabilities, config_keys, methods, modes, tools};
+pub use constants::{capabilities, config_keys, methods, modes, tools, workspace};

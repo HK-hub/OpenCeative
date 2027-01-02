@@ -1,4 +1,6 @@
-//! 工作区差异查看器状态（`/diff`）。
+//! 多仓库工作区差异查看器状态（`/diff`）。
+
+use oc_protocol::{WorkspaceGitDiffResult, WorkspaceRepositoryDiff, WorkspaceRepositoryDiffSkip};
 
 /// 差异分面。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -35,19 +37,15 @@ impl DiffTab {
     }
 }
 
-/// 只读工作区差异视图：仓库根、staged/unstaged/untracked、分面与滚动位置。
+/// 只读多仓库差异视图：仓库 tabs、staged/unstaged/untracked 分面、文件与滚动位置。
 #[derive(Debug, Clone)]
 pub struct DiffView {
-    /// 仓库根目录绝对路径。
-    pub root: String,
-    /// 已暂存统一 diff。
-    pub staged: String,
-    /// 未暂存统一 diff。
-    pub unstaged: String,
-    /// 未跟踪文件列表（相对仓库根）。
-    pub untracked: Vec<String>,
-    /// 服务端是否因输出上限截断任一 diff。
-    pub truncated: bool,
+    /// 去重后的仓库差异快照。
+    pub repositories: Vec<WorkspaceRepositoryDiff>,
+    /// 未纳入结果的授权目录。
+    pub skipped: Vec<WorkspaceRepositoryDiffSkip>,
+    /// 当前仓库下标。
+    pub repo_index: usize,
     /// 当前分面。
     pub tab: DiffTab,
     /// 当前分面内选中的文件下标。
@@ -60,42 +58,76 @@ impl DiffView {
     /// UI 使用的固定头部行数：仓库根、分面栏、截断提示/空行、分隔空行。
     pub const CONTENT_START_LINE: usize = 4;
 
-    /// 新建差异视图；默认聚焦首个有内容的分面。
-    pub fn new(
-        root: String,
-        staged: String,
-        unstaged: String,
-        untracked: Vec<String>,
-        truncated: bool,
-    ) -> Self {
-        let tab = if !unstaged.is_empty() {
-            DiffTab::Unstaged
-        } else if !staged.is_empty() {
-            DiffTab::Staged
-        } else if !untracked.is_empty() {
-            DiffTab::Untracked
-        } else {
-            DiffTab::Unstaged
-        };
+    /// 新建差异视图；默认聚焦主仓库首个有内容的分面。
+    pub fn new(result: WorkspaceGitDiffResult) -> Self {
+        let tab = result
+            .repositories
+            .first()
+            .map_or(DiffTab::Unstaged, preferred_tab);
         Self {
-            root,
-            staged,
-            unstaged,
-            untracked,
-            truncated,
+            repositories: result.repositories,
+            skipped: result.skipped,
+            repo_index: 0,
             tab,
             file_index: 0,
             scroll: 0,
         }
     }
 
-    /// 当前分面对应的统一 diff 文本；未跟踪分面返回空串。
+    /// 当前仓库；空列表时为 `None`。
+    pub fn active_repo(&self) -> Option<&WorkspaceRepositoryDiff> {
+        self.repositories.get(self.repo_index)
+    }
+
+    /// 当前仓库根目录（空列表时返回空串）。
+    pub fn root(&self) -> &str {
+        self.active_repo()
+            .map_or("", |repository| repository.root.as_str())
+    }
+
+    /// 当前仓库是否被截断。
+    pub fn truncated(&self) -> bool {
+        self.active_repo()
+            .is_some_and(|repository| repository.truncated)
+    }
+
+    /// 当前仓库的未跟踪文件列表。
+    pub fn untracked(&self) -> &[String] {
+        self.active_repo()
+            .map_or(&[], |repository| repository.untracked.as_slice())
+    }
+
+    /// 当前分面对应的统一 diff 文本；未跟踪分面或空列表返回空串。
     pub fn active_diff(&self) -> &str {
+        let Some(repository) = self.active_repo() else {
+            return "";
+        };
         match self.tab {
-            DiffTab::Staged => &self.staged,
-            DiffTab::Unstaged => &self.unstaged,
+            DiffTab::Staged => &repository.staged,
+            DiffTab::Unstaged => &repository.unstaged,
             DiffTab::Untracked => "",
         }
+    }
+
+    /// 切换到指定仓库并重置分面、文件与滚动位置。
+    pub fn select_repo(&mut self, index: usize) {
+        if self.repositories.is_empty() {
+            return;
+        }
+        self.repo_index = index.min(self.repositories.len() - 1);
+        self.file_index = 0;
+        self.scroll = 0;
+        self.tab = preferred_tab(&self.repositories[self.repo_index]);
+    }
+
+    /// 在仓库间前后切换（循环）。
+    pub fn jump_repo(&mut self, delta: isize) {
+        let count = self.repositories.len();
+        if count <= 1 {
+            return;
+        }
+        let next = (self.repo_index as isize + delta).rem_euclid(count as isize) as usize;
+        self.select_repo(next);
     }
 
     /// 切换分面并重置滚动与文件选择。
@@ -113,7 +145,7 @@ impl DiffView {
                 .lines()
                 .filter(|line| line.starts_with("diff --git "))
                 .count(),
-            DiffTab::Untracked => self.untracked.len(),
+            DiffTab::Untracked => self.untracked().len(),
         }
     }
 
@@ -127,7 +159,7 @@ impl DiffView {
                 .filter(|(_, line)| line.starts_with("diff --git "))
                 .map(|(line, _)| Self::CONTENT_START_LINE + line)
                 .collect(),
-            DiffTab::Untracked => (0..self.untracked.len())
+            DiffTab::Untracked => (0..self.untracked().len())
                 .map(|index| Self::CONTENT_START_LINE + index)
                 .collect(),
         }
@@ -148,12 +180,24 @@ impl DiffView {
     /// 视图总行数上界（用于滚动钳制；含固定头部与底部提示行）。
     pub fn effective_line_count(&self) -> usize {
         let content = self
-            .staged
+            .active_diff()
             .lines()
             .count()
-            .max(self.unstaged.lines().count())
-            .max(self.untracked.len())
+            .max(self.untracked().len())
             .max(1);
         Self::CONTENT_START_LINE + content + 1
+    }
+}
+
+/// 默认聚焦首个有内容的分面。
+fn preferred_tab(repository: &WorkspaceRepositoryDiff) -> DiffTab {
+    if !repository.unstaged.is_empty() {
+        DiffTab::Unstaged
+    } else if !repository.staged.is_empty() {
+        DiffTab::Staged
+    } else if !repository.untracked.is_empty() {
+        DiffTab::Untracked
+    } else {
+        DiffTab::Unstaged
     }
 }

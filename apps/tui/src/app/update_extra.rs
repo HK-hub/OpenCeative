@@ -108,13 +108,7 @@ pub fn handle(state: &mut AppState, event: AppEvent) -> Result<Vec<Effect>, Box<
             Vec::new()
         }
         AppEvent::GitDiffLoaded(result) => {
-            state.overlay = Some(Overlay::Diff(DiffView::new(
-                result.root,
-                result.staged,
-                result.unstaged,
-                result.untracked,
-                result.truncated,
-            )));
+            state.overlay = Some(Overlay::Diff(DiffView::new(result)));
             Vec::new()
         }
         AppEvent::HealthLoaded(health) => {

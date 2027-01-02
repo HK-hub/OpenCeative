@@ -304,6 +304,7 @@ text_keys! {
 #[doc = "工作区差异分面：已暂存"] DiffTabStaged,
 #[doc = "工作区差异分面：未暂存"] DiffTabUnstaged,
 #[doc = "工作区差异分面：未跟踪"] DiffTabUntracked,
+    #[doc = "工作区差异：部分授权目录被跳过"] DiffSkipped,
 #[doc = "目录面板：提示词模板"] CatalogTitlePrompts,
 #[doc = "目录面板：技能"] CatalogTitleSkills,
 #[doc = "目录面板：记忆"] CatalogTitleMemory,

@@ -184,6 +184,7 @@ pub(super) fn translate(key: Text) -> Option<&'static str> {
         Text::DiffTabStaged => "Staged",
         Text::DiffTabUnstaged => "Unstaged",
         Text::DiffTabUntracked => "Untracked",
+        Text::DiffSkipped => "Skipped {0} directory(ies) (not a Git repository or query failed)",
         Text::CatalogTitlePrompts => "Prompt templates",
         Text::CatalogTitleSkills => "Skills",
         Text::CatalogTitleMemory => "Memory",

@@ -59,6 +59,11 @@ fn init_repo(root: &Path) {
     git(root, &["commit", "-m", "init"]);
 }
 
+fn normalized_path(raw: &str) -> String {
+    let without_verbatim = raw.strip_prefix(r"\\?\").unwrap_or(raw);
+    without_verbatim.replace('\\', "/")
+}
+
 #[tokio::test]
 async fn workspace_git_diff_rejects_escape_paths_and_missing_sessions() {
     let root = temp_root("oc-git-diff-validate");
@@ -162,21 +167,17 @@ async fn workspace_git_diff_returns_tracked_diff_untracked_and_path_filter() {
         .expect("参数"),
     )
     .await);
+    let main = result.repositories.first().expect("主仓库差异");
+    assert!(main.staged.contains("diff --git a/staged.txt b/staged.txt"));
+    assert!(main.staged.contains("+staged"));
     assert!(
-        result
-            .staged
-            .contains("diff --git a/staged.txt b/staged.txt")
-    );
-    assert!(result.staged.contains("+staged"));
-    assert!(
-        result
-            .unstaged
+        main.unstaged
             .contains("diff --git a/tracked.txt b/tracked.txt")
     );
-    assert!(result.unstaged.contains("+changed"));
-    assert_eq!(result.untracked, vec!["new.txt".to_owned()]);
-    assert!(!result.truncated);
-    assert!(!result.root.is_empty());
+    assert!(main.unstaged.contains("+changed"));
+    assert_eq!(main.untracked, vec!["new.txt".to_owned()]);
+    assert!(!main.truncated);
+    assert!(!main.root.is_empty());
 
     let filtered: WorkspaceGitDiffResult = ok(call(
         &service,
@@ -186,7 +187,79 @@ async fn workspace_git_diff_returns_tracked_diff_untracked_and_path_filter() {
         json!({ "session_id": session_id, "path": "tracked.txt" }),
     )
     .await);
-    assert!(filtered.staged.is_empty());
-    assert!(filtered.unstaged.contains("tracked.txt"));
-    assert!(filtered.untracked.is_empty());
+    let main = filtered.repositories.first().expect("过滤后的仓库");
+    assert!(main.staged.is_empty());
+    assert!(main.unstaged.contains("tracked.txt"));
+    assert!(main.untracked.is_empty());
+}
+
+#[tokio::test]
+#[ignore = "需要本机安装 git"]
+async fn workspace_git_diff_collects_additional_repositories_and_skips_non_git_dirs() {
+    let root = temp_root("oc-git-diff-multi");
+    let (repositories, baseline_id) = setup_session(&root).await;
+    let baseline = repositories
+        .sessions
+        .get_session(&baseline_id)
+        .await
+        .expect("读取会话")
+        .expect("会话存在");
+    let project_id = baseline.project_id;
+    let main_repo = root.join("project");
+    init_repo(&main_repo);
+    let extra_repo = root.join("extra-repo");
+    init_repo(&extra_repo);
+    fs::write(extra_repo.join("tracked.txt"), "initial\nextra change\n").expect("修改副仓库");
+    let not_git = root.join("docs");
+    fs::create_dir_all(&not_git).expect("创建非 Git 目录");
+    let extra_text = fs::canonicalize(&extra_repo)
+        .expect("规范化副仓库")
+        .to_string_lossy()
+        .into_owned();
+    let not_git_text = fs::canonicalize(&not_git)
+        .expect("规范化非 Git 目录")
+        .to_string_lossy()
+        .into_owned();
+    let service = CoreService::new(repositories, TEST_AUTH_TOKEN, "test").expect("服务");
+    let mut state = initialized_state(&service).await;
+    let created: oc_protocol::SessionCreateResult = ok(call(
+        &service,
+        &mut state,
+        1,
+        methods::SESSION_CREATE,
+        json!({
+            "project_id": project_id,
+            "title": "多仓库 Diff",
+            "additional_dirs": [extra_text.clone(), not_git_text.clone()]
+        }),
+    )
+    .await);
+    let result: WorkspaceGitDiffResult = ok(call(
+        &service,
+        &mut state,
+        2,
+        methods::WORKSPACE_GIT_DIFF,
+        json!({ "session_id": created.session.id }),
+    )
+    .await);
+    assert_eq!(result.repositories.len(), 2);
+    let main_root = fs::canonicalize(&main_repo)
+        .expect("规范化主仓库")
+        .to_string_lossy()
+        .into_owned();
+    assert_eq!(
+        normalized_path(&result.repositories[0].root),
+        normalized_path(&main_root)
+    );
+    assert_eq!(
+        normalized_path(&result.repositories[1].root),
+        normalized_path(&extra_text)
+    );
+    assert!(result.repositories[1].unstaged.contains("extra change"));
+    assert_eq!(result.skipped.len(), 1);
+    assert_eq!(
+        normalized_path(&result.skipped[0].path),
+        normalized_path(&not_git_text)
+    );
+    assert_eq!(result.skipped[0].reason, "not_git_repository");
 }

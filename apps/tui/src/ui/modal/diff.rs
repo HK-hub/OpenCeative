@@ -1,4 +1,6 @@
-//! 工作区差异查看器：分面切换、统一 diff 着色与未跟踪文件列表。
+//! 多仓库工作区差异查看器：仓库 tabs、分面切换、统一 diff 着色与未跟踪文件列表。
+
+use std::path::Path;
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -7,7 +9,7 @@ use ratatui::text::{Line, Span};
 
 use crate::app::modal::{DiffTab, DiffView};
 use crate::app::state::AppState;
-use crate::i18n::{Text, text};
+use crate::i18n::{Arg, Text, text, text_with};
 use crate::theme::Palette;
 use crate::ui::diff::line_style;
 use crate::ui::modal::popup::render_popup;
@@ -64,19 +66,16 @@ fn build_lines(
 ) -> Vec<Line<'static>> {
     let mut lines = vec![
         Line::from(Span::styled(
-            format!("{}: {}", text(state.locale, Text::StatusItemCwd), view.root),
+            format!(
+                "{}: {}",
+                text(state.locale, Text::StatusItemCwd),
+                view.root()
+            ),
             Style::default().fg(palette.muted),
         )),
+        repo_tabs_line(state, view, palette),
         tabs_line(state, view, palette),
-        if view.truncated {
-            Line::from(Span::styled(
-                text(state.locale, Text::DiffTruncated),
-                Style::default().fg(palette.warning),
-            ))
-        } else {
-            Line::default()
-        },
-        Line::default(),
+        warning_line(state, view, palette),
     ];
     match view.tab {
         DiffTab::Staged | DiffTab::Unstaged => {
@@ -95,13 +94,13 @@ fn build_lines(
             }
         }
         DiffTab::Untracked => {
-            if view.untracked.is_empty() {
+            if view.untracked().is_empty() {
                 lines.push(Line::from(Span::styled(
                     text(state.locale, Text::DiffEmpty),
                     Style::default().fg(palette.muted),
                 )));
             }
-            for path in &view.untracked {
+            for path in view.untracked() {
                 lines.push(Line::from(Span::styled(
                     format!("+ {path}"),
                     Style::default().fg(palette.success),
@@ -110,6 +109,38 @@ fn build_lines(
         }
     }
     lines
+}
+
+fn repo_tabs_line(state: &AppState, view: &DiffView, palette: Palette) -> Line<'static> {
+    let mut spans = Vec::new();
+    for (index, repository) in view.repositories.iter().enumerate() {
+        if index > 0 {
+            spans.push(Span::raw(TAB_SEPARATOR));
+        }
+        let label = repo_label(&repository.root);
+        let active = index == view.repo_index;
+        let body = if active {
+            format!("[{label}]")
+        } else {
+            format!(" {label} ")
+        };
+        let mut style = Style::default().fg(if active {
+            palette.accent
+        } else {
+            palette.muted
+        });
+        if active {
+            style = style.add_modifier(Modifier::BOLD);
+        }
+        spans.push(Span::styled(body, style));
+    }
+    if spans.is_empty() {
+        return Line::from(Span::styled(
+            text(state.locale, Text::DiffEmpty),
+            Style::default().fg(palette.muted),
+        ));
+    }
+    Line::from(spans)
 }
 
 fn tabs_line(state: &AppState, view: &DiffView, palette: Palette) -> Line<'static> {
@@ -140,4 +171,30 @@ fn tabs_line(state: &AppState, view: &DiffView, palette: Palette) -> Line<'stati
         spans.push(Span::styled(body, style));
     }
     Line::from(spans)
+}
+
+fn warning_line(state: &AppState, view: &DiffView, palette: Palette) -> Line<'static> {
+    if view.truncated() {
+        return Line::from(Span::styled(
+            text(state.locale, Text::DiffTruncated),
+            Style::default().fg(palette.warning),
+        ));
+    }
+    if view.skipped.is_empty() {
+        return Line::default();
+    }
+    let message = text_with(
+        state.locale,
+        Text::DiffSkipped,
+        &[Arg::literal(view.skipped.len().to_string())],
+    );
+    Line::from(Span::styled(message, Style::default().fg(palette.warning)))
+}
+
+fn repo_label(root: &str) -> String {
+    Path::new(root)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| !name.is_empty())
+        .map_or_else(|| root.to_owned(), str::to_owned)
 }

@@ -4138,14 +4138,38 @@
       "type": "object"
     },
     "WorkspaceGitDiffResult": {
-      "description": "工作区 Git 差异查询结果。\n\n只读快照：`staged` 为相对 `HEAD`（无提交时为空树）的已暂存 diff，\n`unstaged` 为索引与工作区之间的未暂存 diff，`untracked` 为未跟踪文件\n（相对仓库根，`/` 分隔）。`staged` 与 `unstaged` 各自在服务端截断到字节上限，\n`truncated` 标记任一字段是否发生截断，客户端不得假设完整。",
+      "description": "工作区 Git 差异查询结果。\n\n`repositories` 以会话主工作目录所在仓库优先，其余按 `additional_dirs`\n授权顺序排列并去重；`skipped` 记录非 Git 或查询失败的附加目录，\n避免静默丢失授权目录的差异状态。每个仓库的 `staged` / `unstaged`\n分别在服务端截断到字节上限，客户端不得假设完整。",
+      "properties": {
+        "repositories": {
+          "description": "去重后的仓库差异快照（可能为空）。",
+          "items": {
+            "$ref": "#/$defs/WorkspaceRepositoryDiff"
+          },
+          "type": "array"
+        },
+        "skipped": {
+          "description": "被跳过的授权目录及稳定原因码。",
+          "items": {
+            "$ref": "#/$defs/WorkspaceRepositoryDiffSkip"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "repositories",
+        "skipped"
+      ],
+      "type": "object"
+    },
+    "WorkspaceRepositoryDiff": {
+      "description": "单个仓库的只读 Git 差异快照。",
       "properties": {
         "root": {
           "description": "仓库根目录绝对路径（`git rev-parse --show-toplevel` 的结果）。",
           "type": "string"
         },
         "staged": {
-          "description": "已暂存改动（index 相对 `HEAD`）的统一 diff 文本；无改动时为空字符串。",
+          "description": "已暂存改动（index 相对 `HEAD` 或空树）的统一 diff 文本；无改动时为空字符串。",
           "type": "string"
         },
         "truncated": {
@@ -4170,6 +4194,24 @@
         "unstaged",
         "untracked",
         "truncated"
+      ],
+      "type": "object"
+    },
+    "WorkspaceRepositoryDiffSkip": {
+      "description": "未能纳入多仓库差异结果的授权目录。",
+      "properties": {
+        "path": {
+          "description": "被跳过的授权目录路径。",
+          "type": "string"
+        },
+        "reason": {
+          "description": "稳定原因码：`not_git_repository` 或 `git_error`。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "reason"
       ],
       "type": "object"
     },
@@ -4667,6 +4709,14 @@
       "$ref": "#/$defs/WorkspaceGitDiffResult",
       "description": "`workspace.git_diff` 返回结果。"
     },
+    "workspace_repository_diff": {
+      "$ref": "#/$defs/WorkspaceRepositoryDiff",
+      "description": "单个仓库的 Git 差异快照。"
+    },
+    "workspace_repository_diff_skip": {
+      "$ref": "#/$defs/WorkspaceRepositoryDiffSkip",
+      "description": "被跳过的授权目录。"
+    },
     "workspace_search_params": {
       "$ref": "#/$defs/WorkspaceSearchParams",
       "description": "`workspace.search_files` 请求参数。"
@@ -4784,6 +4834,8 @@
     "workspace_file_match",
     "workspace_search_result",
     "workspace_git_diff_params",
+    "workspace_repository_diff",
+    "workspace_repository_diff_skip",
     "workspace_git_diff_result"
   ],
   "title": "ProtocolSchema",

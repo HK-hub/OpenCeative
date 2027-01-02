@@ -121,7 +121,7 @@ pub use turn::{
     TurnSubmitResult,
 };
 pub use workspace::{
-    WorkspaceFileMatch, WorkspaceGitDiffParams, WorkspaceGitDiffResult, WorkspaceSearchParams,
-    WorkspaceSearchResult,
+    WorkspaceFileMatch, WorkspaceGitDiffParams, WorkspaceGitDiffResult, WorkspaceRepositoryDiff,
+    WorkspaceRepositoryDiffSkip, WorkspaceSearchParams, WorkspaceSearchResult,
 };
 pub use worktree::{WorktreeDto, WorktreeListParams, WorktreeListResult};

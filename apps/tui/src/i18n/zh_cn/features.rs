@@ -182,6 +182,7 @@ pub(super) fn translate(key: Text) -> Option<&'static str> {
         Text::DiffTabStaged => "已暂存",
         Text::DiffTabUnstaged => "未暂存",
         Text::DiffTabUntracked => "未跟踪",
+        Text::DiffSkipped => "已跳过 {0} 个目录（非 Git 仓库或查询失败）",
         Text::CatalogTitlePrompts => "提示词模板",
         Text::CatalogTitleSkills => "技能",
         Text::CatalogTitleMemory => "长期记忆",

@@ -8,3 +8,4 @@ pub mod config_keys;
 pub mod methods;
 pub mod modes;
 pub mod tools;
+pub mod workspace;

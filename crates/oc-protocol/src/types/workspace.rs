@@ -43,17 +43,12 @@ pub struct WorkspaceGitDiffParams {
     pub path: Option<String>,
 }
 
-/// 工作区 Git 差异查询结果。
-///
-/// 只读快照：`staged` 为相对 `HEAD`（无提交时为空树）的已暂存 diff，
-/// `unstaged` 为索引与工作区之间的未暂存 diff，`untracked` 为未跟踪文件
-/// （相对仓库根，`/` 分隔）。`staged` 与 `unstaged` 各自在服务端截断到字节上限，
-/// `truncated` 标记任一字段是否发生截断，客户端不得假设完整。
+/// 单个仓库的只读 Git 差异快照。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct WorkspaceGitDiffResult {
+pub struct WorkspaceRepositoryDiff {
     /// 仓库根目录绝对路径（`git rev-parse --show-toplevel` 的结果）。
     pub root: String,
-    /// 已暂存改动（index 相对 `HEAD`）的统一 diff 文本；无改动时为空字符串。
+    /// 已暂存改动（index 相对 `HEAD` 或空树）的统一 diff 文本；无改动时为空字符串。
     pub staged: String,
     /// 未暂存改动（工作区相对 index）的统一 diff 文本；无改动时为空字符串。
     pub unstaged: String,
@@ -61,4 +56,27 @@ pub struct WorkspaceGitDiffResult {
     pub untracked: Vec<String>,
     /// `staged` 或 `unstaged` 是否因超过服务端字节上限被截断。
     pub truncated: bool,
+}
+
+/// 未能纳入多仓库差异结果的授权目录。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WorkspaceRepositoryDiffSkip {
+    /// 被跳过的授权目录路径。
+    pub path: String,
+    /// 稳定原因码：`not_git_repository` 或 `git_error`。
+    pub reason: String,
+}
+
+/// 工作区 Git 差异查询结果。
+///
+/// `repositories` 以会话主工作目录所在仓库优先，其余按 `additional_dirs`
+/// 授权顺序排列并去重；`skipped` 记录非 Git 或查询失败的附加目录，
+/// 避免静默丢失授权目录的差异状态。每个仓库的 `staged` / `unstaged`
+/// 分别在服务端截断到字节上限，客户端不得假设完整。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WorkspaceGitDiffResult {
+    /// 去重后的仓库差异快照（可能为空）。
+    pub repositories: Vec<WorkspaceRepositoryDiff>,
+    /// 被跳过的授权目录及稳定原因码。
+    pub skipped: Vec<WorkspaceRepositoryDiffSkip>,
 }

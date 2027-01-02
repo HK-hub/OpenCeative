@@ -3,10 +3,12 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use futures_util::stream::{self, StreamExt};
 use oc_protocol::{
     JsonRpcErrorCode, RequestId, RpcResponse, TeamRosterParams, TeamRosterResult,
-    WorkspaceGitDiffParams, WorkspaceGitDiffResult, WorkspaceSearchParams, WorkspaceSearchResult,
-    WorktreeDto, WorktreeListParams, WorktreeListResult,
+    WorkspaceGitDiffParams, WorkspaceGitDiffResult, WorkspaceRepositoryDiff,
+    WorkspaceRepositoryDiffSkip, WorkspaceSearchParams, WorkspaceSearchResult, WorktreeDto,
+    WorktreeListParams, WorktreeListResult, workspace as workspace_constants,
 };
 use serde_json::Value;
 
@@ -104,7 +106,9 @@ impl CoreService {
             Err(error) => return store_error_response(id, error),
         };
         let differ = Arc::clone(&self.harness.workspace_differ);
-        let timeout_ms = self.harness.current_settings().command_timeout_ms;
+        let settings = self.harness.current_settings();
+        let timeout_ms = settings.command_timeout_ms;
+        let concurrency = settings.max_parallel_tool_calls.max(1);
         let path = match params.path.as_deref().map(validate_path_filter).transpose() {
             Ok(path) => path,
             Err(_) => {
@@ -115,42 +119,89 @@ impl CoreService {
                 );
             }
         };
-        let request = WorkspaceDiffRequest {
-            cwd: PathBuf::from(session.cwd),
-            path,
-            timeout_ms,
-            max_bytes: MAX_GIT_DIFF_BYTES,
-        };
-        match differ.diff(request).await {
-            Ok(output) => rpc_success(
-                id,
-                &WorkspaceGitDiffResult {
-                    root: output.root,
-                    staged: output.staged,
-                    unstaged: output.unstaged,
-                    untracked: output.untracked,
-                    truncated: output.truncated,
-                },
-            ),
-            Err(WorkspaceDiffError::InvalidPath(_)) => rpc_error(
-                id,
-                JsonRpcErrorCode::INVALID_PARAMS,
-                "路径必须是会话工作目录内的相对路径",
-            ),
-            Err(WorkspaceDiffError::NotGitRepository(_)) => rpc_error(
-                id,
-                JsonRpcErrorCode::INVALID_PARAMS,
-                "会话工作目录不是 Git 仓库",
-            ),
-            Err(WorkspaceDiffError::Git(error)) => {
-                tracing::warn!(error = %error, "工作区 Git 差异查询失败");
-                rpc_error(
+        let candidates: Vec<String> = std::iter::once(session.cwd)
+            .chain(session.additional_dirs)
+            .collect();
+        let results = stream::iter(candidates.into_iter().map(|candidate| {
+            let differ = Arc::clone(&differ);
+            let path = path.clone();
+            async move {
+                let request = WorkspaceDiffRequest {
+                    cwd: PathBuf::from(&candidate),
+                    path,
+                    timeout_ms,
+                    max_bytes: MAX_GIT_DIFF_BYTES,
+                };
+                (candidate, differ.diff(request).await)
+            }
+        }))
+        .buffered(concurrency)
+        .collect::<Vec<_>>()
+        .await;
+        let mut repositories = Vec::new();
+        let mut skipped = Vec::new();
+        let mut seen_roots = std::collections::BTreeSet::new();
+        let mut primary_git_error = None;
+        for (index, (candidate, result)) in results.into_iter().enumerate() {
+            match result {
+                Ok(output) => {
+                    if seen_roots.insert(output.root.clone()) {
+                        repositories.push(WorkspaceRepositoryDiff {
+                            root: output.root,
+                            staged: output.staged,
+                            unstaged: output.unstaged,
+                            untracked: output.untracked,
+                            truncated: output.truncated,
+                        });
+                    }
+                }
+                Err(WorkspaceDiffError::InvalidPath(_)) => {
+                    return rpc_error(
+                        id,
+                        JsonRpcErrorCode::INVALID_PARAMS,
+                        "路径必须是会话工作目录内的相对路径",
+                    );
+                }
+                Err(WorkspaceDiffError::NotGitRepository(_)) => {
+                    skipped.push(WorkspaceRepositoryDiffSkip {
+                        path: candidate,
+                        reason: workspace_constants::DIFF_SKIP_NOT_GIT_REPOSITORY.to_owned(),
+                    });
+                }
+                Err(WorkspaceDiffError::Git(error)) => {
+                    tracing::warn!(error = %error, path = %candidate, "工作区 Git 差异查询失败");
+                    if index == 0 {
+                        primary_git_error = Some(error);
+                    }
+                    skipped.push(WorkspaceRepositoryDiffSkip {
+                        path: candidate,
+                        reason: workspace_constants::DIFF_SKIP_GIT_ERROR.to_owned(),
+                    });
+                }
+            }
+        }
+        if repositories.is_empty() {
+            if let Some(error) = primary_git_error {
+                tracing::warn!(error = %error, "主工作区 Git 差异查询失败");
+                return rpc_error(
                     id,
                     JsonRpcErrorCode::INTERNAL_ERROR,
                     error_message::INTERNAL_ERROR,
-                )
+                );
             }
+            return rpc_error(
+                id,
+                JsonRpcErrorCode::INVALID_PARAMS,
+                "会话工作目录及其附加目录中没有 Git 仓库",
+            );
         }
+        rpc_success(
+            id,
+            &WorkspaceGitDiffResult {
+                repositories,
+                skipped,
+            },
+        )
     }
 
     pub(in crate::rpc) async fn handle_team_roster(

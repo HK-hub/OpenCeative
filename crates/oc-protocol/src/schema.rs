@@ -26,7 +26,8 @@ use crate::{
     TaskListResult, TeamMemberDto, TeamRosterParams, TeamRosterResult, TodoItem, TodoListResult,
     TodoStatus, ToolCall, ToolTicket, TurnCancelParams, TurnCancelResult, TurnStartParams,
     TurnStartResult, TurnSubmitResult, WorkspaceFileMatch, WorkspaceGitDiffParams,
-    WorkspaceGitDiffResult, WorkspaceSearchParams, WorkspaceSearchResult,
+    WorkspaceGitDiffResult, WorkspaceRepositoryDiff, WorkspaceRepositoryDiffSkip,
+    WorkspaceSearchParams, WorkspaceSearchResult,
 };
 
 /// 包含全部公开协议 DTO 的聚合 Schema 根。
@@ -249,6 +250,10 @@ pub struct ProtocolSchema {
     pub workspace_search_result: WorkspaceSearchResult,
     /// `workspace.git_diff` 请求参数。
     pub workspace_git_diff_params: WorkspaceGitDiffParams,
+    /// 单个仓库的 Git 差异快照。
+    pub workspace_repository_diff: WorkspaceRepositoryDiff,
+    /// 被跳过的授权目录。
+    pub workspace_repository_diff_skip: WorkspaceRepositoryDiffSkip,
     /// `workspace.git_diff` 返回结果。
     pub workspace_git_diff_result: WorkspaceGitDiffResult,
 }

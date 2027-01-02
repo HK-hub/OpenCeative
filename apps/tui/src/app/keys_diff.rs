@@ -32,6 +32,8 @@ pub fn handle_diff(state: &mut AppState, key: KeyEvent, mut view: DiffView) -> V
         KeyCode::Char('3') => view.select_tab(DiffTab::Untracked),
         KeyCode::Char('n') => view.jump_file(1),
         KeyCode::Char('p') => view.jump_file(-1),
+        KeyCode::Char('[') => view.jump_repo(-1),
+        KeyCode::Char(']') => view.jump_repo(1),
         _ => {}
     }
     state.overlay = Some(Overlay::Diff(view));
