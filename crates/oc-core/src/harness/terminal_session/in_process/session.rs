@@ -3,9 +3,9 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use portable_pty::{CommandBuilder, MasterPty, PtyPair};
 #[cfg(windows)]
 use portable_pty::SlavePty;
+use portable_pty::{CommandBuilder, MasterPty, PtyPair};
 use tokio::sync::mpsc;
 
 use crate::harness::clock::Clock;
