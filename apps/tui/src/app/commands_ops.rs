@@ -8,10 +8,11 @@ use serde_json::json;
 
 use super::effect::Effect;
 use super::effect_extra::EffectExt;
-use super::modal::Overlay;
+use super::keys_panels::active_session_id;
+use super::modal::{Overlay, PanelKind, SettingsTab};
 use super::permission_mode::PermissionMode;
 use super::state::AppState;
-use crate::i18n::{Locale, LocalizedText, Text};
+use crate::i18n::{Locale, LocalizedText, Text, text};
 
 /// `/plan off` 与 `/plan default` 用于退出计划模式。
 const PLAN_EXIT_ARGS: [&str; 2] = ["off", "default"];
@@ -34,11 +35,92 @@ pub fn execute(state: &mut AppState, name: &str, args: &str) -> Option<Vec<Effec
         "hooks" => hooks_command(state),
         "timeline" => open_timeline(state),
         "plan" => plan_command(state, args),
+        "tab" => tab_command(state, args),
+        "keymap" => open_keymap(state),
+        "raw" => open_raw_transcript(state),
+        "ps" => super::keys_extra::open_panel(state, PanelKind::Background),
+        "stop" => stop_command(state),
         "init" => agent_prompt_command(state, init_prompt(state.locale).to_owned()),
         "review" => agent_prompt_command(state, review_prompt(state.locale, args)),
         _ => return None,
     };
     Some(effects)
+}
+
+/// `/tab [next|prev|close|list]`：切换、关闭或列出会话标签。
+fn tab_command(state: &mut AppState, args: &str) -> Vec<Effect> {
+    match args.trim() {
+        "" | "list" => show_tabs(state),
+        "next" => super::tabs::next(state),
+        "prev" | "previous" => super::tabs::previous(state),
+        "close" => super::tabs::close_current(state),
+        _ => {
+            state.set_notice(Text::NoticeInvalidValue);
+            Vec::new()
+        }
+    }
+}
+
+fn show_tabs(state: &mut AppState) -> Vec<Effect> {
+    let active_id = active_session_id(state);
+    let active_label = text(state.locale, Text::SessionTagActive);
+    let lines = state
+        .tabs
+        .iter()
+        .enumerate()
+        .map(|(index, id)| {
+            let title = state
+                .sessions
+                .iter()
+                .find(|session| &session.id == id)
+                .map(|session| session.title.clone())
+                .unwrap_or_else(|| id.clone());
+            let marker = if active_id.as_deref() == Some(id.as_str()) {
+                format!(" [{active_label}]")
+            } else {
+                String::new()
+            };
+            format!("{}. {title}{marker}", index + 1)
+        })
+        .collect();
+    state.overlay = Some(Overlay::TextOutput {
+        title: Text::Sessions,
+        lines,
+        scroll: 0,
+    });
+    Vec::new()
+}
+
+fn open_keymap(state: &mut AppState) -> Vec<Effect> {
+    state.overlay = Some(Overlay::Settings {
+        tab: SettingsTab::Keymap,
+        selected: 0,
+    });
+    Vec::new()
+}
+
+fn open_raw_transcript(state: &mut AppState) -> Vec<Effect> {
+    let Some(active) = state.active.as_ref() else {
+        state.set_notice(Text::NoticeNoActiveSession);
+        return Vec::new();
+    };
+    if active.projection.transcript.is_empty() {
+        state.set_notice(Text::ReaderEmpty);
+        return Vec::new();
+    }
+    state.overlay = Some(Overlay::RawTranscript { scroll: 0 });
+    Vec::new()
+}
+
+/// `/stop`：只收集属于当前会话的 running 后台任务与终端，并要求确认。
+fn stop_command(state: &mut AppState) -> Vec<Effect> {
+    let Some(active) = state.active.as_ref() else {
+        state.set_notice(Text::NoticeNoActiveSession);
+        return Vec::new();
+    };
+    vec![Effect::PrepareStopSessionTasks {
+        session_id: active.session.id.clone(),
+    }]
 }
 
 /// `/usage` 与 `/cost`：有活动会话时按会话过滤，否则查询全局汇总。

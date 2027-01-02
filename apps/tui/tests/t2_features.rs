@@ -56,6 +56,11 @@ fn typed(state: &mut AppState, text: &str) -> Vec<Effect> {
     update(state, key(KeyCode::Enter))
 }
 
+fn save_only(effects: &[Effect]) -> bool {
+    effects
+        .iter()
+        .all(|e| matches!(e, Effect::Extra(EffectExt::SaveSettings(_))))
+}
 fn inbox_item(id: &str, seq: u64, content: &str) -> InboxItem {
     serde_json::from_value(serde_json::json!({
         "id": id,
@@ -281,7 +286,7 @@ fn fork_and_resume_commands_route_to_rpc() {
     assert!(effects.iter().any(|effect| matches!(effect, Effect::OpenSession { session_id, .. } if session_id == "session-2")));
     // /resume 打开会话选择器。
     let effects = typed(&mut state, "/resume");
-    assert!(effects.is_empty());
+    assert!(save_only(&effects));
     assert!(matches!(state.overlay, Some(Overlay::SessionPicker { .. })));
 }
 
@@ -298,7 +303,7 @@ fn search_and_copy_commands_work_on_transcript() {
             });
     }
     let effects = typed(&mut state, "/search needle");
-    assert!(effects.is_empty());
+    assert!(save_only(&effects));
     match state.overlay.as_ref() {
         Some(Overlay::Search {
             matches,
@@ -476,7 +481,6 @@ fn vim_mode_edits_composer_in_normal_and_insert() {
     update(&mut state, key(KeyCode::Char('z')));
     assert_eq!(state.composer.text, "z");
 }
-
 #[test]
 fn keymap_override_rebinds_command_palette() {
     let mut state = fixture();

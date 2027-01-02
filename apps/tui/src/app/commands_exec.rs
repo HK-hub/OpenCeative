@@ -18,6 +18,14 @@ pub const DEFAULT_SESSION_MODE: &str = "code";
 
 /// 提交输入框内容：`/` 进入命令执行，其余按空闲提交 / 忙碌入队处理。
 pub fn submit_composer(state: &mut AppState) -> Vec<Effect> {
+    let mut effects = submit_composer_inner(state);
+    if state.composer.text.is_empty() && super::drafts::clear_current_draft(state) {
+        sync_save_settings(state, &mut effects);
+    }
+    effects
+}
+
+fn submit_composer_inner(state: &mut AppState) -> Vec<Effect> {
     let attachments = state.composer.attachments.clone();
     let text = state.composer.take();
     if text.is_empty() {
@@ -82,6 +90,30 @@ pub fn submit_composer(state: &mut AppState) -> Vec<Effect> {
 /// 执行一个 slash 命令。
 pub fn execute_command(state: &mut AppState, name: &str, args: &str) -> Vec<Effect> {
     let name = super::commands::canonical(name);
+    let mut effects = execute_command_inner(state, name, args);
+    if super::commands::find(name).is_some() && state.settings.record_command(name) {
+        sync_save_settings(state, &mut effects);
+    }
+    effects
+}
+
+/// 将已存在的 SaveSettings 刷新为最新快照；不存在则追加一个。
+fn sync_save_settings(state: &AppState, effects: &mut Vec<Effect>) {
+    let mut refreshed = false;
+    for effect in effects.iter_mut() {
+        if let Effect::Extra(super::effect_extra::EffectExt::SaveSettings(settings)) = effect {
+            **settings = state.settings.clone();
+            refreshed = true;
+        }
+    }
+    if !refreshed {
+        effects.push(Effect::Extra(super::effect_extra::EffectExt::SaveSettings(
+            Box::new(state.settings.clone()),
+        )));
+    }
+}
+
+fn execute_command_inner(state: &mut AppState, name: &str, args: &str) -> Vec<Effect> {
     match name {
         "help" => {
             state.overlay = Some(Overlay::Help);

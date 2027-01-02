@@ -5,9 +5,11 @@
 mod approval;
 mod conflict;
 mod help;
+mod raw;
 mod transcript;
 
 pub(crate) use approval::draw_approval;
 pub(crate) use conflict::draw_conflict;
 pub(crate) use help::draw_help;
+pub(crate) use raw::draw_raw_transcript;
 pub(crate) use transcript::draw_transcript;

@@ -28,6 +28,8 @@ pub enum KeyAction {
     ThemePicker,
     /// 打开检查点（rewind）面板。
     Checkpoints,
+    /// 搜索输入历史（Ctrl+R）。
+    HistorySearch,
     /// 在外部编辑器中编辑当前输入。
     Editor,
     /// 暂存当前输入草稿（输入为空时恢复最近草稿）。
@@ -36,7 +38,7 @@ pub enum KeyAction {
 
 impl KeyAction {
     /// 全部可覆盖动作（顺序稳定）。
-    pub const ALL: [KeyAction; 11] = [
+    pub const ALL: [KeyAction; 12] = [
         Self::Palette,
         Self::Transcript,
         Self::ToggleSidebar,
@@ -46,6 +48,7 @@ impl KeyAction {
         Self::Settings,
         Self::ThemePicker,
         Self::Checkpoints,
+        Self::HistorySearch,
         Self::Editor,
         Self::Stash,
     ];
@@ -62,6 +65,7 @@ impl KeyAction {
             Self::Settings => "settings",
             Self::ThemePicker => "theme",
             Self::Checkpoints => "checkpoints",
+            Self::HistorySearch => "history_search",
             Self::Editor => "editor",
             Self::Stash => "stash",
         }
@@ -84,7 +88,8 @@ pub const fn default_binding(action: KeyAction) -> &'static str {
         KeyAction::Inbox => "ctrl+g",
         KeyAction::Settings => "f2",
         KeyAction::ThemePicker => "ctrl+t",
-        KeyAction::Checkpoints => "ctrl+r",
+        KeyAction::Checkpoints => "alt+r",
+        KeyAction::HistorySearch => "ctrl+r",
         KeyAction::Editor => "alt+e",
         KeyAction::Stash => "alt+s",
     }

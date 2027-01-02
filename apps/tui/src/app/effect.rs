@@ -182,6 +182,11 @@ pub enum Effect {
         /// 查询串。
         query: String,
     },
+    /// 查询并准备确认本会话可终止的后台任务与终端。
+    PrepareStopSessionTasks {
+        /// 目标会话。
+        session_id: String,
+    },
     /// 重读会话快照（desync 恢复）。
     ResyncSession(String),
     /// 退出前释放资源。

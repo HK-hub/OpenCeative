@@ -89,10 +89,10 @@ fn render_text(state: &AppState) -> String {
 fn worktrees_command_loads_and_renders_records() {
     let mut state = fixture();
     let effects = typed(&mut state, "/worktrees");
-    assert!(matches!(
-        effects.as_slice(),
-        [Effect::Extra(EffectExt::LoadWorktrees { session_id })] if session_id == SESSION_ID
-    ));
+    assert!(effects.iter().any(|effect| matches!(
+        effect,
+        Effect::Extra(EffectExt::LoadWorktrees { session_id }) if session_id == SESSION_ID
+    )));
     assert!(matches!(
         state.overlay,
         Some(Overlay::Panel {

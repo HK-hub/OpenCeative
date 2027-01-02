@@ -81,19 +81,21 @@ pub(super) fn on_tick(state: &mut AppState) -> Vec<Effect> {
     if !state.settings.reduced_motion {
         state.animation_frame = state.animation_frame.wrapping_add(1);
     }
+    let mut effects = super::drafts::on_tick(state);
     if !matches!(state.overlay, Some(Overlay::Terminal)) {
-        return Vec::new();
+        return effects;
     }
     let Some(tab) = state.terminal.current() else {
-        return Vec::new();
+        return effects;
     };
     if !tab.is_running() {
-        return Vec::new();
+        return effects;
     }
-    vec![super::update_extra::read_terminal_effect(
+    effects.push(super::update_extra::read_terminal_effect(
         tab.id(),
         tab.cursor,
-    )]
+    ));
+    effects
 }
 
 /// 终端尺寸变化时同步终端会话尺寸。

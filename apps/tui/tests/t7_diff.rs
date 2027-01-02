@@ -80,11 +80,11 @@ fn diff_command_loads_staged_unstaged_and_untracked_views() {
     let mut state = fixture();
     state.composer.set_text("/diff src/main.rs");
     let effects = update(&mut state, key(KeyCode::Enter));
-    assert!(matches!(
-        effects.as_slice(),
-        [Effect::Extra(EffectExt::LoadGitDiff { session_id, path: Some(path) })]
+    assert!(effects.iter().any(|effect| matches!(
+        effect,
+        Effect::Extra(EffectExt::LoadGitDiff { session_id, path: Some(path) })
             if session_id == SESSION_ID && path == "src/main.rs"
-    ));
+    )));
 
     update(&mut state, AppEvent::GitDiffLoaded(sample_diff()));
     assert!(matches!(state.overlay, Some(Overlay::Diff(_))));

@@ -1,6 +1,7 @@
 //! 主键盘处理：全局快捷键与输入框编辑/补全/提交。
 
 use super::commands::COMMANDS;
+use super::completion_accept::accept_completion;
 use super::event::Effect;
 use super::keys_extra::handle_action;
 use super::keys_overlay::handle_overlay_key;
@@ -12,6 +13,19 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 pub fn handle_key(state: &mut AppState, key: KeyEvent) -> Vec<Effect> {
     if state.overlay.is_some() {
         return handle_overlay_key(state, key);
+    }
+    if key.modifiers.contains(KeyModifiers::CONTROL) {
+        match key.code {
+            KeyCode::PageUp => return super::tabs::previous(state),
+            KeyCode::PageDown => return super::tabs::next(state),
+            _ => {}
+        }
+    }
+    if key.modifiers.contains(KeyModifiers::ALT)
+        && let KeyCode::Char(character @ '1'..='9') = key.code
+    {
+        let index = (character as u8 - b'1') as usize;
+        return super::tabs::select_index(state, index);
     }
     if key.modifiers.contains(KeyModifiers::CONTROL)
         && let Some(effects) = handle_control_key(state, key.code)
@@ -46,15 +60,12 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) -> Vec<Effect> {
             refresh_completion(state).into_iter().collect()
         }
         KeyCode::Enter => {
-            if accept_completion(state) {
-                return Vec::new();
+            if let Some(effects) = accept_completion(state) {
+                return effects;
             }
             super::commands_exec::submit_composer(state)
         }
-        KeyCode::Tab => {
-            accept_completion(state);
-            Vec::new()
-        }
+        KeyCode::Tab => accept_completion(state).unwrap_or_default(),
         KeyCode::Esc => {
             if state.composer.completion.is_some() {
                 state.composer.completion = None;
@@ -127,7 +138,13 @@ fn handle_control_key(state: &mut AppState, code: KeyCode) -> Option<Vec<Effect>
         KeyCode::Char('c') => {
             if !state.composer.text.is_empty() {
                 state.composer.clear();
-                return Some(Vec::new());
+                let mut effects = Vec::new();
+                if super::drafts::clear_current_draft(state) {
+                    effects.push(Effect::Extra(super::effect_extra::EffectExt::SaveSettings(
+                        Box::new(state.settings.clone()),
+                    )));
+                }
+                return Some(effects);
             }
             if state.active.as_ref().is_some_and(|active| active.is_busy()) {
                 return Some(cancel_active_turn(state));
@@ -244,26 +261,6 @@ fn move_completion(state: &mut AppState, down: bool) -> bool {
     true
 }
 
-fn accept_completion(state: &mut AppState) -> bool {
-    let Some(completion) = state.composer.completion.take() else {
-        return false;
-    };
-    let Some(item) = completion.items.get(completion.selected) else {
-        return false;
-    };
-    let chars: Vec<char> = state.composer.text.chars().collect();
-    let start = completion.trigger_index.min(chars.len());
-    let end = state.composer.cursor.min(chars.len());
-    let mut next: String = chars[..start].iter().collect();
-    next.push_str(&item.insert);
-    let tail: String = chars[end..].iter().collect();
-    next.push_str(&tail);
-    let cursor = start + item.insert.chars().count();
-    state.composer.text = next;
-    state.composer.cursor = cursor;
-    true
-}
-
 fn navigate_history(state: &mut AppState, up: bool) {
     if state.composer.history.is_empty() {
         return;
@@ -348,16 +345,7 @@ pub fn refresh_completion(state: &mut AppState) -> Option<Effect> {
             };
             let session_id = active.session.id.clone();
             let query = token[1..].to_owned();
-            let files = state.file_search.files.clone();
-            let items: Vec<CompletionItem> =
-                super::fuzzy::fuzzy_filter(&query, &files, |file| file.path.clone())
-                    .into_iter()
-                    .map(|file| CompletionItem {
-                        label: format!("@{}", file.path),
-                        detail: file.name.clone(),
-                        insert: format!("@{}", file.path),
-                    })
-                    .collect();
+            let items = super::frecency::file_completion_items(state, &query);
             set_completion(state, CompletionKind::File, start, items, true);
             if state.file_search.query != query {
                 state.file_search.query = query.clone();

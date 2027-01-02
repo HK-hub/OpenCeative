@@ -5,7 +5,7 @@
 
 use oc_protocol::{ApprovalRequest, CheckpointPreview, SessionController};
 
-use super::confirm::DeleteConfirm;
+use super::confirm::{DeleteConfirm, StopConfirm};
 use super::context::ContextView;
 use super::diff::DiffView;
 use super::hooks::HooksView;
@@ -135,6 +135,20 @@ pub enum Overlay {
         /// 滚动偏移。
         scroll: usize,
     },
+    /// 纯文本转录 pager（`/raw`，便于复制）。
+    RawTranscript {
+        /// 顶部行偏移。
+        scroll: usize,
+    },
+    /// 输入历史搜索（Ctrl+R）。
+    HistorySearch {
+        /// 查询串。
+        query: String,
+        /// 命中的历史下标（最新在前）。
+        matches: Vec<usize>,
+        /// 选中下标。
+        selected: usize,
+    },
     /// 单行输入浮层。
     Prompt(PromptState),
     /// 状态栏条目选择器（`/statusline`）。
@@ -173,4 +187,6 @@ pub enum Overlay {
     },
     /// 删除会话确认（`/delete`）。
     DeleteConfirm(DeleteConfirm),
+    /// 终止本会话后台/终端任务确认（`/stop`）。
+    StopConfirm(StopConfirm),
 }

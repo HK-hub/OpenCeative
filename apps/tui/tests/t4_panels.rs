@@ -107,7 +107,11 @@ fn memory() -> oc_protocol::MemoryEntryDto {
 #[test]
 fn backtrack_forks_from_selected_user_message() {
     let mut state = fixture();
-    assert!(typed(&mut state, "/backtrack").is_empty());
+    assert!(
+        typed(&mut state, "/backtrack")
+            .iter()
+            .all(|effect| matches!(effect, Effect::Extra(EffectExt::SaveSettings(_))))
+    );
     assert!(matches!(
         state.overlay,
         Some(Overlay::Backtrack { selected: 0 })
@@ -138,7 +142,11 @@ fn backtrack_without_user_messages_reports_empty() {
         .transcript
         .retain(|item| !matches!(item, TranscriptItem::User { .. }));
     let effects = typed(&mut state, "/backtrack");
-    assert!(effects.is_empty());
+    assert!(
+        effects
+            .iter()
+            .all(|effect| matches!(effect, Effect::Extra(EffectExt::SaveSettings(_))))
+    );
     assert!(state.overlay.is_none());
     assert!(state.notice.is_some());
 }
@@ -205,11 +213,11 @@ fn rename_prompt_submits_session_update() {
 fn export_writes_file_or_copies_markdown() {
     let mut state = fixture();
     let effects = typed(&mut state, "/export out.md");
-    assert!(matches!(
-        effects.as_slice(),
-        [Effect::Extra(EffectExt::ExportFile { path, content })]
+    assert!(effects.iter().any(|effect| matches!(
+        effect,
+        Effect::Extra(EffectExt::ExportFile { path, content })
             if path == "out.md" && content.contains("## Assistant")
-    ));
+    )));
 
     typed(&mut state, "/export");
     assert!(matches!(state.overlay, Some(Overlay::Prompt(_))));
@@ -224,17 +232,17 @@ fn export_writes_file_or_copies_markdown() {
 fn copy_all_and_diff_commands() {
     let mut state = fixture();
     let effects = typed(&mut state, "/copy all");
-    assert!(matches!(
-        effects.as_slice(),
-        [Effect::Extra(EffectExt::CopyText(text))] if text.contains("第一条用户消息")
-    ));
+    assert!(effects.iter().any(|effect| matches!(
+        effect,
+        Effect::Extra(EffectExt::CopyText(text)) if text.contains("第一条用户消息")
+    )));
 
     let effects = typed(&mut state, "/diff src/main.rs");
-    assert!(matches!(
-        effects.as_slice(),
-        [Effect::Extra(EffectExt::LoadGitDiff { session_id, path: Some(path) })]
+    assert!(effects.iter().any(|effect| matches!(
+        effect,
+        Effect::Extra(EffectExt::LoadGitDiff { session_id, path: Some(path) })
             if session_id == SESSION_ID && path == "src/main.rs"
-    ));
+    )));
 }
 
 #[test]

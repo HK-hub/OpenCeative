@@ -72,12 +72,20 @@ fn temp_dir(tag: &str) -> std::path::PathBuf {
 fn cd_command_validates_directory_prompt_and_pwd_shows_cwd() {
     let mut state = fixture();
     let effects = typed(&mut state, "/cd");
-    assert!(effects.is_empty());
+    assert!(
+        effects
+            .iter()
+            .all(|effect| matches!(effect, Effect::Extra(EffectExt::SaveSettings(_))))
+    );
     assert!(matches!(state.overlay, Some(Overlay::Prompt(_))));
     state.overlay = None;
 
     let effects = typed(&mut state, "/cd /definitely/not/exist/oc");
-    assert!(effects.is_empty());
+    assert!(
+        effects
+            .iter()
+            .all(|effect| matches!(effect, Effect::Extra(EffectExt::SaveSettings(_))))
+    );
     assert!(state.notice.is_some());
     state.notice = None;
 
@@ -95,7 +103,11 @@ fn cd_command_validates_directory_prompt_and_pwd_shows_cwd() {
     assert!(state.notice.is_none());
 
     let effects = typed(&mut state, "/pwd");
-    assert!(effects.is_empty());
+    assert!(
+        effects
+            .iter()
+            .all(|effect| matches!(effect, Effect::Extra(EffectExt::SaveSettings(_))))
+    );
     let rendered = state
         .notice
         .as_ref()
@@ -112,10 +124,10 @@ fn cd_command_validates_directory_prompt_and_pwd_shows_cwd() {
 fn archive_toggles_based_on_session_state_and_updates_event() {
     let mut state = fixture();
     let effects = typed(&mut state, "/archive");
-    assert!(matches!(
-        effects.as_slice(),
-        [Effect::ArchiveSession { session_id, lease_epoch: 3, archived: true }] if session_id == SESSION_ID
-    ));
+    assert!(effects.iter().any(|effect| matches!(
+        effect,
+        Effect::ArchiveSession { session_id, lease_epoch: 3, archived: true } if session_id == SESSION_ID
+    )));
     update(
         &mut state,
         AppEvent::SessionArchived {
@@ -125,20 +137,24 @@ fn archive_toggles_based_on_session_state_and_updates_event() {
     );
     assert!(state.archived_sessions.contains(&SESSION_ID.to_owned()));
     let effects = typed(&mut state, "/archive");
-    assert!(matches!(
-        effects.as_slice(),
-        [Effect::ArchiveSession {
+    assert!(effects.iter().any(|effect| matches!(
+        effect,
+        Effect::ArchiveSession {
             archived: false,
             ..
-        }]
-    ));
+        }
+    )));
 }
 
 #[test]
 fn delete_confirm_requires_y_and_event_clears_active_session() {
     let mut state = fixture();
     let effects = typed(&mut state, "/delete");
-    assert!(effects.is_empty());
+    assert!(
+        effects
+            .iter()
+            .all(|effect| matches!(effect, Effect::Extra(EffectExt::SaveSettings(_))))
+    );
     assert!(matches!(state.overlay, Some(Overlay::DeleteConfirm(_))));
 
     let effects = update(&mut state, key(KeyCode::Char('n')));
@@ -162,10 +178,10 @@ fn delete_confirm_requires_y_and_event_clears_active_session() {
 fn team_command_loads_roster_and_opens_team_panel() {
     let mut state = fixture();
     let effects = typed(&mut state, "/team");
-    assert!(matches!(
-        effects.as_slice(),
-        [Effect::Extra(EffectExt::LoadTeam { session_id })] if session_id == SESSION_ID
-    ));
+    assert!(effects.iter().any(|effect| matches!(
+        effect,
+        Effect::Extra(EffectExt::LoadTeam { session_id }) if session_id == SESSION_ID
+    )));
 
     update(&mut state, AppEvent::TeamLoaded(Vec::new()));
     assert!(state.overlay.is_none());

@@ -20,6 +20,14 @@ pub fn draw(frame: &mut Frame, state: &AppState, overlay: &Overlay, palette: Pal
     match overlay {
         Overlay::Help => dialog::draw_help(frame, state, palette),
         Overlay::Transcript { scroll } => dialog::draw_transcript(frame, state, *scroll, palette),
+        Overlay::RawTranscript { scroll } => {
+            dialog::draw_raw_transcript(frame, state, *scroll, palette)
+        }
+        Overlay::HistorySearch {
+            query,
+            matches,
+            selected,
+        } => picker::draw_history_search(frame, state, query, matches, *selected, palette),
         Overlay::CommandPalette { query, selected } => {
             picker::draw_command_palette(frame, state, query, *selected, palette);
         }
@@ -99,5 +107,6 @@ pub fn draw(frame: &mut Frame, state: &AppState, overlay: &Overlay, palette: Pal
         Overlay::DeleteConfirm(dialog) => {
             confirm::draw_delete_confirm(frame, state, dialog, palette)
         }
+        Overlay::StopConfirm(confirm) => confirm::draw_stop_confirm(frame, state, confirm, palette),
     }
 }

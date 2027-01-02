@@ -6,7 +6,9 @@ use base64::engine::general_purpose::STANDARD;
 use super::effect::Effect;
 use super::effect_extra::EffectExt;
 use super::event::AppEvent;
-use super::modal::{DiffView, HooksView, Overlay, PanelKind, PromptPurpose, PromptState};
+use super::modal::{
+    DiffView, HooksView, Overlay, PanelKind, PromptPurpose, PromptState, StopConfirm,
+};
 use super::state::AppState;
 use super::terminal::TerminalTab;
 use crate::i18n::Text;
@@ -152,6 +154,30 @@ pub fn handle(state: &mut AppState, event: AppEvent) -> Result<Vec<Effect>, Box<
             }) = state.overlay.as_mut()
             {
                 *selected = (*selected).min(state.panels.worktrees.len().saturating_sub(1));
+            }
+            Vec::new()
+        }
+        AppEvent::StopTasksReady {
+            session_id,
+            background_ids,
+            terminal_ids,
+        } => {
+            let active = state
+                .active
+                .as_ref()
+                .is_some_and(|active| active.session.id == session_id);
+            if !active {
+                return Ok(Vec::new());
+            }
+            if background_ids.is_empty() && terminal_ids.is_empty() {
+                state.set_notice(Text::NoticeNoStoppableTasks);
+                state.overlay = None;
+            } else {
+                state.overlay = Some(Overlay::StopConfirm(StopConfirm {
+                    session_id,
+                    background_ids,
+                    terminal_ids,
+                }));
             }
             Vec::new()
         }

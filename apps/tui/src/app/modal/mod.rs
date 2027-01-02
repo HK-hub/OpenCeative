@@ -12,7 +12,7 @@ mod question;
 mod search;
 mod state;
 
-pub use confirm::DeleteConfirm;
+pub use confirm::{DeleteConfirm, StopConfirm};
 pub use context::ContextView;
 pub use diff::{DiffTab, DiffView};
 pub use hooks::{HookEntry, HooksView};

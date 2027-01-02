@@ -110,6 +110,21 @@ impl ComposerState {
         self.history_index = None;
         self.history_draft.clear();
         self.completion = None;
+        self.attachments.clear();
+    }
+
+    /// 切换会话时重置输入态：保留全局输入历史，清空局部编辑/附件/撤销上下文。
+    pub fn reset_for_session(&mut self) {
+        self.text.clear();
+        self.cursor = 0;
+        self.history_index = None;
+        self.history_draft.clear();
+        self.completion = None;
+        self.attachments.clear();
+        self.undo = UndoStack::default();
+        self.kill_ring = KillRing::default();
+        self.yank_span = None;
+        self.streak = None;
     }
 
     /// 在光标处插入文本。

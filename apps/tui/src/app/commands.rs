@@ -41,6 +41,11 @@ pub const COMMANDS: &[CommandSpec] = &[
         en: "Switch session",
     },
     CommandSpec {
+        name: "tab",
+        zh: "会话标签（next/prev/close/list）",
+        en: "Session tabs (next/prev/close/list)",
+    },
+    CommandSpec {
         name: "model",
         zh: "选择模型",
         en: "Select model",
@@ -146,6 +151,16 @@ pub const COMMANDS: &[CommandSpec] = &[
         en: "Background tasks panel",
     },
     CommandSpec {
+        name: "ps",
+        zh: "查看后台任务面板",
+        en: "Show background tasks panel",
+    },
+    CommandSpec {
+        name: "stop",
+        zh: "终止本会话后台任务与终端（需确认）",
+        en: "Stop this session's background tasks and terminals (confirm)",
+    },
+    CommandSpec {
         name: "cron",
         zh: "定时任务面板",
         en: "Cron schedules panel",
@@ -164,6 +179,11 @@ pub const COMMANDS: &[CommandSpec] = &[
         name: "settings",
         zh: "设置页",
         en: "Settings page",
+    },
+    CommandSpec {
+        name: "keymap",
+        zh: "打开键位设置页",
+        en: "Open keymap settings",
     },
     CommandSpec {
         name: "terminal",
@@ -199,6 +219,11 @@ pub const COMMANDS: &[CommandSpec] = &[
         name: "export",
         zh: "导出转录为 Markdown（可选路径）",
         en: "Export transcript as Markdown (optional path)",
+    },
+    CommandSpec {
+        name: "raw",
+        zh: "纯文本转录 pager（便于复制）",
+        en: "Raw text transcript pager (copy-friendly)",
     },
     CommandSpec {
         name: "diff",

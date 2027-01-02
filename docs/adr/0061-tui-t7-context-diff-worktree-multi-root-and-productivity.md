@@ -1,6 +1,6 @@
 # ADR-0061：TUI T7 上下文用量、Diff 2.0、Worktree、多根工作区与效率体验
 
-- 状态：提议（实施中）
+- 状态：已接受（T7.1–T7.4 已实施）
 - 日期：2027-01-02
 - 关联设计：`docs/design/48-TUI客户端架构与实施计划.md`
 - 关联调研：`docs/research/20270102-tui-t7-full-parity-research.md`
@@ -78,6 +78,7 @@ T1–T6 已交付 TUI 基础命令面、会话生命周期、Team、推理强度
 - **命令面板 MRU/分类**：`CommandSpec` 增加分类；`LocalSettings.recent_commands` 记录最近执行命令（上限 16）；面板按分类分组并优先 MRU 排序。
 - **文件 frecency**：`LocalSettings.file_frecency` 记录 `session_id/path → {count,last_used_ms}`；仅对 `@` 文件补全排序加权，限制上限 256 条，时间衰减使用固定半衰期常量。
 - **快捷入口**：`/keymap` 打开 Settings Keymap 标签；`/raw` 打开纯文本转录 pager（copy-friendly）；`/ps` 打开后台任务面板；`/stop` 仅本会话后台/终端任务，需确认后执行。
+- 落地约束：`open_tabs` ≤ 16；`session_drafts` ≤ 64 条且单条 ≤ 1 MiB，每 8 个 tick 检查一次脏状态；`recent_commands` ≤ 16；`file_frecency` ≤ 256 条、7 天半衰期衰减；`history_search=ctrl+r`、`checkpoints=alt+r`；命令面板按 5 个稳定分类分组并在分类内优先 MRU。
 
 ## 备选方案
 

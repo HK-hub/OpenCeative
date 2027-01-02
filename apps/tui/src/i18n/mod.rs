@@ -12,6 +12,7 @@
 mod en_us;
 mod locale;
 mod localized;
+mod text_keys;
 mod text_table;
 mod zh_cn;
 

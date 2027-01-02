@@ -5,6 +5,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use oc_client::ControllerStatus;
 use oc_protocol::Session;
 use oc_tui::app::effect::Effect;
+use oc_tui::app::effect_extra::EffectExt;
 use oc_tui::app::event::AppEvent;
 use oc_tui::app::state::{ActiveSession, AppState, ConnectionStatus, Overlay};
 use oc_tui::app::update::update;
@@ -79,24 +80,32 @@ fn add_dir_updates_session_and_dirs_displays_roots() {
     let path = extra_dir();
     let mut state = fixture();
     let effects = typed(&mut state, &format!("/add-dir {path}"));
-    assert!(matches!(
-        effects.as_slice(),
-        [Effect::UpdateSession {
+    assert!(effects.iter().any(|effect| matches!(
+        effect,
+        Effect::UpdateSession {
             additional_dirs: Some(dirs),
             ..
-        }] if dirs == &vec![path.clone()]
-    ));
+        } if dirs == &vec![path.clone()]
+    )));
     let mut updated = session();
     updated.additional_dirs = vec![path.clone()];
     update(&mut state, AppEvent::SessionUpdated(updated));
     assert_eq!(state.additional_dirs, vec![path.clone()]);
 
     let effects = typed(&mut state, &format!("/add-dir {path}"));
-    assert!(effects.is_empty());
+    assert!(
+        effects
+            .iter()
+            .all(|effect| matches!(effect, Effect::Extra(EffectExt::SaveSettings(_))))
+    );
     assert!(state.notice.is_some());
 
     let effects = typed(&mut state, "/dirs");
-    assert!(effects.is_empty());
+    assert!(
+        effects
+            .iter()
+            .all(|effect| matches!(effect, Effect::Extra(EffectExt::SaveSettings(_))))
+    );
     let Some(Overlay::TextOutput { lines, .. }) = state.overlay.as_ref() else {
         panic!("应打开目录列表浮层");
     };
@@ -144,9 +153,9 @@ fn new_session_carries_current_additional_dirs() {
     let mut state = fixture();
     state.additional_dirs = vec!["C:/workspace/extra".to_owned()];
     let effects = typed(&mut state, "/new");
-    assert!(matches!(
-        effects.as_slice(),
-        [Effect::CreateSession { additional_dirs, .. }]
+    assert!(effects.iter().any(|effect| matches!(
+        effect,
+        Effect::CreateSession { additional_dirs, .. }
             if additional_dirs == &vec!["C:/workspace/extra".to_owned()]
-    ));
+    )));
 }

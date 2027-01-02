@@ -4,30 +4,8 @@
 //! `zh_cn/` 与 `en_us/` 按领域拆分翻译表，新增键必须同时补齐两种语言，
 //! 否则 `tests/i18n.rs` 的全键覆盖测试失败。
 
+use super::text_keys::text_keys;
 use super::{Locale, en_us, zh_cn};
-
-macro_rules! text_keys {
-    ($($(#[$meta:meta])* $key:ident),* $(,)?) => {
-        /// 界面文案键。
-        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-        pub enum Text {
-            $($(#[$meta])* $key,)*
-        }
-
-        impl Text {
-            /// 全部文案键（按定义顺序），供翻译覆盖测试遍历。
-            pub const ALL: &'static [Text] = &[$(Text::$key),*];
-
-            /// 返回该键在指定语言下的模板。
-            pub(crate) fn translate(self, locale: Locale) -> &'static str {
-                match locale {
-                    Locale::ZhCn => zh_cn::translate(self),
-                    Locale::EnUs => en_us::translate(self),
-                }
-            }
-        }
-    };
-}
 
 text_keys! {
 #[doc = "应用标题。"] AppTitle,
@@ -55,6 +33,12 @@ text_keys! {
 #[doc = "帮助。"] Help,
 #[doc = "转录浮层标题。"] TranscriptTitle,
 #[doc = "命令面板标题。"] CommandPaletteTitle,
+#[doc = "命令分类：会话。"] CommandCategorySession,
+#[doc = "命令分类：对话。"] CommandCategoryConversation,
+#[doc = "命令分类：工作区。"] CommandCategoryWorkspace,
+#[doc = "命令分类：Agent。"] CommandCategoryAgent,
+#[doc = "命令分类：目录与诊断。"] CommandCategoryCatalog,
+#[doc = "命令分类：其他。"] CommandCategoryOther,
 #[doc = "选择器空列表。"] EmptyList,
 #[doc = "命令面板无匹配。"] NoMatchingCommand,
 #[doc = "空转录提示。"] EmptyTranscript,
@@ -161,6 +145,14 @@ text_keys! {
 #[doc = "检查点恢复动作：取消"] CheckpointActionCancel,
 #[doc = "检查点预览：待办将变化"] CheckpointTodosChanged,
 #[doc = "主题选择器标题"] ThemePickerTitle,
+#[doc = "输入历史搜索标题"] HistorySearchTitle,
+#[doc = "输入历史搜索提示"] HistorySearchHint,
+#[doc = "输入历史为空"] NoHistory,
+#[doc = "纯文本转录 pager 标题"] RawTranscriptTitle,
+#[doc = "终止任务确认提示"] ConfirmStopTasks,
+#[doc = "终止任务确认标题"] StopConfirmTitle,
+#[doc = "提示：已终止本会话任务"] NoticeTasksStopped,
+#[doc = "提示：没有可终止的本会话任务"] NoticeNoStoppableTasks,
 #[doc = "权限规则页标题"] RulesTitle,
 #[doc = "权限规则页：当前模式行"] RulesModeLine,
 #[doc = "设置页标题"] SettingsTitle,

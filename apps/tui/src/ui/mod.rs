@@ -11,6 +11,7 @@ pub mod screen_reader;
 pub mod sidebar;
 mod status_bar;
 mod status_items;
+pub mod tabs;
 pub mod text;
 
 use ratatui::Frame;
@@ -40,8 +41,10 @@ pub fn draw(frame: &mut Frame, state: &AppState) {
         area
     };
     let notice_height: u16 = u16::from(state.notice.is_some());
+    let tabs_height: u16 = u16::from(state.tabs.len() > 1);
     let composer_height = composer::composer_height(state, main_area.width);
     let rows = Layout::vertical([
+        Constraint::Length(tabs_height),
         Constraint::Min(3),
         Constraint::Length(notice_height),
         Constraint::Length(composer_height),
@@ -49,14 +52,17 @@ pub fn draw(frame: &mut Frame, state: &AppState) {
         Constraint::Length(1),
     ])
     .split(main_area);
-    chat::draw(frame, state, rows[0], palette);
-    if notice_height == 1 {
-        composer::draw_notice(frame, state, rows[1], palette);
+    if tabs_height == 1 {
+        tabs::draw(frame, state, rows[0], palette);
     }
-    let cursor = composer::draw_composer(frame, state, rows[2], palette);
-    composer::draw_completion(frame, state, rows[0], palette);
-    footer::draw_footer(frame, state, rows[3], palette);
-    status_bar::draw_status(frame, state, rows[4], palette);
+    chat::draw(frame, state, rows[1], palette);
+    if notice_height == 1 {
+        composer::draw_notice(frame, state, rows[2], palette);
+    }
+    let cursor = composer::draw_composer(frame, state, rows[3], palette);
+    composer::draw_completion(frame, state, rows[1], palette);
+    footer::draw_footer(frame, state, rows[4], palette);
+    status_bar::draw_status(frame, state, rows[5], palette);
     if let Some(overlay) = state.overlay.as_ref() {
         modal::draw(frame, state, overlay, palette);
     }

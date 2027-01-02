@@ -323,3 +323,13 @@ crates/oc-client/src/
 - 文案与结构：翻译表按 `shell`/`features` 拆分目录（`zh_cn/`、`en_us/`），`Text::ALL` 覆盖测试；删除未引用键；新增 `/pwd` 独立命令与 `teammates→team` 别名。
 - 测试：`crates/oc-core/tests/session_lifecycle.rs`、`crates/oc-core/tests/provider_reasoning_effort.rs`、`apps/tui/tests/t5_parity.rs`（11 项）、`apps/tui/tests/t6_lifecycle.rs`（6 项）。
 - 仍未覆盖（已评估，需单独设计）：`--add-dir` 多根工作区（需策略/路径解析改造）、终端图片缩略图（需终端图形协议与图片解码能力）、内联历史渲染（需放弃 alt-screen 模式）、Anthropic thinking 预算映射、`/undo`（`/rewind` 已覆盖语义）。
+
+## 14. T7 全量差距对齐（2027-01-03）
+
+- 目标：按 `docs/research/20270102-tui-t7-full-parity-research.md` 对齐 Claude Code / OpenCode / Codex 的 TUI 核心工作流。决策见 ADR-0061。
+- T7.1：`StepEnded` 增加 cache read/write tokens；`SessionSummary` 与客户端 `SessionProjection` 折叠真实上下文与累计用量，`/context` 与状态栏 `context` 展示真实值；Anthropic `reasoning_effort` 映射为 adaptive thinking + `output_config.effort`，`count_tokens` 剥离推理字段。
+- T7.2：`workspace.git_diff` 拆分 `staged`/`unstaged`/`untracked`，TUI diff 支持分面切换与文件跳转；新增只读 `worktree.list` 与 `/worktrees` 面板，Enter 通过 `session.update.cwd` 切换 worktree。
+- T7.3：`Session.additional_dirs` 全链路（协议/JSON 列/事件/创建/更新/分叉/子代理继承）；`resolve_workspace_path`、PolicyInput 护栏、`@file` 解析和系统提示词共享同一授权根；TUI 支持 `--add-dir`、`/add-dir`、`/dirs`，取得 controller 后合并 CLI 目录。
+- T7.4：会话标签（持久化 `open_tabs`、标签栏、`Ctrl+PageUp/PageDown`、`Alt+1..9`、`/tab`）、按会话自动草稿恢复（tick 节流、提交/清空删除）、`Ctrl+R` 历史搜索（检查点改绑 `Alt+R`）、命令分类与 MRU、`@` 文件 frecency、`/keymap` `/raw` `/ps` `/stop`（确认后终止本会话后台/终端任务）。
+- 测试：`crates/oc-core/tests/{session_additional_dirs,workspace_additional_dirs,worktree_rpc,workspace_git_diff}.rs`、`crates/oc-core/src/testing/workspace_roots.rs`、`apps/tui/tests/{t7_diff,t7_worktree,t7_roots,t7_productivity,t7_tabs}.rs` 与全量 `cargo xtask check`。
+- 后续单列：终端图像缩略图（Sixel/Kitty/iTerm2/Unicode 探测与截图测试）、`!` shell 模式与 `/btw` 侧线程（需协议与审计设计）、内联 scrollback 与多仓库 diff tabs。

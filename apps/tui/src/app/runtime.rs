@@ -391,6 +391,9 @@ async fn execute(
                 Err(error) => fail(&tx, Text::CtxSearchFiles, error),
             }
         }
+        Effect::PrepareStopSessionTasks { session_id } => {
+            super::runtime_stop::prepare(&client, &session_id, &tx).await;
+        }
         Effect::Shutdown => {}
         Effect::Extra(ext) => super::runtime_extra::execute(client, ext, tx).await,
     }

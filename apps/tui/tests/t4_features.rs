@@ -150,7 +150,11 @@ fn fuzzy_filter_ranks_exact_before_prefix_and_drops_non_match() {
 #[test]
 fn statusline_selector_toggles_reorders_and_persists() {
     let mut state = fixture();
-    assert!(typed(&mut state, "/statusline").is_empty());
+    assert!(
+        typed(&mut state, "/statusline")
+            .iter()
+            .all(|effect| matches!(effect, Effect::Extra(EffectExt::SaveSettings(_))))
+    );
     assert_eq!(statusline_items(&state), default_items());
 
     update(&mut state, key(KeyCode::Char(' ')));

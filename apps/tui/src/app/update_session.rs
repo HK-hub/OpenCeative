@@ -44,25 +44,33 @@ fn handle_sessions_loaded(
 ) -> Vec<Effect> {
     state.sessions = sessions;
     state.archived_sessions = archived;
+    let mut effects = Vec::new();
+    if state.reconcile_tabs(&state.sessions.clone()) {
+        effects.push(Effect::Extra(EffectExt::SaveSettings(Box::new(
+            state.settings.clone(),
+        ))));
+    }
     if state.active.is_none() {
         if state.sessions.is_empty() && !state.auto_session_attempted {
             if let Some(project) = state.projects.first() {
                 state.auto_session_attempted = true;
-                return vec![Effect::CreateSession {
+                effects.push(Effect::CreateSession {
                     project_id: project.id.clone(),
                     title: LocalizedText::new(Text::NewSessionTitle).render(state.locale),
                     mode: DEFAULT_SESSION_MODE.to_owned(),
                     additional_dirs: state.desired_additional_dirs(),
-                }];
+                });
+                return effects;
             }
         } else if let Some(session) = state.sessions.last() {
-            return vec![Effect::OpenSession {
+            effects.push(Effect::OpenSession {
                 session_id: session.id.clone(),
                 after_seq: 0,
-            }];
+            });
+            return effects;
         }
     }
-    Vec::new()
+    effects
 }
 
 fn handle_session_loaded(state: &mut AppState, event: AppEvent) -> Vec<Effect> {
@@ -103,6 +111,8 @@ fn handle_session_loaded(state: &mut AppState, event: AppEvent) -> Vec<Effect> {
         .iter()
         .any(|dir| !state.additional_dirs.contains(dir));
     state.active = Some(active);
+    let tabs_changed = state.ensure_tab(&session_id);
+    super::drafts::load_for_session(state, &session_id);
     state.overlay = None;
     state.transcript_scroll = 0;
     state.sync_connection_phase();
@@ -140,6 +150,11 @@ fn handle_session_loaded(state: &mut AppState, event: AppEvent) -> Vec<Effect> {
     if state.pending_rewind {
         state.pending_rewind = false;
         effects.push(Effect::Extra(EffectExt::LoadCheckpoints(session_id)));
+    }
+    if tabs_changed {
+        effects.push(Effect::Extra(EffectExt::SaveSettings(Box::new(
+            state.settings.clone(),
+        ))));
     }
     effects
 }
@@ -180,6 +195,14 @@ fn handle_session_deleted(state: &mut AppState, session_id: String) -> Vec<Effec
         state.active = None;
         state.overlay = None;
     }
+    let tabs_changed = state.remove_tab(&session_id);
+    let draft_changed = super::drafts::remove_for_session(state, &session_id);
     state.set_notice(Text::NoticeSessionDeleted);
-    vec![Effect::LoadSessions]
+    let mut effects = vec![Effect::LoadSessions];
+    if tabs_changed || draft_changed {
+        effects.push(Effect::Extra(EffectExt::SaveSettings(Box::new(
+            state.settings.clone(),
+        ))));
+    }
+    effects
 }

@@ -11,7 +11,7 @@ use super::catalog::CatalogData;
 use super::keymap::Keymap;
 use super::panels::PanelsData;
 use super::permission_mode::PermissionMode;
-use super::settings::LocalSettings;
+use super::settings::{LocalSettings, MAX_OPEN_TABS};
 use super::terminal::TerminalState;
 use super::vim::VimState;
 use crate::i18n::{Locale, LocalizedText};
@@ -192,6 +192,10 @@ pub struct AppState {
     pub additional_dirs: Vec<String>,
     /// 当前会话是否待合并启动参数中的附加目录（取得 controller 后写回 Core）。
     pub pending_cli_merge: bool,
+    /// 打开的会话标签页（会话标识，按打开顺序）。
+    pub tabs: Vec<String>,
+    /// 草稿自动保存的 tick 计数器（节流）。
+    pub draft_tick: u8,
 }
 
 impl AppState {
@@ -213,6 +217,7 @@ impl AppState {
         settings.set_theme(theme);
         settings.set_locale(locale);
         let keymap = Keymap::from_overrides(&settings.keymap);
+        let tabs = settings.open_tabs.clone();
         Self {
             locale,
             theme,
@@ -250,7 +255,52 @@ impl AppState {
             cli_add_dirs: Vec::new(),
             additional_dirs: Vec::new(),
             pending_cli_merge: false,
+            tabs,
+            draft_tick: 0,
         }
+    }
+
+    /// 确保会话出现在标签页，并在超限时淘汰非当前标签；返回是否变化。
+    pub fn ensure_tab(&mut self, session_id: &str) -> bool {
+        if self.tabs.iter().any(|id| id == session_id) {
+            return false;
+        }
+        self.tabs.push(session_id.to_owned());
+        while self.tabs.len() > MAX_OPEN_TABS {
+            let Some(position) = self
+                .tabs
+                .iter()
+                .position(|existing| existing.as_str() != session_id)
+            else {
+                break;
+            };
+            self.tabs.remove(position);
+        }
+        self.settings.open_tabs = self.tabs.clone();
+        true
+    }
+
+    /// 移除标签页并同步本地设置；返回是否变化。
+    pub fn remove_tab(&mut self, session_id: &str) -> bool {
+        let before = self.tabs.len();
+        self.tabs.retain(|id| id != session_id);
+        if self.tabs.len() == before {
+            return false;
+        }
+        self.settings.open_tabs = self.tabs.clone();
+        true
+    }
+
+    /// 仅保留仍存在的会话标签页并同步设置；返回是否变化。
+    pub fn reconcile_tabs(&mut self, sessions: &[Session]) -> bool {
+        let before = self.tabs.clone();
+        self.tabs
+            .retain(|id| sessions.iter().any(|session| &session.id == id));
+        if self.tabs == before {
+            return false;
+        }
+        self.settings.open_tabs = self.tabs.clone();
+        true
     }
 
     /// 计算新会话应携带的附加目录：当前列表 + 启动参数，去重并保序。

@@ -5,7 +5,6 @@ use crossterm::event::{KeyCode, KeyEvent};
 use oc_protocol::config_keys;
 use serde_json::json;
 
-use super::commands::COMMANDS;
 use super::event::Effect;
 use super::keys_forms::{handle_approval, handle_conflict};
 use super::keys_question::handle_question_key;
@@ -20,6 +19,12 @@ pub fn handle_overlay_key(state: &mut AppState, key: KeyEvent) -> Vec<Effect> {
     match overlay {
         Overlay::Help => handle_help(state, key),
         Overlay::Transcript { scroll } => handle_transcript(state, key, scroll),
+        Overlay::RawTranscript { scroll } => handle_raw_transcript(state, key, scroll),
+        Overlay::HistorySearch {
+            query,
+            matches,
+            selected,
+        } => super::keys_history::handle_history_search(state, key, query, matches, selected),
         Overlay::CommandPalette { query, selected } => {
             handle_command_palette(state, key, query, selected)
         }
@@ -39,6 +44,9 @@ pub fn handle_overlay_key(state: &mut AppState, key: KeyEvent) -> Vec<Effect> {
             controller,
             selected,
         } => handle_conflict(state, key, controller, selected),
+        Overlay::StopConfirm(confirm) => {
+            super::keys_confirm::handle_stop_confirm(state, key, confirm)
+        }
         other => super::keys_extra::handle_overlay_extra(state, key, other).unwrap_or_default(),
     }
 }
@@ -78,11 +86,36 @@ fn handle_transcript(state: &mut AppState, key: KeyEvent, scroll: usize) -> Vec<
     Vec::new()
 }
 
-fn command_matches(query: &str) -> Vec<&'static super::commands::CommandSpec> {
-    COMMANDS
-        .iter()
-        .filter(|command| command.name.contains(query))
-        .collect()
+fn handle_raw_transcript(state: &mut AppState, key: KeyEvent, scroll: usize) -> Vec<Effect> {
+    match key.code {
+        KeyCode::Esc | KeyCode::Char('q') => return Vec::new(),
+        KeyCode::Up | KeyCode::Char('k') => {
+            state.overlay = Some(Overlay::RawTranscript {
+                scroll: scroll.saturating_sub(1),
+            });
+        }
+        KeyCode::Down | KeyCode::Char('j') => {
+            state.overlay = Some(Overlay::RawTranscript { scroll: scroll + 1 });
+        }
+        KeyCode::PageUp => {
+            state.overlay = Some(Overlay::RawTranscript {
+                scroll: scroll.saturating_sub(15),
+            });
+        }
+        KeyCode::PageDown => {
+            state.overlay = Some(Overlay::RawTranscript {
+                scroll: scroll + 15,
+            });
+        }
+        KeyCode::Home => state.overlay = Some(Overlay::RawTranscript { scroll: 0 }),
+        KeyCode::End => state.overlay = Some(Overlay::RawTranscript { scroll: usize::MAX }),
+        _ => state.overlay = Some(Overlay::RawTranscript { scroll }),
+    }
+    Vec::new()
+}
+
+fn command_matches(state: &AppState, query: &str) -> Vec<&'static super::commands::CommandSpec> {
+    super::command_categories::palette_matches(query, &state.settings.recent_commands)
 }
 
 fn handle_command_palette(
@@ -94,7 +127,7 @@ fn handle_command_palette(
     match key.code {
         KeyCode::Esc => return Vec::new(),
         KeyCode::Up => {
-            let count = command_matches(&query).len();
+            let count = command_matches(state, &query).len();
             selected = if count == 0 || selected == 0 {
                 count.saturating_sub(1)
             } else {
@@ -102,7 +135,7 @@ fn handle_command_palette(
             };
         }
         KeyCode::Down => {
-            let count = command_matches(&query).len();
+            let count = command_matches(state, &query).len();
             if count > 0 {
                 selected = (selected + 1) % count;
             }
@@ -120,7 +153,7 @@ fn handle_command_palette(
             selected = 0;
         }
         KeyCode::Enter => {
-            let matches = command_matches(&query);
+            let matches = command_matches(state, &query);
             if let Some(command) = matches.get(selected) {
                 let name = command.name;
                 state.overlay = None;
@@ -170,21 +203,7 @@ fn handle_session_picker(
         }
         KeyCode::Enter => {
             if let Some(session) = sessions.get(selected).cloned() {
-                let mut effects = Vec::new();
-                if let Some(active) = state.active.as_ref()
-                    && active.session.id != session.id
-                    && let Some(epoch) = active.lease_epoch()
-                {
-                    effects.push(Effect::ReleaseController {
-                        session_id: active.session.id.clone(),
-                        lease_epoch: epoch,
-                    });
-                }
-                effects.push(Effect::OpenSession {
-                    session_id: session.id,
-                    after_seq: 0,
-                });
-                return effects;
+                return super::tabs::switch(state, &session.id);
             }
             return Vec::new();
         }

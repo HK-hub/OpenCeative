@@ -179,6 +179,15 @@ pub enum AppEvent {
     HooksLoaded(Vec<HookEntry>),
     /// 团队花名册已加载（`/team`）。
     TeamLoaded(Vec<oc_protocol::TeamMemberDto>),
+    /// `/stop` 所需的本会话任务快照已加载。
+    StopTasksReady {
+        /// 目标会话。
+        session_id: String,
+        /// 运行中的后台任务标识。
+        background_ids: Vec<String>,
+        /// 运行中的终端标识。
+        terminal_ids: Vec<String>,
+    },
     /// 仓库 worktree 记录已加载（`/worktrees`）。
     WorktreesLoaded(Vec<WorktreeDto>),
     /// 回溯分叉完成（可选在打开新会话后继续回退文件）。

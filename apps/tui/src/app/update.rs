@@ -270,18 +270,13 @@ fn update_core(state: &mut AppState, event: AppEvent) -> Vec<Effect> {
         }
         AppEvent::FilesSearched(files) => {
             state.file_search.files = files.clone();
+            let query = state.file_search.query.clone();
+            let items = super::frecency::file_completion_items(state, &query);
             if let Some(completion) = state.composer.completion.as_mut()
                 && completion.kind == super::state::CompletionKind::File
             {
                 completion.loading = false;
-                completion.items = files
-                    .iter()
-                    .map(|file| super::state::CompletionItem {
-                        label: format!("@{}", file.path),
-                        detail: file.name.clone(),
-                        insert: format!("@{}", file.path),
-                    })
-                    .collect();
+                completion.items = items;
                 completion.selected = 0;
             }
             Vec::new()

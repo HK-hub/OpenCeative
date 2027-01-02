@@ -114,10 +114,11 @@ fn render_text(state: &AppState, width: u16, height: u16) -> String {
 fn doctor_command_loads_health_and_renders() {
     let mut state = fixture();
     let effects = typed(&mut state, "/doctor");
-    assert!(matches!(
-        effects.as_slice(),
-        [Effect::Extra(EffectExt::LoadHealth)]
-    ));
+    assert!(
+        effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Extra(EffectExt::LoadHealth)))
+    );
     update(
         &mut state,
         AppEvent::HealthLoaded(HealthResult {
@@ -138,10 +139,10 @@ fn doctor_command_loads_health_and_renders() {
 fn usage_and_cost_commands_load_session_or_global_cost() {
     let mut state = fixture();
     let effects = typed(&mut state, "/usage");
-    assert!(matches!(
-        effects.as_slice(),
-        [Effect::Extra(EffectExt::LoadUsage { session_id: Some(id) })] if id == SESSION_ID
-    ));
+    assert!(effects.iter().any(|effect| matches!(
+        effect,
+        Effect::Extra(EffectExt::LoadUsage { session_id: Some(id) }) if id == SESSION_ID
+    )));
     update(
         &mut state,
         AppEvent::UsageLoaded(RuntimeCostResult {
@@ -170,20 +171,20 @@ fn usage_and_cost_commands_load_session_or_global_cost() {
     state.overlay = None;
     state.active = None;
     let effects = typed(&mut state, "/cost");
-    assert!(matches!(
-        effects.as_slice(),
-        [Effect::Extra(EffectExt::LoadUsage { session_id: None })]
-    ));
+    assert!(effects.iter().any(|effect| matches!(
+        effect,
+        Effect::Extra(EffectExt::LoadUsage { session_id: None })
+    )));
 }
 
 #[test]
 fn context_command_requires_session_and_renders_summary() {
     let mut state = fixture();
     let effects = typed(&mut state, "/context");
-    assert!(matches!(
-        effects.as_slice(),
-        [Effect::Extra(EffectExt::LoadContext { session_id })] if session_id == SESSION_ID
-    ));
+    assert!(effects.iter().any(|effect| matches!(
+        effect,
+        Effect::Extra(EffectExt::LoadContext { session_id }) if session_id == SESSION_ID
+    )));
     update(
         &mut state,
         AppEvent::ContextLoaded(ContextView {
@@ -198,7 +199,11 @@ fn context_command_requires_session_and_renders_summary() {
 
     state.active = None;
     let effects = typed(&mut state, "/context");
-    assert!(effects.is_empty());
+    assert!(
+        effects
+            .iter()
+            .all(|effect| matches!(effect, Effect::Extra(EffectExt::SaveSettings(_))))
+    );
     assert!(state.notice.is_some());
 }
 
@@ -275,11 +280,11 @@ fn summary() -> SessionSummary {
 fn plan_command_switches_permission_mode_and_restores_default() {
     let mut state = fixture();
     let effects = typed(&mut state, "/plan");
-    assert!(matches!(
-        effects.as_slice(),
-        [Effect::SetSessionConfig { session_id, key, value }]
+    assert!(effects.iter().any(|effect| matches!(
+        effect,
+        Effect::SetSessionConfig { session_id, key, value }
             if session_id == SESSION_ID && key == "permission.mode" && value == "plan"
-    ));
+    )));
     assert_eq!(
         state
             .active
@@ -289,10 +294,10 @@ fn plan_command_switches_permission_mode_and_restores_default() {
     );
 
     let effects = typed(&mut state, "/plan off");
-    assert!(matches!(
-        effects.as_slice(),
-        [Effect::SetSessionConfig { value, .. }] if value == "default"
-    ));
+    assert!(effects.iter().any(|effect| matches!(
+        effect,
+        Effect::SetSessionConfig { value, .. } if value == "default"
+    )));
     assert_eq!(
         state
             .active
@@ -306,17 +311,17 @@ fn plan_command_switches_permission_mode_and_restores_default() {
 fn init_and_review_submit_agent_prompts_and_queue_when_busy() {
     let mut state = fixture();
     let effects = typed(&mut state, "/init");
-    assert!(matches!(
-        effects.as_slice(),
-        [Effect::SubmitTurn { prompt, .. }] if prompt.contains("AGENTS.md")
-    ));
+    assert!(effects.iter().any(|effect| matches!(
+        effect,
+        Effect::SubmitTurn { prompt, .. } if prompt.contains("AGENTS.md")
+    )));
 
     let effects = typed(&mut state, "/review focus on src/main.rs");
-    assert!(matches!(
-        effects.as_slice(),
-        [Effect::SubmitTurn { prompt, .. }]
+    assert!(effects.iter().any(|effect| matches!(
+        effect,
+        Effect::SubmitTurn { prompt, .. }
             if prompt.contains("git diff") && prompt.contains("src/main.rs")
-    ));
+    )));
 
     if let Some(active) = state.active.as_mut() {
         active.projection.active_turn = Some(ActiveTurn {
@@ -325,7 +330,11 @@ fn init_and_review_submit_agent_prompts_and_queue_when_busy() {
         });
     }
     let effects = typed(&mut state, "/review");
-    assert!(matches!(effects.as_slice(), [Effect::EnqueueInbox { .. }]));
+    assert!(
+        effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::EnqueueInbox { .. }))
+    );
 }
 
 #[test]
@@ -335,7 +344,11 @@ fn init_rejects_read_only_session() {
         active.lease_epoch = None;
     }
     let effects = typed(&mut state, "/init");
-    assert!(effects.is_empty());
+    assert!(
+        effects
+            .iter()
+            .all(|effect| matches!(effect, Effect::Extra(EffectExt::SaveSettings(_))))
+    );
     assert!(state.notice.is_some());
 }
 
@@ -343,10 +356,10 @@ fn init_rejects_read_only_session() {
 fn hooks_command_loads_hook_entries_and_closes_with_esc() {
     let mut state = fixture();
     let effects = typed(&mut state, "/hooks");
-    assert!(matches!(
-        effects.as_slice(),
-        [Effect::Extra(EffectExt::LoadHooks { session_id: Some(id) })] if id == SESSION_ID
-    ));
+    assert!(effects.iter().any(|effect| matches!(
+        effect,
+        Effect::Extra(EffectExt::LoadHooks { session_id: Some(id) }) if id == SESSION_ID
+    )));
     update(
         &mut state,
         AppEvent::HooksLoaded(vec![HookEntry {
@@ -391,7 +404,11 @@ fn hooks_command_loads_hook_entries_and_closes_with_esc() {
 fn timeline_command_navigates_and_jumps_to_selected_item() {
     let mut state = fixture();
     let effects = typed(&mut state, "/timeline");
-    assert!(effects.is_empty());
+    assert!(
+        effects
+            .iter()
+            .all(|effect| matches!(effect, Effect::Extra(EffectExt::SaveSettings(_))))
+    );
     assert!(state.notice.is_some(), "空转录应给出提示");
 
     if let Some(active) = state.active.as_mut() {
@@ -408,7 +425,11 @@ fn timeline_command_navigates_and_jumps_to_selected_item() {
         ];
     }
     let effects = typed(&mut state, "/timeline");
-    assert!(effects.is_empty());
+    assert!(
+        effects
+            .iter()
+            .all(|effect| matches!(effect, Effect::Extra(EffectExt::SaveSettings(_))))
+    );
     assert!(matches!(
         state.overlay,
         Some(Overlay::Timeline { selected: 0 })
@@ -432,10 +453,11 @@ fn command_aliases_resolve_to_canonical_commands() {
     state.overlay = None;
 
     let effects = typed(&mut state, "/stats");
-    assert!(matches!(
-        effects.as_slice(),
-        [Effect::Extra(EffectExt::LoadUsage { .. })]
-    ));
+    assert!(
+        effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Extra(EffectExt::LoadUsage { .. })))
+    );
 
     typed(&mut state, "/exit");
     assert!(state.should_quit);
@@ -445,10 +467,10 @@ fn command_aliases_resolve_to_canonical_commands() {
 fn editor_command_emits_editor_effect_and_splits_quoted_argv() {
     let mut state = fixture();
     let effects = typed(&mut state, "/editor");
-    assert!(matches!(
-        effects.as_slice(),
-        [Effect::Extra(EffectExt::OpenEditor { initial })] if initial.is_empty()
-    ));
+    assert!(effects.iter().any(|effect| matches!(
+        effect,
+        Effect::Extra(EffectExt::OpenEditor { initial }) if initial.is_empty()
+    )));
     state.composer.set_text("草稿内容");
     let effects = update(
         &mut state,
