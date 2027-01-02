@@ -66,7 +66,7 @@ crates/oc-testkit/     # FakeClock、MockProvider、InMemoryRepository、Builder
 - 依赖统一在 workspace `Cargo.toml` 管理并锁定版本；新增依赖需说明用途、许可证、维护活跃度与替代方案。
 - **已确认（2026-12-25）：优先复用原则**——通用协议、SDK、传输、解析、CLI/TUI、UI 等能力必须先评估官方或高 star、活跃维护、许可证兼容的 crate/工具包，能复用不自研；确需自研必须留调研记录/ADR。规则已写入 `docs/rules/README.md`、`AGENTS.md` 与 `docs/standards/rust.md`；示例：MCP 采用官方 `rmcp` 3.17.0。
 - 后续按 CI 建设阶段引入 `cargo-deny`（许可证/漏洞/重复版本）、`cargo-audit`、`cargo-machete`（未使用依赖）；可选 `cargo-vet`（已确认暂缓，不作为当前门禁）。
-- 镜像源固定（当前 RsProxy）；升级依赖单独 PR 并跑全量回归与基准。
+- 镜像源固定（本地开发使用 RsProxy，见 `.cargo/config.toml`；GitHub 托管 CI 运行器在 workflow 中显式切回 crates.io 直连并设置 `CARGO_NET_RETRY`/`CARGO_HTTP_TIMEOUT`，避免海外访问镜像超时/504 导致 clippy 下载失败）；升级依赖单独 PR 并跑全量回归与基准。
 
 ## 7. 质量门禁与工具链
 

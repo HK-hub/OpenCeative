@@ -27,5 +27,18 @@ jobs:
       - name: Cache Cargo
         uses: Swatinem/rust-cache@v2
 
+      - name: Use crates.io registry (CI runners)
+        shell: bash
+        # GitHub 托管运行器位于海外，rsproxy.cn 镜像偶发超时/504（下载失败会直接让 clippy 失败）。
+        # CI 直连 crates.io，仅保留 xtask 别名；本地开发仍通过仓库 .cargo/config.toml 使用字节镜像。
+        run: |
+          cat > .cargo/config.toml <<'EOF'
+          [alias]
+          xtask = "run --quiet -p xtask --"
+          EOF
+
       - name: Run repository checks
+        env:
+          CARGO_NET_RETRY: "5"
+          CARGO_HTTP_TIMEOUT: "120"
         run: cargo xtask check

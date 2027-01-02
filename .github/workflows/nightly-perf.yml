@@ -27,8 +27,20 @@ jobs:
       - name: Cache Cargo
         uses: Swatinem/rust-cache@v2
 
+      - name: Use crates.io registry (CI runners)
+        shell: bash
+        # 与其他 CI 工作流一致：海外运行器直连 crates.io，避免 rsproxy 镜像偶发超时。
+        run: |
+          cat > .cargo/config.toml <<'EOF'
+          [alias]
+          xtask = "run --quiet -p xtask --"
+          EOF
+
       - name: Build benchmarks
         shell: bash
+        env:
+          CARGO_NET_RETRY: "5"
+          CARGO_HTTP_TIMEOUT: "120"
         run: cargo bench -p oc-core --no-run
 
       - name: Hot-path microbenchmarks

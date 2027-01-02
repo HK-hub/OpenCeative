@@ -2,8 +2,8 @@
 
 mod common;
 
+use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
 use std::sync::Arc;
 
 use common::harness_support::final_response;
@@ -16,29 +16,30 @@ use oc_protocol::{RequestId, RpcRequest, TurnStartParams, methods};
 
 const SESSION_END_ID: &str = "session-end-marker";
 const MARKER_CONTENT: &str = "session-ended";
+/// 通过 Hook 命令 `env` 注入给子进程的标记路径变量名。
+const MARKER_ENV: &str = "OC_TEST_SESSION_END_MARKER";
+/// 由 Hook 子进程精确调用的辅助测试名。
+const MARKER_WRITER_TEST: &str = "session_end_marker_writer";
 
-fn write_marker_command(path: &Path) -> Vec<String> {
-    let path = path.to_string_lossy();
-    #[cfg(windows)]
-    {
-        let escaped = path.replace('\'', "''");
-        vec![
-            "powershell".to_owned(),
-            "-NoProfile".to_owned(),
-            "-NonInteractive".to_owned(),
-            "-Command".to_owned(),
-            format!("Set-Content -LiteralPath '{escaped}' -Value '{MARKER_CONTENT}'"),
-        ]
-    }
-    #[cfg(not(windows))]
-    {
-        let escaped = path.replace('\'', "'\\''");
-        vec![
-            "sh".to_owned(),
-            "-c".to_owned(),
-            format!("printf '%s' '{MARKER_CONTENT}' > '{escaped}'"),
-        ]
-    }
+/// 由 Hook 子进程以 `--exact session_end_marker_writer --ignored` 调用：
+/// 把标记写入环境变量指定的路径。普通测试运行不会执行（`#[ignore]`），
+/// 从而避免依赖 PowerShell/sh 等外部 shell 在 CI 上的启动耗时与转义差异。
+#[test]
+#[ignore = "仅供 SessionEnd Hook 子进程调用"]
+fn session_end_marker_writer() {
+    let path = std::env::var(MARKER_ENV).expect("缺少标记路径环境变量");
+    fs::write(path, MARKER_CONTENT).expect("写入 SessionEnd 标记");
+}
+
+/// 构造 Hook 命令：直接执行当前测试二进制并精确运行辅助测试，避免外部 shell。
+fn marker_hook_command() -> Vec<String> {
+    let exe = std::env::current_exe().expect("定位当前测试二进制");
+    vec![
+        exe.to_string_lossy().into_owned(),
+        "--exact".to_owned(),
+        MARKER_WRITER_TEST.to_owned(),
+        "--ignored".to_owned(),
+    ]
 }
 
 #[tokio::test]
@@ -58,8 +59,12 @@ async fn core_shutdown_hooks_emits_session_end_for_active_sessions() {
                 id: SESSION_END_ID.to_owned(),
                 enabled: true,
                 events: vec!["SessionEnd".to_owned()],
-                command: write_marker_command(&marker),
-                timeout_ms: 5_000,
+                command: marker_hook_command(),
+                env: BTreeMap::from([(
+                    MARKER_ENV.to_owned(),
+                    marker.to_string_lossy().into_owned(),
+                )]),
+                timeout_ms: 15_000,
                 ..HookCommandConfig::default()
             }],
             ..HooksSettings::default()
