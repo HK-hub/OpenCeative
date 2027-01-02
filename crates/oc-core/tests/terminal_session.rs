@@ -319,7 +319,10 @@ fn daemon_endpoint(root: &std::path::Path) -> String {
     }
     #[cfg(unix)]
     {
-        root.join("term-daemon.sock").to_string_lossy().into_owned()
+        let _ = root;
+        // macOS 的 sockaddr_un.sun_path 上限为 104 字节，使用 /tmp 下的短路径避免超限。
+        let id = uuid::Uuid::new_v4().simple().to_string();
+        format!("/tmp/oc-term-{}.sock", &id[..12])
     }
 }
 

@@ -3,7 +3,9 @@
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
+#[cfg(windows)]
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use oc_client::LocalClient;
 use oc_core::{CoreService, SqliteDatabase, serve};
@@ -19,20 +21,21 @@ fn temp_root() -> PathBuf {
 }
 
 fn unique_endpoint(root: &std::path::Path) -> String {
-    let nonce = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("clock after epoch")
-        .as_nanos();
     #[cfg(windows)]
     {
         let _ = root;
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock after epoch")
+            .as_nanos();
         format!(r"\\.\pipe\opencreative-test-{}-{nonce}", std::process::id())
     }
     #[cfg(unix)]
     {
-        root.join(format!("core-{nonce}.sock"))
-            .to_string_lossy()
-            .into_owned()
+        let _ = root;
+        // macOS 的 sockaddr_un.sun_path 上限为 104 字节，临时目录内长路径会绑定失败。
+        let id = uuid::Uuid::new_v4().simple().to_string();
+        format!("/tmp/oc-ipc-{}.sock", &id[..12])
     }
 }
 

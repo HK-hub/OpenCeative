@@ -5,7 +5,9 @@ mod common;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
+#[cfg(windows)]
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use common::harness_support::{final_response, tool_response};
 use oc_client::LocalClient;
@@ -25,17 +27,20 @@ const EVENT_TIMEOUT: Duration = Duration::from_secs(5);
 fn temp_endpoint() -> (PathBuf, String) {
     let root = std::env::temp_dir().join(format!("oc-stream-{}", uuid::Uuid::new_v4()));
     fs::create_dir_all(&root).expect("创建测试目录");
-    let nonce = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("系统时间有效")
-        .as_nanos();
     #[cfg(windows)]
-    let endpoint = format!(r"\\.\pipe\oc-stream-{}-{nonce}", std::process::id());
+    let endpoint = {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("系统时间有效")
+            .as_nanos();
+        format!(r"\\.\pipe\oc-stream-{}-{nonce}", std::process::id())
+    };
     #[cfg(unix)]
-    let endpoint = root
-        .join(format!("core-{nonce}.sock"))
-        .to_string_lossy()
-        .into_owned();
+    let endpoint = {
+        // macOS 的 sockaddr_un.sun_path 上限为 104 字节，使用 /tmp 下的短路径避免超限。
+        let id = uuid::Uuid::new_v4().simple().to_string();
+        format!("/tmp/oc-stream-{}.sock", &id[..12])
+    };
     (root, endpoint)
 }
 

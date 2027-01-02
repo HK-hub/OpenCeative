@@ -23,7 +23,10 @@ fn endpoint_for(root: &std::path::Path) -> String {
     }
     #[cfg(unix)]
     {
-        root.join("core.sock").to_string_lossy().into_owned()
+        let _ = root;
+        // macOS sockaddr_un.sun_path 仅 104 字节，临时目录加 UUID 会超限；使用 /tmp 下的短路径。
+        let id = uuid::Uuid::new_v4().simple().to_string();
+        format!("/tmp/oc-contract-{}.sock", &id[..12])
     }
 }
 
