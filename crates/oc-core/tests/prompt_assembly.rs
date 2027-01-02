@@ -166,7 +166,7 @@ async fn turn_assembles_mode_prompt_sections_without_duplicates() {
         .next()
         .expect("模型请求");
     let system = system_text(&request.messages);
-    let workspace = root.join("project");
+    let workspace = fs::canonicalize(root.join("project")).expect("规范化工作区路径");
     let workspace_text = workspace.to_string_lossy();
     assert!(system.contains("设计智能体"), "{system}");
     assert!(system.contains(workspace_text.as_ref()), "{system}");
