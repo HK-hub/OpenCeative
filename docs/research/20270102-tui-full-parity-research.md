@@ -220,3 +220,17 @@
   - `/diff` 不支持多仓库 tab（Claude Code 特性）与已暂存/未暂存拆分；只返回相对 `HEAD` 的统一 diff + untracked 列表，后续如需拆分需扩展 DTO。
   - 继续未实现并登记：`/undo`（`/rewind` 已覆盖语义）、`/editor`、草稿 stash、`session.delete`/`session.archive`、`/cd`、Team 面板、reasoning effort/变体、`/hooks` 写管理、图片缩略图与内联历史渲染。
 - 测试：`crates/oc-core/tests/workspace_git_diff.rs`（2 个非忽略 + 1 个 `#[ignore]` 真实 git 用例，已本地跑通）、`apps/tui/tests/t5_parity.rs`（10 项）。
+
+## 12. 第二批补齐结果（2027-01-02，T6）
+
+按“完成全部前置条件 → 完成缺项”的要求，本轮补齐了 §6.11 与 §11 登记的全部可落地缺口，决策见 ADR-0060：
+
+- 会话生命周期：`session.archive` / `session.delete`（软删除保留审计）/ `session.list.archived_session_ids` / `session.update.cwd`；TUI `/cd` `/pwd` `/archive` `/delete`（确认浮层）与会话选择器归档标记。
+- 团队：`team.roster` 只读 RPC + `/team` 面板 + 状态栏 `team` 条目。
+- 推理强度：`harness.reasoning_effort` 配置链到 `ChatRequest.reasoning_effort`，OpenAI Chat/Responses wire 映射；TUI `/effort`。
+- 外部编辑器：`/editor` 与 `Alt+E`（`$VISUAL`/`$EDITOR`，主循环挂起/恢复终端）。
+- 草稿暂存：`Alt+S` 保存/恢复 + `/stash [pop|name]`。
+- Hooks 写管理：`/hooks` 选择与编辑，`ConfigApplied` 自动刷新。
+- i18n：翻译表按 `shell`/`features` 拆分（`zh_cn/`、`en_us/`），`Text::ALL` 覆盖测试，删除未引用键。
+- 经评估后明确不做（需单独架构设计，不在本轮强行落地）：`--add-dir` 多根工作区（策略与路径解析改造）、终端图片缩略图（图形协议与解码依赖）、内联历史渲染（放弃 alt-screen 架构）、Anthropic thinking 预算映射、`/undo`（`/rewind` 已覆盖）。
+- 测试：`crates/oc-core/tests/session_lifecycle.rs`、`crates/oc-core/tests/provider_reasoning_effort.rs`、`apps/tui/tests/t5_parity.rs`（11 项）、`apps/tui/tests/t6_lifecycle.rs`（6 项）。

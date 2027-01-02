@@ -256,3 +256,15 @@
 | 协议 Schema 覆盖 | 项目规则：`oc-protocol` 为唯一事实源，schema 由 `cargo xtask schema` 生成 | `ProtocolSchema` 聚合根补入工作区查询 DTO | `crates/oc-protocol/src/schema.rs` + `packages/protocol/schema/protocol.schema.json` 重新生成 | 不手改生成物 |
 | 时间线 `/timeline` | OpenCode `/timeline`；Codex `history_search`/transcript 视图 | 复用既有转录条目、`transcript_jump` 跳转机制与 `Reader*` 角色标签（零新增 i18n 键） | `app/keys_timeline.rs` + `Overlay::Timeline` + `ui/modal/timeline.rs` | 不做会话标签页/多模型并行时间线 |
 | 命令别名 | OpenCode `sessions (resume/continue)` 等别名；Codex `exit/quit` 等 | 静态别名表 + 执行前归一化 | `app/commands.rs::COMMAND_ALIASES`/`canonical()`；`execute_command`/`find` 复用；面板与帮助只列规范名 | 不做运行时用户自定义别名（后续可入本地 settings） |
+
+## 24. TUI T6 补齐组件（2027-01-02，已实施）
+
+| 能力 | 参考 Agent / 外部框架证据 | 复用组件/模式 | 本项目实现 | 不采用项 |
+|---|---|---|---|---|
+| 会话归档 / 软删除 / 工作目录 | Claude Code `/rewind`、Codex `/archive` `/delete`、OpenCode session delete；`session.update` 既有模式 | SeaORM 2 单基线新增 `archived/deleted` 列；控制器租约校验；事件溯源追加 `SessionArchived`/`SessionDeleted` | `session.archive`/`session.delete` RPC + `session_lifecycle.rs`；仓储过滤已删除会话；TUI `/archive` `/delete`（确认浮层）/`/cd` `/pwd` | 不做物理删除（审计事件只追加）；不做 `--add-dir` 多根工作区 |
+| Agent Team 花名册 | Codex `/agents`；OpenCode subagents 面板；既有 `TeamManager::roster` | 复用 `team.roster` 只读端口 | `team.roster` RPC（`TeamRosterParams/MemberDto/Result`）；TUI `/team` → `PanelKind::Team`，状态栏 `team` 条目 | 不做团队创建/关闭的 TUI 写操作（仍由 Agent 工具驱动） |
+| 推理强度 | Codex `/model` reasoning effort；OpenAI Chat `reasoning_effort`、Responses `reasoning.effort` 规范；LiteLLM 等社区字段核对 | 配置中心 `harness.reasoning_effort`（种子化 enum）+ Provider wire 映射 | `HarnessSettings.reasoning_effort` → `ChatRequest.reasoning_effort` → openai_chat/openai_responses 请求体；TUI `/effort [档位|clear]` 会话级覆盖 | 不做 Anthropic thinking 预算映射；不做每模型能力门控（由 Provider 报错） |
+| 外部编辑器 | Codex `$EDITOR` 编辑草稿；GNU readline `edit-and-execute-command` 交互模型 | `std::process::Command` + 临时文件；主循环挂起/恢复 crossterm 屏幕 | `app/editor.rs`（`$VISUAL`/`$EDITOR`，引号参数解析，临时草稿清理）；`/editor` 与 `Alt+E`；`EffectExt::OpenEditor` 由主循环特判 | 不内置编辑器；不做后台编辑器常驻进程 |
+| 草稿暂存 | OpenCode prompt stash；Claude Code 输入历史 | 本地 `settings.json` `stashes`（BTreeMap） | `KeyAction::Stash`（`alt+s`）保存/恢复；`/stash [pop|name]` 恢复；不保存附件与凭据 | 不做跨设备同步；不做草稿列表 UI（当前仅最近/命名恢复） |
+| Hooks 编辑 | Codex `/hooks`；Claude Code `/hooks`；配置中心 `hooks.*` | 复用配置写入 `config.set`（用户作用域）+ `ConfigApplied` 事件 | `app/keys_hooks.rs`（选择/Enter 编辑）、`Overlay::Prompt(EditConfigValue)`、`update.rs` 检测 `hooks.*` 重新加载 | 不做 hooks 命令式 GUI 表单（值仍为 JSON 文本） |
+| 翻译表拆分 | 项目 400 行规则；Rust 模块组织惯例 | 按领域拆分 `zh_cn/{shell,features}.rs` 与 `en_us/{shell,features}.rs`；`Text::ALL` 覆盖测试 | `i18n/text_table.rs` 生成 `Text::ALL`；`tests/i18n.rs` 遍历断言双语非空；删除 28 个未引用键 | 不引入外部 i18n 框架（编译期键表 + 宏分发足够） |

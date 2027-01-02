@@ -310,3 +310,16 @@ crates/oc-client/src/
 - 语义边界：`/init` 与 `/review` 以普通用户消息提交（忙碌入队、只读拒绝），由 Agent Loop 执行；`/context` 只展示 `session.summary` 与模型/配置窗口，不估算伪造 token；`/hooks` 读取 `hooks.*` 配置定义与生效值。
 - 测试：`crates/oc-core/tests/workspace_git_diff.rs`、`apps/tui/tests/t5_parity.rs`（10 项）。
 - 仍未覆盖（需协议/仓储前置）：`session.delete`/`session.archive`、`/cd` 与 `--add-dir`、Team/Hooks 写管理、模型 reasoning effort/变体、`/undo`、`/editor`、草稿 stash。
+
+## 13. T6 补齐（2027-01-02）
+
+- 目标：完成调研清单中剩余需要协议/仓储前置的可行项。决策见 ADR-0060。
+- 会话生命周期：`session.archive`/`session.delete`（controller 校验、软删除保留审计事件）、`session.list.archived_session_ids`、`session.update.cwd`（校验并规范化目录）；新事件 `SessionArchived`/`SessionDeleted`。TUI 新增 `/cd [path]`、`/pwd`、`/archive`（按当前归档态切换）、`/delete`（`Overlay::DeleteConfirm`，仅 `y/Y` 确认）；会话选择器显示 `[已归档]` 标记。
+- 团队：`team.roster` 只读 RPC 与 `TEAM_ROSTER` 能力；TUI `/team` 打开 `PanelKind::Team` 面板，Enter 打开成员会话；状态栏新增 `team` 条目（共 22 项）。
+- 推理强度：新增 `harness.reasoning_effort` 配置（空/minimal/low/medium/high/xhigh，种子化校验），经 `ChatRequest.reasoning_effort` 下发：OpenAI Chat → 顶层 `reasoning_effort`，OpenAI Responses → `reasoning.effort`；`/effort [档位|clear]` 写会话作用域配置；无参显示当前档位。
+- 外部编辑器：`/editor`（空白起稿）与 `Alt+E`（编辑当前草稿）触发 `EffectExt::OpenEditor`，主循环挂起终端运行 `$VISUAL`/`$EDITOR`（回退 `notepad`/`vi`）编辑临时草稿后恢复并回填输入框。
+- 草稿暂存：`Alt+S` 保存当前输入为自动命名草稿（或输入为空时恢复最近草稿）；`/stash`/`/stash pop` 恢复最近草稿，`/stash <name>` 恢复指定草稿；持久化在本地 `settings.json` 的 `stashes`。
+- Hooks 编辑：`/hooks` 支持选择与 Enter/e 编辑（写用户作用域配置），`ConfigApplied` 对 `hooks.*` 自动重新加载。
+- 文案与结构：翻译表按 `shell`/`features` 拆分目录（`zh_cn/`、`en_us/`），`Text::ALL` 覆盖测试；删除未引用键；新增 `/pwd` 独立命令与 `teammates→team` 别名。
+- 测试：`crates/oc-core/tests/session_lifecycle.rs`、`crates/oc-core/tests/provider_reasoning_effort.rs`、`apps/tui/tests/t5_parity.rs`（11 项）、`apps/tui/tests/t6_lifecycle.rs`（6 项）。
+- 仍未覆盖（已评估，需单独设计）：`--add-dir` 多根工作区（需策略/路径解析改造）、终端图片缩略图（需终端图形协议与图片解码能力）、内联历史渲染（需放弃 alt-screen 模式）、Anthropic thinking 预算映射、`/undo`（`/rewind` 已覆盖语义）。

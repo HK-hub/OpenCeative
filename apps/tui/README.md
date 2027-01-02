@@ -37,8 +37,13 @@
   - `/hooks`：只读查看 `hooks.*` 配置定义与当前生效值。
   - `/timeline`：按转录条目列出角色与摘要，`j/k` 或方向键移动，Enter 跳转，Esc 关闭。
   - 命令别名：`continue→resume`、`checkpoints→rewind`、`exit→quit`、`themes→theme`、`models→model`、`mcps→mcp`、`stats→usage`、`agents→subagents`。
+  - 会话生命周期：`/cd [path]`、`/pwd`、`/archive`（按当前状态归档/取消归档）、`/delete`（确认浮层，仅 `y/Y` 确认软删除）；会话选择器显示 `[已归档]`。
+  - 团队：`/team` 打开 Team 花名册面板（Enter 打开成员会话），状态栏可选 `team` 条目（共 22 项）。
+  - 推理强度：`/effort [minimal|low|medium|high|xhigh|clear]` 写会话作用域配置；无参显示当前档位。
+  - 编辑器与草稿：`Alt+E` 或 `/editor` 用 `$VISUAL`/`$EDITOR` 编辑输入草稿；`Alt+S` 保存当前输入为草稿（空输入时恢复最近草稿），`/stash [pop|<name>]` 恢复草稿。
+  - Hooks 编辑：`/hooks` 支持 `↑↓` 选择与 Enter 编辑 `hooks.*` 值，保存后自动刷新。
 - 本地偏好：`~/.opencreative/tui/settings.json`（`theme`、`locale`、`vim_mode`、`reduced_motion`、`screen_reader`、`notifications`、`auto_follow`、`tick_ms`、`status_line`、`keymap` 覆盖表）；不写凭据。
 - 默认键位：`palette=ctrl+p`、`transcript=ctrl+o`、`sidebar=ctrl+b`、`clear_notice=ctrl+l`、`search=ctrl+f`、`inbox=ctrl+g`、`settings=f2`、`theme=ctrl+t`、`checkpoints=ctrl+r`（可被 settings.json 的 `keymap` 覆盖）。
 - 国际化：`src/i18n/` 为唯一文案来源——`text_table.rs` 由宏只生成 `Text` 枚举，`zh_cn.rs`/`en_us.rs` 是穷尽翻译表（漏翻无法编译）；`LocalizedText` 保存键与参数并在绘制时按当前 locale 渲染，副作用层无需持有语言。权限模式集中在 `PermissionMode` 枚举。
 - 模块结构：浮层渲染集中在 `src/ui/modal/`（`dispatch.rs` 分发、`popup.rs` 几何与样式原语，`dialog/` `picker/` `panel/` `setting/` 一文件一浮层，另有 `question`/`terminal`/`statusline`/`backtrack`/`catalog`）；状态集中在 `src/app/modal/`（`Overlay`、`QuestionForm`、`PromptState`、面板类别、搜索结果）。`mod.rs` 只做装配与 re-export，禁止 `overlay_` 等泛前缀文件名。
-- 测试：`tests/update.rs`（reducer/键位/审批/提问/冲突/补全）、`tests/snapshot.rs`（TestBackend + insta）、`tests/i18n.rs`（双语/占位符/权限模式）、`tests/t2_features.rs`（10 项）、`tests/t3_features.rs`（8 项）、`tests/t4_features.rs`（10 项）、`tests/t4_panels.rs`（10 项）、`tests/t5_parity.rs`（10 项）。
+- 测试：`tests/update.rs`（reducer/键位/审批/提问/冲突/补全）、`tests/snapshot.rs`（TestBackend + insta）、`tests/i18n.rs`（双语/占位符/权限模式/全键覆盖）、`tests/t2_features.rs`（10 项）、`tests/t3_features.rs`（8 项）、`tests/t4_features.rs`（10 项）、`tests/t4_panels.rs`（10 项）、`tests/t5_parity.rs`（11 项）、`tests/t6_lifecycle.rs`（6 项）。
