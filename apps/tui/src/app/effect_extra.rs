@@ -1,10 +1,6 @@
-//! 扩展副作用（T2/T3）：Inbox 队列、检查点、会话面板、权限规则、
-//! 配置中心、终端会话与附件/通知。
-
-use oc_protocol::MessageAttachment;
-
+//! 扩展副作用（T2/T3）：Inbox、检查点、面板、权限、配置、终端、附件与通知。
 use super::settings::LocalSettings;
-
+use oc_protocol::MessageAttachment;
 /// 扩展副作用集合。
 #[derive(Debug)]
 pub enum EffectExt {
@@ -216,6 +212,11 @@ pub enum EffectExt {
     },
     /// 查询团队花名册（`/team` 或 Team 面板）。
     LoadTeam {
+        /// 目标会话。
+        session_id: String,
+    },
+    /// 查询当前仓库的 worktree 记录（`/worktrees` 面板）。
+    LoadWorktrees {
         /// 目标会话。
         session_id: String,
     },

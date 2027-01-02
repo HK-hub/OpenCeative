@@ -1,6 +1,6 @@
 //! 面板类别与设置页标签枚举。
 
-/// 列表面板类别（Todo / Task / Goal / Cron / Background / Subagents）。
+/// 列表面板类别（Todo / Task / Goal / Cron / Background / Subagents / Worktrees）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PanelKind {
     /// 会话待办。
@@ -17,6 +17,8 @@ pub enum PanelKind {
     Subagents,
     /// 团队成员（Agent Teams 花名册）。
     Team,
+    /// 仓库 worktree 记录（只读浏览与切换 cwd）。
+    Worktrees,
 }
 
 /// 设置页标签。

@@ -7,7 +7,7 @@ use oc_protocol::{
     EventTriggerDto, HealthResult, InboxItem, InboxPause, MemoryEntryDto, MessageAttachment,
     ModeCapabilityPack, ModelDescriptorDto, PendingQuestion, Project, RuntimeCostResult, Session,
     SessionGoal, SessionSummary, SkillDescriptor, TaskItemDto, TerminalSessionDto, TodoItem,
-    WorkspaceFileMatch,
+    WorkspaceFileMatch, WorktreeDto,
 };
 
 pub use super::effect::Effect;
@@ -179,6 +179,8 @@ pub enum AppEvent {
     HooksLoaded(Vec<HookEntry>),
     /// 团队花名册已加载（`/team`）。
     TeamLoaded(Vec<oc_protocol::TeamMemberDto>),
+    /// 仓库 worktree 记录已加载（`/worktrees`）。
+    WorktreesLoaded(Vec<WorktreeDto>),
     /// 回溯分叉完成（可选在打开新会话后继续回退文件）。
     BacktrackForked {
         /// 新会话。

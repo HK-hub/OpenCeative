@@ -1,11 +1,11 @@
-//! 工作区差异查看器：`/diff` 的统一 diff 着色与未跟踪文件列表。
+//! 工作区差异查看器：分面切换、统一 diff 着色与未跟踪文件列表。
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
-use ratatui::style::Style;
+use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 
-use crate::app::modal::DiffView;
+use crate::app::modal::{DiffTab, DiffView};
 use crate::app::state::AppState;
 use crate::i18n::{Text, text};
 use crate::theme::Palette;
@@ -21,6 +21,8 @@ const BORDER_COLUMNS: u16 = 2;
 const BORDER_ROWS: u16 = 2;
 /// 底部操作提示占用的行数。
 const HINT_ROWS: u16 = 1;
+/// 分面标签之间分隔符。
+const TAB_SEPARATOR: &str = "  ";
 
 /// 绘制差异查看器。
 pub(crate) fn draw_diff(frame: &mut Frame, state: &AppState, view: &DiffView, palette: Palette) {
@@ -53,48 +55,89 @@ pub(crate) fn draw_diff(frame: &mut Frame, state: &AppState, view: &DiffView, pa
     );
 }
 
-/// 组装查看器全部行（未截断滚动窗口）。
+/// 组装查看器全部行（未截断滚动窗口）；前四行固定对应 `CONTENT_START_LINE`。
 fn build_lines(
     state: &AppState,
     view: &DiffView,
     width: usize,
     palette: Palette,
 ) -> Vec<Line<'static>> {
-    let mut lines = Vec::new();
-    lines.push(Line::from(Span::styled(
-        format!("{}: {}", text(state.locale, Text::StatusItemCwd), view.root),
-        Style::default().fg(palette.muted),
-    )));
-    if view.truncated {
-        lines.push(Line::from(Span::styled(
-            text(state.locale, Text::DiffTruncated),
-            Style::default().fg(palette.warning),
-        )));
-    }
-    if view.diff.is_empty() {
-        lines.push(Line::from(Span::styled(
-            text(state.locale, Text::DiffEmpty),
+    let mut lines = vec![
+        Line::from(Span::styled(
+            format!("{}: {}", text(state.locale, Text::StatusItemCwd), view.root),
             Style::default().fg(palette.muted),
-        )));
-    }
-    for raw in view.diff.lines() {
-        lines.push(Line::from(Span::styled(
-            truncate(raw, width, ELLIPSIS),
-            line_style(raw, palette),
-        )));
-    }
-    if !view.untracked.is_empty() {
-        lines.push(Line::default());
-        lines.push(Line::from(Span::styled(
-            text(state.locale, Text::DiffUntrackedTitle),
-            Style::default().fg(palette.accent),
-        )));
-        for path in &view.untracked {
-            lines.push(Line::from(Span::styled(
-                format!("+ {path}"),
-                Style::default().fg(palette.success),
-            )));
+        )),
+        tabs_line(state, view, palette),
+        if view.truncated {
+            Line::from(Span::styled(
+                text(state.locale, Text::DiffTruncated),
+                Style::default().fg(palette.warning),
+            ))
+        } else {
+            Line::default()
+        },
+        Line::default(),
+    ];
+    match view.tab {
+        DiffTab::Staged | DiffTab::Unstaged => {
+            let diff = view.active_diff();
+            if diff.is_empty() {
+                lines.push(Line::from(Span::styled(
+                    text(state.locale, Text::DiffEmpty),
+                    Style::default().fg(palette.muted),
+                )));
+            }
+            for raw in diff.lines() {
+                lines.push(Line::from(Span::styled(
+                    truncate(raw, width, ELLIPSIS),
+                    line_style(raw, palette),
+                )));
+            }
+        }
+        DiffTab::Untracked => {
+            if view.untracked.is_empty() {
+                lines.push(Line::from(Span::styled(
+                    text(state.locale, Text::DiffEmpty),
+                    Style::default().fg(palette.muted),
+                )));
+            }
+            for path in &view.untracked {
+                lines.push(Line::from(Span::styled(
+                    format!("+ {path}"),
+                    Style::default().fg(palette.success),
+                )));
+            }
         }
     }
     lines
+}
+
+fn tabs_line(state: &AppState, view: &DiffView, palette: Palette) -> Line<'static> {
+    let mut spans = Vec::new();
+    for (index, tab) in DiffTab::ALL.into_iter().enumerate() {
+        if index > 0 {
+            spans.push(Span::raw(TAB_SEPARATOR));
+        }
+        let label = match tab {
+            DiffTab::Staged => text(state.locale, Text::DiffTabStaged),
+            DiffTab::Unstaged => text(state.locale, Text::DiffTabUnstaged),
+            DiffTab::Untracked => text(state.locale, Text::DiffTabUntracked),
+        };
+        let active = tab == view.tab;
+        let body = if active {
+            format!("[{label}]")
+        } else {
+            format!(" {label} ")
+        };
+        let mut style = Style::default().fg(if active {
+            palette.accent
+        } else {
+            palette.muted
+        });
+        if active {
+            style = style.add_modifier(Modifier::BOLD);
+        }
+        spans.push(Span::styled(body, style));
+    }
+    Line::from(spans)
 }

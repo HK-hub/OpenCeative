@@ -64,7 +64,7 @@ pub use types::{
     ToolTicket, TransientEvent, TransientEventNotification, TurnCancelParams, TurnCancelResult,
     TurnResultStatus, TurnStartParams, TurnStartResult, TurnSubmitResult, WorkspaceFileMatch,
     WorkspaceGitDiffParams, WorkspaceGitDiffResult, WorkspaceSearchParams, WorkspaceSearchResult,
-    WorktreeRef,
+    WorktreeDto, WorktreeListParams, WorktreeListResult, WorktreeRef,
 };
 
 /// 在 `initialize` 握手阶段协商的协议版本标识。

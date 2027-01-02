@@ -144,6 +144,8 @@ async fn workspace_git_diff_returns_tracked_diff_untracked_and_path_filter() {
     let project = root.join("project");
     init_repo(&project);
     fs::write(project.join("tracked.txt"), "initial\nchanged\n").expect("修改已跟踪文件");
+    fs::write(project.join("staged.txt"), "staged\n").expect("新增已暂存文件");
+    git(&project, &["add", "staged.txt"]);
     fs::write(project.join("new.txt"), "untracked\n").expect("新增未跟踪文件");
     let service = CoreService::new(repositories, TEST_AUTH_TOKEN, "test").expect("服务");
     let mut state = initialized_state(&service).await;
@@ -162,10 +164,16 @@ async fn workspace_git_diff_returns_tracked_diff_untracked_and_path_filter() {
     .await);
     assert!(
         result
-            .diff
+            .staged
+            .contains("diff --git a/staged.txt b/staged.txt")
+    );
+    assert!(result.staged.contains("+staged"));
+    assert!(
+        result
+            .unstaged
             .contains("diff --git a/tracked.txt b/tracked.txt")
     );
-    assert!(result.diff.contains("+changed"));
+    assert!(result.unstaged.contains("+changed"));
     assert_eq!(result.untracked, vec!["new.txt".to_owned()]);
     assert!(!result.truncated);
     assert!(!result.root.is_empty());
@@ -178,6 +186,7 @@ async fn workspace_git_diff_returns_tracked_diff_untracked_and_path_filter() {
         json!({ "session_id": session_id, "path": "tracked.txt" }),
     )
     .await);
-    assert!(filtered.diff.contains("tracked.txt"));
+    assert!(filtered.staged.is_empty());
+    assert!(filtered.unstaged.contains("tracked.txt"));
     assert!(filtered.untracked.is_empty());
 }

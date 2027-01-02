@@ -31,3 +31,5 @@ pub const TERMINAL_SESSIONS: &str = "terminal.sessions";
 pub const EVENT_TRIGGER_MANAGE: &str = "event_trigger.manage";
 /// 客户端可只读查看团队花名册。
 pub const TEAM_ROSTER: &str = "team.roster";
+/// 客户端可只读查询会话仓库的 worktree 记录。
+pub const WORKTREE_LIST: &str = "worktree.list";

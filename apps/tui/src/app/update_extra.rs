@@ -108,7 +108,8 @@ pub fn handle(state: &mut AppState, event: AppEvent) -> Result<Vec<Effect>, Box<
         AppEvent::GitDiffLoaded(result) => {
             state.overlay = Some(Overlay::Diff(DiffView::new(
                 result.root,
-                result.diff,
+                result.staged,
+                result.unstaged,
                 result.untracked,
                 result.truncated,
             )));
@@ -140,6 +141,17 @@ pub fn handle(state: &mut AppState, event: AppEvent) -> Result<Vec<Effect>, Box<
                     kind: PanelKind::Team,
                     selected: 0,
                 });
+            }
+            Vec::new()
+        }
+        AppEvent::WorktreesLoaded(worktrees) => {
+            state.panels.worktrees = worktrees;
+            if let Some(Overlay::Panel {
+                kind: PanelKind::Worktrees,
+                selected,
+            }) = state.overlay.as_mut()
+            {
+                *selected = (*selected).min(state.panels.worktrees.len().saturating_sub(1));
             }
             Vec::new()
         }

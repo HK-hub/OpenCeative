@@ -44,11 +44,11 @@ T1–T6 已交付 TUI 基础命令面、会话生命周期、Team、推理强度
 - `WorkspaceGitDiffResult` 改为：
   - `root`、`staged`（相对 `HEAD`/空树的 `--cached` diff）、`unstaged`（工作区未暂存 diff）、`untracked`、`truncated`。
 - Core 固定安全参数分别执行 `git diff --cached ...` 与 `git diff ...`，不执行外部 diff driver/textconv/子模块递归，禁交互/网络，超时与字节上限沿用现有配置。
-- TUI `DiffView` 保存当前视图（`all`/`staged`/`unstaged`/`untracked`）、滚动、选中文件；`Tab`/`1-4` 切换分面，`n/p`/`[`/`]` 跳转 diff 文件，`j/k`/`PgUp/PgDn` 滚动。
+- TUI `DiffView` 保存当前视图（`staged`/`unstaged`/`untracked`）、滚动、选中文件；`Tab`/`1-3` 切换分面，`n/p` 跳转 diff 文件，`j/k`/`PgUp/PgDn` 滚动。
 
 ### 4. Worktree 浏览器（T7.2）
 
-- 新增只读协议 `worktree.list { session_id }` → `{ session_id, root, worktrees: Vec<WorktreeDto> }`，`WorktreeDto` 暴露 id/name/repo_root/path/branch/base_branch/task_id/status/时间。
+- 新增只读协议 `worktree.list { session_id }` → `{ worktrees: Vec<WorktreeDto> }`，`WorktreeDto` 暴露 id/name/repo_root/path/branch/base_branch/task_id/status/时间。
 - Core 复用 `Harness.worktree.list(session.cwd)`；非 Git 仓库/不可用时返回可读 RPC 错误。
 - TUI `/worktrees` 打开只读面板，显示分支/路径/状态，`r` 刷新，Enter 将选中路径作为会话 cwd（通过 `session.update`）或提示只读。
 - 不新增 worktree 创建/删除 UI 于本批，避免与已有 worktree 工具审批策略分叉；后续可按同一协议扩展。

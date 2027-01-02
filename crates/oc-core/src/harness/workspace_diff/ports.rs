@@ -27,11 +27,13 @@ pub struct WorkspaceDiffRequest {
 pub struct WorkspaceDiffOutput {
     /// 仓库根目录绝对路径。
     pub root: String,
-    /// 相对 `HEAD`（无提交时为空树）的统一 diff 文本。
-    pub diff: String,
+    /// 已暂存改动（index 相对 `HEAD` 或空树）的统一 diff 文本。
+    pub staged: String,
+    /// 未暂存改动（工作区相对 index）的统一 diff 文本。
+    pub unstaged: String,
     /// 未跟踪文件（相对仓库根，`/` 分隔，升序）。
     pub untracked: Vec<String>,
-    /// diff 是否因超过 `max_bytes` 被截断。
+    /// `staged` 或 `unstaged` 是否因超过 `max_bytes` 被截断。
     pub truncated: bool,
 }
 

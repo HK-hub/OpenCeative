@@ -6,8 +6,7 @@ use super::effect::Effect;
 use super::effect_extra::EffectExt;
 use super::modal::{Overlay, PanelKind};
 use super::state::AppState;
-use crate::i18n::{LocalizedText, Text};
-use crate::theme::ThemeMode;
+use crate::i18n::Text;
 
 pub(super) fn handle_panel(
     state: &mut AppState,
@@ -55,6 +54,7 @@ fn panel_len(state: &AppState, kind: PanelKind) -> usize {
         PanelKind::Background => state.panels.background.len(),
         PanelKind::Subagents => subagent_sessions(state).len(),
         PanelKind::Team => state.panels.team.len(),
+        PanelKind::Worktrees => state.panels.worktrees.len(),
     }
 }
 
@@ -131,12 +131,15 @@ fn panel_clear(state: &mut AppState, kind: PanelKind, _selected: usize) -> Vec<E
 }
 
 fn panel_run(state: &mut AppState, kind: PanelKind, selected: usize) -> Vec<Effect> {
-    if kind != PanelKind::Cron {
-        return Vec::new();
-    }
     let Some(session_id) = active_session_id(state) else {
         return Vec::new();
     };
+    if kind == PanelKind::Worktrees {
+        return vec![Effect::Extra(EffectExt::LoadWorktrees { session_id })];
+    }
+    if kind != PanelKind::Cron {
+        return Vec::new();
+    }
     let Some(lease_epoch) = lease_or_notice(state) else {
         return Vec::new();
     };
@@ -219,74 +222,28 @@ fn panel_enter(state: &mut AppState, kind: PanelKind, selected: usize) -> Vec<Ef
                 after_seq: 0,
             }]
         }
-        _ => Vec::new(),
-    }
-}
-
-pub(super) fn handle_theme_picker(
-    state: &mut AppState,
-    key: KeyEvent,
-    mut selected: usize,
-) -> Vec<Effect> {
-    let count = ThemeMode::ALL.len();
-    match key.code {
-        KeyCode::Esc => {
-            state.overlay = None;
-            return Vec::new();
-        }
-        KeyCode::Up => selected = selected.saturating_sub(1),
-        KeyCode::Down => selected = (selected + 1).min(count - 1),
-        KeyCode::Enter => {
-            let theme = ThemeMode::ALL[selected.min(count - 1)];
-            state.apply_theme(theme);
-            state.overlay = None;
-            state.set_notice(LocalizedText::with_literal(
-                Text::NoticeThemeApplied,
-                theme.name(),
-            ));
-            return vec![Effect::Extra(EffectExt::SaveSettings(Box::new(
-                state.settings.clone(),
-            )))];
-        }
-        _ => {}
-    }
-    state.overlay = Some(Overlay::ThemePicker { selected });
-    Vec::new()
-}
-
-pub(super) fn handle_rules(
-    state: &mut AppState,
-    key: KeyEvent,
-    mut selected: usize,
-) -> Vec<Effect> {
-    let count = state.permission_rules.len();
-    match key.code {
-        KeyCode::Esc => {
-            state.overlay = None;
-            return Vec::new();
-        }
-        KeyCode::Up => selected = selected.saturating_sub(1),
-        KeyCode::Down => selected = (selected + 1).min(count.saturating_sub(1)),
-        KeyCode::Char('d') | KeyCode::Delete => {
-            let Some(session_id) = active_session_id(state) else {
+        PanelKind::Worktrees => {
+            let Some(worktree) = state.panels.worktrees.get(selected) else {
+                state.overlay = Some(Overlay::Panel {
+                    kind: PanelKind::Worktrees,
+                    selected,
+                });
                 return Vec::new();
             };
-            if selected >= state.permission_rules.len() {
-                return Vec::new();
+            let path = worktree.path.clone();
+            let effects = super::commands_prompt::change_cwd(state, &path);
+            if !effects.is_empty() {
+                state.overlay = None;
+            } else {
+                state.overlay = Some(Overlay::Panel {
+                    kind: PanelKind::Worktrees,
+                    selected,
+                });
             }
-            let mut rules = state.permission_rules.clone();
-            rules.remove(selected);
-            state.permission_rules = rules.clone();
-            state.overlay = Some(Overlay::Rules { selected });
-            return vec![Effect::Extra(EffectExt::SavePermissionRules {
-                session_id,
-                rules: serde_json::Value::Array(rules),
-            })];
+            effects
         }
-        _ => {}
+        _ => Vec::new(),
     }
-    state.overlay = Some(Overlay::Rules { selected });
-    Vec::new()
 }
 
 pub(super) fn handle_text_output(

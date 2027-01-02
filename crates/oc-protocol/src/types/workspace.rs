@@ -45,17 +45,20 @@ pub struct WorkspaceGitDiffParams {
 
 /// 工作区 Git 差异查询结果。
 ///
-/// 只读快照：`diff` 为相对 `HEAD` 的统一 diff 文本（同时覆盖已暂存与未暂存改动）；
-/// 仓库尚无提交时以空树为基线。`untracked` 为未跟踪文件（相对仓库根，`/` 分隔）。
-/// 所有输出在服务端截断到上限，`truncated` 明确标记是否发生截断，客户端不得假设完整。
+/// 只读快照：`staged` 为相对 `HEAD`（无提交时为空树）的已暂存 diff，
+/// `unstaged` 为索引与工作区之间的未暂存 diff，`untracked` 为未跟踪文件
+/// （相对仓库根，`/` 分隔）。`staged` 与 `unstaged` 各自在服务端截断到字节上限，
+/// `truncated` 标记任一字段是否发生截断，客户端不得假设完整。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct WorkspaceGitDiffResult {
     /// 仓库根目录绝对路径（`git rev-parse --show-toplevel` 的结果）。
     pub root: String,
-    /// 统一 diff 文本；无改动时为空字符串。
-    pub diff: String,
+    /// 已暂存改动（index 相对 `HEAD`）的统一 diff 文本；无改动时为空字符串。
+    pub staged: String,
+    /// 未暂存改动（工作区相对 index）的统一 diff 文本；无改动时为空字符串。
+    pub unstaged: String,
     /// 未跟踪文件列表（相对仓库根，`/` 分隔，按路径升序）。
     pub untracked: Vec<String>,
-    /// `diff` 是否因超过服务端字节上限被截断。
+    /// `staged` 或 `unstaged` 是否因超过服务端字节上限被截断。
     pub truncated: bool,
 }

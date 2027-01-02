@@ -27,7 +27,7 @@ const ENV_FALSE: &str = "0";
 const ENV_EMPTY: &str = "";
 /// 空树对象哈希：仓库尚无任何提交时作为 diff 基线，全部已跟踪文件按新增展示。
 const EMPTY_TREE_HASH: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
-/// 统一 diff 固定参数：禁颜色、禁外部 diff、禁 textconv、跳过子模块递归差异。
+/// 统一 diff 固定安全参数：禁颜色、禁外部 diff、禁 textconv、跳过子模块递归差异。
 const DIFF_ARGS: [&str; 7] = [
     "diff",
     "--no-color",
@@ -73,20 +73,30 @@ async fn run_diff(
         Ok(_) => "HEAD".to_owned(),
         Err(_) => EMPTY_TREE_HASH.to_owned(),
     };
-    let mut args: Vec<OsString> = DIFF_ARGS.iter().map(OsString::from).collect();
-    args.push(OsString::from(base));
+    let mut staged_args: Vec<OsString> = DIFF_ARGS.iter().map(OsString::from).collect();
+    staged_args.insert(1, OsString::from("--cached"));
+    staged_args.push(OsString::from(base));
     if let Some(path) = &path_filter {
-        args.push(OsString::from("--"));
-        args.push(OsString::from(path));
+        staged_args.push(OsString::from("--"));
+        staged_args.push(OsString::from(path));
     }
-    let diff = run_git(&root, &args, request.timeout_ms).await?;
+    let staged_raw = run_git(&root, &staged_args, request.timeout_ms).await?;
+
+    let mut unstaged_args: Vec<OsString> = DIFF_ARGS.iter().map(OsString::from).collect();
+    if let Some(path) = &path_filter {
+        unstaged_args.push(OsString::from("--"));
+        unstaged_args.push(OsString::from(path));
+    }
+    let unstaged_raw = run_git(&root, &unstaged_args, request.timeout_ms).await?;
     let untracked = untracked_files(&root, path_filter.as_deref(), request.timeout_ms).await?;
-    let (diff, truncated) = truncate_to_bytes(&diff, request.max_bytes);
+    let (staged, staged_truncated) = truncate_to_bytes(&staged_raw, request.max_bytes);
+    let (unstaged, unstaged_truncated) = truncate_to_bytes(&unstaged_raw, request.max_bytes);
     Ok(WorkspaceDiffOutput {
         root: root.display().to_string(),
-        diff,
+        staged,
+        unstaged,
         untracked,
-        truncated,
+        truncated: staged_truncated || unstaged_truncated,
     })
 }
 

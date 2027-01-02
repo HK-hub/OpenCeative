@@ -88,7 +88,9 @@ impl CoreService {
             ns if ns == namespace(methods::EVENT_TRIGGER_LIST) => {
                 self.dispatch_event_trigger(id, &method, params).await
             }
-            ns if ns == namespace(methods::WORKSPACE_SEARCH_FILES) => {
+            ns if ns == namespace(methods::WORKSPACE_SEARCH_FILES)
+                || ns == namespace(methods::WORKTREE_LIST) =>
+            {
                 self.dispatch_workspace_search(id, &method, params).await
             }
             _ => method_not_found(id),
@@ -302,6 +304,7 @@ impl CoreService {
             methods::WORKSPACE_SEARCH_FILES => self.handle_workspace_search_files(id, params).await,
             methods::WORKSPACE_GIT_DIFF => self.handle_workspace_git_diff(id, params).await,
             methods::TEAM_ROSTER => self.handle_team_roster(id, params).await,
+            methods::WORKTREE_LIST => self.handle_worktree_list(id, params).await,
             _ => method_not_found(id),
         }
     }

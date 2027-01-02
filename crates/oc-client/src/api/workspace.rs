@@ -2,7 +2,7 @@
 
 use oc_protocol::{
     WorkspaceFileMatch, WorkspaceGitDiffParams, WorkspaceGitDiffResult, WorkspaceSearchParams,
-    WorkspaceSearchResult, methods,
+    WorkspaceSearchResult, WorktreeDto, WorktreeListParams, WorktreeListResult, methods,
 };
 
 use crate::client::CoreClient;
@@ -45,5 +45,20 @@ impl CoreClient {
             },
         )
         .await
+    }
+
+    /// 列出会话所在 Git 仓库的全部 worktree 记录（只读）。
+    ///
+    /// 非 Git 仓库由 Core 返回可读错误；客户端不得自行调用 Git 或读取文件系统。
+    pub async fn list_worktrees(&self, session_id: &str) -> Result<Vec<WorktreeDto>, ClientError> {
+        let result: WorktreeListResult = self
+            .call(
+                methods::WORKTREE_LIST,
+                &WorktreeListParams {
+                    session_id: session_id.to_owned(),
+                },
+            )
+            .await?;
+        Ok(result.worktrees)
     }
 }

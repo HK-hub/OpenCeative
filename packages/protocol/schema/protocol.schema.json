@@ -4123,19 +4123,23 @@
       "type": "object"
     },
     "WorkspaceGitDiffResult": {
-      "description": "工作区 Git 差异查询结果。\n\n只读快照：`diff` 为相对 `HEAD` 的统一 diff 文本（同时覆盖已暂存与未暂存改动）；\n仓库尚无提交时以空树为基线。`untracked` 为未跟踪文件（相对仓库根，`/` 分隔）。\n所有输出在服务端截断到上限，`truncated` 明确标记是否发生截断，客户端不得假设完整。",
+      "description": "工作区 Git 差异查询结果。\n\n只读快照：`staged` 为相对 `HEAD`（无提交时为空树）的已暂存 diff，\n`unstaged` 为索引与工作区之间的未暂存 diff，`untracked` 为未跟踪文件\n（相对仓库根，`/` 分隔）。`staged` 与 `unstaged` 各自在服务端截断到字节上限，\n`truncated` 标记任一字段是否发生截断，客户端不得假设完整。",
       "properties": {
-        "diff": {
-          "description": "统一 diff 文本；无改动时为空字符串。",
-          "type": "string"
-        },
         "root": {
           "description": "仓库根目录绝对路径（`git rev-parse --show-toplevel` 的结果）。",
           "type": "string"
         },
+        "staged": {
+          "description": "已暂存改动（index 相对 `HEAD`）的统一 diff 文本；无改动时为空字符串。",
+          "type": "string"
+        },
         "truncated": {
-          "description": "`diff` 是否因超过服务端字节上限被截断。",
+          "description": "`staged` 或 `unstaged` 是否因超过服务端字节上限被截断。",
           "type": "boolean"
+        },
+        "unstaged": {
+          "description": "未暂存改动（工作区相对 index）的统一 diff 文本；无改动时为空字符串。",
+          "type": "string"
         },
         "untracked": {
           "description": "未跟踪文件列表（相对仓库根，`/` 分隔，按路径升序）。",
@@ -4147,7 +4151,8 @@
       },
       "required": [
         "root",
-        "diff",
+        "staged",
+        "unstaged",
         "untracked",
         "truncated"
       ],

@@ -258,6 +258,15 @@ pub async fn try_execute(
             }
             Ok(())
         }
+        EffectExt::LoadWorktrees { session_id } => {
+            match client.list_worktrees(&session_id).await {
+                Ok(worktrees) => {
+                    let _ = tx.send(AppEvent::WorktreesLoaded(worktrees));
+                }
+                Err(error) => fail(&tx, Text::CtxLoadInfo, error),
+            }
+            Ok(())
+        }
         other => Err(other),
     }
 }

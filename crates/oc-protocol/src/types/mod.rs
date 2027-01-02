@@ -27,6 +27,7 @@ mod todo;
 mod tool;
 mod turn;
 mod workspace;
+mod worktree;
 
 pub use agent::{
     AgentListResult, AgentProfileDescriptor, AgentRunStep, MessageAttachment,
@@ -123,3 +124,4 @@ pub use workspace::{
     WorkspaceFileMatch, WorkspaceGitDiffParams, WorkspaceGitDiffResult, WorkspaceSearchParams,
     WorkspaceSearchResult,
 };
+pub use worktree::{WorktreeDto, WorktreeListParams, WorktreeListResult};

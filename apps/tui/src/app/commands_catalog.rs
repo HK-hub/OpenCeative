@@ -5,7 +5,7 @@ use oc_client::TranscriptItem;
 use super::effect::Effect;
 use super::effect_extra::EffectExt;
 use super::keys_backtrack::user_messages;
-use super::modal::{CatalogKind, Overlay, PromptPurpose, PromptState};
+use super::modal::{CatalogKind, Overlay, PanelKind, PromptPurpose, PromptState};
 use super::state::AppState;
 use crate::i18n::Text;
 
@@ -17,6 +17,7 @@ pub fn execute(state: &mut AppState, name: &str, args: &str) -> Option<Vec<Effec
         "rename" => open_rename(state),
         "export" => export_command(state, args),
         "diff" => load_git_diff(state, args),
+        "worktrees" => super::keys_extra::open_panel(state, PanelKind::Worktrees),
         "prompts" => open_catalog(state, CatalogKind::Prompts),
         "skills" => open_catalog(state, CatalogKind::Skills),
         "memory" => open_catalog(state, CatalogKind::Memory),

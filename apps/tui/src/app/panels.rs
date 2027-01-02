@@ -5,6 +5,7 @@
 
 use oc_protocol::{
     BackgroundTaskDto, CronScheduleDto, SessionGoal, TaskItemDto, TeamMemberDto, TodoItem,
+    WorktreeDto,
 };
 
 /// 面板数据缓存。
@@ -22,6 +23,8 @@ pub struct PanelsData {
     pub background: Vec<BackgroundTaskDto>,
     /// 团队成员（来自 `team.roster`）。
     pub team: Vec<TeamMemberDto>,
+    /// 当前仓库 worktree 记录（来自 `worktree.list`）。
+    pub worktrees: Vec<WorktreeDto>,
 }
 
 impl PanelsData {

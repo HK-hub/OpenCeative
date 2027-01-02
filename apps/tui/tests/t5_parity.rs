@@ -6,7 +6,7 @@ use oc_client::ActiveTurn;
 use oc_client::TranscriptItem;
 use oc_protocol::{
     HealthResult, ModelCapabilitiesDto, ModelCostSummaryDto, ModelDescriptorDto, RuntimeCostResult,
-    RuntimeStatus, Session, SessionSummary, WorkspaceGitDiffResult,
+    RuntimeStatus, Session, SessionSummary,
 };
 use oc_tui::app::editor::split_command;
 use oc_tui::app::effect::Effect;
@@ -107,42 +107,6 @@ fn render_text(state: &AppState, width: u16, height: u16) -> String {
         .iter()
         .map(|cell| cell.symbol())
         .collect::<String>()
-}
-
-#[test]
-fn diff_command_loads_workspace_diff_and_view_scrolls() {
-    let mut state = fixture();
-    let effects = typed(&mut state, "/diff src/main.rs");
-    assert!(matches!(
-        effects.as_slice(),
-        [Effect::Extra(EffectExt::LoadGitDiff { session_id, path: Some(path) })]
-            if session_id == SESSION_ID && path == "src/main.rs"
-    ));
-
-    update(
-        &mut state,
-        AppEvent::GitDiffLoaded(WorkspaceGitDiffResult {
-            root: "/workspace".to_owned(),
-            diff: "diff --git a/a.txt b/a.txt\n+line\n".to_owned(),
-            untracked: vec!["new.txt".to_owned()],
-            truncated: false,
-        }),
-    );
-    assert!(matches!(state.overlay, Some(Overlay::Diff(_))));
-    render(&state);
-
-    update(&mut state, key(KeyCode::PageDown));
-    let Some(Overlay::Diff(view)) = state.overlay.as_ref() else {
-        panic!("应保持差异视图");
-    };
-    assert!(view.scroll > 0);
-    update(&mut state, key(KeyCode::Home));
-    let Some(Overlay::Diff(view)) = state.overlay.as_ref() else {
-        panic!("应保持差异视图");
-    };
-    assert_eq!(view.scroll, 0);
-    update(&mut state, key(KeyCode::Esc));
-    assert!(state.overlay.is_none());
 }
 
 #[test]

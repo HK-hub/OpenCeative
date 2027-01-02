@@ -94,7 +94,11 @@ pub fn open_panel(state: &mut AppState, kind: PanelKind) -> Vec<Effect> {
         return Vec::new();
     };
     state.overlay = Some(Overlay::Panel { kind, selected: 0 });
-    vec![Effect::Extra(EffectExt::LoadPanels(session_id))]
+    let ext = match kind {
+        PanelKind::Worktrees => EffectExt::LoadWorktrees { session_id },
+        _ => EffectExt::LoadPanels(session_id),
+    };
+    vec![Effect::Extra(ext)]
 }
 
 /// 打开单行输入浮层。
@@ -130,10 +134,10 @@ pub fn handle_overlay_extra(
         Overlay::Panel { kind, selected } => {
             Some(super::keys_panels::handle_panel(state, key, kind, selected))
         }
-        Overlay::ThemePicker { selected } => Some(super::keys_panels::handle_theme_picker(
-            state, key, selected,
-        )),
-        Overlay::Rules { selected } => Some(super::keys_panels::handle_rules(state, key, selected)),
+        Overlay::ThemePicker { selected } => {
+            Some(super::keys_theme::handle_theme_picker(state, key, selected))
+        }
+        Overlay::Rules { selected } => Some(super::keys_rules::handle_rules(state, key, selected)),
         Overlay::TextOutput {
             title,
             lines,

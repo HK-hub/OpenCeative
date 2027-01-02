@@ -6,6 +6,7 @@ use std::sync::Arc;
 use oc_protocol::{
     JsonRpcErrorCode, RequestId, RpcResponse, TeamRosterParams, TeamRosterResult,
     WorkspaceGitDiffParams, WorkspaceGitDiffResult, WorkspaceSearchParams, WorkspaceSearchResult,
+    WorktreeDto, WorktreeListParams, WorktreeListResult,
 };
 use serde_json::Value;
 
@@ -125,7 +126,8 @@ impl CoreService {
                 id,
                 &WorkspaceGitDiffResult {
                     root: output.root,
-                    diff: output.diff,
+                    staged: output.staged,
+                    unstaged: output.unstaged,
                     untracked: output.untracked,
                     truncated: output.truncated,
                 },
@@ -184,6 +186,61 @@ impl CoreService {
             Err(error) => {
                 tracing::warn!(error = %error, "团队花名册查询失败");
                 rpc_error(id, JsonRpcErrorCode::NOT_FOUND, error.to_string())
+            }
+        }
+    }
+
+    pub(in crate::rpc) async fn handle_worktree_list(
+        &self,
+        id: RequestId,
+        params: Option<Value>,
+    ) -> RpcResponse {
+        let params: WorktreeListParams = match parse_params(id.clone(), params) {
+            Ok(params) => params,
+            Err(response) => return *response,
+        };
+        let session = match self
+            .repositories
+            .sessions
+            .get_session(&params.session_id)
+            .await
+        {
+            Ok(Some(session)) => session,
+            Ok(None) => {
+                return rpc_error(id, JsonRpcErrorCode::NOT_FOUND, error_message::NOT_FOUND);
+            }
+            Err(error) => return store_error_response(id, error),
+        };
+        let cwd = PathBuf::from(session.cwd);
+        match self.harness.worktree.list(&cwd).await {
+            Ok(records) => rpc_success(
+                id,
+                &WorktreeListResult {
+                    worktrees: records
+                        .into_iter()
+                        .map(|record| WorktreeDto {
+                            id: record.id,
+                            name: record.name,
+                            repo_root: record.repo_root,
+                            path: record.path,
+                            branch: record.branch,
+                            base_branch: record.base_branch,
+                            task_id: record.task_id,
+                            status: record.status.as_str().to_owned(),
+                            created_at_ms: record.created_at_ms,
+                            updated_at_ms: record.updated_at_ms,
+                        })
+                        .collect(),
+                },
+            ),
+            Err(crate::harness::WorktreeError::NotGitRepository(_)) => rpc_error(
+                id,
+                JsonRpcErrorCode::INVALID_PARAMS,
+                "会话工作目录不是 Git 仓库",
+            ),
+            Err(error) => {
+                tracing::warn!(error = %error, "worktree 列表查询失败");
+                rpc_error(id, JsonRpcErrorCode::INTERNAL_ERROR, "查询 worktree 失败")
             }
         }
     }

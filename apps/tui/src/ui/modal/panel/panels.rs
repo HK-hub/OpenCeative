@@ -140,7 +140,27 @@ fn panel_entries(state: &AppState, kind: PanelKind) -> (Text, Text, Vec<String>)
             Text::TeamPanelHint,
             team_entries(state),
         ),
+        PanelKind::Worktrees => (
+            Text::PanelTitleWorktrees,
+            Text::WorktreesPanelHint,
+            worktree_entries(state),
+        ),
     }
+}
+
+/// Worktree 条目（状态、名称、分支、路径）。
+fn worktree_entries(state: &AppState) -> Vec<String> {
+    state
+        .panels
+        .worktrees
+        .iter()
+        .map(|worktree| {
+            format!(
+                "[{}] {} · {} · {}",
+                worktree.status, worktree.name, worktree.branch, worktree.path
+            )
+        })
+        .collect()
 }
 
 /// 团队花名册条目（名称、角色、状态、会话标识）。

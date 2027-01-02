@@ -3,7 +3,7 @@
 use crossterm::event::{KeyCode, KeyEvent};
 
 use super::effect::Effect;
-use super::modal::{DiffView, Overlay};
+use super::modal::{DiffTab, DiffView, Overlay};
 use super::state::AppState;
 
 /// 翻页步长（行）。
@@ -25,6 +25,13 @@ pub fn handle_diff(state: &mut AppState, key: KeyEvent, mut view: DiffView) -> V
         KeyCode::PageDown => view.scroll = (view.scroll + PAGE_STEP).min(max_scroll),
         KeyCode::Home | KeyCode::Char('g') => view.scroll = 0,
         KeyCode::End | KeyCode::Char('G') => view.scroll = max_scroll,
+        KeyCode::Tab => view.select_tab(view.tab.next()),
+        KeyCode::BackTab => view.select_tab(view.tab.previous()),
+        KeyCode::Char('1') => view.select_tab(DiffTab::Staged),
+        KeyCode::Char('2') => view.select_tab(DiffTab::Unstaged),
+        KeyCode::Char('3') => view.select_tab(DiffTab::Untracked),
+        KeyCode::Char('n') => view.jump_file(1),
+        KeyCode::Char('p') => view.jump_file(-1),
         _ => {}
     }
     state.overlay = Some(Overlay::Diff(view));

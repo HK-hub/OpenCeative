@@ -14,7 +14,7 @@ mod state;
 
 pub use confirm::DeleteConfirm;
 pub use context::ContextView;
-pub use diff::DiffView;
+pub use diff::{DiffTab, DiffView};
 pub use hooks::{HookEntry, HooksView};
 pub use panel::{CatalogKind, PanelKind, SettingsTab};
 pub use prompt::{PromptPurpose, PromptState};

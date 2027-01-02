@@ -179,3 +179,5 @@ pub const EVENT_TRIGGER_CREATE: &str = "event_trigger.create";
 pub const EVENT_TRIGGER_DELETE: &str = "event_trigger.delete";
 /// 查询会话所属团队的成员快照（只读）。
 pub const TEAM_ROSTER: &str = "team.roster";
+/// 列出会话仓库根下的全部 worktree 记录（只读）。
+pub const WORKTREE_LIST: &str = "worktree.list";

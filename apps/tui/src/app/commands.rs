@@ -286,6 +286,11 @@ pub const COMMANDS: &[CommandSpec] = &[
         en: "Show agent team roster",
     },
     CommandSpec {
+        name: "worktrees",
+        zh: "浏览仓库 Worktree 并切换工作目录",
+        en: "Browse repository worktrees and switch cwd",
+    },
+    CommandSpec {
         name: "cd",
         zh: "切换会话工作目录",
         en: "Change session working directory",
@@ -333,6 +338,7 @@ pub const COMMAND_ALIASES: &[(&str, &str)] = &[
     ("stats", "usage"),
     ("agents", "subagents"),
     ("teammates", "team"),
+    ("worktree", "worktrees"),
 ];
 
 /// 把别名解析为规范命令名；未命中时原样返回。
