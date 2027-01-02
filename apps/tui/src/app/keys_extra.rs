@@ -154,6 +154,9 @@ pub fn handle_overlay_extra(
             state, key, kind, selected,
         )),
         Overlay::Diff(view) => Some(super::keys_diff::handle_diff(state, key, view)),
+        Overlay::Timeline { selected } => {
+            Some(super::keys_timeline::handle_timeline(state, key, selected))
+        }
         Overlay::Health(_) | Overlay::Usage(_) | Overlay::Context(_) | Overlay::Hooks(_) => {
             Some(handle_info_overlay(state, key))
         }

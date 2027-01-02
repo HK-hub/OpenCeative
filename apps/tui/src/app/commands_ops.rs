@@ -8,6 +8,7 @@ use serde_json::json;
 
 use super::effect::Effect;
 use super::effect_extra::EffectExt;
+use super::modal::Overlay;
 use super::permission_mode::PermissionMode;
 use super::state::AppState;
 use crate::i18n::{Locale, LocalizedText, Text};
@@ -31,6 +32,7 @@ pub fn execute(state: &mut AppState, name: &str, args: &str) -> Option<Vec<Effec
         "usage" | "cost" => usage_command(state),
         "context" => context_command(state),
         "hooks" => hooks_command(state),
+        "timeline" => open_timeline(state),
         "plan" => plan_command(state, args),
         "init" => agent_prompt_command(state, init_prompt(state.locale).to_owned()),
         "review" => agent_prompt_command(state, review_prompt(state.locale, args)),
@@ -66,6 +68,20 @@ fn hooks_command(state: &mut AppState) -> Vec<Effect> {
         .as_ref()
         .map(|active| active.session.id.clone());
     vec![Effect::Extra(EffectExt::LoadHooks { session_id })]
+}
+
+/// `/timeline`：打开转录条目时间线（Enter 跳转到对应条目）。
+fn open_timeline(state: &mut AppState) -> Vec<Effect> {
+    let Some(active) = state.active.as_ref() else {
+        state.set_notice(Text::NoticeNoActiveSession);
+        return Vec::new();
+    };
+    if active.projection.transcript.is_empty() {
+        state.set_notice(Text::ReaderEmpty);
+        return Vec::new();
+    }
+    state.overlay = Some(Overlay::Timeline { selected: 0 });
+    Vec::new()
 }
 
 /// `/plan [off|default]`：切换到计划权限模式或恢复默认模式。

@@ -3,6 +3,7 @@
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use oc_client::ActiveTurn;
+use oc_client::TranscriptItem;
 use oc_protocol::{
     HealthResult, ModelCapabilitiesDto, ModelCostSummaryDto, ModelDescriptorDto, RuntimeCostResult,
     RuntimeStatus, Session, SessionSummary, WorkspaceGitDiffResult,
@@ -336,4 +337,58 @@ fn hooks_command_loads_hook_entries_and_closes_with_esc() {
     render(&state);
     update(&mut state, key(KeyCode::Esc));
     assert!(state.overlay.is_none());
+}
+
+#[test]
+fn timeline_command_navigates_and_jumps_to_selected_item() {
+    let mut state = fixture();
+    let effects = typed(&mut state, "/timeline");
+    assert!(effects.is_empty());
+    assert!(state.notice.is_some(), "空转录应给出提示");
+
+    if let Some(active) = state.active.as_mut() {
+        active.projection.transcript = vec![
+            TranscriptItem::User {
+                id: "m1".to_owned(),
+                content: "第一条".to_owned(),
+                attachments: Vec::new(),
+            },
+            TranscriptItem::Assistant {
+                id: "m2".to_owned(),
+                content: "答复".to_owned(),
+            },
+        ];
+    }
+    let effects = typed(&mut state, "/timeline");
+    assert!(effects.is_empty());
+    assert!(matches!(
+        state.overlay,
+        Some(Overlay::Timeline { selected: 0 })
+    ));
+    render(&state);
+    update(&mut state, key(KeyCode::Down));
+    assert!(matches!(
+        state.overlay,
+        Some(Overlay::Timeline { selected: 1 })
+    ));
+    update(&mut state, key(KeyCode::Enter));
+    assert!(state.overlay.is_none());
+    assert_eq!(state.transcript_jump, Some(1));
+}
+
+#[test]
+fn command_aliases_resolve_to_canonical_commands() {
+    let mut state = fixture();
+    typed(&mut state, "/models");
+    assert!(matches!(state.overlay, Some(Overlay::ModelPicker { .. })));
+    state.overlay = None;
+
+    let effects = typed(&mut state, "/stats");
+    assert!(matches!(
+        effects.as_slice(),
+        [Effect::Extra(EffectExt::LoadUsage { .. })]
+    ));
+
+    typed(&mut state, "/exit");
+    assert!(state.should_quit);
 }

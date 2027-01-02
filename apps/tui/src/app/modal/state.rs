@@ -165,4 +165,9 @@ pub enum Overlay {
     Context(ContextView),
     /// Hook 配置只读列表（`/hooks`）。
     Hooks(Vec<HookEntry>),
+    /// 转录时间线（`/timeline`）。
+    Timeline {
+        /// 选中的转录条目下标。
+        selected: usize,
+    },
 }

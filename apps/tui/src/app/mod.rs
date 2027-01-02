@@ -25,6 +25,7 @@ pub mod keys_panels;
 pub mod keys_question;
 pub mod keys_settings;
 pub mod keys_statusline;
+pub mod keys_timeline;
 pub mod kill_ring;
 pub mod modal;
 pub mod osc;

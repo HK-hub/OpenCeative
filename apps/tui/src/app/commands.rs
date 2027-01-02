@@ -275,9 +275,36 @@ pub const COMMANDS: &[CommandSpec] = &[
         zh: "查看 Hook 配置与生效值",
         en: "Show hook configuration and effective values",
     },
+    CommandSpec {
+        name: "timeline",
+        zh: "时间线：按消息跳转转录",
+        en: "Timeline: jump through transcript",
+    },
 ];
+
+/// 命令别名表（对齐 OpenCode/Codex 常见别名）。
+pub const COMMAND_ALIASES: &[(&str, &str)] = &[
+    ("continue", "resume"),
+    ("checkpoints", "rewind"),
+    ("exit", "quit"),
+    ("themes", "theme"),
+    ("models", "model"),
+    ("mcps", "mcp"),
+    ("stats", "usage"),
+    ("agents", "subagents"),
+];
+
+/// 把别名解析为规范命令名；未命中时原样返回。
+pub fn canonical(name: &str) -> &str {
+    COMMAND_ALIASES
+        .iter()
+        .find(|(alias, _)| *alias == name)
+        .map(|(_, target)| *target)
+        .unwrap_or(name)
+}
 
 /// 按名称查找命令规格。
 pub fn find(name: &str) -> Option<&'static CommandSpec> {
+    let name = canonical(name);
     COMMANDS.iter().find(|spec| spec.name == name)
 }

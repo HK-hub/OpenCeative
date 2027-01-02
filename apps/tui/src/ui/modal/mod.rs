@@ -18,6 +18,7 @@ mod question;
 mod setting;
 mod statusline;
 mod terminal;
+mod timeline;
 mod usage;
 
 pub use dispatch::draw;

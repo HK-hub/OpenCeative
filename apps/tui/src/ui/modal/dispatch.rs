@@ -12,7 +12,7 @@ use crate::theme::Palette;
 
 use super::{
     backtrack, catalog, context, dialog, diff, health, hooks, panel, picker, question, setting,
-    statusline, terminal, usage,
+    statusline, terminal, timeline, usage,
 };
 
 /// 绘制当前浮层。
@@ -95,5 +95,6 @@ pub fn draw(frame: &mut Frame, state: &AppState, overlay: &Overlay, palette: Pal
         Overlay::Usage(result) => usage::draw_usage(frame, state, result, palette),
         Overlay::Context(view) => context::draw_context(frame, state, view, palette),
         Overlay::Hooks(entries) => hooks::draw_hooks(frame, state, entries, palette),
+        Overlay::Timeline { selected } => timeline::draw_timeline(frame, state, *selected, palette),
     }
 }

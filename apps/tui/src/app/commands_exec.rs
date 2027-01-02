@@ -81,6 +81,7 @@ pub fn submit_composer(state: &mut AppState) -> Vec<Effect> {
 
 /// 执行一个 slash 命令。
 pub fn execute_command(state: &mut AppState, name: &str, args: &str) -> Vec<Effect> {
+    let name = super::commands::canonical(name);
     match name {
         "help" => {
             state.overlay = Some(Overlay::Help);
