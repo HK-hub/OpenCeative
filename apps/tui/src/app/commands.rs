@@ -280,6 +280,36 @@ pub const COMMANDS: &[CommandSpec] = &[
         zh: "时间线：按消息跳转转录",
         en: "Timeline: jump through transcript",
     },
+    CommandSpec {
+        name: "team",
+        zh: "查看 Agent Team 花名册",
+        en: "Show agent team roster",
+    },
+    CommandSpec {
+        name: "cd",
+        zh: "切换会话工作目录",
+        en: "Change session working directory",
+    },
+    CommandSpec {
+        name: "stash",
+        zh: "暂存当前输入草稿（/stash pop 恢复）",
+        en: "Stash composer draft (/stash pop to restore)",
+    },
+    CommandSpec {
+        name: "effort",
+        zh: "选择推理强度（Codex/OpenAI 兼容模型）",
+        en: "Select reasoning effort (Codex/OpenAI compatible models)",
+    },
+    CommandSpec {
+        name: "delete",
+        zh: "删除当前会话（需确认）",
+        en: "Delete current session (requires confirmation)",
+    },
+    CommandSpec {
+        name: "archive",
+        zh: "归档或取消归档会话",
+        en: "Archive or unarchive session",
+    },
 ];
 
 /// 命令别名表（对齐 OpenCode/Codex 常见别名）。
@@ -292,6 +322,8 @@ pub const COMMAND_ALIASES: &[(&str, &str)] = &[
     ("mcps", "mcp"),
     ("stats", "usage"),
     ("agents", "subagents"),
+    ("teammates", "team"),
+    ("pwd", "status"),
 ];
 
 /// 把别名解析为规范命令名；未命中时原样返回。

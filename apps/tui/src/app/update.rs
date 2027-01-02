@@ -75,8 +75,9 @@ fn update_core(state: &mut AppState, event: AppEvent) -> Vec<Effect> {
             }
             Vec::new()
         }
-        AppEvent::SessionsLoaded(sessions) => {
+        AppEvent::SessionsLoaded { sessions, archived } => {
             state.sessions = sessions;
+            state.archived_sessions = archived;
             if state.active.is_none() {
                 if state.sessions.is_empty() && !state.auto_session_attempted {
                     if let Some(project) = state.projects.first() {
@@ -181,6 +182,39 @@ fn update_core(state: &mut AppState, event: AppEvent) -> Vec<Effect> {
                 *existing = session;
             }
             Vec::new()
+        }
+        AppEvent::SessionArchived {
+            session_id,
+            archived,
+        } => {
+            state
+                .archived_sessions
+                .retain(|existing| existing != &session_id);
+            if archived {
+                state.archived_sessions.push(session_id);
+            }
+            state.set_notice(if archived {
+                Text::NoticeSessionArchived
+            } else {
+                Text::NoticeSessionUnarchived
+            });
+            vec![Effect::LoadSessions]
+        }
+        AppEvent::SessionDeleted(session_id) => {
+            state.sessions.retain(|session| session.id != session_id);
+            state
+                .archived_sessions
+                .retain(|existing| existing != &session_id);
+            let was_active = state
+                .active
+                .as_ref()
+                .is_some_and(|active| active.session.id == session_id);
+            if was_active {
+                state.active = None;
+                state.overlay = None;
+            }
+            state.set_notice(Text::NoticeSessionDeleted);
+            vec![Effect::LoadSessions]
         }
         AppEvent::SessionConfigLoaded {
             permission_mode,

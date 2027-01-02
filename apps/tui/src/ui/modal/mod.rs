@@ -5,6 +5,7 @@
 
 mod backtrack;
 mod catalog;
+mod confirm;
 mod context;
 mod dialog;
 mod diff;

@@ -19,8 +19,8 @@ use crate::theme::ThemeMode;
 
 pub use super::composer::{CompletionItem, CompletionKind, CompletionState, ComposerState};
 pub use super::modal::{
-    CatalogKind, ContextView, DiffView, HookEntry, Overlay, PanelKind, PromptPurpose, PromptState,
-    QuestionFocus, QuestionForm, SearchMatch, SettingsTab,
+    CatalogKind, ContextView, DeleteConfirm, DiffView, HookEntry, Overlay, PanelKind,
+    PromptPurpose, PromptState, QuestionFocus, QuestionForm, SearchMatch, SettingsTab,
 };
 
 /// 当前连接状态。
@@ -154,6 +154,8 @@ pub struct AppState {
     pub projects: Vec<Project>,
     /// 会话列表。
     pub sessions: Vec<Session>,
+    /// 已归档会话标识列表（来自 `session.list`）。
+    pub archived_sessions: Vec<String>,
     /// 活动会话。
     pub active: Option<ActiveSession>,
     /// 当前浮层。
@@ -223,6 +225,7 @@ impl AppState {
             connection_message: None,
             projects: Vec::new(),
             sessions: Vec::new(),
+            archived_sessions: Vec::new(),
             active: None,
             overlay: None,
             composer: ComposerState::default(),

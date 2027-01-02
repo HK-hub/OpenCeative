@@ -136,6 +136,7 @@ pub(super) fn translate(key: Text) -> Option<&'static str> {
         Text::PromptRename => "Rename session",
         Text::PromptConfigValue => "Edit config value (JSON)",
         Text::PromptKeyBinding => "Set key binding (e.g. ctrl+p)",
+        Text::StatusItemTeam => "team",
         _ => return None,
     };
     Some(text)

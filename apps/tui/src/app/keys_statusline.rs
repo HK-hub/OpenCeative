@@ -42,9 +42,9 @@ pub fn handle_statusline(
             state.settings.status_line = items.iter().map(|item| item.id().to_owned()).collect();
             state.overlay = None;
             state.set_notice(Text::StatuslineSaved);
-            return vec![Effect::Extra(EffectExt::SaveSettings(
+            return vec![Effect::Extra(EffectExt::SaveSettings(Box::new(
                 state.settings.clone(),
-            ))];
+            )))];
         }
         _ => {}
     }

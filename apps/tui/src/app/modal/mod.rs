@@ -2,6 +2,7 @@
 //!
 //! 与 `ui::modal` 对应：本模块只描述状态与不变量，渲染在 UI 层完成。
 
+mod confirm;
 mod context;
 mod diff;
 mod hooks;
@@ -11,6 +12,7 @@ mod question;
 mod search;
 mod state;
 
+pub use confirm::DeleteConfirm;
 pub use context::ContextView;
 pub use diff::DiffView;
 pub use hooks::HookEntry;

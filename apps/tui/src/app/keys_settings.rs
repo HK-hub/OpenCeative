@@ -128,9 +128,9 @@ fn toggle_local_setting(state: &mut AppState, selected: usize) -> Vec<Effect> {
         }
         _ => return Vec::new(),
     }
-    vec![Effect::Extra(EffectExt::SaveSettings(
+    vec![Effect::Extra(EffectExt::SaveSettings(Box::new(
         state.settings.clone(),
-    ))]
+    )))]
 }
 
 fn next_tick_choice(current: u64) -> u64 {
@@ -297,6 +297,22 @@ fn ctrl_byte(character: char) -> Option<u8> {
 /// 解析配置值文本（JSON 优先；否则按字符串处理）。
 pub fn parse_config_value(raw: &str) -> serde_json::Value {
     serde_json::from_str(raw).unwrap_or_else(|_| serde_json::Value::String(raw.to_owned()))
+}
+
+/// 解析 `/cd` 路径：仅接受存在的目录，返回规范绝对路径。
+pub fn resolve_path(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let candidate = std::path::PathBuf::from(trimmed);
+    if !candidate.is_dir() {
+        return None;
+    }
+    candidate
+        .canonicalize()
+        .ok()
+        .map(|path| path.to_string_lossy().into_owned())
 }
 
 /// 设置键位覆盖并重建键位表。

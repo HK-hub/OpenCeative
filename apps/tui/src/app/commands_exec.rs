@@ -121,7 +121,7 @@ pub fn execute_command(state: &mut AppState, name: &str, args: &str) -> Vec<Effe
                         theme.name(),
                     ));
                     vec![Effect::Extra(super::effect_extra::EffectExt::SaveSettings(
-                        state.settings.clone(),
+                        Box::new(state.settings.clone()),
                     ))]
                 }
                 None => {

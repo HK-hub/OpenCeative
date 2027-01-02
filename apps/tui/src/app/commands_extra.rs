@@ -1,17 +1,23 @@
-//! T2/T3 slash 命令与单行输入提交。
+//! T2/T3 slash 命令与单行输入提交入口。
 
 use oc_client::TranscriptItem;
-use oc_protocol::config_keys;
 
 use super::effect::Effect;
 use super::effect_extra::EffectExt;
 use super::keys_extra::{open_checkpoints, open_inbox, open_panel};
 use super::keys_panels::{active_session_id, lease_or_notice};
-use super::keys_settings::{apply_key_binding, parse_config_value};
-use super::modal::{Overlay, PanelKind, PromptPurpose, PromptState, SearchMatch};
+use super::modal::{Overlay, PanelKind, PromptPurpose, PromptState};
 use super::search::search_transcript;
 use super::state::AppState;
 use crate::i18n::Text;
+
+/// 尝试执行 T2/T3 扩展命令；未识别返回 `None`。
+pub(super) fn submit_prompt(
+    state: &mut AppState,
+    prompt: super::modal::PromptState,
+) -> Vec<Effect> {
+    super::commands_prompt::submit_prompt(state, prompt)
+}
 
 /// 尝试执行 T2/T3 扩展命令；未识别返回 `None`。
 pub fn execute(state: &mut AppState, name: &str, args: &str) -> Option<Vec<Effect>> {
@@ -29,14 +35,22 @@ pub fn execute(state: &mut AppState, name: &str, args: &str) -> Option<Vec<Effec
         "bg" => open_panel(state, PanelKind::Background),
         "cron" => open_panel(state, PanelKind::Cron),
         "subagents" => open_panel(state, PanelKind::Subagents),
+        "team" => team_command(state),
         "goal" => goal_command(state, args),
         "rules" => load_rules(state),
         "settings" => open_settings(state),
         "terminal" => terminal_command(state, args),
         "attach" => attach_command(state, args),
         "vim" => toggle_vim(state),
+        "cd" => cd_command(state, args),
+        "stash" => stash_command(state, args),
         "statusline" => open_statusline(state),
-        other => return super::commands_catalog::execute(state, other, args),
+        other => {
+            if let Some(effects) = super::commands_extras::execute(state, other, args) {
+                return Some(effects);
+            }
+            return super::commands_catalog::execute(state, other, args);
+        }
     };
     Some(effects)
 }
@@ -47,6 +61,42 @@ fn open_statusline(state: &mut AppState) -> Vec<Effect> {
         selected: 0,
     });
     Vec::new()
+}
+
+fn team_command(state: &mut AppState) -> Vec<Effect> {
+    let Some(active) = state.active.as_ref() else {
+        state.set_notice(Text::NoticeNoActiveSession);
+        return Vec::new();
+    };
+    vec![Effect::Extra(EffectExt::LoadTeam {
+        session_id: active.session.id.clone(),
+    })]
+}
+
+/// `/cd [path]`：省略路径时打开单行输入；提供时直接校验并切换会话工作目录。
+fn cd_command(state: &mut AppState, args: &str) -> Vec<Effect> {
+    if args.is_empty() {
+        state.overlay = Some(Overlay::Prompt(PromptState::new(
+            PromptPurpose::ChangeCwd,
+            Text::PromptCwd,
+            String::new(),
+        )));
+        return Vec::new();
+    }
+    super::commands_prompt::change_cwd(state, args)
+}
+
+/// `/stash [name]`：暂存当前输入草稿；省略名称时打开单行输入。
+fn stash_command(state: &mut AppState, args: &str) -> Vec<Effect> {
+    if args.is_empty() {
+        state.overlay = Some(Overlay::Prompt(PromptState::new(
+            PromptPurpose::StashName,
+            Text::PromptStashName,
+            String::new(),
+        )));
+        return Vec::new();
+    }
+    super::commands_prompt::stash_draft(state, args)
 }
 
 fn open_session_picker(state: &mut AppState) -> Vec<Effect> {
@@ -91,7 +141,7 @@ fn fork_session(state: &mut AppState, title: &str) -> Vec<Effect> {
     })]
 }
 
-fn search_command(state: &mut AppState, query: &str) -> Vec<Effect> {
+pub(crate) fn search_command(state: &mut AppState, query: &str) -> Vec<Effect> {
     if query.is_empty() {
         state.overlay = Some(Overlay::Prompt(PromptState::new(
             PromptPurpose::SearchTranscript,
@@ -179,7 +229,7 @@ pub fn last_code_block(text: &str) -> Option<String> {
     blocks.pop()
 }
 
-fn goal_command(state: &mut AppState, args: &str) -> Vec<Effect> {
+pub(crate) fn goal_command(state: &mut AppState, args: &str) -> Vec<Effect> {
     let Some(session_id) = active_session_id(state) else {
         state.set_notice(Text::NoticeNoActiveSession);
         return Vec::new();
@@ -261,90 +311,7 @@ fn toggle_vim(state: &mut AppState) -> Vec<Effect> {
         state.vim.reset();
         state.set_notice(Text::NoticeVimOff);
     }
-    vec![Effect::Extra(EffectExt::SaveSettings(
+    vec![Effect::Extra(EffectExt::SaveSettings(Box::new(
         state.settings.clone(),
-    ))]
-}
-
-/// 提交单行输入浮层（按用途分派）。
-pub fn submit_prompt(state: &mut AppState, prompt: PromptState) -> Vec<Effect> {
-    let value = prompt.value.trim().to_owned();
-    state.overlay = None;
-    match prompt.purpose {
-        PromptPurpose::SearchTranscript => search_command(state, &value),
-        PromptPurpose::GoalObjective => goal_command(state, &value),
-        PromptPurpose::RenameSession => rename_session(state, value),
-        PromptPurpose::ExportPath => super::commands_catalog::submit_export(state, value),
-        PromptPurpose::EditConfigValue { key } => {
-            if key == config_keys::PERMISSION_RULES {
-                save_rules(state, &key, &value)
-            } else {
-                let value = parse_config_value(&value);
-                vec![Effect::Extra(EffectExt::SaveUserConfig { key, value })]
-            }
-        }
-        PromptPurpose::EditKeyBinding { action } => {
-            if apply_key_binding(state, &action, &value) {
-                vec![Effect::Extra(EffectExt::SaveSettings(
-                    state.settings.clone(),
-                ))]
-            } else {
-                state.overlay = Some(Overlay::Prompt(PromptState::new(
-                    PromptPurpose::EditKeyBinding { action },
-                    Text::PromptKeyBinding,
-                    value,
-                )));
-                Vec::new()
-            }
-        }
-        PromptPurpose::TerminalCommand => {
-            let command = (!value.is_empty()).then_some(value);
-            vec![super::update_extra::spawn_terminal_effect(state, command)]
-        }
-    }
-}
-
-fn rename_session(state: &mut AppState, title: String) -> Vec<Effect> {
-    if title.is_empty() {
-        state.set_notice(Text::NoticeInvalidValue);
-        return Vec::new();
-    }
-    let Some(session_id) = active_session_id(state) else {
-        return Vec::new();
-    };
-    let Some(lease_epoch) = lease_or_notice(state) else {
-        return Vec::new();
-    };
-    vec![Effect::UpdateSession {
-        session_id,
-        lease_epoch,
-        title: Some(title),
-        mode: None,
-        agent_profile: None,
-        clear_agent_profile: false,
-    }]
-}
-
-fn save_rules(state: &mut AppState, key: &str, raw: &str) -> Vec<Effect> {
-    let _ = key;
-    let Ok(rules) = serde_json::from_str::<serde_json::Value>(raw) else {
-        state.set_notice(Text::NoticeInvalidValue);
-        return Vec::new();
-    };
-    if !rules.is_array() {
-        state.set_notice(Text::NoticeInvalidValue);
-        return Vec::new();
-    }
-    let Some(session_id) = active_session_id(state) else {
-        return Vec::new();
-    };
-    vec![Effect::Extra(EffectExt::SavePermissionRules {
-        session_id,
-        rules,
-    })]
-}
-
-/// 搜索命中数量（测试辅助）。
-pub fn search_hits(state: &AppState, query: &str) -> Vec<SearchMatch> {
-    search_transcript(state, query)
+    )))]
 }

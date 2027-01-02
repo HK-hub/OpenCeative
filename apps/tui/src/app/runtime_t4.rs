@@ -249,6 +249,15 @@ pub async fn try_execute(
             }
             Ok(())
         }
+        EffectExt::LoadTeam { session_id } => {
+            match client.team_roster(&session_id).await {
+                Ok(roster) => {
+                    let _ = tx.send(AppEvent::TeamLoaded(roster.members));
+                }
+                Err(error) => fail(&tx, Text::CtxLoadInfo, error),
+            }
+            Ok(())
+        }
         other => Err(other),
     }
 }

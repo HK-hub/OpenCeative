@@ -214,6 +214,11 @@ pub enum EffectExt {
         /// 目标会话；用于解析会话作用域覆盖。
         session_id: Option<String>,
     },
+    /// 查询团队花名册（`/team` 或 Team 面板）。
+    LoadTeam {
+        /// 目标会话。
+        session_id: String,
+    },
     /// 设置会话目标。
     GoalSet {
         /// 目标会话。
@@ -322,7 +327,7 @@ pub enum EffectExt {
         value: serde_json::Value,
     },
     /// 持久化本地 TUI 偏好。
-    SaveSettings(LocalSettings),
+    SaveSettings(Box<LocalSettings>),
     /// 列出终端会话。
     TerminalList {
         /// 会话标识。

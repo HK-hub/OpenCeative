@@ -47,6 +47,12 @@ pub struct LocalSettings {
     pub keymap: BTreeMap<String, String>,
     /// 状态栏条目有序列表（稳定 id，见 `status_line::StatusItem`）；为空时使用默认顺序。
     pub status_line: Vec<String>,
+    /// 输入草稿暂存（名称 → 文本）；不含凭据，仅保存用户主动暂存的输入。
+    pub stashes: BTreeMap<String, String>,
+    /// 当前模型推理强度（`minimal` / `low` / `medium` / `high` / `xhigh`）；`None` 表示不覆盖。
+    pub reasoning_effort: Option<String>,
+    /// 推理强度配置键（会话作用域）。
+    pub reasoning_effort_key: String,
 }
 
 impl Default for LocalSettings {
@@ -62,6 +68,9 @@ impl Default for LocalSettings {
             tick_ms: DEFAULT_TICK_MS,
             keymap: BTreeMap::new(),
             status_line: Vec::new(),
+            stashes: BTreeMap::new(),
+            reasoning_effort: None,
+            reasoning_effort_key: "harness.reasoning_effort".to_owned(),
         }
     }
 }

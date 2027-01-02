@@ -230,6 +230,23 @@ pub(super) fn translate(key: Text) -> Option<&'static str> {
         }
         Text::HooksTitle => "Hook 配置",
         Text::CtxLoadInfo => "加载信息",
+        Text::PromptCwd => "提示：切换工作目录",
+        Text::NoticeSessionArchived => "提示：会话已归档",
+        Text::NoticeSessionUnarchived => "提示：会话已取消归档",
+        Text::NoticeSessionDeleted => "提示：会话已删除",
+        Text::ConfirmDeleteSession => "确认：删除当前会话（y/N）",
+        Text::SessionTagArchived => "会话标记：已归档",
+        Text::PanelTitleTeam => "面板标题：团队",
+        Text::TeamPanelHint => "面板提示：团队",
+        Text::NoticeNoTeam => "提示：当前会话不属于任何团队",
+        Text::PromptReasoningEffort => "提示：选择推理强度",
+        Text::NoticeReasoningEffort => "提示：推理强度已更新",
+        Text::NoticeReasoningEffortCleared => "提示：推理强度已清除",
+        Text::PromptStashName => "提示：草稿暂存名称",
+        Text::NoticeStashSaved => "提示：草稿已暂存",
+        Text::NoticeStashRestored => "提示：草稿已恢复",
+        Text::NoticeStashEmpty => "提示：无暂存草稿",
+        Text::StatusItemTeam => "团队",
         _ => return None,
     };
     Some(text)

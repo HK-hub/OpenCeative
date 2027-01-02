@@ -135,7 +135,27 @@ fn panel_entries(state: &AppState, kind: PanelKind) -> (Text, Text, Vec<String>)
             Text::SubagentsPanelHint,
             subagent_entries(state),
         ),
+        PanelKind::Team => (
+            Text::PanelTitleTeam,
+            Text::TeamPanelHint,
+            team_entries(state),
+        ),
     }
+}
+
+/// 团队花名册条目（名称、角色、状态、会话标识）。
+fn team_entries(state: &AppState) -> Vec<String> {
+    state
+        .panels
+        .team
+        .iter()
+        .map(|member| {
+            format!(
+                "[{}] {} · {} · {}",
+                member.status, member.name, member.role, member.session_id
+            )
+        })
+        .collect()
 }
 
 /// 列出当前会话的子代理会话。

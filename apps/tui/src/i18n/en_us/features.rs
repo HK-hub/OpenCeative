@@ -238,6 +238,23 @@ pub(super) fn translate(key: Text) -> Option<&'static str> {
         }
         Text::HooksTitle => "Hook configuration",
         Text::CtxLoadInfo => "load info",
+        Text::PromptCwd => "Change working directory",
+        Text::NoticeSessionArchived => "Session archived",
+        Text::NoticeSessionUnarchived => "Session unarchived",
+        Text::NoticeSessionDeleted => "Session deleted",
+        Text::ConfirmDeleteSession => "Confirm deleting current session (y/N)",
+        Text::SessionTagArchived => "archived",
+        Text::PanelTitleTeam => "Agent team",
+        Text::TeamPanelHint => "Esc close",
+        Text::NoticeNoTeam => "This session does not belong to a team",
+        Text::PromptReasoningEffort => "Select reasoning effort",
+        Text::NoticeReasoningEffort => "Reasoning effort updated",
+        Text::NoticeReasoningEffortCleared => "Reasoning effort cleared",
+        Text::PromptStashName => "Draft stash name",
+        Text::NoticeStashSaved => "Draft stashed",
+        Text::NoticeStashRestored => "Draft restored",
+        Text::NoticeStashEmpty => "No stashed drafts",
+        Text::StatusItemTeam => "team",
         _ => return None,
     };
     Some(text)

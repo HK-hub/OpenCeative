@@ -130,6 +130,7 @@ pub(super) fn translate(key: Text) -> Option<&'static str> {
         Text::PromptRename => "重命名会话",
         Text::PromptConfigValue => "编辑配置值（JSON）",
         Text::PromptKeyBinding => "设置按键绑定（如 ctrl+p）",
+        Text::StatusItemTeam => "团队",
         _ => return None,
     };
     Some(text)

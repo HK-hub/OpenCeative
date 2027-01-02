@@ -6,6 +6,9 @@
 
 use crate::i18n::Text;
 
+/// 状态栏条目总数（由 [`StatusItem::ALL`] 唯一决定）。
+pub const STATUS_ITEM_COUNT: usize = 22;
+
 /// 状态栏条目。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum StatusItem {
@@ -51,11 +54,13 @@ pub enum StatusItem {
     Notifications,
     /// vim 模式。
     Vim,
+    /// 团队成员数（Agent Teams 花名册）。
+    Team,
 }
 
 impl StatusItem {
     /// 全部条目（默认展示顺序）。
-    pub const ALL: [StatusItem; 21] = [
+    pub const ALL: [StatusItem; STATUS_ITEM_COUNT] = [
         Self::Connection,
         Self::SessionTitle,
         Self::Mode,
@@ -77,6 +82,7 @@ impl StatusItem {
         Self::Skills,
         Self::Notifications,
         Self::Vim,
+        Self::Team,
     ];
 
     /// 默认启用的条目顺序。
@@ -119,6 +125,7 @@ impl StatusItem {
             Self::Skills => "skills",
             Self::Notifications => "notifications",
             Self::Vim => "vim",
+            Self::Team => "team",
         }
     }
 
@@ -146,6 +153,7 @@ impl StatusItem {
             Self::Skills => Text::StatusItemSkills,
             Self::Notifications => Text::StatusItemNotifications,
             Self::Vim => Text::StatusItemVim,
+            Self::Team => Text::StatusItemTeam,
         }
     }
 
@@ -162,7 +170,7 @@ impl StatusItem {
     }
 
     /// 别名表（旧配置兼容解析；本项目不保留旧实现，仅解析用户手写值）。
-    const ALIASES: [(&'static str, StatusItem); 10] = [
+    const ALIASES: [(&'static str, StatusItem); 11] = [
         ("status", Self::Connection),
         ("title", Self::SessionTitle),
         ("permissions", Self::Permission),
@@ -173,6 +181,7 @@ impl StatusItem {
         ("usage", Self::Tokens),
         ("sub-agent", Self::Subagents),
         ("schedule", Self::Cron),
+        ("teammates", Self::Team),
     ];
 }
 

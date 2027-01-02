@@ -44,6 +44,9 @@ pub(crate) fn draw_session_picker(
             if session.forked_from_session_id.is_some() {
                 tags.push(text(state.locale, Text::SessionTagFork));
             }
+            if state.archived_sessions.iter().any(|id| id == &session.id) {
+                tags.push(text(state.locale, Text::SessionTagArchived));
+            }
             let detail = if tags.is_empty() {
                 format!("{} · {}", session.mode, session.id)
             } else {

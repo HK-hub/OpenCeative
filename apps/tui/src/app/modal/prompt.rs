@@ -25,6 +25,10 @@ pub enum PromptPurpose {
     TerminalCommand,
     /// 导出转录到文件。
     ExportPath,
+    /// 切换会话工作目录（`/cd <path>`）。
+    ChangeCwd,
+    /// 草稿暂存命名（`/stash <name>`）。
+    StashName,
 }
 
 /// 单行输入浮层状态。

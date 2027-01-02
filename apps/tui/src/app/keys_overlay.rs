@@ -338,5 +338,6 @@ fn apply_session_update(
         mode,
         agent_profile,
         clear_agent_profile: false,
+        cwd: None,
     }]
 }

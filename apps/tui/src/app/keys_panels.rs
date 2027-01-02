@@ -54,6 +54,7 @@ fn panel_len(state: &AppState, kind: PanelKind) -> usize {
         PanelKind::Cron => state.panels.crons.len(),
         PanelKind::Background => state.panels.background.len(),
         PanelKind::Subagents => subagent_sessions(state).len(),
+        PanelKind::Team => state.panels.team.len(),
     }
 }
 
@@ -207,6 +208,17 @@ fn panel_enter(state: &mut AppState, kind: PanelKind, selected: usize) -> Vec<Ef
                 after_seq: 0,
             }]
         }
+        PanelKind::Team => {
+            let Some(member) = state.panels.team.get(selected) else {
+                return Vec::new();
+            };
+            let session_id = member.session_id.clone();
+            state.overlay = None;
+            vec![Effect::OpenSession {
+                session_id,
+                after_seq: 0,
+            }]
+        }
         _ => Vec::new(),
     }
 }
@@ -232,9 +244,9 @@ pub(super) fn handle_theme_picker(
                 Text::NoticeThemeApplied,
                 theme.name(),
             ));
-            return vec![Effect::Extra(EffectExt::SaveSettings(
+            return vec![Effect::Extra(EffectExt::SaveSettings(Box::new(
                 state.settings.clone(),
-            ))];
+            )))];
         }
         _ => {}
     }

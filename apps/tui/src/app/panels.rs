@@ -3,7 +3,9 @@
 //! 这些数据由 Core 的 `*.list` / `goal.get` RPC 拉取并缓存；面板渲染、
 //! 侧栏徽标与命令都以本结构为唯一数据源，避免各 UI 组件重复请求。
 
-use oc_protocol::{BackgroundTaskDto, CronScheduleDto, SessionGoal, TaskItemDto, TodoItem};
+use oc_protocol::{
+    BackgroundTaskDto, CronScheduleDto, SessionGoal, TaskItemDto, TeamMemberDto, TodoItem,
+};
 
 /// 面板数据缓存。
 #[derive(Debug, Clone, Default)]
@@ -18,6 +20,8 @@ pub struct PanelsData {
     pub crons: Vec<CronScheduleDto>,
     /// 后台任务。
     pub background: Vec<BackgroundTaskDto>,
+    /// 团队成员（来自 `team.roster`）。
+    pub team: Vec<TeamMemberDto>,
 }
 
 impl PanelsData {

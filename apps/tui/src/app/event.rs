@@ -29,7 +29,12 @@ pub enum AppEvent {
     /// 项目列表已加载。
     ProjectsLoaded(Vec<Project>),
     /// 会话列表已加载。
-    SessionsLoaded(Vec<Session>),
+    SessionsLoaded {
+        /// 未删除会话列表。
+        sessions: Vec<Session>,
+        /// 已归档会话标识。
+        archived: Vec<String>,
+    },
     /// 会话详情与历史快照已加载。
     SessionLoaded {
         /// 会话元数据。
@@ -45,6 +50,15 @@ pub enum AppEvent {
     },
     /// 会话元数据已更新。
     SessionUpdated(Session),
+    /// 会话归档状态已变更。
+    SessionArchived {
+        /// 目标会话。
+        session_id: String,
+        /// 是否已归档。
+        archived: bool,
+    },
+    /// 会话已软删除。
+    SessionDeleted(String),
     /// 会话作用域配置已加载（权限模式与默认模型）。
     SessionConfigLoaded {
         /// 权限模式。
@@ -160,6 +174,8 @@ pub enum AppEvent {
     ContextLoaded(ContextView),
     /// Hook 配置已加载（`/hooks`）。
     HooksLoaded(Vec<HookEntry>),
+    /// 团队花名册已加载（`/team`）。
+    TeamLoaded(Vec<oc_protocol::TeamMemberDto>),
     /// 回溯分叉完成（可选在打开新会话后继续回退文件）。
     BacktrackForked {
         /// 新会话。

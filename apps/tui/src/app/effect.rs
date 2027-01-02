@@ -115,6 +115,24 @@ pub enum Effect {
         agent_profile: Option<String>,
         /// 清空 Agent Profile。
         clear_agent_profile: bool,
+        /// 新工作目录。
+        cwd: Option<String>,
+    },
+    /// 归档或取消归档会话。
+    ArchiveSession {
+        /// 目标会话。
+        session_id: String,
+        /// 当前 epoch。
+        lease_epoch: u64,
+        /// 是否归档。
+        archived: bool,
+    },
+    /// 软删除会话。
+    DeleteSession {
+        /// 目标会话。
+        session_id: String,
+        /// 当前 epoch。
+        lease_epoch: u64,
     },
     /// 写入会话作用域配置。
     SetSessionConfig {
@@ -124,6 +142,13 @@ pub enum Effect {
         key: String,
         /// 新值。
         value: serde_json::Value,
+    },
+    /// 删除会话作用域配置覆盖。
+    UnsetSessionConfig {
+        /// 目标会话。
+        session_id: String,
+        /// 配置键。
+        key: String,
     },
     /// 压缩会话上下文。
     CompactSession {

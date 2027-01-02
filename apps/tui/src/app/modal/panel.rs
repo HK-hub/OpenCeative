@@ -15,6 +15,8 @@ pub enum PanelKind {
     Background,
     /// 子代理会话。
     Subagents,
+    /// 团队成员（Agent Teams 花名册）。
+    Team,
 }
 
 /// 设置页标签。

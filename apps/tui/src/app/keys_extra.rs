@@ -157,6 +157,9 @@ pub fn handle_overlay_extra(
         Overlay::Timeline { selected } => {
             Some(super::keys_timeline::handle_timeline(state, key, selected))
         }
+        Overlay::DeleteConfirm(confirm) => Some(super::keys_confirm::handle_delete_confirm(
+            state, key, confirm,
+        )),
         Overlay::Health(_) | Overlay::Usage(_) | Overlay::Context(_) | Overlay::Hooks(_) => {
             Some(handle_info_overlay(state, key))
         }

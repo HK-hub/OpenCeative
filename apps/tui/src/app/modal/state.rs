@@ -5,6 +5,7 @@
 
 use oc_protocol::{ApprovalRequest, CheckpointPreview, SessionController};
 
+use super::confirm::DeleteConfirm;
 use super::context::ContextView;
 use super::diff::DiffView;
 use super::hooks::HookEntry;
@@ -170,4 +171,6 @@ pub enum Overlay {
         /// 选中的转录条目下标。
         selected: usize,
     },
+    /// 删除会话确认（`/delete`）。
+    DeleteConfirm(DeleteConfirm),
 }

@@ -34,7 +34,8 @@ pub(super) fn render_item(state: &AppState, item: StatusItem, palette: Palette) 
         | StatusItem::Cron
         | StatusItem::Triggers
         | StatusItem::Memory
-        | StatusItem::Skills => activity_badge(state, item, palette),
+        | StatusItem::Skills
+        | StatusItem::Team => activity_badge(state, item, palette),
         StatusItem::Notifications | StatusItem::Vim => pref_badge(state, item, palette),
     }
 }
@@ -157,6 +158,7 @@ fn activity_badge(state: &AppState, item: StatusItem, palette: Palette) -> Optio
         StatusItem::Memory => state.catalog.memories.len(),
         StatusItem::Skills => state.active.as_ref()?.skills.len(),
         StatusItem::Subagents => subagent_count(state),
+        StatusItem::Team => state.panels.team.len(),
         StatusItem::Goal => return goal_badge(state, palette),
         _ => return None,
     };

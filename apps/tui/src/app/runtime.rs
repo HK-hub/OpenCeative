@@ -1,7 +1,10 @@
 //! 异步副作用执行器：RPC 调用、事件流订阅、Core 生命周期托管。
 
 use oc_client::CoreClient;
-use oc_protocol::{CreateSessionParams, InboxDelivery, SessionUpdateParams};
+use oc_protocol::{
+    CreateSessionParams, InboxDelivery, SessionArchiveParams, SessionDeleteParams,
+    SessionUpdateParams,
+};
 use tokio::sync::{mpsc, watch};
 
 use super::event::{AppEvent, Effect};
@@ -82,7 +85,8 @@ async fn execute(
         },
         Effect::LoadSessions => match client.list_sessions().await {
             Ok(sessions) => {
-                let _ = tx.send(AppEvent::SessionsLoaded(sessions));
+                let archived = client.list_archived_session_ids().await.unwrap_or_default();
+                let _ = tx.send(AppEvent::SessionsLoaded { sessions, archived });
             }
             Err(error) => fail(&tx, Text::CtxLoadSessions, error),
         },
@@ -102,7 +106,8 @@ async fn execute(
             match client.create_session(params).await {
                 Ok(_) => match client.list_sessions().await {
                     Ok(sessions) => {
-                        let _ = tx.send(AppEvent::SessionsLoaded(sessions));
+                        let archived = client.list_archived_session_ids().await.unwrap_or_default();
+                        let _ = tx.send(AppEvent::SessionsLoaded { sessions, archived });
                     }
                     Err(error) => fail(&tx, Text::CtxLoadSessions, error),
                 },
@@ -238,6 +243,7 @@ async fn execute(
             mode,
             agent_profile,
             clear_agent_profile,
+            cwd,
         } => {
             let params = SessionUpdateParams {
                 session_id,
@@ -247,10 +253,48 @@ async fn execute(
                 mode,
                 agent_profile,
                 clear_agent_profile,
+                cwd,
             };
             match client.update_session(params).await {
                 Ok(session) => {
                     let _ = tx.send(AppEvent::SessionUpdated(session));
+                }
+                Err(error) => fail(&tx, Text::CtxUpdateSession, error),
+            }
+        }
+        Effect::ArchiveSession {
+            session_id,
+            lease_epoch,
+            archived,
+        } => {
+            let params = SessionArchiveParams {
+                session_id: session_id.clone(),
+                client_id: client.client_id().to_owned(),
+                lease_epoch,
+                archived,
+            };
+            match client.archive_session(params).await {
+                Ok(_) => {
+                    let _ = tx.send(AppEvent::SessionArchived {
+                        session_id,
+                        archived,
+                    });
+                }
+                Err(error) => fail(&tx, Text::CtxUpdateSession, error),
+            }
+        }
+        Effect::DeleteSession {
+            session_id,
+            lease_epoch,
+        } => {
+            let params = SessionDeleteParams {
+                session_id: session_id.clone(),
+                client_id: client.client_id().to_owned(),
+                lease_epoch,
+            };
+            match client.delete_session(params).await {
+                Ok(_) => {
+                    let _ = tx.send(AppEvent::SessionDeleted(session_id));
                 }
                 Err(error) => fail(&tx, Text::CtxUpdateSession, error),
             }
@@ -268,6 +312,17 @@ async fn execute(
             }
             Err(error) => fail(&tx, Text::CtxSetConfig, error),
         },
+        Effect::UnsetSessionConfig { session_id, key } => {
+            match client.unset_config(&key, "session", &session_id).await {
+                Ok(_) => {
+                    let _ = tx.send(AppEvent::ConfigApplied {
+                        key,
+                        value: serde_json::Value::Null,
+                    });
+                }
+                Err(error) => fail(&tx, Text::CtxSetConfig, error),
+            }
+        }
         Effect::CompactSession {
             session_id,
             lease_epoch,
