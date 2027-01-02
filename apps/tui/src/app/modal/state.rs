@@ -16,6 +16,7 @@ use super::prompt::PromptState;
 use super::question::QuestionForm;
 use super::search::SearchMatch;
 use crate::app::shell::ShellOutputView;
+use crate::app::side_question::SideQuestionView;
 use crate::app::status_line::StatusItem;
 
 /// 模态浮层。
@@ -192,4 +193,6 @@ pub enum Overlay {
     StopConfirm(StopConfirm),
     /// 用户 Shell 输出（`!` 模式）。
     ShellOutput(ShellOutputView),
+    /// `/btw` 侧问回答浮层。
+    SideQuestion(SideQuestionView),
 }

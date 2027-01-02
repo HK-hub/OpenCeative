@@ -18,6 +18,7 @@ mod popup;
 mod question;
 mod setting;
 mod shell;
+mod side_question;
 mod statusline;
 mod terminal;
 mod timeline;

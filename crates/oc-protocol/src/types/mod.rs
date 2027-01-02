@@ -20,6 +20,7 @@ mod question;
 mod session;
 mod session_summary;
 mod shell;
+mod side_question;
 mod system;
 mod task;
 mod team;
@@ -103,6 +104,7 @@ pub use shell::{
     SessionShellCancelParams, SessionShellCancelResult, SessionShellParams, SessionShellResult,
     SessionShellStatus,
 };
+pub use side_question::{SessionBtwParams, SessionBtwResult};
 pub use system::{
     ClientInfo, HealthResult, InitializeParams, InitializeResult, Project, ProjectAddParams,
     ProjectListResult, RuntimeStatus,

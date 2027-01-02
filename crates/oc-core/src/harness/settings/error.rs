@@ -161,4 +161,7 @@ pub enum HarnessSettingsError {
     /// 用户 Shell 配置无效。
     #[error("Shell 配置无效：{0}")]
     Shell(#[from] crate::harness::shell::ShellSettingsError),
+    /// 侧问配置无效。
+    #[error("侧问配置无效：{0}")]
+    SideQuestion(#[from] crate::harness::side_question::SideQuestionSettingsError),
 }

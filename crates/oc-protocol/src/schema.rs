@@ -19,14 +19,14 @@ use crate::{
     ModeListResult, ModelCostSummaryDto, PluginDescriptor, Project, ProjectAddParams,
     ProjectListResult, PromptListResult, PromptPreviewParams, PromptPreviewResult,
     PromptTemplateDescriptor, RpcNotification, RpcRequest, RpcResponse, RuntimeCostParams,
-    RuntimeCostResult, Session, SessionArchiveParams, SessionArchiveResult, SessionCompactParams,
-    SessionCompactResult, SessionCreateResult, SessionDeleteParams, SessionDeleteResult,
-    SessionForkParams, SessionGoal, SessionIdParams, SessionListResult, SessionShellCancelParams,
-    SessionShellCancelResult, SessionShellParams, SessionShellResult, SessionSummary,
-    SessionSummaryResult, TaskDeleteParams, TaskDeleteResult, TaskItemDto, TaskListParams,
-    TaskListResult, TeamMemberDto, TeamRosterParams, TeamRosterResult, TodoItem, TodoListResult,
-    TodoStatus, ToolCall, ToolTicket, TurnCancelParams, TurnCancelResult, TurnStartParams,
-    TurnStartResult, TurnSubmitResult, WorkspaceFileMatch, WorkspaceGitDiffParams,
+    RuntimeCostResult, Session, SessionArchiveParams, SessionArchiveResult, SessionBtwParams,
+    SessionBtwResult, SessionCompactParams, SessionCompactResult, SessionCreateResult,
+    SessionDeleteParams, SessionDeleteResult, SessionForkParams, SessionGoal, SessionIdParams,
+    SessionListResult, SessionShellCancelParams, SessionShellCancelResult, SessionShellParams,
+    SessionShellResult, SessionSummary, SessionSummaryResult, TaskDeleteParams, TaskDeleteResult,
+    TaskItemDto, TaskListParams, TaskListResult, TeamMemberDto, TeamRosterParams, TeamRosterResult,
+    TodoItem, TodoListResult, TodoStatus, ToolCall, ToolTicket, TurnCancelParams, TurnCancelResult,
+    TurnStartParams, TurnStartResult, TurnSubmitResult, WorkspaceFileMatch, WorkspaceGitDiffParams,
     WorkspaceGitDiffResult, WorkspaceRepositoryDiff, WorkspaceRepositoryDiffSkip,
     WorkspaceSearchParams, WorkspaceSearchResult,
 };
@@ -151,6 +151,10 @@ pub struct ProtocolSchema {
     pub session_shell_cancel_params: SessionShellCancelParams,
     /// `session.shell.cancel` 返回结果。
     pub session_shell_cancel_result: SessionShellCancelResult,
+    /// `session.btw` 请求参数。
+    pub session_btw_params: SessionBtwParams,
+    /// `session.btw` 返回结果。
+    pub session_btw_result: SessionBtwResult,
     /// Cron 调度快照。
     pub cron_schedule: CronScheduleDto,
     /// `cron.list` 请求参数。

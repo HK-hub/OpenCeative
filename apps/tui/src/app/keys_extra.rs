@@ -169,6 +169,7 @@ pub fn handle_overlay_extra(
         )),
         Overlay::Hooks(view) => Some(super::keys_hooks::handle_hooks(state, key, view)),
         Overlay::ShellOutput(view) => Some(handle_shell_output(state, key, view)),
+        Overlay::SideQuestion(view) => Some(handle_side_question(state, key, view)),
         Overlay::Health(_) | Overlay::Usage(_) | Overlay::Context(_) => {
             Some(handle_info_overlay(state, key))
         }
@@ -219,6 +220,34 @@ fn handle_shell_output(
         _ => {}
     }
     state.overlay = Some(Overlay::ShellOutput(view));
+    Vec::new()
+}
+
+fn handle_side_question(
+    state: &mut AppState,
+    key: KeyEvent,
+    mut view: super::side_question::SideQuestionView,
+) -> Vec<Effect> {
+    match key.code {
+        KeyCode::Esc | KeyCode::Char('q') => {
+            state.overlay = None;
+            return Vec::new();
+        }
+        KeyCode::Char('c') => {
+            if let Some(answer) = view.answer.clone() {
+                state.set_notice(Text::NoticeCopied);
+                return vec![Effect::Extra(EffectExt::CopyText(answer))];
+            }
+        }
+        KeyCode::Up | KeyCode::Char('k') => view.scroll = view.scroll.saturating_sub(1),
+        KeyCode::Down | KeyCode::Char('j') => view.scroll = view.scroll.saturating_add(1),
+        KeyCode::PageUp => view.scroll = view.scroll.saturating_sub(12),
+        KeyCode::PageDown => view.scroll = view.scroll.saturating_add(12),
+        KeyCode::Home => view.scroll = 0,
+        KeyCode::End => view.scroll = usize::MAX,
+        _ => {}
+    }
+    state.overlay = Some(Overlay::SideQuestion(view));
     Vec::new()
 }
 

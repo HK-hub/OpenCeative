@@ -31,6 +31,9 @@ use crate::harness::settings::{
     HarnessSettings, HarnessSettingsError, LiveSettings, SettingsProvider,
 };
 use crate::harness::shell::{DefaultUserShell, UserShell, UserShellDeps};
+use crate::harness::side_question::{
+    DefaultSideQuestionService, SideQuestionDeps, SideQuestionService,
+};
 use crate::harness::team::TeamManager;
 use crate::harness::telemetry::{OtelGuard, TelemetrySink, build_telemetry};
 use crate::harness::terminal_session::{
@@ -124,6 +127,8 @@ pub struct Harness {
     pub workspace_differ: Arc<dyn WorkspaceDiffer>,
     /// 用户显式 Shell 执行端口（`!` 模式，复用统一工具执行管线）。
     pub shell: Arc<dyn UserShell>,
+    /// `/btw` 一次性侧问端口。
+    pub side_question: Arc<dyn SideQuestionService>,
     /// OpenTelemetry 关闭句柄；未启用 OTel 导出时为 `None`。
     pub telemetry_guard: Option<OtelGuard>,
 }
@@ -178,6 +183,18 @@ impl Harness {
             scope_resolver: Arc::clone(&runtime.scope_resolver),
             settings: Arc::clone(&settings_provider),
         }));
+        let side_question: Arc<dyn SideQuestionService> =
+            Arc::new(DefaultSideQuestionService::new(SideQuestionDeps {
+                repositories: parts.repositories.clone(),
+                provider: Arc::clone(&parts.provider),
+                context: Arc::clone(&runtime.context),
+                scope_resolver: Arc::clone(&runtime.scope_resolver),
+                settings: Arc::clone(&settings_provider),
+                prompt_cache: Arc::clone(&runtime.prompt_cache),
+                cost_recorder: Arc::clone(&runtime.cost_recorder),
+                clock: Arc::clone(&runtime.clock),
+                ids: Arc::clone(&runtime.ids),
+            }));
         let terminal_sessions: Arc<dyn TerminalSessionSupervisor> =
             Arc::new(InProcessTerminalSessionSupervisor::new(
                 settings_provider,
@@ -234,6 +251,7 @@ impl Harness {
             workspace_searcher: Arc::new(IgnoreWorkspaceFileSearcher),
             workspace_differ: Arc::new(GitCliWorkspaceDiffer::new()),
             shell,
+            side_question,
             telemetry_guard: parts.telemetry_guard,
         }
     }

@@ -136,6 +136,7 @@ impl CoreService {
             methods::SESSION_COMPACT => self.handle_session_compact(id, params).await,
             methods::SESSION_SHELL => self.handle_session_shell(id, params).await,
             methods::SESSION_SHELL_CANCEL => self.handle_session_shell_cancel(id, params).await,
+            methods::SESSION_BTW => self.handle_session_btw(id, params).await,
             methods::SESSION_INBOX_ENQUEUE => self.handle_inbox_enqueue(id, params).await,
             methods::SESSION_INBOX_LIST => self.handle_inbox_list(id, params).await,
             methods::SESSION_INBOX_EDIT => self.handle_inbox_edit(id, params).await,

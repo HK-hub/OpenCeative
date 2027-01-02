@@ -44,6 +44,7 @@ pub fn execute(state: &mut AppState, name: &str, args: &str) -> Option<Vec<Effec
         "vim" => toggle_vim(state),
         "cd" => cd_command(state, args),
         "statusline" => open_statusline(state),
+        "btw" => btw_command(state, args),
         other => {
             if let Some(effects) = super::commands_extras::execute(state, other, args) {
                 return Some(effects);
@@ -52,6 +53,43 @@ pub fn execute(state: &mut AppState, name: &str, args: &str) -> Option<Vec<Effec
         }
     };
     Some(effects)
+}
+
+fn btw_command(state: &mut AppState, args: &str) -> Vec<Effect> {
+    let question = args.trim();
+    if question.is_empty() {
+        state.overlay = Some(Overlay::Prompt(PromptState::new(
+            PromptPurpose::SideQuestion,
+            Text::PromptSideQuestion,
+            String::new(),
+        )));
+        return Vec::new();
+    }
+    submit_side_question(state, question)
+}
+
+/// 提交一次侧问；不写入消息队列，也不修改当前转录。
+pub(crate) fn submit_side_question(state: &mut AppState, question: &str) -> Vec<Effect> {
+    let question = question.trim();
+    if question.is_empty() {
+        state.set_notice(Text::NoticeInvalidValue);
+        return Vec::new();
+    }
+    let Some(session_id) = active_session_id(state) else {
+        state.set_notice(Text::NoticeNoActiveSession);
+        return Vec::new();
+    };
+    let Some(lease_epoch) = lease_or_notice(state) else {
+        return Vec::new();
+    };
+    state.overlay = Some(Overlay::SideQuestion(
+        super::side_question::SideQuestionView::new(question),
+    ));
+    vec![Effect::Extra(EffectExt::SideQuestion {
+        session_id,
+        lease_epoch,
+        question: question.to_owned(),
+    })]
 }
 
 fn open_statusline(state: &mut AppState) -> Vec<Effect> {

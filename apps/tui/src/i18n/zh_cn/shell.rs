@@ -143,6 +143,10 @@ pub(super) fn translate(key: Text) -> Option<&'static str> {
         Text::NoticeShellNotRunning => "没有运行中的 Shell 命令",
         Text::CtxShellExecute => "执行 Shell 命令",
         Text::CtxShellCancel => "取消 Shell 命令",
+        Text::PromptSideQuestion => "侧问（只基于当前会话上下文，不写入历史）",
+        Text::SideQuestionTitle => "/btw 侧问",
+        Text::SideQuestionLoading => "正在生成侧问回答…",
+        Text::SideQuestionHint => "Esc/q 关闭 · ↑↓/PgUp/PgDn 滚动 · c 复制回答",
         Text::StatusItemTeam => "团队",
         _ => return None,
     };

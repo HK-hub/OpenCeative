@@ -3,11 +3,11 @@
 use oc_protocol::{
     CreateSessionParams, HealthResult, ListEventsParams, ListEventsResult, MessageNode, Project,
     ProjectAddParams, ProjectListResult, Session, SessionArchiveParams, SessionArchiveResult,
-    SessionCompactParams, SessionCompactResult, SessionCreateResult, SessionDeleteParams,
-    SessionDeleteResult, SessionForkParams, SessionIdParams, SessionListResult,
-    SessionMessagesResult, SessionShellCancelParams, SessionShellCancelResult, SessionShellParams,
-    SessionShellResult, SessionSummary, SessionSummaryResult, SessionUpdateParams,
-    SessionUpdateResult, methods,
+    SessionBtwParams, SessionBtwResult, SessionCompactParams, SessionCompactResult,
+    SessionCreateResult, SessionDeleteParams, SessionDeleteResult, SessionForkParams,
+    SessionIdParams, SessionListResult, SessionMessagesResult, SessionShellCancelParams,
+    SessionShellCancelResult, SessionShellParams, SessionShellResult, SessionSummary,
+    SessionSummaryResult, SessionUpdateParams, SessionUpdateResult, methods,
 };
 
 use crate::client::CoreClient;
@@ -199,6 +199,25 @@ impl CoreClient {
                 client_id: self.client_id().to_owned(),
                 lease_epoch,
                 shell_id: shell_id.to_owned(),
+            },
+        )
+        .await
+    }
+
+    /// 基于当前会话上下文执行一次不写入历史的侧问。
+    pub async fn ask_side_question(
+        &self,
+        session_id: &str,
+        lease_epoch: u64,
+        question: &str,
+    ) -> Result<SessionBtwResult, ClientError> {
+        self.call(
+            methods::SESSION_BTW,
+            &SessionBtwParams {
+                session_id: session_id.to_owned(),
+                client_id: self.client_id().to_owned(),
+                lease_epoch,
+                question: question.to_owned(),
             },
         )
         .await

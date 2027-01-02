@@ -49,6 +49,7 @@ pub fn submit_prompt(state: &mut AppState, prompt: PromptState) -> Vec<Effect> {
         PromptPurpose::ChangeCwd => change_cwd(state, &value),
         PromptPurpose::AddDirectory => super::commands_catalog::add_dir_command(state, &value),
         PromptPurpose::ShellCommand => super::commands_exec::submit_shell_command(state, &value),
+        PromptPurpose::SideQuestion => super::commands_extra::submit_side_question(state, &value),
     }
 }
 

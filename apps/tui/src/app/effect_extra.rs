@@ -403,6 +403,15 @@ pub enum EffectExt {
         /// 目标 Shell 标识。
         shell_id: String,
     },
+    /// 执行 `/btw` 一次性侧问。
+    SideQuestion {
+        /// 目标会话。
+        session_id: String,
+        /// 当前 controller epoch。
+        lease_epoch: u64,
+        /// 侧问问题。
+        question: String,
+    },
     /// 读取本地文件并作为附件加入输入框。
     AttachFile {
         /// 文件路径。

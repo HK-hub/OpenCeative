@@ -42,6 +42,7 @@ pub mod session_runner;
 pub mod session_scope;
 pub mod settings;
 pub mod shell;
+pub mod side_question;
 pub mod sidecar;
 pub mod skills;
 pub mod subagent;
@@ -295,6 +296,14 @@ pub use shell::{
     MAX_SHELL_MAX_COMMAND_CHARS, MAX_SHELL_MAX_CONCURRENT_PER_SESSION, ShellError, ShellFuture,
     ShellSettings, ShellSettingsError, UserShell, UserShellDeps, UserShellRequest, UserShellResult,
     UserShellStatus,
+};
+pub use side_question::{
+    DEFAULT_SIDE_QUESTION_MAX_OUTPUT_TOKENS, DEFAULT_SIDE_QUESTION_MAX_QUESTION_CHARS,
+    DefaultSideQuestionService, MAX_SIDE_QUESTION_MAX_OUTPUT_TOKENS,
+    MAX_SIDE_QUESTION_MAX_QUESTION_CHARS, MIN_SIDE_QUESTION_MAX_OUTPUT_TOKENS,
+    MIN_SIDE_QUESTION_MAX_QUESTION_CHARS, SideQuestionDeps, SideQuestionError, SideQuestionFuture,
+    SideQuestionRequest, SideQuestionResult, SideQuestionService, SideQuestionSettings,
+    SideQuestionSettingsError,
 };
 pub use skills::{
     FileSkillCatalog, SKILL_INDEX_HEADER, SkillCatalog, SkillDocument, SkillError,

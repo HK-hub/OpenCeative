@@ -149,6 +149,10 @@ pub(super) fn translate(key: Text) -> Option<&'static str> {
         Text::NoticeShellNotRunning => "no shell command is running",
         Text::CtxShellExecute => "run shell command",
         Text::CtxShellCancel => "cancel shell command",
+        Text::PromptSideQuestion => "Side question (based on session context, not saved)",
+        Text::SideQuestionTitle => "/btw side question",
+        Text::SideQuestionLoading => "Generating side answer…",
+        Text::SideQuestionHint => "Esc/q close · Up/Down/PgUp/PgDn scroll · c copy answer",
         Text::StatusItemTeam => "team",
         _ => return None,
     };

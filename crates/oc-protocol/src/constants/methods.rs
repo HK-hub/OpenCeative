@@ -63,6 +63,8 @@ pub const SESSION_COMPACT: &str = "session.compact";
 pub const SESSION_SHELL: &str = "session.shell";
 /// 取消指定会话中运行中的用户 Shell 命令。
 pub const SESSION_SHELL_CANCEL: &str = "session.shell.cancel";
+/// 基于当前会话上下文执行一次不写入历史的侧问。
+pub const SESSION_BTW: &str = "session.btw";
 /// 列出配置定义。
 pub const CONFIG_LIST: &str = "config.list";
 /// 按作用域解析单个配置有效值。

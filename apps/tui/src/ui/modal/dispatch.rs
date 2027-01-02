@@ -12,7 +12,7 @@ use crate::theme::Palette;
 
 use super::{
     backtrack, catalog, confirm, context, dialog, diff, health, hooks, panel, picker, question,
-    setting, shell, statusline, terminal, timeline, usage,
+    setting, shell, side_question, statusline, terminal, timeline, usage,
 };
 
 /// 绘制当前浮层。
@@ -109,5 +109,8 @@ pub fn draw(frame: &mut Frame, state: &AppState, overlay: &Overlay, palette: Pal
         }
         Overlay::StopConfirm(confirm) => confirm::draw_stop_confirm(frame, state, confirm, palette),
         Overlay::ShellOutput(view) => shell::draw_shell_output(frame, state, view, palette),
+        Overlay::SideQuestion(view) => {
+            side_question::draw_side_question(frame, state, view, palette)
+        }
     }
 }

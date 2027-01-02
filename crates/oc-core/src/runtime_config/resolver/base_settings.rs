@@ -28,7 +28,8 @@ use crate::config_system::{
     KEY_RECOVERY_MAX_OUTPUT_CONTINUATIONS, KEY_RECOVERY_MAX_STREAM_RETRIES,
     KEY_RECOVERY_OVERLOAD_FALLBACK_THRESHOLD, KEY_RECOVERY_RETRY_BASE_DELAY_MS,
     KEY_RECOVERY_RETRY_MAX_DELAY_MS, KEY_RECOVERY_TOOL_FAILURE_THRESHOLD, KEY_SHELL_ENABLED,
-    KEY_SHELL_MAX_COMMAND_CHARS, KEY_SHELL_MAX_CONCURRENT_PER_SESSION,
+    KEY_SHELL_MAX_COMMAND_CHARS, KEY_SHELL_MAX_CONCURRENT_PER_SESSION, KEY_SIDE_QUESTION_ENABLED,
+    KEY_SIDE_QUESTION_MAX_OUTPUT_TOKENS, KEY_SIDE_QUESTION_MAX_QUESTION_CHARS,
     KEY_SIDECAR_HANDSHAKE_TIMEOUT_MS, KEY_SIDECAR_MAX_RESTARTS, KEY_SIDECAR_REQUEST_TIMEOUT_MS,
     KEY_SIDECAR_RESTART_BACKOFF_MS, KEY_TEAM_AUTO_CLAIM_TASKS, KEY_TEAM_ENABLED,
     KEY_TEAM_IDLE_POLL_MS, KEY_TEAM_MAX_MEMBERS, KEY_TEAM_MAX_MESSAGE_CHARS,
@@ -46,6 +47,7 @@ use crate::harness::policy::{PermissionMode, PermissionRuleConfig, PermissionSet
 use crate::harness::recovery::RecoverySettings;
 use crate::harness::settings::HarnessSettings;
 use crate::harness::shell::ShellSettings;
+use crate::harness::side_question::SideQuestionSettings;
 use crate::harness::sidecar::SidecarSettings;
 use crate::harness::team::TeamSettings;
 use crate::harness::worktree::WorktreeSettings;
@@ -175,6 +177,7 @@ async fn apply_feature_settings(
     settings.tool_search = resolve_tool_search_settings(resolver, scope).await?;
     settings.goal = resolve_goal_settings(resolver, scope).await?;
     settings.shell = resolve_shell_settings(resolver, scope).await?;
+    settings.side_question = resolve_side_question_settings(resolver, scope).await?;
     settings.lease = resolve_lease_settings(resolver, scope).await?;
     settings.checkpoint = resolve_checkpoint_settings(resolver, scope).await?;
     settings.inbox = resolve_inbox_settings(resolver, scope).await?;
@@ -196,6 +199,22 @@ async fn resolve_shell_settings(
     settings
         .validate()
         .map_err(|error| invalid_value(KEY_SHELL_MAX_COMMAND_CHARS, error.to_string()))?;
+    Ok(settings)
+}
+
+async fn resolve_side_question_settings(
+    resolver: &dyn ConfigResolver,
+    scope: &EffectiveScope,
+) -> Result<SideQuestionSettings, RuntimeConfigError> {
+    let settings = SideQuestionSettings {
+        enabled: bool_value(resolver, KEY_SIDE_QUESTION_ENABLED, scope).await?,
+        max_question_chars: usize_value(resolver, KEY_SIDE_QUESTION_MAX_QUESTION_CHARS, scope)
+            .await?,
+        max_output_tokens: u64_value(resolver, KEY_SIDE_QUESTION_MAX_OUTPUT_TOKENS, scope).await?,
+    };
+    settings
+        .validate()
+        .map_err(|error| invalid_value(KEY_SIDE_QUESTION_MAX_QUESTION_CHARS, error.to_string()))?;
     Ok(settings)
 }
 

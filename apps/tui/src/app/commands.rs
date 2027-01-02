@@ -226,6 +226,11 @@ pub const COMMANDS: &[CommandSpec] = &[
         en: "Raw text transcript pager (copy-friendly)",
     },
     CommandSpec {
+        name: "btw",
+        zh: "基于当前会话上下文侧问（不写入历史）",
+        en: "Ask a side question from session context (not saved)",
+    },
+    CommandSpec {
         name: "diff",
         zh: "查看工作区 Git 差异（可选路径）",
         en: "Show workspace Git diff (optional path)",

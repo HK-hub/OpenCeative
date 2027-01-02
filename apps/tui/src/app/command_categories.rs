@@ -56,7 +56,9 @@ impl CommandSpec {
                 CommandCategory::Session
             }
             "inbox" | "rewind" | "checkpoint" | "fork" | "search" | "copy" | "backtrack"
-            | "export" | "timeline" | "stash" | "raw" | "tab" => CommandCategory::Conversation,
+            | "export" | "timeline" | "stash" | "raw" | "tab" | "btw" => {
+                CommandCategory::Conversation
+            }
             "diff" | "worktrees" | "cd" | "pwd" | "add-dir" | "dirs" | "terminal" | "attach"
             | "rules" | "ps" | "stop" => CommandCategory::Workspace,
             "model" | "mode" | "agent" | "permissions" | "compact" | "goal" | "plan" | "team"

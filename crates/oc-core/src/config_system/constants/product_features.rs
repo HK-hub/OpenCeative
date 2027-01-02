@@ -267,6 +267,15 @@ pub const KEY_SHELL_MAX_COMMAND_CHARS: &str = "shell.max_command_chars";
 /// 配置键：单个会话同时运行的 Shell 命令数量上限。
 pub const KEY_SHELL_MAX_CONCURRENT_PER_SESSION: &str = "shell.max_concurrent_per_session";
 
+/// 配置键：是否启用 `/btw` 一次性侧问。
+pub const KEY_SIDE_QUESTION_ENABLED: &str = "side_question.enabled";
+
+/// 配置键：侧问问题允许的最大字符数。
+pub const KEY_SIDE_QUESTION_MAX_QUESTION_CHARS: &str = "side_question.max_question_chars";
+
+/// 配置键：侧问单次模型输出 token 上限。
+pub const KEY_SIDE_QUESTION_MAX_OUTPUT_TOKENS: &str = "side_question.max_output_tokens";
+
 /// 配置键：Outbox worker 轮询间隔（毫秒）。
 pub const KEY_OUTBOX_POLL_INTERVAL_MS: &str = "outbox.poll_interval_ms";
 

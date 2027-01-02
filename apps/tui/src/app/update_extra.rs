@@ -317,6 +317,23 @@ pub fn handle(state: &mut AppState, event: AppEvent) -> Result<Vec<Effect>, Box<
             }
             Vec::new()
         }
+        AppEvent::SideQuestionLoaded { question, answer } => {
+            if let Some(Overlay::SideQuestion(view)) = state.overlay.as_mut()
+                && view.question == question
+            {
+                match answer {
+                    Ok(answer) => {
+                        view.answer = Some(answer);
+                        view.error = None;
+                    }
+                    Err(error) => {
+                        view.answer = None;
+                        view.error = Some(error);
+                    }
+                }
+            }
+            Vec::new()
+        }
         AppEvent::BackgroundOutputLoaded {
             content,
             lost_prefix,

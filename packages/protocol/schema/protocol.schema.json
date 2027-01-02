@@ -2836,6 +2836,49 @@
       ],
       "type": "object"
     },
+    "SessionBtwParams": {
+      "description": "`session.btw` 请求参数。",
+      "properties": {
+        "client_id": {
+          "description": "调用方客户端标识。",
+          "type": "string"
+        },
+        "lease_epoch": {
+          "description": "调用方当前持有的 controller 租约 epoch。",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "question": {
+          "description": "侧问问题。",
+          "type": "string"
+        },
+        "session_id": {
+          "description": "目标会话标识。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "client_id",
+        "lease_epoch",
+        "question"
+      ],
+      "type": "object"
+    },
+    "SessionBtwResult": {
+      "description": "`session.btw` 返回结果。",
+      "properties": {
+        "answer": {
+          "description": "一次性生成的回答；不写入会话历史。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "answer"
+      ],
+      "type": "object"
+    },
     "SessionCompactParams": {
       "description": "`session.compact` 请求参数。",
       "properties": {
@@ -4702,6 +4745,14 @@
       "$ref": "#/$defs/SessionArchiveResult",
       "description": "`session.archive` 返回结果。"
     },
+    "session_btw_params": {
+      "$ref": "#/$defs/SessionBtwParams",
+      "description": "`session.btw` 请求参数。"
+    },
+    "session_btw_result": {
+      "$ref": "#/$defs/SessionBtwResult",
+      "description": "`session.btw` 返回结果。"
+    },
     "session_compact_params": {
       "$ref": "#/$defs/SessionCompactParams",
       "description": "`session.compact` 请求参数。"
@@ -4921,6 +4972,8 @@
     "session_shell_result",
     "session_shell_cancel_params",
     "session_shell_cancel_result",
+    "session_btw_params",
+    "session_btw_result",
     "cron_schedule",
     "cron_list_params",
     "cron_list_result",

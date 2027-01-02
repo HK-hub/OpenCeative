@@ -245,6 +245,13 @@ pub enum AppEvent {
         /// 是否找到运行中的 Shell 并发送取消信号。
         cancel_requested: bool,
     },
+    /// 侧问请求已返回（成功或失败）。
+    SideQuestionLoaded {
+        /// 对应的问题。
+        question: String,
+        /// 回答或错误文本。
+        answer: Result<String, String>,
+    },
     /// 后台任务输出已读取。
     BackgroundOutputLoaded {
         /// 任务标识。

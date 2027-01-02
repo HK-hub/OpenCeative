@@ -17,6 +17,8 @@ pub const TOOL_QUESTION: &str = "tool.question";
 pub const CONTEXT_COMPACTION: &str = "context.compaction";
 /// 客户端可执行并取消用户显式 Shell 命令。
 pub const SESSION_SHELL: &str = "session.shell";
+/// 客户端可执行不写入历史的 `/btw` 一次性侧问。
+pub const SESSION_BTW: &str = "session.btw";
 /// 客户端可读写数据库配置中心。
 pub const CONFIG_MANAGE: &str = "config.manage";
 /// 客户端可查询持久化模型调用账单。

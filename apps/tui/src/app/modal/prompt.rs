@@ -31,6 +31,8 @@ pub enum PromptPurpose {
     AddDirectory,
     /// 用户 Shell 命令（`!` 模式）。
     ShellCommand,
+    /// `/btw` 侧问问题。
+    SideQuestion,
 }
 
 /// 单行输入浮层状态。

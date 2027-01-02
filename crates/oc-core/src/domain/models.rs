@@ -22,6 +22,8 @@ pub enum ModelCallKind {
     Compaction,
     /// Turn 后长期记忆自动提炼调用。
     MemoryExtraction,
+    /// `/btw` 一次性侧问调用（不写入会话消息/事件）。
+    SideQuestion,
 }
 
 impl ModelCallKind {
@@ -31,6 +33,7 @@ impl ModelCallKind {
             Self::Conversation => "conversation",
             Self::Compaction => "compaction",
             Self::MemoryExtraction => "memory_extraction",
+            Self::SideQuestion => "side_question",
         }
     }
 
@@ -40,6 +43,7 @@ impl ModelCallKind {
             "conversation" => Some(Self::Conversation),
             "compaction" => Some(Self::Compaction),
             "memory_extraction" => Some(Self::MemoryExtraction),
+            "side_question" => Some(Self::SideQuestion),
             _ => None,
         }
     }

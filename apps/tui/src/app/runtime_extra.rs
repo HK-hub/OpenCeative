@@ -23,6 +23,11 @@ pub async fn execute(client: CoreClient, ext: EffectExt, tx: mpsc::UnboundedSend
         Ok(()) => return,
         Err(ext) => ext,
     };
+    let ext = match super::runtime_side_question::try_execute(client.clone(), ext, tx.clone()).await
+    {
+        Ok(()) => return,
+        Err(ext) => ext,
+    };
     match ext {
         EffectExt::LoadInbox(session_id) => load_inbox(&client, &session_id, &tx).await,
         EffectExt::InboxEdit {
