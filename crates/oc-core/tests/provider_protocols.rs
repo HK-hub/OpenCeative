@@ -74,6 +74,7 @@ fn sample_request(model: &str) -> ChatRequest {
         structured_output: None,
         prompt_cache: None,
         max_output_tokens: None,
+        reasoning_effort: None,
     }
 }
 
@@ -215,6 +216,7 @@ async fn openai_chat_maps_rate_limit_status() {
                 structured_output: None,
                 prompt_cache: None,
                 max_output_tokens: None,
+                reasoning_effort: None,
             },
             cancel_rx,
         )

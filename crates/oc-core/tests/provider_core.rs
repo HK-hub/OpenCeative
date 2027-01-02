@@ -32,6 +32,7 @@ async fn mock_provider_streams_normalized_events_and_records_requests() {
         structured_output: None,
         prompt_cache: None,
         max_output_tokens: None,
+        reasoning_effort: None,
     };
     let mut stream = provider
         .stream(request.clone(), cancel_rx.clone())
@@ -62,6 +63,7 @@ async fn unconfigured_provider_reports_not_configured() {
                 structured_output: None,
                 prompt_cache: None,
                 max_output_tokens: None,
+                reasoning_effort: None,
             },
             cancel_rx,
         )

@@ -79,6 +79,8 @@ pub const KEY_HARNESS_COMPACTION_MODEL: &str = "harness.compaction_model";
 pub const KEY_HARNESS_PROMPT_CACHE_ENABLED: &str = "harness.prompt_cache_enabled";
 /// 配置键：是否在请求前调用 Provider 精确 token 计数。
 pub const KEY_HARNESS_EXACT_TOKEN_COUNTING: &str = "harness.exact_token_counting";
+/// 配置键：推理强度覆盖（minimal / low / medium / high / xhigh）。
+pub const KEY_HARNESS_REASONING_EFFORT: &str = "harness.reasoning_effort";
 /// 配置键：是否允许相邻只读工具调用并发执行。
 pub const KEY_HARNESS_PARALLEL_TOOL_CALLS: &str = "harness.parallel_tool_calls";
 /// 配置键：单批工具调用并发上限。

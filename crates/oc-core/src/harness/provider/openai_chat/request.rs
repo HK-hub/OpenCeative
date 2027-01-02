@@ -24,6 +24,8 @@ pub(super) struct OpenAiChatRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     max_completion_tokens: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    reasoning_effort: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     web_search_options: Option<Value>,
     stream_options: OpenAiStreamOptions,
     stream: bool,
@@ -55,6 +57,7 @@ impl OpenAiChatRequest {
                 .as_ref()
                 .and_then(|plan| plan.key.clone()),
             max_completion_tokens: request.max_output_tokens,
+            reasoning_effort: reasoning_effort(request),
             web_search_options: native_web_search.then(|| serde_json::json!({})),
             stream_options: OpenAiStreamOptions {
                 include_usage: INCLUDE_USAGE,
@@ -62,6 +65,16 @@ impl OpenAiChatRequest {
             stream: true,
         })
     }
+}
+
+/// 推理强度覆盖；空字符串与 `None` 均视为不发送（使用模型默认值）。
+fn reasoning_effort(request: &ChatRequest) -> Option<String> {
+    request
+        .reasoning_effort
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
 }
 
 #[derive(Debug, serde::Serialize)]

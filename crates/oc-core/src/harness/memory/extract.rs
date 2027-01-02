@@ -94,6 +94,7 @@ impl MemoryExtractor for ProviderMemoryExtractor {
                 structured_output: Some(spec),
                 prompt_cache: None,
                 max_output_tokens: Some(EXTRACTION_MAX_OUTPUT_TOKENS),
+                reasoning_effort: None,
             };
             let started = Instant::now();
             let response = self

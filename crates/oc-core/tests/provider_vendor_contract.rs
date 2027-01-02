@@ -85,6 +85,7 @@ fn text_request(model: &str, prompt: &str) -> ChatRequest {
         structured_output: None,
         prompt_cache: None,
         max_output_tokens: None,
+        reasoning_effort: None,
     }
 }
 
@@ -98,6 +99,7 @@ fn tool_request(model: &str) -> ChatRequest {
         structured_output: None,
         prompt_cache: None,
         max_output_tokens: None,
+        reasoning_effort: None,
     }
 }
 
@@ -111,6 +113,7 @@ fn reasoning_request(model: &str) -> ChatRequest {
         structured_output: None,
         prompt_cache: None,
         max_output_tokens: None,
+        reasoning_effort: None,
     }
 }
 
@@ -124,6 +127,7 @@ fn structured_request(model: &str) -> ChatRequest {
         structured_output: Some(structured_spec()),
         prompt_cache: None,
         max_output_tokens: None,
+        reasoning_effort: None,
     }
 }
 
@@ -212,6 +216,7 @@ async fn assert_reasoning_history(
         structured_output: None,
         prompt_cache: None,
         max_output_tokens: None,
+        reasoning_effort: None,
     };
     provider
         .complete(request, active())

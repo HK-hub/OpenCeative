@@ -192,6 +192,7 @@ impl McpServerRequestHandler for ProviderMcpServerRequestHandler {
                 max_output_tokens: Some(u64::from(
                     request.max_tokens.clamp(1, MAX_SAMPLING_OUTPUT_TOKENS),
                 )),
+                reasoning_effort: None,
             };
             let (_cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
             let response = provider

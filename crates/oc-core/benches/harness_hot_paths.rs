@@ -159,6 +159,7 @@ fn bench_cassette_canonicalization(criterion: &mut Criterion) {
         structured_output: None,
         prompt_cache: None,
         max_output_tokens: None,
+        reasoning_effort: None,
     };
     criterion.bench_function("cassette/canonicalize_request", |bencher| {
         bencher.iter(|| black_box(canonicalizer.canonicalize(black_box(request.clone()))));

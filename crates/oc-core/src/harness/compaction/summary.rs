@@ -89,6 +89,7 @@ impl SummaryGenerator for ProviderSummaryGenerator {
                 structured_output: None,
                 prompt_cache: None,
                 max_output_tokens: None,
+                reasoning_effort: None,
             };
             let response = self
                 .provider

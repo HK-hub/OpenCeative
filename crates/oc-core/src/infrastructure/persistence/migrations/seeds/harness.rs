@@ -14,7 +14,7 @@ use crate::config_system::{
     KEY_HARNESS_EXACT_TOKEN_COUNTING, KEY_HARNESS_IDENTITY_PROMPT, KEY_HARNESS_KEEP_RECENT_TOKENS,
     KEY_HARNESS_MAX_COMPACTION_INPUT_CHARS, KEY_HARNESS_MAX_PARALLEL_TOOL_CALLS,
     KEY_HARNESS_PARALLEL_TOOL_CALLS, KEY_HARNESS_PROMPT_CACHE_ENABLED, KEY_HARNESS_PROMPT_TEMPLATE,
-    KEY_HARNESS_RESERVE_TOKENS, KEY_HARNESS_STOP_HOOK_BLOCK_CAP,
+    KEY_HARNESS_REASONING_EFFORT, KEY_HARNESS_RESERVE_TOKENS, KEY_HARNESS_STOP_HOOK_BLOCK_CAP,
     KEY_HARNESS_TOOL_RESULT_KEEP_RECENT, KEY_HARNESS_TOOL_RESULT_PRUNE_CHARS,
 };
 
@@ -22,7 +22,7 @@ pub(super) fn seeds() -> Vec<SeedConfig> {
     SEEDS.to_vec()
 }
 
-const SEEDS: [SeedConfig; 34] = [
+const SEEDS: [SeedConfig; 35] = [
     SeedConfig {
         key: KEY_EXECUTION_ENVIRONMENT,
         category: "execution",
@@ -311,6 +311,16 @@ const SEEDS: [SeedConfig; 34] = [
         default_value_json: "false",
         description: "是否在请求前调用 Provider 精确 token 计数；关闭时使用 tiktoken-rs 估算",
         constraints_json: "{}",
+        is_secret_ref: false,
+    },
+    SeedConfig {
+        key: KEY_HARNESS_REASONING_EFFORT,
+        category: "harness",
+        tags_json: r#"["model","reasoning","effort"]"#,
+        value_type: "enum",
+        default_value_json: r#""""#,
+        description: "会话推理强度覆盖：空表示使用模型默认值，可选 minimal、low、medium、high 或 xhigh",
+        constraints_json: r#"{"allowed_values":["","minimal","low","medium","high","xhigh"]}"#,
         is_secret_ref: false,
     },
     SeedConfig {

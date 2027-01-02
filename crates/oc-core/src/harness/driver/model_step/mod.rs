@@ -268,6 +268,7 @@ impl StateMachineAgentLoop {
             structured_output: None,
             prompt_cache: prompt_cache.flatten(),
             max_output_tokens: state.recovery.max_output_tokens_override(),
+            reasoning_effort: settings.reasoning_effort.clone(),
         }
     }
 

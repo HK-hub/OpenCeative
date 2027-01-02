@@ -77,6 +77,7 @@ impl EvalJudge for ProviderEvalJudge {
                 structured_output: None,
                 prompt_cache: None,
                 max_output_tokens: Some(JUDGE_MAX_OUTPUT_TOKENS),
+                reasoning_effort: None,
             };
             let response = self
                 .provider

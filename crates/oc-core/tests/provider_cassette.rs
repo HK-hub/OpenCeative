@@ -42,6 +42,7 @@ fn sample_request(model: &str) -> ChatRequest {
         structured_output: None,
         prompt_cache: None,
         max_output_tokens: None,
+        reasoning_effort: None,
     }
 }
 

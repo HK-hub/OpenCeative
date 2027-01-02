@@ -36,6 +36,8 @@ pub(super) struct ResponsesRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     max_output_tokens: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    reasoning: Option<ResponsesReasoning>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     text: Option<ResponsesText>,
     include: Vec<&'static str>,
 }
@@ -109,10 +111,24 @@ impl ResponsesRequest {
                 .and(cache_retention)
                 .map(str::to_owned),
             max_output_tokens: request.max_output_tokens,
+            reasoning: request
+                .reasoning_effort
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(|effort| ResponsesReasoning {
+                    effort: effort.to_owned(),
+                }),
             text,
             include,
         })
     }
+}
+
+/// Responses API 的 `reasoning` 对象（`{ "effort": "high" }`）。
+#[derive(Debug, serde::Serialize)]
+struct ResponsesReasoning {
+    effort: String,
 }
 
 fn responses_user_content(message: &ChatMessage) -> Result<Vec<Value>, ProviderError> {

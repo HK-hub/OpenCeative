@@ -100,6 +100,8 @@ pub struct HarnessSettings {
     pub prompt_cache_enabled: bool,
     /// 是否在模型请求前调用 Provider 精确 token 计数。
     pub exact_token_counting: bool,
+    /// 推理强度覆盖；None 表示由 Provider 使用模型默认值。
+    pub reasoning_effort: Option<String>,
     /// 是否允许相邻只读工具调用并发执行。
     pub parallel_tool_calls: bool,
     /// 单批工具调用并发上限（1..=16）。
@@ -196,6 +198,7 @@ impl Default for HarnessSettings {
             tool_result_prune_chars: DEFAULT_TOOL_RESULT_PRUNE_CHARS,
             prompt_cache_enabled: true,
             exact_token_counting: false,
+            reasoning_effort: None,
             parallel_tool_calls: true,
             max_parallel_tool_calls: DEFAULT_MAX_PARALLEL_TOOL_CALLS,
             stop_hook_block_cap: DEFAULT_STOP_HOOK_BLOCK_CAP,

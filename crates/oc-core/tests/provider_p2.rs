@@ -64,6 +64,7 @@ fn multimodal_request(model: &str) -> ChatRequest {
             stable_prefix: true,
         }),
         max_output_tokens: None,
+        reasoning_effort: None,
     }
 }
 
@@ -143,6 +144,7 @@ fn tool_multimodal_request(model: &str) -> ChatRequest {
         structured_output: None,
         prompt_cache: None,
         max_output_tokens: None,
+        reasoning_effort: None,
     }
 }
 

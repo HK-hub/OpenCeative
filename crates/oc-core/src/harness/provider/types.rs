@@ -399,6 +399,8 @@ pub struct ChatRequest {
     pub prompt_cache: Option<PromptCachePlan>,
     /// 可选的单次请求输出 token 上限；`None` 表示使用 Provider 默认值。
     pub max_output_tokens: Option<u64>,
+    /// 推理强度覆盖；`None` 表示由 Provider 使用模型默认值。
+    pub reasoning_effort: Option<String>,
 }
 
 /// 统一后的 token 用量；cache read/write 是输入 token 内的 breakdown。

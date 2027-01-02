@@ -166,6 +166,7 @@ fn path_substitution_canonicalizer_normalizes_both_separators() {
             stable_prefix: true,
         }),
         max_output_tokens: None,
+        reasoning_effort: None,
     };
     let canonicalizer = PathSubstitutionCanonicalizer::new(r"C:\work\eval-1\");
     let normalized = canonicalizer.canonicalize(request.clone());
@@ -196,6 +197,7 @@ fn path_substitution_canonicalizer_normalizes_platform_shell_and_line_endings() 
         structured_output: None,
         prompt_cache: None,
         max_output_tokens: None,
+        reasoning_effort: None,
     };
     let canonicalizer = PathSubstitutionCanonicalizer::new("/tmp/eval");
     let normalized = canonicalizer.canonicalize(request);
