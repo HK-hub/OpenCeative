@@ -1,7 +1,8 @@
 //! 文案键枚举：由宏生成 `Text` 枚举并分发到中英文翻译表。
 //!
-//! 关键不变量：`Text` 只在此处定义一次；`zh_cn.rs` 与 `en_us.rs` 的 match 为穷尽匹配，
-//! 新增键若漏翻译会直接编译失败，因此不会出现「只翻译一种语言」的漂移。
+//! 关键不变量：`Text` 只在此处定义一次，并生成 `Text::ALL` 供覆盖测试遍历；
+//! `zh_cn/` 与 `en_us/` 按领域拆分翻译表，新增键必须同时补齐两种语言，
+//! 否则 `tests/i18n.rs` 的全键覆盖测试失败。
 
 use super::{Locale, en_us, zh_cn};
 
@@ -14,6 +15,9 @@ macro_rules! text_keys {
         }
 
         impl Text {
+            /// 全部文案键（按定义顺序），供翻译覆盖测试遍历。
+            pub const ALL: &'static [Text] = &[$(Text::$key),*];
+
             /// 返回该键在指定语言下的模板。
             pub(crate) fn translate(self, locale: Locale) -> &'static str {
                 match locale {
@@ -40,9 +44,6 @@ text_keys! {
 #[doc = "本会话允许。"] AllowSession,
 #[doc = "拒绝。"] Deny,
 #[doc = "提问弹窗标题。"] QuestionTitle,
-#[doc = "自定义答案。"] CustomAnswer,
-#[doc = "补充回答。"] Supplement,
-#[doc = "提交。"] Submit,
 #[doc = "模型选择。"] ModelPicker,
 #[doc = "模式选择。"] ModePicker,
 #[doc = "Agent 选择。"] AgentPicker,
@@ -61,8 +62,6 @@ text_keys! {
 #[doc = "工具完成。"] ToolCompleted,
 #[doc = "工具失败。"] ToolFailed,
 #[doc = "工具取消。"] ToolCancelled,
-#[doc = "队列提示。"] QueuedHint,
-#[doc = "退出。"] Quit,
 #[doc = "思考中。"] Thinking,
 #[doc = "附件数量。"] AttachmentCount,
 #[doc = "控制器：控制中。"] ControllerActive,
@@ -79,13 +78,8 @@ text_keys! {
 #[doc = "标签：Agent。"] LabelAgent,
 #[doc = "标签：权限。"] LabelPermission,
 #[doc = "标签：工作目录。"] LabelWorkspace,
-#[doc = "标签：账单。"] LabelBilling,
 #[doc = "账单摘要行。"] CostSummary,
 #[doc = "无账单数据。"] NoBilling,
-#[doc = "状态栏模型段。"] StatusModelBadge,
-#[doc = "状态栏用量段。"] StatusUsageBadge,
-#[doc = "状态栏控制段。"] StatusControllerBadge,
-#[doc = "状态栏重连段。"] StatusReconnectBadge,
 #[doc = "状态详情分段（标签 + 值）。"] StatusPart,
 #[doc = "状态详情整行（分段以竖线分隔）。"] StatusDetailLine,
 #[doc = "新会话默认标题。"] NewSessionTitle,
@@ -117,7 +111,6 @@ text_keys! {
 #[doc = "提示：Agent 列表为空。"] NoticeEmptyAgents,
 #[doc = "提示：尚未打开会话。"] NoticeSessionNotOpen,
 #[doc = "提示：语言已切换。"] NoticeLangToggled,
-#[doc = "提示：主题已切换。"] NoticeTheme,
 #[doc = "提示：未知命令。"] NoticeUnknownCommand,
 #[doc = "提示：权限模式已切换。"] NoticePermissionMode,
 #[doc = "提示：正在压缩上下文。"] NoticeCompacting,
@@ -133,7 +126,6 @@ text_keys! {
 #[doc = "提示：无运行中 turn。"] NoticeNoRunningTurn,
 #[doc = "提示：未连接 Core。"] NoticeNotConnected,
 #[doc = "失败模板。"] FailureLine,
-#[doc = "操作：通用调用。"] CtxCall,
 #[doc = "操作：加载项目。"] CtxLoadProjects,
 #[doc = "操作：注册项目。"] CtxAddProject,
 #[doc = "操作：加载会话。"] CtxLoadSessions,
@@ -156,11 +148,9 @@ text_keys! {
 #[doc = "操作：提交审批。"] CtxRespondApproval,
 #[doc = "操作：提交回答。"] CtxRespondQuestion,
 #[doc = "提示：搜索转录"] PromptSearch,
-#[doc = "提示：设置会话目标"] PromptGoal,
 #[doc = "提示：重命名会话"] PromptRename,
 #[doc = "提示：编辑配置值"] PromptConfigValue,
 #[doc = "提示：设置键位绑定"] PromptKeyBinding,
-#[doc = "提示：终端启动命令"] PromptTerminalCommand,
 #[doc = "Inbox 队列面板标题"] InboxTitle,
 #[doc = "转录搜索结果标题"] SearchTitle,
 #[doc = "检查点选择器标题"] CheckpointsTitle,
@@ -238,7 +228,6 @@ text_keys! {
 #[doc = "提示：附件已加入"] NoticeAttachmentAdded,
 #[doc = "提示：vim 开启"] NoticeVimOn,
 #[doc = "提示：vim 关闭"] NoticeVimOff,
-#[doc = "提示：只读不可改规则"] NoticeRulesReadOnly,
 #[doc = "提示：无终端会话"] NoticeTerminalNoTabs,
 #[doc = "失败上下文：保存设置"] CtxSaveSettings,
 #[doc = "失败上下文：加载队列"] CtxLoadInbox,
@@ -253,7 +242,6 @@ text_keys! {
 #[doc = "失败上下文：恢复检查点"] CtxRestoreCheckpoint,
 #[doc = "失败上下文：创建检查点"] CtxCreateCheckpoint,
 #[doc = "失败上下文：分叉会话"] CtxForkSession,
-#[doc = "失败上下文：加载面板"] CtxLoadPanels,
 #[doc = "失败上下文：目标"] CtxGoal,
 #[doc = "失败上下文：删除任务"] CtxTaskDelete,
 #[doc = "失败上下文：Cron 控制"] CtxCronControl,
@@ -277,7 +265,6 @@ text_keys! {
 #[doc = "线性模式前缀：提示"] ReaderNotice,
 #[doc = "线性模式前缀：错误"] ReaderError,
 #[doc = "线性模式：空转录"] ReaderEmpty,
-#[doc = "提示：检查点已删除"] NoticeCheckpointDeleted,
 #[doc = "状态栏条目：连接"] StatusItemConnection,
 #[doc = "状态栏条目：会话标题"] StatusItemSessionTitle,
 #[doc = "状态栏条目：模式"] StatusItemMode,
@@ -304,19 +291,15 @@ text_keys! {
 #[doc = "提示：状态栏已保存"] StatuslineSaved,
 #[doc = "提示：状态栏已重置"] StatuslineReset,
 #[doc = "状态栏选择器：预览行"] StatuslinePreview,
-#[doc = "状态栏选择器：默认标记"] StatuslineDefaults,
 #[doc = "回溯面板标题"] BacktrackTitle,
 #[doc = "回溯面板提示"] BacktrackHint,
 #[doc = "回溯面板空态"] BacktrackEmpty,
-#[doc = "回溯动作：分叉并编辑"] BacktrackActionFork,
-#[doc = "回溯动作：分叉并回退文件"] BacktrackActionForkFiles,
 #[doc = "提示：已从消息分叉"] NoticeBacktrackForked,
 #[doc = "会话选择器提示"] SessionPickerHint,
 #[doc = "会话选择器：无匹配"] SessionPickerNoMatch,
 #[doc = "会话标记：子代理"] SessionTagSubagent,
 #[doc = "会话标记：分叉来源"] SessionTagFork,
 #[doc = "会话标记：当前会话"] SessionTagActive,
-#[doc = "提示：会话已重命名"] NoticeSessionRenamed,
 #[doc = "提示：导出路径"] PromptExportPath,
 #[doc = "提示：已导出"] NoticeExported,
 #[doc = "失败上下文：导出转录"] CtxExport,
@@ -330,7 +313,6 @@ text_keys! {
 #[doc = "目录面板：事件触发"] CatalogTitleTriggers,
 #[doc = "目录面板：MCP 交互"] CatalogTitleMcp,
 #[doc = "目录面板：工具"] CatalogTitleTools,
-#[doc = "目录面板通用提示"] CatalogHint,
 #[doc = "目录面板：提示词提示"] CatalogHintPrompts,
 #[doc = "目录面板：技能提示"] CatalogHintSkills,
 #[doc = "目录面板：记忆提示"] CatalogHintMemory,
@@ -340,23 +322,18 @@ text_keys! {
 #[doc = "技能正文标题"] CatalogSkillBody,
 #[doc = "提示词预览标题"] CatalogPromptRendered,
 #[doc = "工具权限解释标题"] CatalogToolExplain,
-#[doc = "记忆字段：作用域"] CatalogMemoryScope,
-#[doc = "触发字段：事件名"] CatalogTriggerEvent,
 #[doc = "提示：记忆已删除"] NoticeMemoryDeleted,
 #[doc = "提示：触发规则已删除"] NoticeTriggerDeleted,
 #[doc = "提示：MCP 响应已提交"] NoticeMcpResponded,
 #[doc = "失败上下文：加载提示词模板"] CtxLoadPrompts,
 #[doc = "失败上下文：预览提示词"] CtxPreviewPrompt,
-#[doc = "失败上下文：加载记忆"] CtxLoadMemories,
 #[doc = "失败上下文：删除记忆"] CtxDeleteMemory,
 #[doc = "失败上下文：加载技能"] CtxLoadSkill,
-#[doc = "失败上下文：加载事件触发"] CtxLoadTriggers,
 #[doc = "失败上下文：删除事件触发"] CtxDeleteTrigger,
 #[doc = "失败上下文：加载 MCP 交互"] CtxLoadMcp,
 #[doc = "失败上下文：响应 MCP 交互"] CtxRespondMcp,
 #[doc = "失败上下文：解释权限"] CtxExplainPermission,
 #[doc = "审批动作：始终允许"] ApprovalAllowAlways,
-#[doc = "审批：规则解释标题"] ApprovalExplain,
 #[doc = "审批浮层操作提示"] ApprovalHint,
 #[doc = "审批：过期时间"] ApprovalExpires,
 #[doc = "通知：回合完成"] NotifyTurnCompleted,
@@ -371,7 +348,6 @@ text_keys! {
 #[doc = "底栏提示：搜索"] FooterSearch,
 #[doc = "底栏提示：队列"] FooterInbox,
 #[doc = "底栏提示：设置"] FooterSettings,
-#[doc = "底栏提示：帮助"] FooterHelp,
 #[doc = "底栏提示：取消"] FooterCancel,
 #[doc = "底栏提示：退出"] FooterQuit,
 #[doc = "底栏提示：回溯"] FooterBacktrack,

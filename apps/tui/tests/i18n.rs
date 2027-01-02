@@ -119,3 +119,15 @@ fn permission_mode_parses_cycles_and_matches_core() {
         .collect();
     assert_eq!(values, vec!["default", "accept_edits", "plan", "bypass"]);
 }
+
+/// 翻译表拆分后由遍历 `Text::ALL` 保证每个键在两种语言下都有非空文案。
+#[test]
+fn every_text_key_has_non_empty_translation_in_both_locales() {
+    assert!(!Text::ALL.is_empty());
+    for key in Text::ALL {
+        let zh = text(Locale::ZhCn, *key);
+        let en = text(Locale::EnUs, *key);
+        assert!(!zh.is_empty(), "缺少中文文案：{key:?}");
+        assert!(!en.is_empty(), "缺少英文文案：{key:?}");
+    }
+}
