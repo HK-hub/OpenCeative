@@ -54,6 +54,7 @@ pub mod tool_executor;
 pub mod tool_schema;
 pub mod tools;
 pub mod web;
+pub mod workspace_diff;
 pub mod workspace_search;
 pub mod worktree;
 

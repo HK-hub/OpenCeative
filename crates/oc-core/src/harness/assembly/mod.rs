@@ -2,6 +2,7 @@
 
 pub(crate) mod builders;
 mod harness;
+mod loop_subsystem;
 mod parts;
 mod tools;
 

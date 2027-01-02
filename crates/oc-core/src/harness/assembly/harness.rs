@@ -8,21 +8,15 @@ use crate::harness::agent::AgentRegistry;
 use crate::harness::approval::ApprovalGateway;
 use crate::harness::background::BackgroundTaskManager;
 use crate::harness::budget::BudgetManager;
-use crate::harness::checkpoint::{
-    CheckpointManager, CheckpointManagerDeps, DefaultCheckpointManager,
-    GitShadowWorkspaceSnapshotBackend, default_app_data_dir,
-};
+use crate::harness::checkpoint::CheckpointManager;
 use crate::harness::clock::{Clock, IdGenerator};
 use crate::harness::compaction::{CompactionEngine, CompactionTrigger};
 use crate::harness::context::{
-    ContextAssembler, ContextBudgetPlanner, FileProjectInstructionsLoader, PromptCacheStrategy,
-    TokenEstimator,
+    ContextAssembler, ContextBudgetPlanner, PromptCacheStrategy, TokenEstimator,
 };
 use crate::harness::cron::CronScheduler;
 use crate::harness::driver::TurnRegistry;
-use crate::harness::driver::{
-    AgentLoopFactory, AgentLoopFactoryDeps, LoopRuntime, LoopRuntimeDeps,
-};
+use crate::harness::driver::{AgentLoopFactory, AgentLoopFactoryDeps, LoopRuntime};
 use crate::harness::event_trigger::{
     DefaultEventTriggerService, EventTriggerListener, EventTriggerService,
 };
@@ -36,7 +30,6 @@ use crate::harness::session_runner::{DefaultSessionRunner, SessionRunner, Sessio
 use crate::harness::settings::{
     HarnessSettings, HarnessSettingsError, LiveSettings, SettingsProvider,
 };
-use crate::harness::skills::{FileSkillCatalog, SkillCatalog};
 use crate::harness::team::TeamManager;
 use crate::harness::telemetry::{OtelGuard, TelemetrySink, build_telemetry};
 use crate::harness::terminal_session::{
@@ -44,12 +37,12 @@ use crate::harness::terminal_session::{
 };
 use crate::harness::tool_executor::{ToolExecutor, ToolExecutorAssembly, assemble_tool_executor};
 use crate::harness::tools::{InMemoryToolRegistry, ToolRegistry};
+use crate::harness::workspace_diff::{GitCliWorkspaceDiffer, WorkspaceDiffer};
 use crate::harness::workspace_search::{IgnoreWorkspaceFileSearcher, WorkspaceFileSearcher};
 use crate::harness::worktree::WorktreeManager;
 
-use super::builders::{
-    build_environment_resolver, build_policy, build_turns, build_worktree_manager,
-};
+use super::builders::{build_environment_resolver, build_policy, build_worktree_manager};
+use super::loop_subsystem::{LoopSubsystemInput, build_loop_subsystem};
 use super::parts::{HarnessAssembled, ToolAssembly};
 use super::tools::assemble_tools;
 
@@ -126,6 +119,8 @@ pub struct Harness {
     pub event_triggers: Arc<dyn EventTriggerService>,
     /// 工作区文件搜索端口（客户端文件补全等只读查询）。
     pub workspace_searcher: Arc<dyn WorkspaceFileSearcher>,
+    /// 工作区 Git 差异查询端口（客户端 `/diff` 只读查询）。
+    pub workspace_differ: Arc<dyn WorkspaceDiffer>,
     /// OpenTelemetry 关闭句柄；未启用 OTel 导出时为 `None`。
     pub telemetry_guard: Option<OtelGuard>,
 }
@@ -228,6 +223,7 @@ impl Harness {
             terminal_sessions,
             event_triggers,
             workspace_searcher: Arc::new(IgnoreWorkspaceFileSearcher),
+            workspace_differ: Arc::new(GitCliWorkspaceDiffer::new()),
             telemetry_guard: parts.telemetry_guard,
         }
     }
@@ -242,55 +238,6 @@ impl Harness {
         let session_id = session_id.into();
         self.session_runner
             .request_wake(&session_id, WakeSource::QuestionResume);
-    }
-}
-
-struct LoopSubsystemInput<'a> {
-    repositories: &'a Repositories,
-    provider: &'a Arc<dyn ChatProvider>,
-    telemetry: Arc<dyn TelemetrySink>,
-    settings: Arc<dyn SettingsProvider>,
-}
-
-struct LoopSubsystem {
-    runtime: LoopRuntime,
-    turns: Arc<TurnRegistry>,
-    checkpoints: Arc<dyn CheckpointManager>,
-}
-
-fn build_loop_subsystem(input: LoopSubsystemInput<'_>) -> LoopSubsystem {
-    let skills: Arc<dyn SkillCatalog> = Arc::new(FileSkillCatalog::user_default());
-    let modes = Arc::new(ModeRegistry::builtin());
-    let agents = Arc::new(AgentRegistry::builtin());
-    let instruction_settings = Arc::clone(&input.settings);
-    let mut runtime = LoopRuntime::assemble(LoopRuntimeDeps {
-        provider: input.provider,
-        repositories: input.repositories,
-        telemetry: input.telemetry,
-        skills,
-        modes,
-        agents,
-    });
-    runtime.instructions_loader =
-        Arc::new(FileProjectInstructionsLoader::new().with_settings(instruction_settings));
-    let turns = build_turns(input.repositories, &runtime.clock);
-    let checkpoints: Arc<dyn CheckpointManager> =
-        Arc::new(DefaultCheckpointManager::new(CheckpointManagerDeps {
-            repositories: input.repositories.clone(),
-            clock: Arc::clone(&runtime.clock),
-            ids: Arc::clone(&runtime.ids),
-            backend: Arc::new(GitShadowWorkspaceSnapshotBackend::new(
-                default_app_data_dir(),
-            )),
-            settings: input.settings,
-            scope_resolver: Arc::clone(&runtime.scope_resolver),
-            turns: Arc::clone(&turns),
-        }));
-    runtime.checkpoints = Arc::clone(&checkpoints);
-    LoopSubsystem {
-        runtime,
-        turns,
-        checkpoints,
     }
 }
 

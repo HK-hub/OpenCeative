@@ -298,6 +298,7 @@ impl CoreService {
     ) -> RpcResponse {
         match method {
             methods::WORKSPACE_SEARCH_FILES => self.handle_workspace_search_files(id, params).await,
+            methods::WORKSPACE_GIT_DIFF => self.handle_workspace_git_diff(id, params).await,
             _ => method_not_found(id),
         }
     }

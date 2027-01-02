@@ -1,15 +1,20 @@
-//! 工作区只读查询 RPC：文件搜索（客户端 `@` 文件补全）。
+//! 工作区只读查询 RPC：文件搜索（`@` 文件补全）与 Git 差异查询（`/diff`）。
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use oc_protocol::{
-    JsonRpcErrorCode, RequestId, RpcResponse, WorkspaceSearchParams, WorkspaceSearchResult,
+    JsonRpcErrorCode, RequestId, RpcResponse, WorkspaceGitDiffParams, WorkspaceGitDiffResult,
+    WorkspaceSearchParams, WorkspaceSearchResult,
 };
 use serde_json::Value;
 
 use super::super::response::{parse_params, rpc_error, rpc_success, store_error_response};
 use super::super::service::CoreService;
 use crate::constants::error_message;
+use crate::harness::workspace_diff::{
+    MAX_GIT_DIFF_BYTES, WorkspaceDiffError, WorkspaceDiffRequest, validate_path_filter,
+};
 use crate::harness::workspace_search::{
     DEFAULT_WORKSPACE_SEARCH_LIMIT, MAX_WORKSPACE_QUERY_CHARS, MAX_WORKSPACE_SEARCH_LIMIT,
     WorkspaceSearchError,
@@ -67,6 +72,76 @@ impl CoreService {
             }
             Err(error) => {
                 tracing::warn!(error = %error, "工作区文件搜索任务失败");
+                rpc_error(
+                    id,
+                    JsonRpcErrorCode::INTERNAL_ERROR,
+                    error_message::INTERNAL_ERROR,
+                )
+            }
+        }
+    }
+
+    pub(in crate::rpc) async fn handle_workspace_git_diff(
+        &self,
+        id: RequestId,
+        params: Option<Value>,
+    ) -> RpcResponse {
+        let params: WorkspaceGitDiffParams = match parse_params(id.clone(), params) {
+            Ok(params) => params,
+            Err(response) => return *response,
+        };
+        let session = match self
+            .repositories
+            .sessions
+            .get_session(&params.session_id)
+            .await
+        {
+            Ok(Some(session)) => session,
+            Ok(None) => {
+                return rpc_error(id, JsonRpcErrorCode::NOT_FOUND, error_message::NOT_FOUND);
+            }
+            Err(error) => return store_error_response(id, error),
+        };
+        let differ = Arc::clone(&self.harness.workspace_differ);
+        let timeout_ms = self.harness.current_settings().command_timeout_ms;
+        let path = match params.path.as_deref().map(validate_path_filter).transpose() {
+            Ok(path) => path,
+            Err(_) => {
+                return rpc_error(
+                    id,
+                    JsonRpcErrorCode::INVALID_PARAMS,
+                    "路径必须是会话工作目录内的相对路径",
+                );
+            }
+        };
+        let request = WorkspaceDiffRequest {
+            cwd: PathBuf::from(session.cwd),
+            path,
+            timeout_ms,
+            max_bytes: MAX_GIT_DIFF_BYTES,
+        };
+        match differ.diff(request).await {
+            Ok(output) => rpc_success(
+                id,
+                &WorkspaceGitDiffResult {
+                    root: output.root,
+                    diff: output.diff,
+                    untracked: output.untracked,
+                    truncated: output.truncated,
+                },
+            ),
+            Err(WorkspaceDiffError::InvalidPath(_)) => rpc_error(
+                id,
+                JsonRpcErrorCode::INVALID_PARAMS,
+                "路径必须是会话工作目录内的相对路径",
+            ),
+            Err(WorkspaceDiffError::NotGitRepository(_)) => rpc_error(
+                id,
+                JsonRpcErrorCode::INVALID_PARAMS,
+                "会话工作目录不是 Git 仓库",
+            ),
+            Err(WorkspaceDiffError::Git(error)) => {
+                tracing::warn!(error = %error, "工作区 Git 差异查询失败");
                 rpc_error(
                     id,
                     JsonRpcErrorCode::INTERNAL_ERROR,
